@@ -231,6 +231,10 @@ The runnable development output is `artifacts/ux-package/OverShell.exe`.
 
 ### Switcher integration (2026-11-17)
 
+Included in the **0.7.1 local tool package** published on 2026-11-19. The original
+folder publish did not update DNX's 0.7.0 package; see the
+[pack/push and restart instructions](RELEASE-0.7.1.md#build-and-local-feed-upgrade).
+
 The earlier native mirror work remained in the dashboard and enlarged previews, but
 the tab palette and MRU overlay still used their original plain-text implementations.
 The palette displayed only the last 14 viewport rows in a fixed UI font and colour,

@@ -2597,6 +2597,16 @@ note above the first prompt: five dim lines with the keys as bound (a rebinding 
 chord) and where the tutorial is, through the same preamble channel the restored screen uses
 (§12.14) - output into the terminal, never input (§7.8) - and shows once.
 
+**Version visibility follow-up (0.7.1).** The caption's application icon opens a menu
+with the running version and the existing help/settings commands. `help.about` opens
+an owned, persistent details window with selectable text and Copy details. It shows
+the informational build version and executable path, plus runtime, rendering and
+configuration locations; its input registration and native focus return follow the
+other owned dialogs. A folder publish and a NuGet tool package are distinct outputs,
+and the single-instance handoff keeps the current GUI process running after another
+version is launched. The [0.7.1 notes](docs/RELEASE-0.7.1.md) document pack/push and
+checking the selected DNX package versus the running window.
+
 **Measured.** `settings` mode, 17 checks: the commands, the picker's 36 rows with values and
 default markers, the value picker's 9 presets with 0.85 marked, choosing 0.5 writes the file (its
 header and comments intact, the value replaced in place) and the watcher applies it to the

@@ -386,6 +386,8 @@ public partial class App : Application
         }
     }
 
+    internal static string DisplayVersion => InformationalVersion.Split('+')[0];
+
     private static int RunVersionCli()
     {
         var out_ = OpenCliOutput();

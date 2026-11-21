@@ -2647,9 +2647,38 @@ internal static partial class HerdSelfTest
         Check(window.Commands.Find("settings.edit") is { IsEnabled: true } && window.Commands.Find("settings.editKeys") is { IsEnabled: true } && window.Commands.Find("settings.change") is { IsEnabled: true }, "Open settings.jsonc, Open keybindings.jsonc and Change a setting are commands");
         Check(SettingsCatalog.Knobs.All(k => window.Commands.Find($"settings.set.{k.Path}") is { IsEnabled: true, Category: "Settings" }), $"every catalog entry is a command of its own ({SettingsCatalog.Knobs.Count})");
         Check(window.Commands.Find("help.tutorial") is { Category: "Help" } && window.Commands.Find("help.guide") is not null && window.Commands.Find("help.keys") is not null && window.Commands.Find("help.about") is not null, "Help: Tutorial, User guide, Keyboard shortcuts and About are commands");
+        var routedWindows = window.RoutedWindowCount;
         window.Commands.TryExecute("help.about");
-        await Task.Delay(200);
-        Check(status.Text.StartsWith("OverShell ", StringComparison.Ordinal) && status.Text.Contains(AppPaths.ConfigRoot, StringComparison.OrdinalIgnoreCase), $"About shows the version and the roots ('{status.Text}')");
+        Check(await TransferUntilAsync(() => window.About is { IsVisible: true, IsActive: true }), "About opens a persistent, focused details window");
+        var about = window.About!;
+        Check(about.Details.Contains(App.InformationalVersion, StringComparison.Ordinal) && about.Details.Contains(Environment.ProcessPath!, StringComparison.Ordinal) &&
+            about.Details.Contains(AppPaths.ConfigRoot, StringComparison.OrdinalIgnoreCase) && about.Details.Contains(AppPaths.StateRoot, StringComparison.OrdinalIgnoreCase),
+            "About identifies this exact build, executable, settings and state locations");
+        Check(about.FindName("TxtDetails") is System.Windows.Controls.TextBox { IsReadOnly: true, IsKeyboardFocused: true }, "build details are selectable and receive keyboard focus for copying");
+        window.Activate();
+        await Task.Delay(150);
+        Check(about.IsVisible, "About stays open when another window takes focus");
+        window.Commands.TryExecute("help.about");
+        Check(ReferenceEquals(window.About, about) && about.IsActive, "invoking About again activates the existing window");
+        PreviewWindowKey(about, System.Windows.Input.Key.Escape);
+        Check(await TransferUntilAsync(() => window.About is null && ShortcutRouter.FocusedWindow() == first.TerminalHwnd && window.RoutedWindowCount == routedWindows),
+            "Escape closes About, releases its input registration and restores terminal focus");
+
+        var appMenu = (System.Windows.Controls.Button)window.FindName("BtnAppMenu");
+        appMenu.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        await Task.Delay(100);
+        var menu = appMenu.ContextMenu!;
+        Check(menu.IsOpen && menu.Items.OfType<System.Windows.Controls.MenuItem>().Any(item => Equals(item.Header, $"OverShell {App.DisplayVersion}")),
+            "the app-icon menu displays the running version");
+        menu.Items.OfType<System.Windows.Controls.MenuItem>().Single(item => Equals(item.Tag, "help.about"))
+            .RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+        Check(await TransferUntilAsync(() => window.About is { IsVisible: true, IsActive: true } && !menu.IsOpen), "the app-icon menu opens About after dismissing itself");
+        Check(await TransferUntilAsync(() => window.About!.ActualHeight < 600 &&
+            window.About.FindName("TxtVersion") is System.Windows.Controls.TextBlock { ActualWidth: > 100, ActualHeight: > 0 }),
+            "the About header is visible and the icon cannot inflate the dialog's height");
+        SaveVisual((System.Windows.FrameworkElement)window.About!.Content, "overshell-selftest-about.png");
+        ((System.Windows.Controls.Button)window.About.FindName("BtnClose")).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Check(await TransferUntilAsync(() => window.About is null && ShortcutRouter.FocusedWindow() == first.TerminalHwnd), "the About Close button also restores terminal focus");
 
         // ---- the picker: every knob, with its current value ----
         window.Commands.TryExecute("settings.change");

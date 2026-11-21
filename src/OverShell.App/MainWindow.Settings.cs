@@ -1,5 +1,9 @@
 using System.IO;
 using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
 using OverShell.App.Chrome;
 using OverShell.Core;
 using OverShell.Core.Commands;
@@ -25,6 +29,9 @@ public partial class MainWindow
 
     /// <summary>What the last palette change asked for, named in the reload's status line so the cause and the effect read as one.</summary>
     private string? _settingChangeNote;
+    private AboutWindow? _about;
+
+    internal AboutWindow? About => _about;
 
     private void RegisterSettingsAndHelpCommands(CommandRegistry c)
     {
@@ -48,9 +55,63 @@ public partial class MainWindow
             description: "Everything, by topic: settings, keys, agents, integrations, sessions, the control API (opens in the browser)");
         c.Register("help.keys", "Help: Keyboard shortcuts", "Help", () => OpenLink(DocsUrl + "GUIDE.md#4-keys-and-the-command-palette"),
             description: "The default keys and how to change them; herd mode's sequences");
-        c.Register("help.about", "Help: About OverShell", "Help", () =>
-            ShowStatusMessage($"OverShell {App.InformationalVersion} \u00B7 {Environment.ProcessPath} \u00B7 settings {AppPaths.ConfigRoot} \u00B7 state {AppPaths.StateRoot}"),
-            description: "Version, executable, where the settings and the state live");
+        c.Register("help.about", "Help: About OverShell", "Help", OpenAbout,
+            description: "Show and copy the running version, build, executable path, renderer and configuration locations");
+    }
+
+    private void AppMenu_Click(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        var menu = new ContextMenu
+        {
+            Style = (Style)FindResource("ShellContextMenu"),
+            PlacementTarget = button,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+        };
+        menu.Items.Add(new MenuItem { Header = $"OverShell {App.DisplayVersion}", IsEnabled = false, Style = (Style)FindResource("ShellMenuItem") });
+        menu.Items.Add(new Separator { Style = (Style)FindResource("MenuSeparator") });
+        foreach (var id in new[] { "palette.commands", "settings.change", "help.guide", "help.about" })
+        {
+            if (_commands.Find(id) is not { } command) continue;
+            var item = new MenuItem
+            {
+                Header = command.Title,
+                Tag = command.Id,
+                InputGestureText = HintFor(command.Id) ?? string.Empty,
+                Style = (Style)FindResource("ShellMenuItem"),
+                IsEnabled = command.IsEnabled,
+            };
+            item.Click += (_, _) =>
+            {
+                menu.IsOpen = false;
+                Dispatcher.BeginInvoke(() => _commands.TryExecute(command.Id), DispatcherPriority.Input);
+            };
+            menu.Items.Add(item);
+        }
+        OpenButtonMenu(button, menu);
+    }
+
+    private void OpenAbout()
+    {
+        if (_about is { IsVisible: true } existing)
+        {
+            existing.Activate();
+            return;
+        }
+        var owner = CommandOwner();
+        var focus = Keyboard.FocusedElement;
+        var about = _about = new AboutWindow(owner, _settings.Dashboard.EffectiveMode);
+        TrackInputWindow(about);
+        about.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_about, about)) _about = null;
+            if (about.ReturnFocus && owner.IsVisible)
+            {
+                owner.Activate();
+                RefocusOwner(owner, focus);
+            }
+        };
+        about.Show();
     }
 
     /// <summary>Opens the file in whatever edits .jsonc here, writing it from the defaults first when it is missing.</summary>

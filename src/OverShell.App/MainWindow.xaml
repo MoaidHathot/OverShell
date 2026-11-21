@@ -62,12 +62,15 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- The application icon, the frame of the .ico that matches the device pixels (AppIcon, 12.25);
-                         the Border keeps the caption draggable around it. -->
-                    <Border Grid.Column="0"
+                    <!-- The application icon opens the app menu, including the running version.
+                         AppIcon selects the .ico frame matching the device pixels (12.25). -->
+                    <Button x:Name="BtnAppMenu" Grid.Column="0"
                             Width="42"
-                            VerticalAlignment="Stretch"
-                            Background="Transparent">
+                            Height="{Binding CaptionHeight}"
+                            Style="{StaticResource CaptionButton}"
+                            ToolTip="OverShell menu"
+                            AutomationProperties.Name="OverShell menu"
+                            Click="AppMenu_Click">
                         <Image x:Name="CaptionIcon"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center"
@@ -75,7 +78,7 @@
                                SnapsToDevicePixels="True"
                                RenderOptions.BitmapScalingMode="HighQuality"
                                IsHitTestVisible="False" />
-                    </Border>
+                    </Button>
 
                     <!-- the tab strip lives here in "top" layouts; otherwise the title -->
                     <Grid Grid.Column="1">

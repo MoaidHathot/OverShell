@@ -1247,6 +1247,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _shortcuts.Dispose();
         _palette?.Close();
         _explain?.Close();
+        _about?.Close();
         _notifications?.Dispose();
         _endpoint?.Dispose();
         ForgetEndpointFile();

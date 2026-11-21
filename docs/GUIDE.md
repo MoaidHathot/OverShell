@@ -42,6 +42,20 @@ Started from a tool wrapper (`overshell`, `dnx`) the window detaches so your pro
 comes back at once; `overshell --no-detach` keeps it attached. `overshell version`
 prints the version and the path it runs from — useful when more than one copy is around.
 
+**Which version is this window running?** Click the app icon at the top left →
+**Help: About OverShell**, or press `Ctrl+Shift+P` and search **About**. The app menu
+shows the version; the persistent About window shows the full build identifier,
+executable path, runtime, renderer, preview mode, and configuration/state locations.
+The details are selectable, and **Copy details** copies them together. **Esc** or
+**Close** returns to the terminal.
+
+`dnx OverShell -- version` reports the package DNX selects. A new launch hands off to
+an existing OverShell window, so close the running instance before starting an update.
+For an exact local-feed version, use `dnx OverShell@0.7.1`; see the
+[local-feed packaging instructions](RELEASE-0.7.1.md#build-and-local-feed-upgrade).
+If DNX still selects an older cached package, use
+`dnx OverShell --no-http-cache -- version` to refresh and inspect the resolution.
+
 Your existing Windows Terminal `settings.json` is read for profiles, colour schemes and
 fonts; OverShell never writes to it.
 
