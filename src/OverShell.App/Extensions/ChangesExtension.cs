@@ -47,7 +47,7 @@ public sealed class ChangesExtension : IExtension
 
         shell.Commands.Register("tab.changes", "Changes while you were away", "Agents", () => _ = ShowAsync(), () => shell.TargetTab is not null,
             "The files an agent changed in its repository since you last looked at the tab; Enter opens one");
-        shell.Keys.AddDefaults([new Keybinding($"{HerdModeExtension.Leader} D", "tab.changes")]);
+        shell.Keys.AddDefaults([new Keybinding($"{HerdModeExtension.Leader} shift+d", "tab.changes")]);
 
         shell.TabOpened += tab =>
         {

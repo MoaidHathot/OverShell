@@ -50,7 +50,7 @@ public sealed class HerdLogExtension : IExtension
 
         shell.Commands.Register("herd.log", "Herd log: what happened", "Agents", () => _ = ShowAsync(), () => true,
             "Every state change and call for attention this run, newest first; Enter goes to the tab. The file is under the state folder's logs\\");
-        shell.Keys.AddDefaults([new Keybinding($"{HerdModeExtension.Leader} L", "herd.log")]);
+        shell.Keys.AddDefaults([new Keybinding($"{HerdModeExtension.Leader} shift+l", "herd.log")]);
 
         shell.TabOpened += tab => Record(new HerdLogEntry(DateTimeOffset.Now, "opened", tab.Id, tab.Label, tab.Harness, null, null, tab.WorkingDirectory));
         shell.TabClosed += tab => Record(new HerdLogEntry(DateTimeOffset.Now, "closed", tab.Id, tab.Label, tab.Harness, tab.State.ToString(), null, null));

@@ -51,8 +51,8 @@ The details are selectable, and **Copy details** copies them together. **Esc** o
 
 `dnx OverShell -- version` reports the package DNX selects. A new launch hands off to
 an existing OverShell window, so close the running instance before starting an update.
-For an exact local-feed version, use `dnx OverShell@0.7.1`; see the
-[local-feed packaging instructions](RELEASE-0.7.1.md#build-and-local-feed-upgrade).
+For an exact local-feed version, use `dnx OverShell@0.7.2`; see the
+[local-feed upgrade instructions](RELEASE-0.7.2.md#upgrade-from-the-local-feed).
 If DNX still selects an older cached package, use
 `dnx OverShell --no-http-cache -- version` to refresh and inspect the resolution.
 
@@ -511,8 +511,8 @@ can be (your own sequences included); keys marked ↻ *repeat* - the mode stays 
 | `i` | the **inbox** (§9) |
 | `m` / `w` | **mute** this tab's notifications / **watch** it for a pattern (§9) |
 | `N` / `W` | **spawn an agent** in a new tab / in a fresh git worktree, with a first prompt (§7) |
-| `L` | the **herd log**: what happened this run, newest first (§9) |
-| `D` | the files an agent **changed while you were away** (§9) |
+| `Shift+L` | the **herd log**: what happened this run, newest first (§9) |
+| `Shift+D` | the files an agent **changed while you were away** (§9) |
 | `?` | show the keys |
 
 **Ctrl+Tab.** The tab to the right; `Ctrl+Shift+Tab` the one to the left; past the last tab

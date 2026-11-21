@@ -35,14 +35,14 @@ binaries with Azure Artifact Signing; the Windows Terminal control binaries arri
 same way from [our fork](https://github.com/MoaidHathot/terminal), and the ConPTY binaries carry
 Microsoft's signature. `overshell version` prints the version and where it runs from.
 
-**0.7.1:** [release highlights and local-feed upgrade instructions](docs/RELEASE-0.7.1.md),
-with faithful tab-switcher mirrors and a persistent About window showing the running
-version, build and executable path. Click the app icon at the top left → **Help: About
-OverShell**, or search **About** in the command palette.
+**0.7.2:** [Herd-mode shortcut fix and local-feed upgrade instructions](docs/RELEASE-0.7.2.md).
+After `Ctrl+Shift+K`, `d` jumps to the next tab that finished unseen and `l` returns to
+the last active tab. `Shift+D` shows changed files; `Shift+L` opens the herd log.
 
 For a package launched through DNX, `dnx OverShell -- version` prints the selected
 package's version and path. An already-running window keeps its current build until
-you close it and launch the updated package.
+you close it and launch the updated package. To see the window's version, click the app
+icon at the top left → **Help: About OverShell**, or search **About** in the command palette.
 
 ## Build & run
 
