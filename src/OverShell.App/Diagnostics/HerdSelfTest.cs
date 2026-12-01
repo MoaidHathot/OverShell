@@ -4151,7 +4151,7 @@ internal static partial class HerdSelfTest
         Check(Math.Abs(box.Width * 1.5 - 12) < 0.01 && Math.Abs(box.Height * 1.5 - 15) < 0.01, "opencode: 12 DIP at 150 % becomes a 12x15 px box - 3 px per unit of its 4x5 grid, never a half pixel");
         Check(colours <= 3, $"opencode: no anti-aliased edges at 150 % ({colours} colours: background, frame, muted block)");
         var (_, vectorBox) = RenderColours(new Chrome.HarnessIcon { Tab = tabs.First(t => t.Harness == "copilot"), Size = 12, Fill = System.Windows.Media.Brushes.White }, 1.5);
-        Check(Math.Abs(vectorBox.Width * 1.5 - 18) < 0.01 && Math.Abs(vectorBox.Height * 1.5 - 18) < 0.01, "copilot: 12 DIP at 150 % is an 18x18 px box, not 16.5");
+        Check(Math.Abs(vectorBox.Width * 1.5 - 21) < 0.01 && Math.Abs(vectorBox.Height * 1.5 - 18) < 0.01, "copilot: the goggled face fits a 21x18 px box at 12 DIP and 150 % scale");
         Check(opencode.IconMutedGeometry is not null && tabs.First(t => t.Harness == "copilot").IconMutedGeometry is null, "the OpenCode mark has its second tone; the others have one");
 
         strip.Measure(new System.Windows.Size(1000, 100));

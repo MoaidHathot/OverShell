@@ -46,6 +46,7 @@
   <ItemGroup>
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
     <Content Include="Assets\OverShell.ico" CopyToOutputDirectory="PreserveNewest" Link="OverShell.ico" />
+    <Content Include="Assets\Octicons-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="Octicons-LICENSE.txt" />
   </ItemGroup>
 
   <Target Name="OverShellAllowWindowsToolPack" BeforeTargets="_PackToolValidation">

@@ -2095,10 +2095,11 @@ unit, so its edges are exact. And the OpenCode icon is OpenCode's own mark (its 
 MIT): a 4×5 frame one unit thick with a 2×2 block in the lower part of the hole - all
 axis-aligned, so at 150 % it is a 12×15 px shape with three colours and no in-betweens;
 the block is drawn as a second tone (`Harness.Icon.opencode.Muted`, same brush at 40 %).
-The other marks were made solid: a fatter sparkle, the asterisk as four 2.6-unit bars
-(a `GeometryGroup` of rotated rectangles), a thicker ring. The `icons` self-test now
-renders the OpenCode mark at 150 % and checks the box is 12×15 px and the bitmap holds
-three colours, and the vector box 18×18.
+Copilot uses GitHub's 16 px Octicon (the goggled face) in place of the sparkle. Its ink
+is wider than it is tall, so at 12 DIP and 150 % its box is 21×18 px. The other marks
+are solid: the asterisk is four 2.6-unit bars (a `GeometryGroup` of rotated rectangles),
+and the ring is thick. The `icons` self-test checks both boxes and that the rendered
+OpenCode mark holds just three colours.
 
 **Verified** (in-process, 250 unit tests): `inject` 14/14 - the command line, the script
 on disk, the announcement from the first prompt, `cd` followed in 0.2 s, PSReadLine and

@@ -35,9 +35,9 @@ binaries with Azure Artifact Signing; the Windows Terminal control binaries arri
 same way from [our fork](https://github.com/MoaidHathot/terminal), and the ConPTY binaries carry
 Microsoft's signature. `overshell version` prints the version and where it runs from.
 
-**[OverShell 0.7.3](docs/RELEASE-0.7.3.md)** updates the terminal engine to Windows Terminal
-Preview `v1.26.3133.0`. This first public 0.7.x release also brings configurable extensions,
-live tab-switcher previews, an About window and corrected herd-mode shortcuts.
+**[OverShell 0.7.4](docs/RELEASE-0.7.4.md)** replaces the sparkle on Copilot CLI tabs with
+GitHub's official Copilot icon. See [0.7.3](docs/RELEASE-0.7.3.md) for the terminal engine
+update and the other changes since 0.6.0.
 
 For a package launched through DNX, `dnx OverShell -- version` prints the selected
 package's version and path. An already-running window keeps its current build until
