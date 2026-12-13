@@ -233,22 +233,23 @@ SUCCEEDED` in a plain shell is the classic.
 **You see:**
 
 - **Herd** - the terminal with a sidebar listing every tab grouped by project, the ones
-  needing you first, with how long since they did anything. Press `Ctrl+Shift+2` again and
-  a cursor appears in the list: `j`/`k` move it, `Enter` switches, `Esc` returns to the
+  needing you first, with how long since they did anything. Press `Ctrl+Shift+K`, then `s`,
+  and a cursor appears in the list: `j`/`k` move it, `Enter` switches, `Esc` returns to the
   terminal.
 - **Dashboard** - one card per tab: state, label, project and branch, with a live rendered
   preview or a styled full-viewport snapshot. Colours and formatting are preserved, and
   the terminal keeps its original dimensions. The footer identifies the preview backend.
   Click a card once to open its terminal and dismiss any enlarged hover preview.
-- **Zen** - the terminal alone.
+- **Zen** - the terminal alone, for focus; in the palette, type `zen` or `focus`.
 - **Terminal** - back to the strip in the caption bar. `` Ctrl+Shift+` `` bounces between the
   last two views.
 
-A view is a layout plus what the middle shows; the five-line layout files are yours to edit
-([guide, section 6](GUIDE.md#6-views-and-layouts)).
+Herd, Dashboard and Zen are toggles: press a view's key again to return to the view you
+came from. A view is a layout plus what the middle shows; the five-line layout files are
+yours to edit ([guide, section 6](GUIDE.md#6-views-and-layouts)).
 
-**Do:** hover over a dashboard card, or press `Ctrl+Shift+3` again, choose a card with
-arrows and press `Space`.
+**Do:** in the Dashboard, hover over a card, or press `Ctrl+Shift+K`, then `c`, choose a
+card with arrows and press `Space`.
 
 **You see:** an enlarged, read-only preview. Hovering keeps your keyboard focus in place.
 The keyboard preview supports arrows to change tab, `Enter` to open it and `Esc` to

@@ -6,7 +6,7 @@ namespace OverShell.App.Extensions;
 /// <summary>
 /// Keyboard navigation of the sidebar and the dashboard (DESIGN.md §12.16): a cursor
 /// separate from the active tab. <c>sidebar.focus</c> / <c>dashboard.focus</c> (herd mode
-/// <c>s</c> / <c>c</c>, or the view's own chord pressed again) put the cursor on the active
+/// <c>s</c> / <c>c</c>) put the cursor on the active
 /// tab; ↑↓ / j k move it, Home/End jump, Enter activates (the dashboard then opens the tab
 /// in the terminal view), Space enlarges a dashboard preview or activates a sidebar row, Esc returns to the
 /// terminal. While the cursor is up the extension owns those keys; everything else goes

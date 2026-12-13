@@ -29,6 +29,12 @@ public sealed record CommandDescriptor(
     public bool IsEnabled => CanExecute?.Invoke() ?? true;
 
     public Func<CommandInvocation, bool>? Invoke { get; init; }
+
+    /// <summary>
+    /// More words the palette finds the command by, such as <c>focus</c> for the Zen view.
+    /// A query that is exactly one of them ranks the command first.
+    /// </summary>
+    public IReadOnlyList<string> Keywords { get; init; } = [];
 }
 
 /// <summary>The set of commands the running application knows. Registration is additive; ids are unique.</summary>

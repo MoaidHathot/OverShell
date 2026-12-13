@@ -7,6 +7,7 @@ using OverShell.App.Notifications;
 using OverShell.App.Terminal;
 using OverShell.Core;
 using OverShell.Core.Agents;
+using OverShell.Core.Commands;
 using OverShell.Core.Layout;
 using OverShell.Core.Settings;
 
@@ -34,6 +35,9 @@ public partial class MainWindow
     private readonly HashSet<string> _pendingReloads = new(StringComparer.OrdinalIgnoreCase);
     private string _viewId = "terminal";
     private string _previousViewId = "herd";
+
+    /// <summary>Views shown before the current one, most recent first, each once: where a view's command, run again, returns.</summary>
+    private readonly List<string> _viewHistory = [];
     private double _captionHeight = CaptionWithTabs;
     private bool _statusVisible = true;
 
@@ -140,25 +144,35 @@ public partial class MainWindow
         foreach (var id in AppSettings.ViewOrder)
         {
             var view = id;
-            var title = _settings.ViewFor(id).Title ?? char.ToUpperInvariant(id[0]) + id[1..];
-            _commands.Register($"view.{id}", $"View: {title}", "View", () =>
+            var home = id == "terminal";
+            var zen = id == "zen";
+            var definition = _settings.ViewFor(id);
+            var title = definition.Title ?? char.ToUpperInvariant(id[0]) + id[1..];
+            var description = id switch
             {
-                // The view's chord pressed again, on a view with a pane: the cursor goes into the pane (12.16).
-                if (string.Equals(_viewId, view, StringComparison.OrdinalIgnoreCase))
+                "terminal" => $"The home view, layout '{definition.Layout}'",
+                "zen" => $"Focus mode, layout '{definition.Layout}': the terminal alone; again returns to the view before it",
+                _ => $"Layout '{definition.Layout}'; again returns to the view before it",
+            };
+            _commands.Register(new CommandDescriptor($"view.{id}", $"View: {title}", "View", () =>
+            {
+                // Views are toggles: asked for again, one returns to the view before it. Terminal is home.
+                if (!home && string.Equals(_viewId, view, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (DashboardVisible && _commands.TryExecute("dashboard.focus"))
-                    {
-                        return;
-                    }
-
-                    if (SidebarVisible && _commands.TryExecute("sidebar.focus"))
-                    {
-                        return;
-                    }
+                    LeaveView();
+                }
+                else
+                {
+                    ApplyView(view);
                 }
 
-                ApplyView(view);
-            }, description: $"Layout '{_settings.ViewFor(id).Layout}'; again moves the cursor into its sidebar or cards");        }
+                return true;
+            }, Description: description)
+            {
+                // Typing a view's name lists the view before the layout of the same name.
+                Keywords = zen ? [id, "focus", "focus mode", "zen mode"] : [id],
+            });
+        }
 
         _commands.Register("view.toggle", "View: toggle last two", "View", () => ApplyView(_previousViewId), description: "Switch between the current view and the one before it");
         _commands.Register("settings.reload", "Reload configuration", "Settings", () => ReloadConfiguration(all: true), description: "settings.jsonc, imported profiles, keybindings.jsonc, snippets.jsonc, agents\\, layouts\\, skins\\, workspaces\\");
@@ -181,15 +195,34 @@ public partial class MainWindow
         foreach (var layout in _layouts.All.OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase))
         {
             var name = layout.Name;
-            _commands.Register($"layout.{name}", $"Layout: {name}", "Layout", () => OverrideLayout(name), description: layout.Description);
+            var detail = string.IsNullOrWhiteSpace(layout.Description) ? "For the current view" : $"{layout.Description}, for the current view";
+            _commands.Register($"layout.{name}", $"Layout: {name}", "Layout", () => OverrideLayout(name), description: $"{detail}; again gives it back its own layout");
         }
     }
 
     private readonly Dictionary<string, string> _layoutOverrides = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Uses <paramref name="layoutName"/> for the current view until settings say otherwise.</summary>
+    /// <summary>
+    /// Uses <paramref name="layoutName"/> for the current view until settings say otherwise.
+    /// Asked for again it toggles back: the view gets its own layout from settings.jsonc.
+    /// </summary>
     private void OverrideLayout(string layoutName)
     {
+        if (string.Equals(CurrentLayout.Name, layoutName, StringComparison.OrdinalIgnoreCase))
+        {
+            if (_layoutOverrides.Remove(_viewId))
+            {
+                ApplyView(_viewId);
+                ShowStatusMessage($"The {_viewId} view's own layout '{CurrentLayout.Name}' again");
+            }
+            else
+            {
+                ShowStatusMessage($"'{layoutName}' is already the {_viewId} view's own layout");
+            }
+
+            return;
+        }
+
         _layoutOverrides[_viewId] = layoutName;
         ApplyView(_viewId);
         ShowStatusMessage($"Layout '{layoutName}' for the {_viewId} view (this session)");
@@ -268,7 +301,10 @@ public partial class MainWindow
         {
             foreach (var entry in _floats.Where(e => e.Owner == this).ToArray()) ReleaseFloat(entry.Panel.Tab, returnFocus: false);
             _previousViewId = _viewId;
+            _viewHistory.Remove(_viewId);
+            _viewHistory.Insert(0, _viewId);
             _viewId = id.ToLowerInvariant();
+            _viewHistory.Remove(_viewId);
         }
 
         ApplyLayout(layout);
@@ -284,6 +320,18 @@ public partial class MainWindow
                 if (IsActive && FloatForOwner(this) is null && _settings.ViewFor(_viewId).Content == ViewContent.Terminal) ActiveTab?.Surface.Focus();
             }, DispatcherPriority.Input);
         }
+    }
+
+    /// <summary>
+    /// A view's command run again: back to the view before it, home when there is none. The
+    /// view left is forgotten, so a chain unwinds (Terminal, Herd, Zen; Zen again lands on
+    /// Herd, Herd again on Terminal) instead of bouncing between the last two.
+    /// </summary>
+    private void LeaveView()
+    {
+        var leaving = _viewId;
+        ApplyView(_viewHistory.FirstOrDefault() ?? "terminal");
+        _viewHistory.Remove(leaving);
     }
 
     /// <summary>

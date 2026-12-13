@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using OverShell.Core;
 using OverShell.Core.Agents;
+using OverShell.Core.Commands;
 using OverShell.Core.Integrations;
 using OverShell.Core.Notifications;
 using OverShell.Core.Search;
@@ -50,6 +51,49 @@ public class FuzzyMatcherTests
         Assert.True(c.CommandsMode);
         Assert.Equal("new tab", c.Text);
         Assert.Null(c.StateFilter);
+    }
+}
+
+public class CommandSearchTests
+{
+    private static CommandDescriptor Command(string id, string title, string category, params string[] keywords) =>
+        new(id, title, category, () => true) { Keywords = keywords };
+
+    private static string? First(string query, params CommandDescriptor[] commands) => commands
+        .Select(c => (c.Id, Score: CommandSearch.Score(query, c)))
+        .Where(c => c.Score is not null)
+        .OrderByDescending(c => c.Score)
+        .Select(c => c.Id)
+        .FirstOrDefault();
+
+    [Fact]
+    public void An_exact_keyword_lists_the_command_first()
+    {
+        var zen = Command("view.zen", "View: Zen", "View", "zen", "focus", "focus mode", "zen mode");
+        var layout = Command("layout.zen", "Layout: zen", "Layout");
+        var cursor = Command("dashboard.focus", "Dashboard: move the cursor into it", "View");
+        var setting = Command("settings.set.floating.hideOnFocusLoss", "Setting: Hide floats on focus loss", "Settings");
+
+        // The trap: on title, category and id alone, the layout's lowercase name wins.
+        Assert.True(CommandSearch.Score("zen", layout) > FuzzyMatcher.Score("zen", zen.Title, zen.Category, zen.Id));
+
+        Assert.Equal("view.zen", First("zen", layout, zen));
+        Assert.Equal("view.zen", First("ZEN", layout, zen));
+        Assert.Equal("view.zen", First("focus", cursor, setting, zen));
+        Assert.Equal("view.zen", First("focus mode", cursor, setting, zen));
+        Assert.Equal("layout.zen", First("layout zen", layout, zen));
+    }
+
+    [Fact]
+    public void Keywords_match_while_typed_and_change_nothing_without_them()
+    {
+        var zen = Command("view.zen", "View: Zen", "View", "focus");
+        Assert.NotNull(CommandSearch.Score("foc", zen));
+        Assert.Null(CommandSearch.Score("xyz", zen));
+
+        var plain = Command("tab.new", "New tab", "Tabs");
+        Assert.Equal(FuzzyMatcher.Score("tab", plain.Title, plain.Category, plain.Id), CommandSearch.Score("tab", plain));
+        Assert.Equal(0, CommandSearch.Score(string.Empty, zen));
     }
 }
 

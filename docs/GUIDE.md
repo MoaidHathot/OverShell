@@ -51,8 +51,8 @@ The details are selectable, and **Copy details** copies them together. **Esc** o
 
 `dnx OverShell -- version` reports the package DNX selects. A new launch hands off to
 an existing OverShell window, so close the running instance before starting an update.
-For an exact local-feed version, use `dnx OverShell@0.7.2`; see the
-[local-feed upgrade instructions](RELEASE-0.7.2.md#upgrade-from-the-local-feed).
+For an exact local-feed version, use `dnx OverShell@0.7.5`; see the
+[upgrade instructions](RELEASE-0.7.5.md#upgrade).
 If DNX still selects an older cached package, use
 `dnx OverShell --no-http-cache -- version` to refresh and inspect the resolution.
 
@@ -338,7 +338,7 @@ categories and ids; the bound chord is shown on the right). The defaults:
 | `Ctrl+=`, `Ctrl++`, `Ctrl+NumPad+` | `terminal.zoomIn` | Increase the focused terminal's font size |
 | `Ctrl+-`, `Ctrl+NumPad-` | `terminal.zoomOut` | Decrease the focused terminal's font size |
 | `Ctrl+0` | `terminal.zoomReset` | Reset to this tab's profile font size |
-| `Ctrl+Shift+1` … `4` | `view.terminal` / `view.herd` / `view.dashboard` / `view.zen` | Views |
+| `Ctrl+Shift+1` … `4` | `view.terminal` / `view.herd` / `view.dashboard` / `view.zen` | Views; Herd, Dashboard and Zen again return to the view before |
 | `` Ctrl+Shift+` `` | `view.toggle` | Back to the previous view |
 | `Ctrl+Shift+Enter` | `prompt.toggle` | Prompt bar |
 | `Ctrl+Shift+B` | `prompt.broadcast` | Prompt bar aimed at every agent |
@@ -534,12 +534,12 @@ waited longest; pressed while it is in front, it goes away. `"extensions": { "su
 empty for none), lands on the current tab instead, and never minimizes. A key another
 program already holds is reported in the status bar.
 
-**The cursor.** In the Herd view, press `Ctrl+Shift+2` again (or herd mode `s`): a cursor
+**The cursor.** In the Herd view, press herd mode `s` (`Ctrl+Shift+K`, then `s`): a cursor
 outline appears on the active tab's row; `↑`/`↓` or `j`/`k` move it, Home/End jump,
 **Enter** switches to that tab, **Space** switches but keeps the cursor, **Esc** returns to
-the terminal. On the Dashboard, `Ctrl+Shift+3` again (or herd mode `c`) places the cursor
-on a card; **Space** enlarges its preview, and **Enter** opens the tab in the terminal
-view. A chord pressed with the cursor up leaves it and runs.
+the terminal. On the Dashboard, herd mode `c` places the cursor on a card; **Space**
+enlarges its preview, and **Enter** opens the tab in the terminal view. A chord pressed
+with the cursor up leaves it and runs.
 
 **Addressing a prompt.** In the prompt bar, start with where it should go: `@3 run the
 tests` (tab 3), `@api ...` (a tab by label, a prefix is enough), `#backend ...` (a group),
@@ -791,6 +791,13 @@ the tabs needing you:
 | **Dashboard** `Ctrl+Shift+3` | one **card per tab** | header (state, label, project · branch), body = a faithful read-only terminal preview, footer (state, preview backend, summary, activity). A single click on a card or its open button opens the terminal and dismisses its enlarged preview |
 | **Zen** `Ctrl+Shift+4` | the live tab | no tabs, no status bar, slim caption |
 
+**Views and layouts are toggles.** A view's key, or its **View:** command in the palette,
+run again returns to the view you came from, and several unwind in order. Terminal is
+home: its command again stays. Zen is focus mode; type `zen` or `focus` in the palette.
+Typing a view's name lists the view ahead of the **Layout:** command of the same name,
+which changes the current view's layout instead; run again, it gives the view back its
+own.
+
 ### Faithful and enlarged previews
 
 `dashboard.previewMode` selects the preview backend for dashboard cards, the tab and
@@ -815,7 +822,7 @@ taking keyboard focus. Move into that window to keep it open; leave both it and 
 card to dismiss it. A single click on the card, the enlarged preview's body or its
 open button closes the preview and opens that terminal.
 
-For keyboard use, press **Ctrl+Shift+3** again, choose a card with arrows and press
+For keyboard use, press **Ctrl+Shift+K**, then **c**, choose a card with arrows and press
 **Space**. **Ctrl+Shift+O** (`tab.preview`) or **Preview terminal…** in the palette also
 opens a keyboard preview. There, arrow keys change tab, **Enter** opens it, and
 **Esc** or **Space** returns to the originating window. Closing the source tab closes
@@ -846,7 +853,8 @@ Presets: `top`, `bottom`, `left-rail`, `left-list`, `right-list`, `zen`, `herd`,
 `dashboard`. Save a file with a preset's name under `layouts\` to replace it; save any
 other name and point a view at it in `settings.jsonc` (`"views": { "terminal": { "layout":
 "mine" } }`), or pick one for the current view from the palette (`Layout: …`, lasts the
-session and is remembered in the session file). The terminal never re-parents when the
+session and is remembered in the session file; the same command again restores the view's
+own layout). The terminal never re-parents when the
 layout changes — only its neighbours move.
 
 Tabs in a git repository show the branch (from `.git/HEAD`, worktrees included) in the

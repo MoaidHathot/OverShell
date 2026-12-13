@@ -35,9 +35,10 @@ binaries with Azure Artifact Signing; the Windows Terminal control binaries arri
 same way from [our fork](https://github.com/MoaidHathot/terminal), and the ConPTY binaries carry
 Microsoft's signature. `overshell version` prints the version and where it runs from.
 
-**[OverShell 0.7.4](docs/RELEASE-0.7.4.md)** replaces the sparkle on Copilot CLI tabs with
-GitHub's official Copilot icon. See [0.7.3](docs/RELEASE-0.7.3.md) for the terminal engine
-update and the other changes since 0.6.0.
+**[OverShell 0.7.5](docs/RELEASE-0.7.5.md)** makes views and layouts toggles: run a view's
+key or palette command again to go back, and type `zen` or `focus` in the palette for focus
+mode. See [0.7.4](docs/RELEASE-0.7.4.md) for the Copilot tab icon and
+[0.7.3](docs/RELEASE-0.7.3.md) for the terminal engine update and the other changes since 0.6.0.
 
 For a package launched through DNX, `dnx OverShell -- version` prints the selected
 package's version and path. An already-running window keeps its current build until
@@ -304,18 +305,19 @@ colours update live on save.
 
 ## Views & layouts
 
-Four views, one key each (`Ctrl+Shift+1..4`, `` Ctrl+Shift+` `` toggles the last two), and a
-switch in the caption bar with a badge for tabs that need you:
+Four views, one key each (`Ctrl+Shift+1..4`), and a switch in the caption bar with a badge
+for tabs that need you. A view's key or palette command run again returns to the view
+before it (Terminal is home), and `` Ctrl+Shift+` `` toggles the last two:
 
 | View | What it is |
 |---|---|
 | **Terminal** | The live tab; tab strip in the caption bar |
 | **Herd** | The live tab plus a sidebar: every tab grouped by project, the ones needing you first |
 | **Dashboard** | One card per tab with an aspect-fit live terminal mirror or styled viewport snapshot, plus state and activity |
-| **Zen** | Just the terminal |
+| **Zen** | Focus mode: just the terminal (`zen` or `focus` in the palette) |
 
 Dashboard cards preserve the terminal's original rows and columns. Hover to enlarge a
-card, or press `Ctrl+Shift+3` again, move with arrows and press **Space**. **Ctrl+Shift+O**
+card, or press `Ctrl+Shift+K` then `c`, move with arrows and press **Space**. **Ctrl+Shift+O**
 opens an enlarged preview of the current terminal from any view. In that window,
 arrows change tab, **Enter** opens the terminal, and **Esc** returns. Hovering keeps
 keyboard focus where it was.
@@ -336,8 +338,8 @@ A view is a **layout** plus what the middle shows. Layouts are small JSONC files
 the tabs go (`top`, `bottom`, `left`, `right`, `hidden`), how they look (`strip`, `list`,
 `rail`), whether the sidebar and status bar show. Eight presets ship (`top`, `bottom`,
 `left-rail`, `left-list`, `right-list`, `zen`, `herd`, `dashboard`); drop a same-named file
-into `layouts\` to change one, or pick any preset for the current view
-from the palette (`Layout: …`). Retune the views in `settings.jsonc`:
+into `layouts\` to change one, or pick any preset for the current view from the palette
+(`Layout: …`; the same command again undoes it). Retune the views in `settings.jsonc`:
 
 ```jsonc
 { "views": { "terminal": { "layout": "left-list" } } }

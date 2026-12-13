@@ -1355,17 +1355,21 @@ Claude Code hooks and Codex `notify` follow later; they need a script shim.
 
 ### 12.5 Chrome
 
-- **Commands & keys.** `CommandRegistry` (id, title, category, `when`, handler);
-  `keybindings.jsonc` in Windows Terminal's shape; the palette searches it.
+- **Commands & keys.** `CommandRegistry` (id, title, category, `when`, handler,
+  optional keywords); `keybindings.jsonc` in Windows Terminal's shape; the palette
+  searches it, and a query equal to a keyword ranks that command first (`zen` and
+  `focus` find the Zen view before the `zen` layout).
   `ShortcutRouter` stays the Win32 layer underneath.
 - **Layouts & views.** `ChromeLayout` JSONC: a grid plus regions (`tabs terminal status
   sidebar dashboard`) → cell + options. Presets `top bottom left-rail left-list
   right-list zen herd`; user layouts in `%APPDATA%\OverShell\layouts\`. A **View** =
   layout + components + behaviours: **Terminal**, **Herd** (agent sidebar beside the
   live terminal), **Dashboard** (cards), **Zen**. `view.*` commands, one hotkey each, an
-  attention badge on the view switch. **Skins**: optional XAML `ResourceDictionary`
-  files overriding named templates, loaded with `XamlReader`, hot-reloaded, documented
-  as trusted config.
+  attention badge on the view switch. The commands toggle: run again, Herd, Dashboard and
+  Zen return to the view before them (a history, so a chain unwinds; Terminal is home),
+  and a `layout.*` command again restores the view's own layout. **Skins**: optional XAML
+  `ResourceDictionary` files overriding named templates, loaded with `XamlReader`,
+  hot-reloaded, documented as trusted config.
 - **Rich tab item.** Two lines (label / state · cwd tail · branch), state dot with motion
   (working pulse, blocked amber ring, done green until viewed, exited grey), progress
   ring, unread badge, harness glyph, pin, colour. Orientation-aware: strip, list, rail.
@@ -2191,11 +2195,11 @@ word that names nothing is reported and **nothing is sent**. The bar echoes the 
 under the box while typing (→ api, web). The combobox gains "This tab's group".
 
 **Keyboard cursor** (`keynav`). A cursor separate from the active tab in the sidebar and
-the dashboard (`TerminalTab.IsCursor`, an accent outline): the view's own chord pressed
-again - or herd mode `s` / `c` - puts it on the active tab; arrows and `j`/`k` move it in
-the pane's own order, Home/End jump, Enter activates (a card also opens the terminal
-view), Space activates and keeps the cursor, Esc returns to the terminal; a chord leaves
-the cursor and runs.
+the dashboard (`TerminalTab.IsCursor`, an accent outline): herd mode `s` / `c` puts it on
+the active tab (so did the view's own chord pressed again, until the view commands became
+toggles, §12.5); arrows and `j`/`k` move it in the pane's own order, Home/End jump, Enter
+activates (a card also opens the terminal view), Space activates and keeps the cursor, Esc
+returns to the terminal; a chord leaves the cursor and runs.
 
 **Verified** (in-process, no synthetic input; 281 unit tests): 32 new unit tests
 (sequences, the map with shadowing and extension defaults beneath the user file, the

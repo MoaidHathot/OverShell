@@ -267,7 +267,7 @@ public partial class MainWindow
                     continue;
                 }
 
-                var score = FuzzyMatcher.Score(query.Text, command.Title, command.Category, command.Id);
+                var score = CommandSearch.Score(query.Text, command);
                 if (score is null)
                 {
                     continue;

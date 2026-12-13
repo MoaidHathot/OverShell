@@ -1605,10 +1605,11 @@ internal static partial class HerdSelfTest
         Log($"=== selftest (inbox) result: {(pass ? "ALL PASS" : "FAILED")} ===");    }
 
     /// <summary>
-    /// Keyboard navigation (§12.16): the view chord pressed again puts a cursor into the
-    /// sidebar (herd) or the cards (dashboard); arrows and j/k move it in the pane's own
-    /// order, Enter activates (the dashboard then opens the terminal view), Space activates
-    /// and keeps the cursor, Esc returns to the terminal; a chord leaves the cursor and runs.
+    /// Keyboard navigation (§12.16): herd mode s / c put a cursor into the sidebar (herd) or
+    /// the cards (dashboard), the view's own chord again leaving the view instead; arrows and
+    /// j/k move it in the pane's own order, Enter activates (the dashboard then opens the
+    /// terminal view), Space activates and keeps the cursor, Esc returns to the terminal; a
+    /// chord leaves the cursor and runs.
     /// </summary>
     private static async Task RunKeyNavAsync(MainWindow window, TerminalTab first)
     {
@@ -1621,6 +1622,7 @@ internal static partial class HerdSelfTest
         }
 
         bool Key(System.Windows.Input.Key key, System.Windows.Input.ModifierKeys modifiers = System.Windows.Input.ModifierKeys.None) => window.DispatchChord(key, modifiers);
+        bool Herd(System.Windows.Input.Key key) => Key(System.Windows.Input.Key.K, System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift) && Key(key);
 
         var nav = window.Extensions.Loaded.OfType<Extensions.KeyNavExtension>().FirstOrDefault();
         Check(nav is not null, "the keynav extension loaded");
@@ -1644,7 +1646,10 @@ internal static partial class HerdSelfTest
         Check(window.SidebarVisible, "the herd view shows the sidebar");
         Check(!Key(System.Windows.Input.Key.Down), "without a cursor, Down goes to the terminal");
 
-        Check(Key(System.Windows.Input.Key.D2, System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift) && nav.Active == Extensions.KeyNavExtension.Pane.Sidebar, "Ctrl+Shift+2 again puts the cursor into the sidebar");
+        Check(Key(System.Windows.Input.Key.D2, System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift) && window.ViewId == "terminal" && !window.SidebarVisible, "Ctrl+Shift+2 again leaves Herd for the view before it");
+        Check(Key(System.Windows.Input.Key.D2, System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift) && window.ViewId == "herd" && window.SidebarVisible, "...and once more brings it back");
+        await Task.Delay(300);
+        Check(Herd(System.Windows.Input.Key.S) && nav.Active == Extensions.KeyNavExtension.Pane.Sidebar, "Ctrl+Shift+K s puts the cursor into the sidebar");
         var order = window.SidebarOrder;
         Log($"  sidebar order: {string.Join(" > ", order.Select(t => t.Label))}; cursor on '{window.Shell.Cursor?.Label}'");
         Check(ReferenceEquals(window.Shell.Cursor, first) && first.IsCursor, "...starting on the active tab, which outlines itself");
@@ -1661,7 +1666,7 @@ internal static partial class HerdSelfTest
         SaveVisual(window.Sidebar, "overshell-selftest-keynav-sidebar.png");
 
         Check(Key(System.Windows.Input.Key.Return) && ReferenceEquals(window.ActiveTab, expectedNext) && nav.Active == Extensions.KeyNavExtension.Pane.None && window.Shell.Cursor is null, "Enter activates the row under the cursor and leaves the cursor");
-        Check(Key(System.Windows.Input.Key.D2, System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift) && Key(System.Windows.Input.Key.End) && ReferenceEquals(window.Shell.Cursor, window.SidebarOrder[^1]), "End jumps to the last row");
+        Check(Herd(System.Windows.Input.Key.S) && Key(System.Windows.Input.Key.End) && ReferenceEquals(window.Shell.Cursor, window.SidebarOrder[^1]), "End jumps to the last row");
         // The order is read again here: activating a row (Enter above) clears its unread flag and the
         // sidebar re-sorts on attention and recency, so the snapshot from before may be stale - the
         // extension itself walks the live order.
@@ -1679,7 +1684,7 @@ internal static partial class HerdSelfTest
         window.Commands.TryExecute("view.dashboard");
         await Task.Delay(600);
         window.ActiveTab = first;
-        Check(window.DashboardVisible && Key(System.Windows.Input.Key.D3, System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift) && nav.Active == Extensions.KeyNavExtension.Pane.Dashboard && ReferenceEquals(window.Shell.Cursor, first), "Ctrl+Shift+3 again puts the cursor on the active tab's card");
+        Check(window.DashboardVisible && Herd(System.Windows.Input.Key.C) && nav.Active == Extensions.KeyNavExtension.Pane.Dashboard && ReferenceEquals(window.Shell.Cursor, first), "Ctrl+Shift+K c puts the cursor on the active tab's card");
         Check(Key(System.Windows.Input.Key.Down) && Key(System.Windows.Input.Key.Down) && ReferenceEquals(window.Shell.Cursor, third), "Down twice: the third card (strip order)");
         SaveVisual(window.DashboardView, "overshell-selftest-keynav-dashboard.png");
 
@@ -4856,6 +4861,12 @@ internal static partial class HerdSelfTest
         Check(window.Sidebar.Items.Count >= 1 && window.Sidebar.Items[0].Tabs.Count >= 1, "groups are non-empty");
         SaveVisual(window.Sidebar, "overshell-selftest-sidebar.png");
 
+        window.Commands.TryExecute("view.herd");
+        await Task.Delay(400);
+        Check(window.ViewId == "terminal" && !window.SidebarVisible, "view.herd again returns to the view before it");
+        window.Commands.TryExecute("view.herd");
+        await Task.Delay(400);
+
         window.Commands.TryExecute("view.dashboard");
         await Task.Delay(1800);
         var dashboard = (System.Windows.FrameworkElement)window.FindName("Dashboard")!;
@@ -4874,6 +4885,25 @@ internal static partial class HerdSelfTest
         Log($"  zen: caption={window.CaptionHeight} status-visible={status.IsVisible} strip-visible={window.Strip.IsVisible} terminal-visible={terminalHost.IsVisible}");
         Check(window.CaptionHeight < 40 && !status.IsVisible && !window.Strip.IsVisible && terminalHost.IsVisible, "view.zen hides tabs and status and slims the caption");
 
+        // Zen is a toggle, by its key and by name in the palette: "focus" and "zen" list it
+        // before the cursor commands and the layout of the same name.
+        window.Commands.TryExecute("view.zen");
+        await Task.Delay(400);
+        Check(window.ViewId == "dashboard" && dashboard.IsVisible, "view.zen again leaves Zen for the view it was entered from");
+        foreach (var (query, expected) in new[] { ("focus", "zen"), ("zen", "dashboard") })
+        {
+            window.Commands.TryExecute("palette.commands");
+            await Task.Delay(200);
+            var palette = window.Palette!;
+            ProfileInput(palette).Text = ">" + query;
+            var top = ProfileRows(palette).FirstOrDefault()?.Title;
+            ProfileKey(palette, System.Windows.Input.Key.Return);
+            var toggled = await TransferUntilAsync(() => window.Palette is null && window.ViewId == expected);
+            Check(top == "View: Zen" && toggled, $"the palette lists View: Zen first for '{query}' (top: {top}) and Enter toggles it (view: {window.ViewId})");
+        }
+
+        window.Commands.TryExecute("view.zen");
+        await Task.Delay(400);
         window.Commands.TryExecute("view.toggle");
         await Task.Delay(400);
         Check(window.ViewId == "dashboard", "view.toggle returns to the previous view");
@@ -4900,6 +4930,32 @@ internal static partial class HerdSelfTest
         }
 
         Check(window.CurrentLayout.Name == "top" && window.Strip.Parent is System.Windows.Controls.ContentControl { Name: "CaptionTabsHost" }, "the cycle ends back on the top preset");
+
+        // Views and layouts are toggles: a chain unwinds instead of bouncing between the last
+        // two, Terminal is home, and a layout again gives the view back its own.
+        window.Commands.TryExecute("view.herd");
+        window.Commands.TryExecute("view.zen");
+        window.Commands.TryExecute("view.zen");
+        var afterZen = window.ViewId;
+        window.Commands.TryExecute("view.herd");
+        await Task.Delay(400);
+        Check(afterZen == "herd" && window.ViewId == "terminal", $"Zen then Herd, each run again, unwind to where they started (zen → {afterZen}, herd → {window.ViewId})");
+        window.Commands.TryExecute("view.terminal");
+        Check(window.ViewId == "terminal", "Terminal is home: its command again stays");
+        window.Commands.TryExecute("view.dashboard");
+        window.Commands.TryExecute("view.dashboard");
+        await Task.Delay(400);
+        Check(window.ViewId == "terminal" && !dashboard.IsVisible && terminalHost.IsVisible, "view.dashboard again returns to the view before it");
+
+        window.Commands.TryExecute("layout.zen");
+        await Task.Delay(300);
+        var overridden = window.CurrentLayout.Name;
+        window.Commands.TryExecute("layout.zen");
+        await Task.Delay(300);
+        Check(overridden == "zen" && window.CurrentLayout.Name == "top" && window.Strip.Parent is System.Windows.Controls.ContentControl { Name: "CaptionTabsHost" },
+            $"layout.zen again gives the terminal view back its own layout ({overridden} → {window.CurrentLayout.Name})");
+        window.Commands.TryExecute("layout.top");
+        Check(window.CurrentLayout.Name == "top", "...and the command for its own layout leaves it as it is");
 
         // ---- 11. layouts through configuration: a user layout file, hot-reloaded ----
         var configRoot = OverShell.Core.AppPaths.ConfigRoot;
