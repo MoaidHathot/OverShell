@@ -130,6 +130,15 @@ public sealed class SessionSettings
     /// is on. Never after a crash. Off by default: starting by itself is a choice.
     /// </summary>
     public bool RestartWithWindows { get; init; }
+
+    /// <summary>
+    /// Minutes between autosaves (§12.31): a copy of the session, written only when its tabs
+    /// changed, that <c>session.autosaves</c> opens again. 0 turns autosaves off.
+    /// </summary>
+    public int AutosaveMinutes { get; init; } = 10;
+
+    /// <summary>Days of autosaves kept: every one of the last hour, one an hour for a day, one a day after that.</summary>
+    public int AutosaveDays { get; init; } = 7;
 }
 
 /// <summary>How the tabs that need you are walked (§12.16).</summary>
@@ -361,6 +370,10 @@ public sealed class AppSettings
             settings.Problems.Add("scratch.onExit: expected keep, closeOnSuccess or closeAlways; using keep");
         if (settings.Dashboard.PreviewMode?.ToLowerInvariant() is not ("auto" or "styled" or "text"))
             settings.Problems.Add($"dashboard.previewMode: unknown value '{settings.Dashboard.PreviewMode}'; using auto");
+        if (settings.Session.AutosaveMinutes < 0)
+            settings.Problems.Add("session.autosaveMinutes: expected 0 (off) or more minutes; autosaves are off");
+        if (settings.Session.AutosaveDays < 1)
+            settings.Problems.Add("session.autosaveDays: expected 1 or more days; keeping one day");
         return settings;
     }
 }

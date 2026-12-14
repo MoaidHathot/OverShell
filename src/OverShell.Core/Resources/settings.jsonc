@@ -73,6 +73,10 @@
   // itself is a choice. confirmCloseWithAgents asks before closing the window while agents
   // are working or waiting (never on sign-out). showPreviousScreen paints what each tab
   // showed when the last run ended, dimmed, above the new prompt: interrupted | always | never.
+  // autosaveMinutes keeps a copy of the session that often while its tabs change (0: never),
+  // under sessions\autosaves\ in the state root; Session autosaves opens one again.
+  // autosaveDays is how long they stay: every one of the last hour, one an hour for a day,
+  // one a day after that.
   "session": {
     "restore": true,
     "resumeAgents": true,
@@ -80,7 +84,9 @@
     "restoreWindows": true,
     "showPreviousScreen": "interrupted",
     "confirmCloseWithAgents": true,
-    "restartWithWindows": false
+    "restartWithWindows": false,
+    "autosaveMinutes": 10,
+    "autosaveDays": 7
   },
 
   // Matched to Windows Terminal, under its names. reloadEnvironmentVariables builds every

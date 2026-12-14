@@ -35,10 +35,12 @@ binaries with Azure Artifact Signing; the Windows Terminal control binaries arri
 same way from [our fork](https://github.com/MoaidHathot/terminal), and the ConPTY binaries carry
 Microsoft's signature. `overshell version` prints the version and where it runs from.
 
-**[OverShell 0.7.5](docs/RELEASE-0.7.5.md)** makes views and layouts toggles: run a view's
-key or palette command again to go back, and type `zen` or `focus` in the palette for focus
-mode. See [0.7.4](docs/RELEASE-0.7.4.md) for the Copilot tab icon and
-[0.7.3](docs/RELEASE-0.7.3.md) for the terminal engine update and the other changes since 0.6.0.
+**[OverShell 0.7.6](docs/RELEASE-0.7.6.md)** brings your tabs back after a restart Windows
+forces for an update, and keeps autosaves of your session: **Session autosaves** in the
+command palette lists them with their tabs, and `Enter` brings one back. See
+[0.7.5](docs/RELEASE-0.7.5.md) for views and layouts as toggles,
+[0.7.4](docs/RELEASE-0.7.4.md) for the Copilot tab icon and [0.7.3](docs/RELEASE-0.7.3.md)
+for the terminal engine update and the other changes since 0.6.0.
 
 For a package launched through DNX, `dnx OverShell -- version` prints the selected
 package's version and path. An already-running window keeps its current build until
@@ -65,7 +67,7 @@ backdrop). x64 only. The OpenCode bridge tests additionally use Node.js 22.13+ (
 | `OVERSHELL_TRACE_KEYS` | `1` | Trace keyboard chords to `%TEMP%\overshell-keys.log` |
 | `OVERSHELL_TRACE_LINKS` | `1` | Trace link hover/click resolution to `%TEMP%\overshell-links.log` |
 | `OVERSHELL_TRACE_AGENTS` | `1` | Trace agent detection, state changes and their evidence, endpoint traffic and notifications to `%TEMP%\overshell-agents.log` |
-| `OVERSHELL_SELFTEST` | `1`, `opencode`, `opencode-resume`, `session1`/`session2`, `sessionend`, `history`, `icons`, `polish`, `cwd`, `resilience`, `ghost`, `workspaces`, `overflow`, `jumplist`, `theme`, `tearoff`, `find`, `inject`, `env`, `herdmode`, `mru`, `summon`, `address`, `keynav`, `inbox`, `triage`, `opencode-reply`, `spawn`, `spawn-opencode`, `mcp`, `herdlog`, `changes`, `transparency`, `settings`, `unfocused`, `transfers`, `promptattachments`, `labels`, `labels1`/`labels2`, `opencode-labels`, `profiles`, `previewbench`, `previewnative`, `previews`, `sixel` | Run the in-process end-to-end self-test (`%TEMP%\overshell-selftest.log`). `opencode-labels` checks real OpenCode V2 clients; the older run-based OpenCode probes target the legacy integration. `session1`/`session2` and `labels1`/`labels2` check restoration across a restart. `tools\Invoke-SelfTest.ps1 -Mode <mode>` runs one on a private desktop, so it never takes your focus (`-Visible` for the pixel checks) |
+| `OVERSHELL_SELFTEST` | `1`, `opencode`, `opencode-resume`, `session1`/`session2`, `sessionend`, `signout1`/`signout2`, `autosaves`, `history`, `icons`, `polish`, `cwd`, `resilience`, `ghost`, `workspaces`, `overflow`, `jumplist`, `theme`, `tearoff`, `find`, `inject`, `env`, `herdmode`, `mru`, `summon`, `address`, `keynav`, `inbox`, `triage`, `opencode-reply`, `spawn`, `spawn-opencode`, `mcp`, `herdlog`, `changes`, `transparency`, `settings`, `unfocused`, `transfers`, `promptattachments`, `labels`, `labels1`/`labels2`, `opencode-labels`, `profiles`, `previewbench`, `previewnative`, `previews`, `sixel` | Run the in-process end-to-end self-test (`%TEMP%\overshell-selftest.log`). `opencode-labels` checks real OpenCode V2 clients; the older run-based OpenCode probes target the legacy integration. `session1`/`session2` and `labels1`/`labels2` check restoration across a restart; `signout1` (`-End kill`) then `signout2` (`-KeepState`) a restart Windows forces, its shells ended first; `autosaves` the autosaves and their picker. `tools\Invoke-SelfTest.ps1 -Mode <mode>` runs one on a private desktop, so it never takes your focus (`-Visible` for the pixel checks) |
 | `OVERSHELL_WT_SETTINGS` | a file | Read this Windows Terminal `settings.json` instead of the installed one |
 
 Managed exceptions are logged to `%TEMP%\overshell-crash.log`. Native crashes appear
@@ -282,9 +284,15 @@ interrupted, and resumes each agent that was running - by session id when the
 integration reported one (`opencode --session <id>`, `copilot --resume=<id>`), else
 with the tool's "most recent session" form (`opencode --continue`); a profile whose
 program is the agent is relaunched with those arguments, a shell gets them typed.
+A restart Windows forces - an update, a policy - ends every shell before OverShell is
+asked to close; those tabs are saved as they were, agents included, and come back too.
 `Ctrl+Shift+Z` reopens the tab you just closed, agent included; `session.history` lists
 recently closed tabs and the last ten sessions to bring back - so does the taskbar jump
-list. After a crash each restored tab shows the last screen it had, dimmed, above its new
+list. Every ten minutes while the tabs change, a copy of the session is also kept as an
+**autosave** - every one from the last hour, one an hour for a day, one a day for a week:
+`session.autosaves` lists them with each one's tabs in a preview; Enter opens its tabs
+next to yours, Shift+Enter chooses which (the same on a session in the history).
+After a crash each restored tab shows the last screen it had, dimmed, above its new
 prompt; two crashes in a minute hold the restore instead of looping; closing with agents
 working asks first. Workspaces (`workspaces\<name>.jsonc`, `workspace.save`) are named
 sets of tabs to open together. `OverShell --fresh` starts without restoring. `Ctrl+Shift+G` puts a tab in a named group (headers in the strip and the list);
@@ -399,7 +407,8 @@ tab), the depth features (prompt bar and broadcast, session restore with agent
 resume, `overshell://` toast clicks, tab groups and drag reorder, explain panel, skins,
 tear-off windows), and resilience (two-second session saves, restore after a crash with
 window placement and tear-offs, agent resume with or without a session id, recently
-closed tabs and session history, opt-in restart with Windows), and the polish pass
+closed tabs and session history, opt-in restart with Windows, tabs that survive a restart
+Windows forces, autosaves to browse and reopen), and the polish pass
 (Windows Terminal chords, an honest working directory with a shell hook, restore hold and
 close question, the previous screen after a crash, workspaces, tab-strip overflow, the jump
 list, light and dark themes with the Windows accent, tear-offs with the window's chrome,

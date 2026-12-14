@@ -274,7 +274,7 @@ solution pins x64 so only that copy is shipped.
 | `OVERSHELL_PROFILE_ROOT` | a directory | Stands in for *Documents* when `integrations install shell` looks for the PowerShell profiles (tests) |
 | `OVERSHELL_SPIKES` | `1`, `find` | Run the §12.7 spikes in-process (`find`: spike 7, the UIA text provider as a search engine), log to `%TEMP%\overshell-spikes.log` |
 | `OVERSHELL_STATE_DIR` | a directory | State root override (`state.json`, `session.json`) |
-| `OVERSHELL_SELFTEST` | `1`, `opencode`, `opencode-resume`, `session1`/`session2`, `sessionend`, `history`, `icons`, `polish`, `cwd`, `resilience`, `ghost`, `workspaces`, `overflow`, `jumplist`, `theme`, `tearoff`, `find`, `inject`, `env`, `herdmode`, `mru`, `summon`, `address`, `keynav`, `inbox`, `triage`, `opencode-reply`, `spawn`, `spawn-opencode`, `mcp`, `herdlog`, `changes`, `transparency`, `settings`, `unfocused`, `transfers`, `promptattachments` | Run the end-to-end self-test in-process (§12.9–12.17): stream signals, endpoint, hook shims, process probe, palette focus, labels, views, layouts, reload, prompt bar, groups, explain, protocol handoff, skins; `opencode` runs the real `opencode run` with the installed plugin, `opencode-resume` resumes a session by id in a second process; `session1` then `session2` check restore across a restart (placement, tear-off, archive); `sessionend` sends WM_QUERYENDSESSION; `history` closes, reopens and lists sessions; `icons` renders the harness icons; the P5 modes (§12.14) each cover one batch - polish, the directory probe, the restore hold and close question, the previous screen, workspaces, strip overflow, the jump list, themes, tear-off chrome, find; `inject` the shell integration on the command line and `env` the registry-built environment (§12.15); the P6 modes one keyboard feature each (§12.16); `inbox` and `triage` the reply channels, inbox, toasts, mute and watch, `opencode-reply` the channel against the real OpenCode (§12.17); `transfers` and `promptattachments` cover clipboard routing, native drops and prompt file delivery (§12.26). Log: `%TEMP%\overshell-selftest.log`. Run through `tools\Invoke-SelfTest.ps1 -Mode <mode>`: a private desktop, so nothing takes the focus (§12.21); `-Visible` for the pixel checks |
+| `OVERSHELL_SELFTEST` | `1`, `opencode`, `opencode-resume`, `session1`/`session2`, `sessionend`, `signout1`/`signout2`, `autosaves`, `history`, `icons`, `polish`, `cwd`, `resilience`, `ghost`, `workspaces`, `overflow`, `jumplist`, `theme`, `tearoff`, `find`, `inject`, `env`, `herdmode`, `mru`, `summon`, `address`, `keynav`, `inbox`, `triage`, `opencode-reply`, `spawn`, `spawn-opencode`, `mcp`, `herdlog`, `changes`, `transparency`, `settings`, `unfocused`, `transfers`, `promptattachments` | Run the end-to-end self-test in-process (§12.9–12.17): stream signals, endpoint, hook shims, process probe, palette focus, labels, views, layouts, reload, prompt bar, groups, explain, protocol handoff, skins; `opencode` runs the real `opencode run` with the installed plugin, `opencode-resume` resumes a session by id in a second process; `session1` then `session2` check restore across a restart (placement, tear-off, archive); `sessionend` sends WM_QUERYENDSESSION; `signout1` (`-End kill`) then `signout2` (`-KeepState`) a restart Windows forces - shells ended with its exit code before it asks, kept as they were, restored and resumed (§12.31); `autosaves` the autosaves, their picker and the choice of tabs (§12.31); `history` closes, reopens and lists sessions; `icons` renders the harness icons; the P5 modes (§12.14) each cover one batch - polish, the directory probe, the restore hold and close question, the previous screen, workspaces, strip overflow, the jump list, themes, tear-off chrome, find; `inject` the shell integration on the command line and `env` the registry-built environment (§12.15); the P6 modes one keyboard feature each (§12.16); `inbox` and `triage` the reply channels, inbox, toasts, mute and watch, `opencode-reply` the channel against the real OpenCode (§12.17); `transfers` and `promptattachments` cover clipboard routing, native drops and prompt file delivery (§12.26). Log: `%TEMP%\overshell-selftest.log`. Run through `tools\Invoke-SelfTest.ps1 -Mode <mode>`: a private desktop, so nothing takes the focus (§12.21); `-Visible` for the pixel checks |
 | `OVERSHELL_WT_SETTINGS` | a file | Read this Windows Terminal `settings.json` instead of the installed one (a portable Terminal; tests that need profiles the machine lacks) |
 
 Every child process additionally receives `OVERSHELL_ENDPOINT`, `OVERSHELL_TOKEN`,
@@ -822,6 +822,7 @@ queue on the UI thread into `AgentStateMachine`, one dispatcher operation per bu
 | **The red body, compact tabs, local control builds, CI diet** (§12.23) | Atlas premultiplied the packed red/blue pair with one division and leaked blue into red at every alpha but 0 and 255 (fork patch 4, `wpf-v1.26.260930.3`; 0.85 now `#0A250A`, was `#4D1717`); the transparency test checks all channels; caption glyph instead of the blue tile, tabs 46->40 DIP with every indicator kept; `Build.ps1` names the missing UWP C++ component and restores with the repo config only, the control builds locally in 7 min; fork CI skips docs-only pushes, already-built commits, and caches vcpkg. |
 | **Switcher completeness, the inactive body** (§12.24) | The MRU switcher lists every open tab (background-opened ones last) and drops a closing one at once - no tab is ever skipped; `window.terminalOpacityUnfocused` (default 1.0) makes an inactive window's body the theme's own background instead of the translucency over DWM's grey fallback, per window, live; `unfocused` self-test mode measures it on screen. |
 | **The bar beside the body, Ctrl+Tab's direction, the caption icon, the inactive body** (§12.25) | The control's scrollbar column was 17 dip of bare backdrop (WPF's MinWidth beat the style's Width); the style sets MinWidth and the body ring runs under the column. Ctrl+Tab / Ctrl+Shift+Tab go right / left along the order the strip shows, wrapping (`switcherMode: inOrder`, the new default; `mru` keeps the overlay); `DisplayOrder` makes Alt+N agree with a grouped strip. The caption shows the application icon's exact-pixel frame. The inactive window looks exactly like the active one, as Windows Terminal's does: the main window drops the caption style (with it DWM painted the backdrop's fallback whenever it re-evaluated) and both windows answer `WM_NCACTIVATE` as active so DWM keeps the material; the body keeps `terminalOpacity` (`terminalOpacityUnfocused: null`), `1.0` is the opt-in for opaque. | done |
+| **A restart Windows forces, and autosaves** (§12.31) | Windows ends every shell before it asks the window to close - with `0x40010004`, or while signing out - and the saves in between found no tab to keep, so a real forced restart restored nothing. `SessionSavePolicy` saves such tabs as they were before, agents and session ids included; the sign-out's own save and the next start follow. **Autosaves**: a copy of the session every `session.autosaveMinutes` (10) when the tabs changed, under `sessions\autosaves\`, kept every one for an hour, hourly for a day, daily for `session.autosaveDays` (7); `session.autosaves` lists them with a preview of their tabs, Enter opens one's tabs, Shift+Enter chooses which - the same on the history's sessions; `overshell://autosaves[/<stem>]`, a jump-list task, a start note when the last run came back empty. `settings path` reported folders absent. 613 unit tests; `signout1` 12/12, `signout2` 6/6, `autosaves` 20/20 |
 
 ### Confirmed by a human — 2026-09-13
 
@@ -885,6 +886,9 @@ Everything below is on `tools/Show-LinkTestCard.ps1` (§7.8), last sections; run
 - [ ] A spawned Copilot / Claude / Codex tab's first prompt (the paste path): verified with a
       fake agent and live with OpenCode through its plugin; their composer markers
       (`screen.idle`) are what decides readiness, and only Copilot's is measured here.
+- [ ] A real forced restart with §12.31 in place. The exit code path is verified in-process
+      with `TerminateProcess(…, 0x40010004)` and the sign-out path with `SM_SHUTTINGDOWN`
+      stood in for; the next Windows Update restart on the reference machine is the test.
 
 ### Open — the actual feature work
 
@@ -3015,6 +3019,96 @@ sized. Keyboard navigation now releases a stale pane cursor after a view change.
 The test harness rechecks desktop/foreground availability so a lock screen is not
 mistaken for the application's pixels. Benchmarks and acceptance evidence, including
 the original text baseline, are recorded in [the preview report](docs/DASHBOARD-PREVIEWS.md).
+
+### 12.31 A restart Windows forces, and autosaves
+
+**What happened.** A Windows Update restart, forced by policy, on the reference machine.
+The next start opened one default tab: the eight tabs of a 28-hour run - six OpenCode
+sessions, an nvim, a markdown viewer - were neither restored nor in Session history. The
+run's herd log (§12.19) says why. At 16:05:26-28 every tab's program "exited with code
+1073807364" - 0x40010004, DBG_TERMINATE_PROCESS, what Windows ends console programs with
+as it signs the user out - before OverShell was asked anything, if it was asked at all (a
+forced restart need not ask). `BuildSessionSnapshot` kept only the tabs whose program ran
+(`IsRunning || !HasStarted || IsOneShot`), so the next two-second save wrote a session
+with no tabs; an empty session is not archived (§12.13), and an empty file restores
+nothing. §12.13 had said as much: a real sign-out or reboot was not exercised, only
+`WM_QUERYENDSESSION`, which assumes the tabs are still alive when it arrives. The same exit
+code from the same cause - a child ended during shutdown before its parent's own handling
+ran - is [reported for WebView2](https://github.com/github/app/issues/5251). That session
+was rebuilt by hand from the herd log (21 tabs opened, 13 closed, eight exits) and
+OpenCode's database (the session ids by title), written as an archive, and reopened with
+`overshell://history/<stem>`.
+
+**The fix: who ended the program.** A dead tab stays in the window until it is closed, and
+is still not saved when its *user* ended it (`exit`) - the next start should not bring
+that back. `SessionSavePolicy` (Core, pure, unit-tested) makes the exception: a program
+Windows ended - exit code 0x40010004, or any exit noticed while Windows is signing out
+(`GetSystemMetrics(SM_SHUTTINGDOWN)`, which despite its name reports the sign-out,
+[per Raymond Chen](https://devblogs.microsoft.com/oldnewthing/20180705-00/?p=99175), or
+after `WM_QUERYENDSESSION`) - is saved `AsBeforeExit`, as the last capture the saves took
+of it while it ran. Captured after the exit, the tab reads Exited, and its agent would not
+be resumed. The captures live per tab and leave with it; whether Windows was signing out
+is recorded when the exit is noticed, so a shell its user ended before the sign-out stays
+out; an exit not noticed yet - the process is gone a moment before the dispatcher hears -
+is judged by the moment of the save. The sign-out's own synchronous save (§12.13) takes the
+same path, so it keeps those tabs and archives them. The next start restores them and says
+*Restored N tabs after Windows signed out or restarted* - or *from an interrupted session*
+when Windows never asked.
+
+**Not done: being asked first.** `SetProcessShutdownParameters` above the default level
+(0x280) would have Windows ask OverShell before its shells. Once the save knows who ended
+a program it is not needed, and it costs something: WPF closes the application when it
+answers `WM_QUERYENDSESSION` (§12.13), so being asked first means closing even when
+another application then cancels the restart.
+
+**Autosaves.** The user's second ask: a way back to earlier states, the way games keep
+autosaves, for whatever the next failure is. Every `session.autosaveMinutes` (10) while
+the window runs, when the tabs differ from the newest autosave (the archive's notion of
+identity, §12.14), a copy of the session goes to `sessions\autosaves\<stamp>.json` -
+taken on the dispatcher, written off it; the closed-tab list stays with the live file.
+`SessionAutosaves.Expired` (pure) decides what stays: every autosave of the last hour,
+then the newest of each clock hour for a day, then the newest of each day for
+`session.autosaveDays` (7) - a few dozen files of a few kilobytes, and a session lost in
+the evening is still there in the morning. They sit below `sessions\`, so `SessionHistory`
+neither lists nor prunes them and the crash-loop guard (§12.14) never counts them.
+
+**Browsing them.** `session.autosaves` is a picker, newest first (*Autosave Mon 16:00 ·
+this run*), with a text **preview** of each one's tabs - ● where an agent was running,
+*open now* where an open tab continues one (the same naming identity, or the same agent
+session). Enter adds all its tabs next to the open ones, agents resumed through the planner
+(§12.13); the row's alternate action (`palette.openFloating`, Shift+Enter) opens a second
+picker - *Open the N tabs not open now*, *Open all N tabs*, then each tab - so a lost tab
+comes back without duplicating the rest. The archived sessions in Session history got the
+same preview and alternate action, the closed tabs a preview, and the history's last row
+opens the autosaves; `overshell://autosaves[/<stem>]` and a jump-list task reach them from
+outside. A tab opened from an archive or an autosave notes that file's time, not the
+previous run's. When a start finds nothing to restore although the last run did not end by
+the user's hand - an empty or unreadable file after a crash or a sign-out - the status bar
+names that run's autosave with tabs: *Nothing to restore from the last session; its
+autosave from 16:04 has 8 tabs - Session autosaves opens it.*
+
+On the way: `OverShell settings path` reported every folder absent (it tested the path,
+not the label, for a trailing backslash); it lists `sessions\` and `sessions\autosaves\` too.
+
+**Verified** (in-process, no synthetic input; 613 unit tests). Unit: `SessionSavePolicy`
+(running, unstarted, one-shot, a user's exit before and during a sign-out, Windows' exit
+code noticed or not), autosave writing, de-duplication, naming, retention by hour and day,
+the settings and their problems, the URLs. `signout1` 12/12: four shells - one ended by its
+user (dropped), two ended by `TerminateProcess(…, 0x40010004)` as a sign-out ends them (kept,
+the agent running with its session id and resume command), one ended while signing out
+(`SM_SHUTTINGDOWN` stood in for through `MainWindow.WindowsSigningOut`; kept) - then
+`WM_QUERYENDSESSION` after they died (the save keeps and archives them); the launcher kills
+the process. `signout2` 6/6: a fresh process restores the three, says Windows ended the last
+session, types and runs the agent's resume command. `autosaves` 20/20: a seeded empty file
+after a sign-out and the lost run's autosave - the start note; the picker's order, preview
+and filter; one tab, then the other two, opened through the alternate picker, the agent
+resumed; the history row; a write that skips repeats and lets a nine-day-old autosave go;
+the heartbeat's own write; `overshell://autosaves/<stem>`. The modes around it still pass,
+each isolated (`tools/Invoke-QuickAccessTests.ps1`, which now knows the `signout` pair):
+`sessionend` 5/5, `history` 14/14, `ghost` 7/7, `jumplist` 9/9, `resilience`, `scratch`
+32/32, `quickrestore1`/`quickrestore2` 3/3 + 8/8, `details1`/`details2` 3/3 + 8/8, `hints`
+49/49, `details` 11/11, `labels` 29/29, `session1`/`session2` 15/15, `labels1`/`labels2`
+7/7, and the general run 109/109. Not exercised: a real forced restart (§8).
 
 ## 13. Distribution
 

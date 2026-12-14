@@ -28,7 +28,7 @@ internal static partial class HerdSelfTest
 {
     private static readonly string? Mode = Environment.GetEnvironmentVariable("OVERSHELL_SELFTEST");
 
-    private static readonly bool Enabled = Mode is "1" or "opencode" or "opencode-resume" or "session1" or "session2" or "sessionend" or "history" or "icons" or "polish" or "cwd" or "resilience" or "ghost" or "workspaces" or "overflow" or "jumplist" or "theme" or "tearoff" or "find" or "inject" or "env" or "herdmode" or "mru" or "summon" or "address" or "keynav" or "inbox" or "opencode-reply" or "triage" or "spawn" or "spawn-opencode" or "mcp" or "herdlog" or "changes" or "transparency" or "settings" or "unfocused" or "transfers" or "promptattachments" or "labels" or "labels1" or "labels2" or "opencode-labels" or "profiles" or "previewbench" or "previewnative" or "previews" or "switcherpreviews" or "sixel";
+    private static readonly bool Enabled = Mode is "1" or "opencode" or "opencode-resume" or "session1" or "session2" or "sessionend" or "signout1" or "signout2" or "autosaves" or "history" or "icons" or "polish" or "cwd" or "resilience" or "ghost" or "workspaces" or "overflow" or "jumplist" or "theme" or "tearoff" or "find" or "inject" or "env" or "herdmode" or "mru" or "summon" or "address" or "keynav" or "inbox" or "opencode-reply" or "triage" or "spawn" or "spawn-opencode" or "mcp" or "herdlog" or "changes" or "transparency" or "settings" or "unfocused" or "transfers" or "promptattachments" or "labels" or "labels1" or "labels2" or "opencode-labels" or "profiles" or "previewbench" or "previewnative" or "previews" or "switcherpreviews" or "sixel";
 
     private static readonly string LogPath =
         System.IO.Path.Combine(System.IO.Path.GetTempPath(), "overshell-selftest.log");
@@ -116,6 +116,13 @@ internal static partial class HerdSelfTest
                         break;
                     case "sessionend":
                         await RunSessionEndingAsync(window, firstTab);
+                        break;
+                    case "signout1":
+                    case "signout2":
+                        await RunSignOutAsync(window, firstTab);
+                        break;
+                    case "autosaves":
+                        await RunAutosavesAsync(window, firstTab);
                         break;
                     case "history":
                         await RunHistoryAsync(window, firstTab);
@@ -289,6 +296,9 @@ internal static partial class HerdSelfTest
                     break;
                 case "history":
                     Seed(now.AddMinutes(-30), SessionCloseReason.Closed, Shell("archived one", @"C:\"), Shell("archived two", @"C:\Windows"));
+                    break;
+                case "autosaves":
+                    SeedAutosaves(now);
                     break;
                 case "jumplist":
                     Seed(now.AddMinutes(-30), SessionCloseReason.Closed, Shell("archived one", @"C:\"), Shell("archived two", @"C:\Windows"));
@@ -504,25 +514,7 @@ internal static partial class HerdSelfTest
         var cancelled = false;
         System.Windows.Application.Current.SessionEnding += (_, e) => { e.Cancel = true; cancelled = true; };
 
-        // WPF listens for WM_QUERYENDSESSION on the Application's hidden "parking" window
-        // (Application.EnsureHwndSource in dotnet/wpf), not on MainWindow; the system
-        // broadcasts to every top-level window, so a real sign-out reaches it. The test sends
-        // the message to every hidden, title-less top-level window of this thread, which is
-        // that one (and nothing else that minds).
-        const uint WmQueryEndSession = 0x0011;
-        var endSessionLogoff = unchecked((nint)0x80000000u);
-        var mainHwnd = new System.Windows.Interop.WindowInteropHelper(window).Handle;
-        var sent = new List<string>();
-        EnumThreadWindows(GetCurrentThreadId(), (hwnd, _) =>
-        {
-            if (hwnd != mainHwnd && !IsWindowVisible(hwnd) && GetWindowTextLength(hwnd) == 0)
-            {
-                var answer = SendMessage(hwnd, WmQueryEndSession, 0, endSessionLogoff);
-                sent.Add($"0x{hwnd:X}->{answer}");
-            }
-
-            return true;
-        }, 0);
+        var sent = SendQueryEndSession(window);
         await Task.Delay(300);
         Log($"  WM_QUERYENDSESSION sent to hidden thread windows [{string.Join(", ", sent)}]; our test handler cancelled the shutdown={cancelled}; window alive={window.IsLoaded}");
         Check(cancelled, "SessionEnding was raised for WM_QUERYENDSESSION");
@@ -539,6 +531,32 @@ internal static partial class HerdSelfTest
         Check(later is { CloseReason: SessionCloseReason.SessionEnding } && later.Tabs[0].Label == "signed out", "later heartbeats did not overwrite the sign-out save");
 
         Log($"=== selftest (sessionend) result: {(pass ? "ALL PASS" : "FAILED")} ===");
+    }
+
+    /// <summary>
+    /// What a sign-out asks first. WPF listens for WM_QUERYENDSESSION on the Application's hidden
+    /// "parking" window (Application.EnsureHwndSource in dotnet/wpf), not on MainWindow; the system
+    /// broadcasts to every top-level window, so a real sign-out reaches it. This sends the message
+    /// to every hidden, title-less top-level window of this thread, which is that one (and nothing
+    /// else that minds). Returns "hwnd->answer" per window asked.
+    /// </summary>
+    private static List<string> SendQueryEndSession(MainWindow window)
+    {
+        const uint WmQueryEndSession = 0x0011;
+        var endSessionLogoff = unchecked((nint)0x80000000u);
+        var mainHwnd = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        var sent = new List<string>();
+        EnumThreadWindows(GetCurrentThreadId(), (hwnd, _) =>
+        {
+            if (hwnd != mainHwnd && !IsWindowVisible(hwnd) && GetWindowTextLength(hwnd) == 0)
+            {
+                var answer = SendMessage(hwnd, WmQueryEndSession, 0, endSessionLogoff);
+                sent.Add($"0x{hwnd:X}->{answer}");
+            }
+
+            return true;
+        }, 0);
+        return sent;
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -3504,8 +3522,9 @@ internal static partial class HerdSelfTest
         var list = System.Windows.Shell.JumpList.GetJumpList(System.Windows.Application.Current);
         var tasks = list?.JumpItems.OfType<System.Windows.Shell.JumpTask>().ToList() ?? [];
         Log($"  jump list: {tasks.Count} task(s): {string.Join(" | ", tasks.Select(t => $"[{t.CustomCategory ?? "Tasks"}] {t.Title} -> {t.Arguments}"))}");
-        Check(tasks.Count >= 5, "the jump list is set and has the three tasks plus history and workspace entries");
-        Check(tasks.Any(t => t.CustomCategory is null && t.Arguments == "overshell://new") && tasks.Any(t => t.Arguments == "overshell://reopen") && tasks.Any(t => t.Arguments == "overshell://history"), "New tab, Reopen closed tab and Session history are tasks with their URLs");
+        Check(tasks.Count >= 6, "the jump list is set and has the four tasks plus history and workspace entries");
+        Check(tasks.Any(t => t.CustomCategory is null && t.Arguments == "overshell://new") && tasks.Any(t => t.Arguments == "overshell://reopen") && tasks.Any(t => t.Arguments == "overshell://history") && tasks.Any(t => t.Arguments == "overshell://autosaves"),
+            "New tab, Reopen closed tab, Session history and Session autosaves are tasks with their URLs");
         Check(tasks.Any(t => t.CustomCategory == "Recent sessions" && t.Arguments!.StartsWith("overshell://history/", StringComparison.Ordinal) && t.Title.Contains("2 tabs", StringComparison.Ordinal)), "the seeded archived session is under 'Recent sessions' with its tab summary");
         Check(tasks.Any(t => t.CustomCategory == "Workspaces" && t.Title == "Jump WS" && t.Arguments == "overshell://workspace/Jump%20WS"), "the seeded workspace is under 'Workspaces'");
         Check(tasks.All(t => string.Equals(t.ApplicationPath, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase) && string.Equals(t.IconResourcePath, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)), "every entry starts this executable and uses its icon");

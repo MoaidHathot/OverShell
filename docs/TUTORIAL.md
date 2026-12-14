@@ -300,8 +300,9 @@ OverShell again.
 **You see:** the tabs in their directories, the windows where they were, the tear-offs as
 tear-offs, the tab you were looking at in front - and each agent **resumed**: by session id
 when the integration reported one (`opencode --session <id>`), else by the tool's own
-"most recent session" form, for one tab per harness. After a crash or a power cut the same
-happens, the status bar says *Restored N tabs from an interrupted session*, and each restored
+"most recent session" form, for one tab per harness. After a crash, a power cut or a restart
+Windows forces for an update the same happens, the status bar says *Restored N tabs from an
+interrupted session* (or *after Windows signed out or restarted*), and each restored
 tab shows the last thirty rows of what was on its screen, dimmed above the new prompt, so you
 see where the agent was before you decide what to do.
 
@@ -321,7 +322,9 @@ label, group, an optional command to type and prompt to deliver - next to the op
 a `workspaces\<name>.jsonc` file in your configuration root that syncs with your dotfiles.
 **Session history** (palette, or `overshell://history`) lists closed tabs and earlier
 sessions to bring back; the taskbar jump list has the five most recent sessions and your
-workspaces.
+workspaces. **Session autosaves** has a copy of the session from every ten minutes it
+changed: arrow through them with each one's tabs in the preview, Enter brings a copy's tabs
+back next to yours, Shift+Enter lets you choose which.
 
 ## 11. Let an agent oversee the herd
 

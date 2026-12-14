@@ -321,10 +321,12 @@ public partial class App : Application
                         ("snippets.jsonc", Core.AppPaths.SnippetsFile), ("agents\\", Core.AppPaths.AgentsDir),
                         ("layouts\\", Core.AppPaths.LayoutsDir), ("skins\\", Core.AppPaths.SkinsDir),
                         ("session.json", Core.AppPaths.SessionFile), ("state.json", Core.AppPaths.StateFile),
+                        ("sessions\\", Core.Settings.SessionHistory.Directory(Core.AppPaths.StateRoot)),
+                        ("sessions\\autosaves\\", Core.Settings.SessionAutosaves.Directory(Core.AppPaths.StateRoot)),
                     })
                     {
-                        var exists = path.EndsWith('\\') ? Directory.Exists(path) : File.Exists(path);
-                        out_.WriteLine($"  {name,-18} {(exists ? "present" : "absent ")}  {path}");
+                        var exists = name.EndsWith('\\') ? Directory.Exists(path) : File.Exists(path);
+                        out_.WriteLine($"  {name,-21} {(exists ? "present" : "absent ")}  {path}");
                     }
 
                     out_.WriteLine();

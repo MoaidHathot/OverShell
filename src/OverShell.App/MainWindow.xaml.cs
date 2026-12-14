@@ -220,6 +220,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var tab = new TerminalTab(profile, scheme ?? _catalog.SchemeFor(profile), Dispatcher, _agents, userLabel, preamble, namingId, lifetime, oneShot, processCommandLine);
         tab.Exited += (_, _) =>
         {
+            NoteExited(tab);
             if (Tabs.Contains(tab) && tab.Lifetime.ShouldClose(tab.ExitCode)) CloseTab(tab);
         };
         tab.LabelInputsChanged += _ => RefreshTabLabels();

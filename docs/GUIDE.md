@@ -51,8 +51,8 @@ The details are selectable, and **Copy details** copies them together. **Esc** o
 
 `dnx OverShell -- version` reports the package DNX selects. A new launch hands off to
 an existing OverShell window, so close the running instance before starting an update.
-For an exact local-feed version, use `dnx OverShell@0.7.5`; see the
-[upgrade instructions](RELEASE-0.7.5.md#upgrade).
+For an exact local-feed version, use `dnx OverShell@0.7.6`; see the
+[upgrade instructions](RELEASE-0.7.6.md#upgrade).
 If DNX still selects an older cached package, use
 `dnx OverShell --no-http-cache -- version` to refresh and inspect the resolution.
 
@@ -1187,6 +1187,12 @@ agent was before you decide what to do (`"session": { "showPreviousScreen": "alw
 restore is **held** — the tabs stay in the history, the status bar says so — rather than
 reopening whatever keeps bringing the window down.
 
+**After a restart Windows forces** — an update installed by policy, say — it is the same.
+Windows ends every shell first, before it asks OverShell to close or without asking at all;
+a tab whose program Windows ended (exit code `0x40010004`, or any exit while Windows signs
+out) is saved as it was just before — directory, label, agent and session id — so it comes
+back and its agent resumes. A shell you ended yourself (`exit`) still does not come back.
+
 **Closing with agents working** asks first: *Close anyway — N agents working* or *Keep
 OverShell open*. A Windows sign-out does not ask. `"session": { "confirmCloseWithAgents":
 false }` turns the question off.
@@ -1216,7 +1222,23 @@ Every clean close archives the whole session under `sessions\` in the state root
 start after a crash archives the interrupted one first, so nothing overwrites it); the
 newest ten are kept. `session.history` (palette) lists recently closed tabs, then earlier
 sessions — *Session interrupted Fri 22:06 — 2 tabs · OpenCode ×2* — choose a tab to
-reopen it, a session to add all of its tabs next to the open ones.
+reopen it, a session to add all of its tabs next to the open ones. The preview beside the
+list shows what a row holds; on a session, Shift+Enter (`palette.openFloating`) chooses
+which of its tabs to open instead of all.
+
+**Autosaves.** Every ten minutes while the window runs, when the tabs changed since the
+last one, a copy of the session is kept under `sessions\autosaves\` in the state root —
+like a game's autosaves, for a session lost to anything at all. `session.autosaves`
+(palette, the jump list, `overshell://autosaves`, or the last row of the history) lists
+them newest first — *Autosave Mon 16:00 · this run* — with each one's tabs in the preview,
+● where an agent was running. Enter opens all its tabs next to yours, agents resumed;
+Shift+Enter chooses: *Open the 2 tabs not open now*, *Open all 8 tabs*, or one tab.
+Kept: every autosave of the last hour, one an hour for a day, one a day for a week. When a
+start finds nothing to restore although the last run did not end by your hand, the status
+bar names the autosave that has its tabs. `"session": { "autosaveMinutes": 10,
+"autosaveDays": 7 }` set the interval (`0` turns autosaves off) and how long they stay;
+`overshell://autosaves/<file name>` opens one from outside. For a set of tabs to keep by
+name, save a workspace.
 
 **Workspaces.** A workspace is a named set of tabs — profile, directory, label, group —
 kept as `workspaces\<name>.jsonc` in the configuration root, so it syncs with your
@@ -1237,7 +1259,8 @@ tab in a tear-off); the files reload live. `overshell://workspace/<name>` opens 
 ```
 
 **The taskbar jump list** (right-click the OverShell button) has *New tab*, *Reopen closed
-tab* and *Session history*, the five most recent sessions, and your workspaces.
+tab*, *Session history* and *Session autosaves*, the five most recent sessions, and your
+workspaces.
 
 **Restart with Windows.** With `"session": { "restartWithWindows": true }` OverShell asks
 Windows to start it again after a restart or sign-out, when the Windows setting
@@ -1261,7 +1284,8 @@ to the first and exits. So:
 - `overshell://new?profile=<id or name>&cwd=<path>` opens a tab;
 - `overshell://workspace/<name>` opens a workspace, `overshell://reopen` the last closed tab,
   `overshell://history` the session picker and `overshell://history/<archive>` a whole
-  archived session — the jump list uses these (§11).
+  archived session, `overshell://autosaves` and `overshell://autosaves/<autosave>` the same
+  for the autosaves — the jump list uses these (§11).
 
 ## 13. Themes and skins
 

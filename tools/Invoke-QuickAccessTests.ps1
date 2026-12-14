@@ -2,9 +2,9 @@
 .SYNOPSIS
 Runs quick-access and related regressions on isolated private Win32 desktops.
 .DESCRIPTION
-Each mode has its own TEMP, config and state. quickrestore1/quickrestore2 and
-details1/details2 share their own restart fixtures (details1 is terminated abruptly).
-Logs, WPF captures and a machine-readable summary are retained under Output.
+Each mode has its own TEMP, config and state. quickrestore1/quickrestore2, details1/details2
+and signout1/signout2 share their own restart fixtures (details1 and signout1 are terminated
+abruptly). Logs, WPF captures and a machine-readable summary are retained under Output.
 Separate invocations with distinct Output/Tag can run concurrently without taking focus.
 #>
 [CmdletBinding()]
@@ -29,13 +29,13 @@ $originalTemp = $env:TEMP
 $originalTmp = $env:TMP
 try {
     foreach ($mode in $Modes) {
-        $group = if ($mode -in @('quickrestore1', 'quickrestore2')) { 'restart' } elseif ($mode -in @('details1', 'details2')) { 'details-restart' } else { $mode }
+        $group = if ($mode -in @('quickrestore1', 'quickrestore2')) { 'restart' } elseif ($mode -in @('details1', 'details2')) { 'details-restart' } elseif ($mode -in @('signout1', 'signout2')) { 'signout-restart' } else { $mode }
         $root = Join-Path $Output $group
         $state = Join-Path $root 'state'
         $temp = Join-Path $TempRoot "$Tag-$group"
         $config = Join-Path $temp 'config'
         foreach ($directory in @($root, $config, $temp)) { [IO.Directory]::CreateDirectory($directory) | Out-Null }
-        $keep = $mode -in @('quickrestore2', 'details2')
+        $keep = $mode -in @('quickrestore2', 'details2', 'signout2')
         if (-not $keep) {
             $settings = @{ protocol = @{ register = $false }; session = @{ confirmCloseWithAgents = ($mode -eq 'resilience') }; extensions = @{ summon = @{ enabled = ($mode -eq 'summon') } }; notifications = @{ sinks = @{ sound = @{ enabled = $false }; toast = @{ enabled = $false }; palantir = @{ enabled = $false } } } }
             [IO.File]::WriteAllText((Join-Path $config 'settings.jsonc'), (ConvertTo-Json $settings -Depth 6).Replace("`r`n", "`n"))
@@ -44,7 +44,7 @@ try {
         $env:TMP = $temp
         $environment = @{ OVERSHELL_WT_SETTINGS = $fixture }
         foreach ($key in $Env.Keys) { $environment[$key] = $Env[$key] }
-        $end = if ($mode -eq 'details1') { 'kill' } else { 'close' }
+        $end = if ($mode -in @('details1', 'signout1')) { 'kill' } else { 'close' }
         & (Join-Path $PSScriptRoot 'Invoke-SelfTest.ps1') -Mode $mode -Exe $Exe -ConfigDir $config -StateDir $state -KeepState:$keep -Desktop "overshell-$Tag-$group" -Env $environment -End $end
         $passed = $LASTEXITCODE -eq 0
         $log = Join-Path $temp 'overshell-selftest.log'

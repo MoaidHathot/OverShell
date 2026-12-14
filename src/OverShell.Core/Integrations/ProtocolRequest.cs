@@ -23,6 +23,9 @@ public enum ProtocolAction
     /// <summary><c>overshell://history</c> — the session history picker; <c>overshell://history/&lt;archive stem&gt;</c> reopens that archive.</summary>
     History,
 
+    /// <summary><c>overshell://autosaves</c> — the autosave picker (§12.31); <c>overshell://autosaves/&lt;autosave stem&gt;</c> reopens that autosave's tabs.</summary>
+    Autosaves,
+
     /// <summary><c>overshell://reply/&lt;tabId&gt;?answer=approve|deny&amp;nonce=...</c> - a toast button answered a blocked agent (§12.17). The nonce is per run; without the right one the request only focuses the tab.</summary>
     Reply,
 
@@ -75,6 +78,7 @@ public sealed record ProtocolRequest(ProtocolAction Action, string? Target, IRea
             "workspace" when target is not null => new ProtocolRequest(ProtocolAction.Workspace, target, query),
             "reopen" => new ProtocolRequest(ProtocolAction.Reopen, null, query),
             "history" => new ProtocolRequest(ProtocolAction.History, target, query),
+            "autosaves" => new ProtocolRequest(ProtocolAction.Autosaves, target, query),
             "reply" when target is not null => new ProtocolRequest(ProtocolAction.Reply, target, query),
             _ => new ProtocolRequest(ProtocolAction.Show, null, query),
         };
@@ -89,6 +93,8 @@ public sealed record ProtocolRequest(ProtocolAction Action, string? Target, IRea
     public static string WorkspaceUrl(string name) => $"{Scheme}://workspace/{Uri.EscapeDataString(name)}";
 
     public static string HistoryUrl(string? archiveStem = null) => archiveStem is null ? $"{Scheme}://history" : $"{Scheme}://history/{Uri.EscapeDataString(archiveStem)}";
+
+    public static string AutosavesUrl(string? autosaveStem = null) => autosaveStem is null ? $"{Scheme}://autosaves" : $"{Scheme}://autosaves/{Uri.EscapeDataString(autosaveStem)}";
 
     public const string ReopenUrl = Scheme + "://reopen";
 

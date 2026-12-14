@@ -8,7 +8,8 @@ namespace OverShell.App;
 
 /// <summary>
 /// The taskbar jump list (DESIGN.md §12.14): right-click the taskbar button for a new tab,
-/// the last closed tab, the session history, the last few sessions and the workspaces.
+/// the last closed tab, the session history and autosaves, the last few sessions and the
+/// workspaces.
 /// Every entry starts OverShell with an <c>overshell://</c> URL; a running instance gets it
 /// handed over (§12.11), a cold start handles it once the window is up - so the list works
 /// from a pinned button with nothing running. Keyed by the process's AppUserModelID.
@@ -31,6 +32,7 @@ public partial class MainWindow
         list.JumpItems.Add(Task("New tab", "Open a tab with the default profile", ProtocolRequest.NewUrl, null));
         list.JumpItems.Add(Task("Reopen closed tab", "The most recently closed tab, agent session included", ProtocolRequest.ReopenUrl, null));
         list.JumpItems.Add(Task("Session history", "Recently closed tabs and earlier sessions", ProtocolRequest.HistoryUrl(), null));
+        list.JumpItems.Add(Task("Session autosaves", "Copies of the session every few minutes, to open again", ProtocolRequest.AutosavesUrl(), null));
 
         foreach (var session in SessionHistory.List(AppPaths.StateRoot).Where(s => s.Tabs.Count > 0).Take(JumpListSessions))
         {

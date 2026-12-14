@@ -10,7 +10,9 @@ public sealed record ArchivedSession(string Path, DateTimeOffset SavedAt, DateTi
 /// "recently closed windows" (DESIGN.md §12.13): a copy of the live file is archived when
 /// the window closes cleanly, and at start when the live file turns out to be interrupted —
 /// so a session lost to a crash is never overwritten by the run that follows it before the
-/// user had a chance to bring it back. The newest <see cref="Keep"/> are kept.
+/// user had a chance to bring it back. The newest <see cref="Keep"/> are kept. Autosaves
+/// (<see cref="SessionAutosaves"/>, §12.31) have a folder of their own below this one and are
+/// neither listed nor pruned here.
 /// </summary>
 public static class SessionHistory
 {
@@ -71,9 +73,11 @@ public static class SessionHistory
     }
 
     /// <summary>Every archive that still parses, newest first.</summary>
-    public static IReadOnlyList<ArchivedSession> List(string stateRoot)
+    public static IReadOnlyList<ArchivedSession> List(string stateRoot) => ListDirectory(Directory(stateRoot));
+
+    /// <summary>Every session file directly in <paramref name="directory"/> that still parses, newest first.</summary>
+    internal static IReadOnlyList<ArchivedSession> ListDirectory(string directory)
     {
-        var directory = Directory(stateRoot);
         if (!System.IO.Directory.Exists(directory))
         {
             return [];
@@ -92,7 +96,7 @@ public static class SessionHistory
     }
 
     /// <summary>The tabs as identity: what they run and where, not where their windows sat or when they closed.</summary>
-    private static string TabsJson(IReadOnlyList<SavedTab> tabs) =>
+    internal static string TabsJson(IReadOnlyList<SavedTab> tabs) =>
         System.Text.Json.JsonSerializer.Serialize(tabs.Select(t => new { t.ProfileId, t.WorkingDirectory, t.Label, t.SessionTitle, t.TerminalTitle, t.Group, t.Harness, t.AgentRunning, t.SessionId, t.ResumeCommand, t.Detached }), Jsonc.SerializerOptions);
 
     private static void Prune(string directory)
