@@ -80,6 +80,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _trace.Write($"profiles: {_catalog.Location.Source} via {_catalog.Location.Origin} · {_catalog.SettingsPath ?? "generated profiles"} · default {_catalog.DefaultProfile?.Name}");
         foreach (var problem in _catalog.Diagnostics) _trace.Write($"profiles: {problem}");
 
+        // Before the first tab, so a restored terminal opens in the palette's colours rather than flashing its own.
+        TerminalTab.PaletteScheme = _settings.PaletteTerminalColors ? PaletteSchemeFor(Chrome.ThemeManager.Palette) : null;
+
         InitializeComponent();
         DataContext = this;
 
@@ -1310,11 +1313,26 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // the base surface itself — otherwise the window renders flat black.
         WindowRoot.Background = active ? Brushes.Transparent : (Brush)FindResource("Surface.Base");
 
-        TitleBarSurface.Background = (Brush)FindResource(
-            active ? "Surface.ChromeTranslucent" : "Surface.Chrome");
-        _tabStrip.EdgeFadeBrush = TitleBarSurface.Background;
+        // The caption's chrome: its own background, or - while a translucent body shows through the
+        // modern active tab - a shape with that tab cut out (UpdateCaptionCut). The strip's edge
+        // fades are the chrome either way.
+        _captionChrome = (Brush)FindResource(active ? "Surface.ChromeTranslucent" : "Surface.Chrome");
+        TitleBarSurface.Background = _captionChrome;
+        _tabStrip.EdgeFadeBrush = CaptionBrush;
+        _captionCut = null;
+        UpdateCaptionCut();
         StatusBarSurface.Background = (Brush)FindResource(
             active ? "Surface.StatusTranslucent" : "Surface.Chrome");
+
+        // Side panels go glass where the style asks for it - only over a composed body, the one case
+        // in which the backdrop is extended under the whole client area; anywhere else a translucent
+        // brush would show whatever WPF left there.
+        var glassSides = composed && active && TryFindResource("Chrome.GlassSidePanels") is true;
+        LeftPanel.SetResourceReference(Panel.BackgroundProperty, glassSides ? "Surface.ChromeTranslucent" : "Surface.Chrome");
+        RightPanel.SetResourceReference(Panel.BackgroundProperty, glassSides ? "Surface.ChromeTranslucent" : "Surface.Chrome");
+
+        // The sidebar paints the panel's opaque chrome itself, as it always has, and nothing over glass.
+        _sidebar.SetResourceReference(BackgroundProperty, glassSides ? "Transparent" : "Surface.Chrome");
 
         // ClearType cannot be applied over a transparent surface; asking for it anyway
         // produces colour fringing. Be explicit rather than relying on WPF's fallback.
@@ -1340,6 +1358,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         var opacity = TerminalFactory.BodyOpacityFor(IsActive);
         TerminalBodyTint.Opacity = opacity;
+        BodyOpacity = opacity;
+
+        // An opacity change is no layout pass: the caption's cut is re-judged here (opaque, no cut).
+        UpdateCaptionCut();
+
+        // The context bar is the top of the terminal: it is as translucent as the body below it.
+        ContextTopBackground.Opacity = opacity;
         foreach (var tab in Tabs)
         {
             if (!tab.Detached && !tab.Floating)
@@ -1377,12 +1402,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             {
                 Dispatcher.BeginInvoke(() =>
                 {
-                    _trace.Write($"theme: Windows changed - {Chrome.ThemeManager.Apply(_settings)}");
-                    ApplyBackdrop();
-                    foreach (var tearOff in _tearOffs)
-                    {
-                        tearOff.ReapplyBackdrop();
-                    }
+                    // The pair's other side, or the new Windows accent; a preview in the picker stays a preview.
+                    _trace.Write("theme: Windows changed");
+                    ApplyAppearance(_previewPalette);
                 }, DispatcherPriority.Background);
             }
 

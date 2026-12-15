@@ -38,16 +38,25 @@ public partial class ViewSwitch : UserControl
     {
         Badge.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         TxtBadge.Text = count > 9 ? "9+" : count.ToString();
-        Badge.Background = (Brush)FindResource(urgent ? "State.Blocked" : "State.Done");
+        Badge.SetResourceReference(Border.BackgroundProperty, urgent ? "State.Blocked" : "State.Done");
     }
 
+    /// <summary>The current view's button takes the palette's selection; by reference, so a palette change repaints it.</summary>
     private void Highlight()
     {
         foreach (var button in new[] { BtnTerminal, BtnHerd, BtnDashboard, BtnZen })
         {
             var active = string.Equals((string)button.Tag, _current, StringComparison.OrdinalIgnoreCase);
-            button.Background = active ? (Brush)FindResource("Surface.Raised") : Brushes.Transparent;
-            button.Foreground = (Brush)FindResource(active ? "Text.Primary" : "Text.Secondary");
+            if (active)
+            {
+                button.SetResourceReference(BackgroundProperty, "Segment.Selected");
+            }
+            else
+            {
+                button.Background = Brushes.Transparent;
+            }
+
+            button.SetResourceReference(ForegroundProperty, active ? "Segment.SelectedText" : "Text.Secondary");
         }
     }
 

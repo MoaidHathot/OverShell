@@ -62,6 +62,11 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
+                    <!-- The caption's chrome with the active tab cut out, while a translucent body shows
+                         through that tab (the modern style): drawn here in place of the caption's own
+                         background, so the tab has the backdrop behind it as the terminal does. -->
+                    <Path x:Name="CaptionChrome" Grid.ColumnSpan="4" IsHitTestVisible="False" Visibility="Collapsed" />
+
                     <!-- The application icon opens the app menu, including the running version.
                          AppIcon selects the .ico frame matching the device pixels (12.25). -->
                     <Button x:Name="BtnAppMenu" Grid.Column="0"
@@ -101,10 +106,10 @@
                                    Visibility="Collapsed" />
                     </Grid>
 
-                    <chrome:ViewSwitch x:Name="ViewSwitch" Grid.Column="2" VerticalAlignment="Top" Margin="0,5,0,0" />
+                    <chrome:ViewSwitch x:Name="ViewSwitch" Grid.Column="2" VerticalAlignment="{DynamicResource ViewSwitch.VerticalAlignment}" Margin="{DynamicResource ViewSwitch.Margin}" />
 
                     <!-- caption buttons -->
-                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Top">
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="{DynamicResource CaptionButtons.VerticalAlignment}">
                         <Button Content="&#xE921;" Style="{StaticResource CaptionButton}" Click="Minimize_Click" />
                         <Button x:Name="BtnMaximize" Content="&#xE922;" Style="{StaticResource CaptionButton}" Click="Maximize_Click" />
                         <Button Content="&#xE8BB;" Style="{StaticResource CloseCaptionButton}" Click="Close_Click" />
@@ -124,14 +129,41 @@
                 <StackPanel x:Name="LeftPanel" Grid.Column="0" Orientation="Horizontal" Background="{StaticResource Surface.Chrome}" />
 
                 <Grid x:Name="MainHost" Grid.Column="1">
-                    <!-- Deliberately opaque: the text area reads as a solid panel with
-                         translucent chrome above and below, matching useAcrylicInTabRow. -->
-                    <Grid x:Name="TerminalHost"
-                          Background="{Binding ActiveTab.Background, FallbackValue={StaticResource Surface.Base}}">
-                        <!-- A composed terminal body (12.20): the host paints nothing under the terminal (WPF cannot
-                             repaint under a child HWND, so anything painted there goes stale); this ring, the
-                             views' margin wide, carries the tab's background at the body's opacity instead. -->
-                        <Border x:Name="TerminalBodyTint" IsHitTestVisible="False" Visibility="Collapsed" BorderBrush="{Binding ActiveTab.Background, FallbackValue={StaticResource Surface.Base}}" />
+                    <!-- One cell: floating terminals and toasts are added to MainHost over everything. -->
+                    <Grid x:Name="TerminalColumn">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <!-- The context bar above the terminal ("contextBar": { "placement": "top" }): the active
+                             tab's task, project, branch, agent and time. Painted with the terminal's own background
+                             (at the body's opacity when composed) so it reads as the top of the terminal, joined to
+                             the active tab above it. -->
+                        <Grid x:Name="ContextTop" Grid.Row="0" Height="36" Visibility="Collapsed">
+                            <Border x:Name="ContextTopBackground" Background="{Binding ActiveTab.Background, FallbackValue={StaticResource Surface.Base}}" />
+                            <Border BorderThickness="0,0,0,1" BorderBrush="{StaticResource Surface.Border}" Opacity="0.6" />
+                            <StackPanel Orientation="Horizontal" Margin="16,0" VerticalAlignment="Center">
+                                <ContentControl Content="{Binding ActiveTab}" ContentTemplate="{StaticResource StateDotTemplate}" Focusable="False" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding ActiveTab.DisplayLabel}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                           FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}"
+                                           Foreground="{Binding ActiveTab.Foreground, FallbackValue={StaticResource Text.Primary}}" />
+                                <TextBlock Text="{Binding ActiveTab.ContextDetail}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Small}" Opacity="0.62"
+                                           Foreground="{Binding ActiveTab.Foreground, FallbackValue={StaticResource Text.Secondary}}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Deliberately opaque: the text area reads as a solid panel with
+                             translucent chrome above and below, matching useAcrylicInTabRow. -->
+                        <Grid x:Name="TerminalHost"
+                              Grid.Row="1"
+                              Background="{Binding ActiveTab.Background, FallbackValue={StaticResource Surface.Base}}">
+                            <!-- A composed terminal body (12.20): the host paints nothing under the terminal (WPF cannot
+                                 repaint under a child HWND, so anything painted there goes stale); this ring, the
+                                 views' margin wide, carries the tab's background at the body's opacity instead. -->
+                            <Border x:Name="TerminalBodyTint" IsHitTestVisible="False" Visibility="Collapsed" BorderBrush="{Binding ActiveTab.Background, FallbackValue={StaticResource Surface.Base}}" />
+                        </Grid>
                     </Grid>
                     <chrome:DashboardView x:Name="Dashboard" Visibility="Collapsed" />
                 </Grid>
@@ -158,18 +190,18 @@
             <!-- =========================== Status bar ======================== -->
             <Border x:Name="StatusBarSurface"
                     Grid.Row="4"
-                    Height="{StaticResource Metrics.StatusBarHeight}"
+                    Height="{DynamicResource Metrics.StatusBarHeight}"
                     Background="{StaticResource Surface.Chrome}"
                     BorderBrush="{StaticResource Surface.Border}"
                     BorderThickness="0,1,0,0">
-                <Grid Margin="12,0">
+                <Grid Margin="{DynamicResource StatusBar.Padding}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel x:Name="StatusProfile" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <Border Width="6" Height="6"
                                 CornerRadius="3"
                                 Margin="0,0,8,0"
@@ -181,6 +213,30 @@
                         <TextBlock x:Name="TxtBranch"
                                    Text="{Binding ActiveTab.Branch}"
                                    Margin="10,0,0,0"
+                                   Foreground="{StaticResource Text.Disabled}"
+                                   FontFamily="{StaticResource Font.Ui}"
+                                   FontSize="{StaticResource Font.Size.Small}" />
+                    </StackPanel>
+
+                    <!-- "contextBar": { "placement": "bottom" }: the active tab's context leads the status
+                         bar, where there is room; the profile moves beside the grid size. -->
+                    <StackPanel x:Name="StatusContext" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                        <ContentControl Content="{Binding ActiveTab}" ContentTemplate="{StaticResource StateDotTemplate}" Focusable="False" Margin="-3,0,5,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="TxtContextLabel"
+                                   Text="{Binding ActiveTab.DisplayLabel}"
+                                   MaxWidth="320"
+                                   TextTrimming="CharacterEllipsis"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"
+                                   Foreground="{StaticResource Text.Primary}"
+                                   FontFamily="{StaticResource Font.Ui}"
+                                   FontSize="{StaticResource Font.Size.Small}" />
+                        <TextBlock x:Name="TxtContextDetail"
+                                   Text="{Binding ActiveTab.ContextDetail}"
+                                   MaxWidth="520"
+                                   Margin="10,0,0,0"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center"
                                    Foreground="{StaticResource Text.Disabled}"
                                    FontFamily="{StaticResource Font.Ui}"
                                    FontSize="{StaticResource Font.Size.Small}" />
@@ -238,6 +294,13 @@
                                    FontFamily="{StaticResource Font.Ui}"
                                    FontSize="{StaticResource Font.Size.Small}"
                                    MouseLeftButtonDown="Attention_Click" />
+                        <StackPanel x:Name="StatusProfileRight" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0" Visibility="Collapsed">
+                            <Border Width="6" Height="6" CornerRadius="3" Margin="0,0,7,0" Background="{Binding ActiveTab.Accent}" />
+                            <TextBlock Text="{Binding ActiveTab.Profile.Name}"
+                                       Foreground="{StaticResource Text.Secondary}"
+                                       FontFamily="{StaticResource Font.Ui}"
+                                       FontSize="{StaticResource Font.Size.Small}" />
+                        </StackPanel>
                         <TextBlock x:Name="TxtGrid"
                                    Foreground="{StaticResource Text.Disabled}"
                                    FontFamily="{StaticResource Font.Mono}"

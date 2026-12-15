@@ -35,10 +35,11 @@ binaries with Azure Artifact Signing; the Windows Terminal control binaries arri
 same way from [our fork](https://github.com/MoaidHathot/terminal), and the ConPTY binaries carry
 Microsoft's signature. `overshell version` prints the version and where it runs from.
 
-**[OverShell 0.7.6](docs/RELEASE-0.7.6.md)** brings your tabs back after a restart Windows
-forces for an update, and keeps autosaves of your session: **Session autosaves** in the
-command palette lists them with their tabs, and `Enter` brings one back. See
-[0.7.5](docs/RELEASE-0.7.5.md) for views and layouts as toggles,
+**[OverShell 0.8.0](docs/RELEASE-0.8.0.md)** has a new look and colours you choose: a modern
+style by default, twelve palettes with a picker that previews each one as you move
+(**Palette: Choose…** in the command palette), and palettes of your own in `palettes\`, applied
+while OverShell runs. See [0.7.6](docs/RELEASE-0.7.6.md) for tabs that survive a restart Windows
+forces and session autosaves, [0.7.5](docs/RELEASE-0.7.5.md) for views and layouts as toggles,
 [0.7.4](docs/RELEASE-0.7.4.md) for the Copilot tab icon and [0.7.3](docs/RELEASE-0.7.3.md)
 for the terminal engine update and the other changes since 0.6.0.
 
@@ -123,7 +124,7 @@ settings.jsonc** opens the file in your editor, written from the commented defau
 change from the palette is one line written into the file, the rest of it untouched.
 
 All files are JSONC and reload live when saved: `settings.jsonc`, `keybindings.jsonc`,
-`snippets.jsonc`, `agents\*.jsonc`, `layouts\*.jsonc`, `skins\*.xaml`. Below,
+`snippets.jsonc`, `agents\*.jsonc`, `layouts\*.jsonc`, `palettes\*.jsonc`, `skins\*.xaml`. Below,
 *the configuration directory* means that root.
 
 **User extensions** can live in your dotfiles. An entry under `extensions` can name
@@ -306,10 +307,14 @@ Shift+Enter down; the match is the terminal's selection, the others on screen ar
 `overshell://focus/<tab>` is registered for your user at start; a clicked toast (the
 Palantir recipe sets `--launch`) opens the running window on that tab. A second
 `OverShell.exe` hands its arguments to the first and exits — one window per user.
-`settings.theme` is `system` (follows Windows, live), `dark` or `light`, `settings.accent`
-the Windows accent, the palette's own or any colour; `settings.skin` names a
-`skins\<name>.xaml` ResourceDictionary that overrides theme brushes, fonts and metrics;
-colours update live on save.
+The look is `settings.style` (`modern`, the default, or `classic`, the look before styles) plus
+`settings.palette`: twelve built in (Rosé and Porcelain are the dark and light defaults), or
+your own `palettes\<name>.jsonc` (three colours make one; **Palette: Customize current…** writes
+one listing every colour), all switched live, with a picker that previews as you move.
+`settings.theme` picks the dark or light side (`system` follows Windows, live), `settings.accent`
+is the palette's own, the Windows accent or any colour, and `settings.terminalColors: "palette"`
+paints the terminals with the palette too. `settings.skin` names a `skins\<name>.xaml`
+ResourceDictionary over all of it. See the [guide's §13](docs/GUIDE.md#13-appearance-styles-palettes-and-skins).
 
 ## Views & layouts
 
@@ -424,7 +429,9 @@ watch, auto-advance), and orchestration (spawn an agent in a tab or a fresh work
 first prompt; a control API over the endpoint; `OverShell mcp` so an agent can oversee the
 herd itself), and oversight (a **herd log** of every state change as JSON lines with a picker;
 **changes while you were away** - the files an agent changed in its repository while you were
-not looking, counted on the tab and listed).
+not looking, counted on the tab and listed), and appearance (modern and classic styles, twelve
+palettes and your own in `palettes\`, live, with the terminals' colours from the palette on
+request, a context bar and a compact density).
 
 Not yet confirmed by a human: see the test card (`tools\Show-LinkTestCard.ps1`) and
 [DESIGN.md 8](DESIGN.md#8-status).

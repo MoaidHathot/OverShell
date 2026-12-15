@@ -1,32 +1,20 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- ============================ Palette ============================ -->
-    <!-- Cool neutral greys. Kept a touch blue so it reads as intentional
-         rather than "default WPF grey", and stays calm next to terminal colour. -->
+    <!-- Every colour the chrome paints with, one brush per key. These are the classic palette's
+         values, what shows for the instant before the configured palette is applied: at start
+         each brush is replaced by one whose colour is bound to a model (Chrome/SkinLoader), and
+         palettes, the accent and skins write into the models, so a change repaints live. The keys
+         are OverShell.Core.Appearance.PaletteRoles; a palette file names them surface.base etc.
+         Colours only: sizes and fonts are in Tokens.xaml and the style dictionaries. -->
 
-    <Color x:Key="Surface.BaseColor">#FF101216</Color>
-    <Color x:Key="Surface.ChromeColor">#FF171A20</Color>
-    <Color x:Key="Surface.RaisedColor">#FF1E222A</Color>
-    <Color x:Key="Surface.HoverColor">#FF262B34</Color>
-    <Color x:Key="Surface.PressedColor">#FF2E343E</Color>
-    <Color x:Key="Surface.BorderColor">#FF262A33</Color>
-
-    <Color x:Key="Text.PrimaryColor">#FFE8EAED</Color>
-    <Color x:Key="Text.SecondaryColor">#FF9AA3B0</Color>
-    <Color x:Key="Text.DisabledColor">#FF5C646F</Color>
-
-    <Color x:Key="Accent.BaseColor">#FF4C8DFF</Color>
-    <Color x:Key="Accent.MutedColor">#FF2E5FB0</Color>
-    <Color x:Key="Danger.BaseColor">#FFE5484D</Color>
-
-    <SolidColorBrush x:Key="Surface.Base" Color="{StaticResource Surface.BaseColor}" />
-    <SolidColorBrush x:Key="Surface.Chrome" Color="{StaticResource Surface.ChromeColor}" />
-    <SolidColorBrush x:Key="Surface.Raised" Color="{StaticResource Surface.RaisedColor}" />
-    <SolidColorBrush x:Key="Surface.Hover" Color="{StaticResource Surface.HoverColor}" />
-    <SolidColorBrush x:Key="Surface.Pressed" Color="{StaticResource Surface.PressedColor}" />
-    <SolidColorBrush x:Key="Surface.Border" Color="{StaticResource Surface.BorderColor}" />
+    <SolidColorBrush x:Key="Surface.Base" Color="#FF101216" />
+    <SolidColorBrush x:Key="Surface.Chrome" Color="#FF171A20" />
+    <SolidColorBrush x:Key="Surface.Raised" Color="#FF1E222A" />
+    <SolidColorBrush x:Key="Surface.Hover" Color="#FF262B34" />
+    <SolidColorBrush x:Key="Surface.Pressed" Color="#FF2E343E" />
+    <SolidColorBrush x:Key="Surface.Border" Color="#FF262A33" />
 
     <!--
       Chrome surfaces used when a system backdrop is active. Fully transparent chrome
@@ -37,58 +25,54 @@
     <SolidColorBrush x:Key="Surface.ChromeTranslucent" Color="#A6171A20" />
     <SolidColorBrush x:Key="Surface.StatusTranslucent" Color="#A6171A20" />
 
-    <SolidColorBrush x:Key="Text.Primary" Color="{StaticResource Text.PrimaryColor}" />
-    <SolidColorBrush x:Key="Text.Secondary" Color="{StaticResource Text.SecondaryColor}" />
-    <SolidColorBrush x:Key="Text.Disabled" Color="{StaticResource Text.DisabledColor}" />
+    <SolidColorBrush x:Key="Text.Primary" Color="#FFE8EAED" />
+    <SolidColorBrush x:Key="Text.Secondary" Color="#FF9AA3B0" />
+    <SolidColorBrush x:Key="Text.Disabled" Color="#FF5C646F" />
 
-    <SolidColorBrush x:Key="Accent.Base" Color="{StaticResource Accent.BaseColor}" />
+    <SolidColorBrush x:Key="Accent.Base" Color="#FF4C8DFF" />
+    <SolidColorBrush x:Key="Accent.Muted" Color="#FF2E5FB0" />
     <!-- Text or a glyph drawn on an accent-filled shape (the brand mark). -->
     <SolidColorBrush x:Key="Accent.OnAccent" Color="#FF0B1020" />
+    <SolidColorBrush x:Key="Danger.Base" Color="#FFE5484D" />
+
     <!-- Scrollbar thumbs: a translucent tint of the text colour, so they read on either theme. -->
     <SolidColorBrush x:Key="Scroll.Thumb" Color="#40FFFFFF" />
     <SolidColorBrush x:Key="Scroll.ThumbHover" Color="#70FFFFFF" />
     <SolidColorBrush x:Key="Scroll.ThumbActive" Color="#90FFFFFF" />
-    <SolidColorBrush x:Key="Accent.Muted" Color="{StaticResource Accent.MutedColor}" />
-    <SolidColorBrush x:Key="Danger.Base" Color="{StaticResource Danger.BaseColor}" />
-
-    <SolidColorBrush x:Key="Transparent" Color="Transparent" />
 
     <!-- Agent states (§12.5). Amber for "needs you" and green for "done" are the two the eye
          must separate at a glance in a strip of twelve tabs; working reuses the accent. -->
-    <Color x:Key="State.WorkingColor">#FF4C8DFF</Color>
-    <Color x:Key="State.BlockedColor">#FFF5A524</Color>
-    <Color x:Key="State.DoneColor">#FF3DD68C</Color>
-    <Color x:Key="State.ErrorColor">#FFE5484D</Color>
-    <Color x:Key="State.IdleColor">#FF6B7480</Color>
-    <Color x:Key="State.ExitedColor">#FF4A5058</Color>
+    <SolidColorBrush x:Key="State.Working" Color="#FF4C8DFF" />
+    <SolidColorBrush x:Key="State.Blocked" Color="#FFF5A524" />
+    <SolidColorBrush x:Key="State.Done" Color="#FF3DD68C" />
+    <SolidColorBrush x:Key="State.Error" Color="#FFE5484D" />
+    <SolidColorBrush x:Key="State.Idle" Color="#FF6B7480" />
+    <SolidColorBrush x:Key="State.Exited" Color="#FF4A5058" />
 
-    <SolidColorBrush x:Key="State.Working" Color="{StaticResource State.WorkingColor}" />
-    <SolidColorBrush x:Key="State.Blocked" Color="{StaticResource State.BlockedColor}" />
-    <SolidColorBrush x:Key="State.Done" Color="{StaticResource State.DoneColor}" />
-    <SolidColorBrush x:Key="State.Error" Color="{StaticResource State.ErrorColor}" />
-    <SolidColorBrush x:Key="State.Idle" Color="{StaticResource State.IdleColor}" />
-    <SolidColorBrush x:Key="State.Exited" Color="{StaticResource State.ExitedColor}" />
+    <!-- The boxes around tab hints and key names (the modern style draws hints as keycaps). -->
+    <SolidColorBrush x:Key="Keycap.Background" Color="#0DE8EAED" />
+    <SolidColorBrush x:Key="Keycap.Border" Color="#22E8EAED" />
+    <SolidColorBrush x:Key="Keycap.Text" Color="#FF9AA3B0" />
 
-    <!-- ========================== Typography =========================== -->
+    <!-- The view switch: its well, outline, and the current view's button. -->
+    <SolidColorBrush x:Key="Segment.Background" Color="#FF101216" />
+    <SolidColorBrush x:Key="Segment.Border" Color="#FF262A33" />
+    <SolidColorBrush x:Key="Segment.Selected" Color="#FF1E222A" />
+    <SolidColorBrush x:Key="Segment.SelectedText" Color="#FFE8EAED" />
 
-    <FontFamily x:Key="Font.Ui">Segoe UI Variable Text, Segoe UI</FontFamily>
-    <FontFamily x:Key="Font.Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
-    <FontFamily x:Key="Font.Mono">Cascadia Mono, Consolas</FontFamily>
+    <!-- The count of tabs needing you, drawn on the blocked or done colour. -->
+    <SolidColorBrush x:Key="Attention.Text" Color="#FF0B1020" />
 
-    <sys:Double x:Key="Font.Size.Body">12.5</sys:Double>
-    <sys:Double x:Key="Font.Size.Small">11</sys:Double>
-    <sys:Double x:Key="Font.Size.Detail">10.5</sys:Double>
-    <sys:Double x:Key="Font.Size.Icon">11</sys:Double>
+    <!-- A profile's dot hashes onto one of these (TabAccent.cs); palettes bring their own eight. -->
+    <SolidColorBrush x:Key="TabAccent.0" Color="#FF4C8DFF" />
+    <SolidColorBrush x:Key="TabAccent.1" Color="#FF3FB950" />
+    <SolidColorBrush x:Key="TabAccent.2" Color="#FFD29922" />
+    <SolidColorBrush x:Key="TabAccent.3" Color="#FFDB6D28" />
+    <SolidColorBrush x:Key="TabAccent.4" Color="#FFA371F7" />
+    <SolidColorBrush x:Key="TabAccent.5" Color="#FF39C5CF" />
+    <SolidColorBrush x:Key="TabAccent.6" Color="#FFF778BA" />
+    <SolidColorBrush x:Key="TabAccent.7" Color="#FF7EE787" />
 
-    <!-- ============================ Metrics =========================== -->
-
-    <!-- Two text rows plus clearance for the active/progress bars, including DPI rounding. -->
-    <sys:Double x:Key="Metrics.TitleBarHeight">44</sys:Double>
-    <sys:Double x:Key="Metrics.TabHeight">40</sys:Double>
-    <sys:Double x:Key="Metrics.StatusBarHeight">26</sys:Double>
-    <!-- The scrollbar beside the terminal body (the control's own). WPF's ScrollBar carries a MinWidth of the
-         system metric (17 dip), which a Width setter alone does not beat; the style sets both. -->
-    <sys:Double x:Key="Metrics.TerminalScrollBarWidth">10</sys:Double>
-    <CornerRadius x:Key="Metrics.TabCorner">6,6,0,0</CornerRadius>
+    <SolidColorBrush x:Key="Transparent" Color="Transparent" />
 
 </ResourceDictionary>

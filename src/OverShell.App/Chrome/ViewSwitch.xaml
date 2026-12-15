@@ -7,26 +7,52 @@
 
     <UserControl.Resources>
         <Style x:Key="ViewButton" TargetType="Button" BasedOn="{StaticResource ChromeIconButton}">
-            <Setter Property="Width" Value="28" />
-            <Setter Property="Height" Value="26" />
+            <Setter Property="Width" Value="{DynamicResource ViewSwitch.ButtonWidth}" />
+            <Setter Property="Height" Value="{DynamicResource ViewSwitch.ButtonHeight}" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Margin" Value="1,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="{DynamicResource ViewSwitch.ButtonRadius}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource Surface.Hover}" />
+                                <Setter Property="Foreground" Value="{StaticResource Text.Primary}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource Surface.Pressed}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </UserControl.Resources>
 
     <!-- One button per view; the current one is raised. The badge counts tabs needing you
-         and sits on the Herd button, which is where you would go to see them. -->
-    <Border Background="{StaticResource Surface.Base}" CornerRadius="7" Padding="3,2" Margin="0,0,10,0" VerticalAlignment="Center">
+         (blocked, failed, or finished unseen) and sits on the Herd button, which is where you
+         would go to see them. Its shape is the style's (Tokens.xaml), its colours the palette's. -->
+    <Border Background="{StaticResource Segment.Background}"
+            BorderBrush="{StaticResource Segment.Border}"
+            BorderThickness="{DynamicResource ViewSwitch.BorderThickness}"
+            CornerRadius="{DynamicResource ViewSwitch.CornerRadius}"
+            Padding="{DynamicResource ViewSwitch.Padding}"
+            VerticalAlignment="Center">
         <StackPanel Orientation="Horizontal">
             <Button x:Name="BtnTerminal" Style="{StaticResource ViewButton}" Content="&#xE756;" ToolTip="Terminal  (Ctrl+Shift+1)" Tag="terminal" Click="View_Click" />
             <Grid>
                 <Button x:Name="BtnHerd" Style="{StaticResource ViewButton}" Content="&#xE716;" ToolTip="Herd  (Ctrl+Shift+2)" Tag="herd" Click="View_Click" />
                 <Border x:Name="Badge"
-                        MinWidth="14" Height="14"
+                        MinWidth="{DynamicResource ViewSwitch.BadgeSize}" Height="{DynamicResource ViewSwitch.BadgeSize}"
                         Padding="3,0"
-                        CornerRadius="7"
+                        CornerRadius="8"
+                        BorderThickness="{DynamicResource ViewSwitch.BadgeRing}"
+                        BorderBrush="{StaticResource Surface.Chrome}"
                         HorizontalAlignment="Right" VerticalAlignment="Top"
-                        Margin="0,-3,-4,0"
+                        Margin="{DynamicResource ViewSwitch.BadgeMargin}"
                         Background="{StaticResource State.Blocked}"
                         IsHitTestVisible="False"
                         Visibility="Collapsed">
@@ -34,7 +60,7 @@
                                FontFamily="{StaticResource Font.Ui}"
                                FontSize="9"
                                FontWeight="Bold"
-                               Foreground="{StaticResource Accent.OnAccent}"
+                               Foreground="{StaticResource Attention.Text}"
                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
             </Grid>

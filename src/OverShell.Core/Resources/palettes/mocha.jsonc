@@ -1,0 +1,48 @@
+// Mocha - soft pastels on a deep blue-grey, after Catppuccin Mocha: a mauve accent, blue for
+// work in progress. The caption sits a shade darker than the terminal, as Catppuccin's mantle does.
+{
+  "name": "Mocha",
+  "description": "Soft pastels on deep blue-grey, Catppuccin-inspired: mauve accent, blue for work in progress",
+  "kind": "dark",
+  "colors": {
+    "surface": {
+      "base": "#1E1E2E",
+      "chrome": "#181825",
+      "chromeTranslucent": "#CC181825",
+      "statusTranslucent": "#CC181825",
+      "raised": "#2A2B3D",
+      "hover": "#313244",
+      "pressed": "#45475A",
+      "border": "#313244"
+    },
+    "text": { "primary": "#CDD6F4", "secondary": "#A6ADC8", "disabled": "#7F849C" },
+    "accent": { "base": "#CBA6F7", "onAccent": "#1E1E2E" },
+    "state": {
+      "working": "#89B4FA",
+      "blocked": "#F9E2AF",
+      "done": "#A6E3A1",
+      "error": "#F38BA8",
+      "idle": "#7F849C"
+    },
+    "keycap": { "background": "#0DCDD6F4", "border": "#26CDD6F4", "text": "#A6ADC8" },
+    "segment": { "background": "#9911111B", "selected": "accent.base@22%", "selectedText": "#F5E0DC" },
+    "attention": { "text": "#1E1E2E" }
+  },
+  "tabAccents": ["#CBA6F7", "#89B4FA", "#A6E3A1", "#F9E2AF", "#F5C2E7", "#94E2D5", "#FAB387", "#B4BEFE"],
+  "terminal": {
+    "background": "#1E1E2E",
+    "foreground": "#CDD6F4",
+    "cursorColor": "#F5E0DC",
+    "selectionBackground": "#45475A",
+    "black": "#45475A",
+    "red": "#F38BA8",
+    "green": "#A6E3A1",
+    "yellow": "#F9E2AF",
+    "blue": "#89B4FA",
+    "purple": "#CBA6F7",
+    "cyan": "#94E2D5",
+    "white": "#BAC2DE",
+    "brightBlack": "#6C7086",
+    "brightWhite": "#E6E9F8"
+  }
+}

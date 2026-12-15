@@ -1,0 +1,31 @@
+// Classic Light - the light colours OverShell had before palettes.
+{
+  "name": "Classic Light",
+  "description": "The original light greys with a blue accent",
+  "kind": "light",
+  "colors": {
+    "surface": {
+      "base": "#F6F7F9",
+      "chrome": "#ECEEF2",
+      "chromeTranslucent": "#B8ECEEF2",
+      "statusTranslucent": "#B8ECEEF2",
+      "raised": "#FFFFFF",
+      "hover": "#DFE3E9",
+      "pressed": "#D2D7DF",
+      "border": "#D3D8E0"
+    },
+    "text": { "primary": "#1A1E25", "secondary": "#4B5461", "disabled": "#8891A0" },
+    "accent": { "base": "#1F6FEB", "muted": "#9DC0FF", "onAccent": "#FFFFFF" },
+    "danger": { "base": "#D93025" },
+    "state": {
+      "blocked": "#C97A00",
+      "done": "#1A9E5C",
+      "error": "#D93025",
+      "idle": "#8891A0",
+      "exited": "#B3BAC4"
+    },
+    "scroll": { "thumb": "#40000000", "thumbHover": "#66000000", "thumbActive": "#88000000" },
+    "segment": { "background": "surface.base", "selected": "surface.raised", "selectedText": "text.primary" },
+    "attention": { "text": "#FFFFFF" }
+  }
+}

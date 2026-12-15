@@ -224,6 +224,23 @@ public sealed class EndpointSettings
 }
 
 /// <summary>
+/// The active tab's context line - task, project, branch, agent, time (§12.32): in the status
+/// bar where there is room (<c>bottom</c>, the default), or as a slim bar above the terminal (<c>top</c>).
+/// </summary>
+public sealed class ContextBarSettings
+{
+    public bool Visible { get; init; } = true;
+
+    public string Placement { get; init; } = "bottom";
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool OnTop => Visible && string.Equals(Placement, "top", StringComparison.OrdinalIgnoreCase);
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool InStatusBar => Visible && !OnTop;
+}
+
+/// <summary>
 /// <c>settings.jsonc</c>. The embedded defaults are merged with the user's file, so the
 /// user names only what changes; a broken user file falls back to defaults with the
 /// problem recorded in <see cref="Problems"/> rather than an exception.
@@ -241,11 +258,41 @@ public sealed class AppSettings
     /// <summary>A skin under <c>skins\&lt;name&gt;.xaml</c>: a ResourceDictionary overriding theme keys. Null for none.</summary>
     public string? Skin { get; init; }
 
-    /// <summary><c>system</c> (follow the Windows app theme, the default), <c>dark</c> or <c>light</c>.</summary>
+    /// <summary>Which side of a dark/light palette pair shows: <c>system</c> (follow the Windows app theme, the default), <c>dark</c> or <c>light</c>.</summary>
     public string Theme { get; init; } = "system";
 
-    /// <summary><c>system</c> (the Windows accent colour, the default), <c>palette</c> (the theme's own blue) or a <c>#RRGGBB</c> colour.</summary>
-    public string? Accent { get; init; } = "system";
+    /// <summary><c>palette</c> (the palette's own accent, the default), <c>system</c> (the Windows accent colour) or a <c>#RRGGBB</c> colour.</summary>
+    public string? Accent { get; init; } = "palette";
+
+    /// <summary>The chrome's shapes and sizes (§12.32): <c>modern</c> (the default) or <c>classic</c>, the look before palettes.</summary>
+    public string Style { get; init; } = "modern";
+
+    /// <summary>The chrome's colours: a palette name for both modes, or <c>{ "dark": ..., "light": ... }</c>. See <see cref="PaletteChoice"/>.</summary>
+    public System.Text.Json.Nodes.JsonNode? Palette { get; init; }
+
+    /// <summary>
+    /// <c>profile</c> (the default) keeps each profile's Windows Terminal colour scheme in the terminal;
+    /// <c>palette</c> paints every terminal with the palette's own scheme, so the window is one colour system.
+    /// </summary>
+    public string TerminalColors { get; init; } = "profile";
+
+    /// <summary><c>comfortable</c> (the default) or <c>compact</c>: tab, caption and status bar heights and row padding.</summary>
+    public string Density { get; init; } = "comfortable";
+
+    public ContextBarSettings ContextBar { get; init; } = new();
+
+    /// <summary>The palette for each mode, <see cref="Palette"/> read as a name or a pair.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public OverShell.Core.Appearance.PaletteSelection PaletteChoice => OverShell.Core.Appearance.PaletteSelection.From(Palette, out _);
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool ClassicStyle => string.Equals(Style, "classic", StringComparison.OrdinalIgnoreCase);
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CompactDensity => string.Equals(Density, "compact", StringComparison.OrdinalIgnoreCase);
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool PaletteTerminalColors => string.Equals(TerminalColors, "palette", StringComparison.OrdinalIgnoreCase);
     public DetectionSettings Detection { get; init; } = new();
 
     public NotificationSettings Notifications { get; init; } = new();
@@ -374,6 +421,19 @@ public sealed class AppSettings
             settings.Problems.Add("session.autosaveMinutes: expected 0 (off) or more minutes; autosaves are off");
         if (settings.Session.AutosaveDays < 1)
             settings.Problems.Add("session.autosaveDays: expected 1 or more days; keeping one day");
+        if (settings.Style?.ToLowerInvariant() is not ("modern" or "classic"))
+            settings.Problems.Add($"style: unknown value '{settings.Style}'; expected modern or classic; using modern");
+        if (settings.TerminalColors?.ToLowerInvariant() is not ("profile" or "palette"))
+            settings.Problems.Add($"terminalColors: unknown value '{settings.TerminalColors}'; expected profile or palette; using profile");
+        if (settings.Density?.ToLowerInvariant() is not ("comfortable" or "compact"))
+            settings.Problems.Add($"density: unknown value '{settings.Density}'; expected comfortable or compact; using comfortable");
+        if (settings.ContextBar.Placement?.ToLowerInvariant() is not ("bottom" or "top"))
+            settings.Problems.Add($"contextBar.placement: unknown value '{settings.ContextBar.Placement}'; expected bottom or top; using bottom");
+        if (settings.Theme?.ToLowerInvariant() is not ("system" or "dark" or "light"))
+            settings.Problems.Add($"theme: unknown value '{settings.Theme}'; expected system, dark or light; using system");
+        _ = OverShell.Core.Appearance.PaletteSelection.From(settings.Palette, out var paletteProblem);
+        if (paletteProblem is not null)
+            settings.Problems.Add(paletteProblem);
         return settings;
     }
 }

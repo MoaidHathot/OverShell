@@ -1,0 +1,54 @@
+// Ember - warm charcoal with an ember-orange accent, after Gruvbox. Work in progress is the
+// blue-teal, so the orange accent never reads as the amber of a tab that needs you.
+{
+  "name": "Ember",
+  "description": "Warm charcoal with an ember-orange accent, Gruvbox-inspired",
+  "kind": "dark",
+  "colors": {
+    "surface": {
+      "base": "#1D2021",
+      "chrome": "#282828",
+      "chromeTranslucent": "#CC282828",
+      "statusTranslucent": "#CC282828",
+      "raised": "#3C3836",
+      "hover": "#32302F",
+      "pressed": "#504945",
+      "border": "#3C3836"
+    },
+    "text": { "primary": "#EBDBB2", "secondary": "#BDAE93", "disabled": "#928374" },
+    "accent": { "base": "#FE8019", "onAccent": "#1D2021" },
+    "state": {
+      "working": "#83A598",
+      "blocked": "#FABD2F",
+      "done": "#B8BB26",
+      "error": "#FB4934",
+      "idle": "#928374"
+    },
+    "keycap": { "background": "#0DEBDBB2", "border": "#26EBDBB2", "text": "#BDAE93" },
+    "segment": { "background": "#A61D2021", "selected": "accent.base@22%", "selectedText": "#FBF1C7" },
+    "attention": { "text": "#2A1C00" }
+  },
+  "tabAccents": ["#FE8019", "#83A598", "#B8BB26", "#FABD2F", "#D3869B", "#8EC07C", "#FB4934", "#A89984"],
+  "terminal": {
+    "background": "#1D2021",
+    "foreground": "#EBDBB2",
+    "cursorColor": "#FE8019",
+    "selectionBackground": "#504945",
+    "black": "#282828",
+    "red": "#CC241D",
+    "green": "#98971A",
+    "yellow": "#D79921",
+    "blue": "#458588",
+    "purple": "#B16286",
+    "cyan": "#689D6A",
+    "white": "#A89984",
+    "brightBlack": "#928374",
+    "brightRed": "#FB4934",
+    "brightGreen": "#B8BB26",
+    "brightYellow": "#FABD2F",
+    "brightBlue": "#83A598",
+    "brightPurple": "#D3869B",
+    "brightCyan": "#8EC07C",
+    "brightWhite": "#EBDBB2"
+  }
+}

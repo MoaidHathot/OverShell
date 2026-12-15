@@ -45,6 +45,12 @@ public sealed class PaletteItem
 
     public Action? AlternateInvoke { get; init; }
 
+    /// <summary>Runs when the row becomes the selection - a live preview (the palette picker); never for a closed window.</summary>
+    public Action? Selected { get; init; }
+
+    /// <summary>Selected first when the list opens or the filter changes, if it is in the list: the current value.</summary>
+    public bool Preferred { get; init; }
+
     public Visibility DotVisibility => Dot is null ? Visibility.Collapsed : Visibility.Visible;
 
     public Visibility GlyphVisibility => Dot is null && !string.IsNullOrEmpty(Glyph) ? Visibility.Visible : Visibility.Collapsed;
@@ -74,6 +80,7 @@ public partial class PaletteWindow : Window
     private readonly DispatcherTimer _previewTimer;
     private bool _closing;
     private bool _literalQuery;
+    private PaletteItem? _selectionAnnounced;
 
     /// <summary>Set before Closed; the chosen action runs afterwards, once focus traffic has settled.</summary>
     public bool Accepted { get; private set; }
@@ -86,6 +93,14 @@ public partial class PaletteWindow : Window
     {
         if (List.SelectedItem is not PaletteItem { AlternateInvoke: { } action }) return false;
         CloseOnce(action);
+        return true;
+    }
+
+    /// <summary>What Enter does: closes and runs the selected row's action.</summary>
+    internal bool InvokeSelected()
+    {
+        if (List.SelectedItem is not PaletteItem item) return false;
+        CloseOnce(item.Invoke);
         return true;
     }
 
@@ -217,7 +232,7 @@ public partial class PaletteWindow : Window
         var items = _source(query);
         List.ItemsSource = items;
         List.SelectedItem = (selected is null ? null : items.FirstOrDefault(i => selected.PreviewTab is { } tab
-            ? ReferenceEquals(i.PreviewTab, tab) : i.Title == selected.Title)) ?? items.FirstOrDefault();
+            ? ReferenceEquals(i.PreviewTab, tab) : i.Title == selected.Title)) ?? items.FirstOrDefault(i => i.Preferred) ?? items.FirstOrDefault();
         TxtEmpty.Text = _emptyText ?? (query.CommandsMode ? "No matching command" : "No matching tab");
         TxtEmpty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         TxtPrompt.Text = _promptGlyph ?? (query.CommandsMode ? "\uE756" : "\uE721"); // command prompt / search
@@ -238,6 +253,15 @@ public partial class PaletteWindow : Window
     {
         if (_closing) return;
         var selected = List.SelectedItem as PaletteItem;
+
+        // Once per row that becomes the selection: a refresh both changes the selection and
+        // updates the preview, and the text preview's timer calls back here as well.
+        if (!ReferenceEquals(selected, _selectionAnnounced))
+        {
+            _selectionAnnounced = selected;
+            selected?.Selected?.Invoke();
+        }
+
         TerminalPreview.Tab = selected?.PreviewTab;
         TerminalPreview.Visibility = selected?.PreviewTab is not null ? Visibility.Visible : Visibility.Collapsed;
         if (selected is { PreviewTab: null, Preview: { } preview })

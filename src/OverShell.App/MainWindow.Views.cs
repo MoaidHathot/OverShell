@@ -20,9 +20,6 @@ namespace OverShell.App;
 /// </summary>
 public partial class MainWindow
 {
-    private const double CaptionWithTabs = 44;
-    private const double CaptionSlim = 38;
-
     /// <summary>The caption's application icon, in DIPs: the small-icon size, as a system caption draws it.</summary>
     private const double CaptionIconDip = 16;
 
@@ -38,7 +35,9 @@ public partial class MainWindow
 
     /// <summary>Views shown before the current one, most recent first, each once: where a view's command, run again, returns.</summary>
     private readonly List<string> _viewHistory = [];
-    private double _captionHeight = CaptionWithTabs;
+
+    // The style's caption heights (Metrics.CaptionHeight, Metrics.CaptionSlimHeight) replace it before the first layout.
+    private double _captionHeight = 44;
     private bool _statusVisible = true;
 
     /// <summary>Height of the caption bar: tall when it carries the tab strip, slim otherwise.</summary>
@@ -97,7 +96,7 @@ public partial class MainWindow
         _tabStrip.Tabs = Tabs;
         _tabStrip.TabSelected += tab => ActiveTab = tab;
         _tabStrip.OverflowRequested += ShowTabOverflowMenu;
-        _tabStrip.EdgeFadeBrush = TitleBarSurface.Background;
+        _tabStrip.EdgeFadeBrush = CaptionBrush;
         _tabStrip.TabCloseRequested += CloseTab;
         _tabStrip.TabMenuRequested += ShowTabMenu;
         _tabStrip.NewTabRequested += () => NewTab(_catalog.DefaultProfile);
@@ -106,6 +105,8 @@ public partial class MainWindow
 
         _sidebar.TabSelected += tab => ActiveTab = tab;
         _sidebar.TabMenuRequested += ShowTabMenu;
+        _sidebar.SendRequested += () => _commands.TryExecute("prompt.toggle");
+        _sidebar.SetSendHint(HintFor("prompt.toggle"));
 
         Dashboard.Tabs = Tabs;
         Dashboard.PreviewSettings = _settings.Dashboard;
@@ -120,6 +121,10 @@ public partial class MainWindow
         }
 
         RegisterViewCommands();
+        RegisterAppearanceCommands();
+
+        // The caption's cut follows the active tab wherever layout moves it (UpdateCaptionCut).
+        LayoutUpdated += (_, _) => UpdateCaptionCut();
     }
 
     private GitStatusService CreateGitStatus()
@@ -175,7 +180,7 @@ public partial class MainWindow
         }
 
         _commands.Register("view.toggle", "View: toggle last two", "View", () => ApplyView(_previousViewId), description: "Switch between the current view and the one before it");
-        _commands.Register("settings.reload", "Reload configuration", "Settings", () => ReloadConfiguration(all: true), description: "settings.jsonc, imported profiles, keybindings.jsonc, snippets.jsonc, agents\\, layouts\\, skins\\, workspaces\\");
+        _commands.Register("settings.reload", "Reload configuration", "Settings", () => ReloadConfiguration(all: true), description: "settings.jsonc, imported profiles, keybindings.jsonc, snippets.jsonc, agents\\, layouts\\, skins\\, palettes\\, workspaces\\");
 
         RegisterLayoutCommands();
     }
@@ -350,13 +355,14 @@ public partial class MainWindow
 
         // Tabs.
         _tabStrip.Mode = layout.Tabs.EffectiveStyle;
+        _tabStrip.IsInCaption = layout.Tabs.Placement == TabsPlacement.Top;
         _tabStrip.Visibility = layout.Tabs.Placement == TabsPlacement.Hidden ? Visibility.Collapsed : Visibility.Visible;
         _tabStrip.Width = double.NaN;
         switch (layout.Tabs.Placement)
         {
             case TabsPlacement.Top:
                 CaptionTabsHost.Content = _tabStrip;
-                _tabStrip.EdgeFadeBrush = TitleBarSurface.Background;
+                _tabStrip.EdgeFadeBrush = CaptionBrush;
                 break;
             case TabsPlacement.Bottom:
                 BottomTabsHost.Content = _tabStrip;
@@ -370,7 +376,7 @@ public partial class MainWindow
         }
 
         BottomBar.Visibility = layout.Tabs.Placement == TabsPlacement.Bottom ? Visibility.Visible : Visibility.Collapsed;
-        CaptionHeight = layout.TabsInCaption ? CaptionWithTabs : CaptionSlim;
+        UpdateCaptionHeight();
         TxtCaptionTitle.Visibility = layout.TabsInCaption ? Visibility.Collapsed : Visibility.Visible;
         TxtCaptionTitle.Text = ActiveTab is { } active ? active.Title : "OverShell";
 
@@ -388,6 +394,9 @@ public partial class MainWindow
         // Status bar.
         _statusVisible = layout.Status.Visible;
         StatusBarSurface.Visibility = _statusVisible ? Visibility.Visible : Visibility.Collapsed;
+
+        // Tabs, sidebar and status bar sit as the layout says; the context bar follows them.
+        ApplyContextBar();
 
         // The backdrop bands follow the caption and status heights.
         if (IsLoaded)
@@ -436,6 +445,7 @@ public partial class MainWindow
         // Their rendering and grid remain independent of card dimensions.
         TerminalHost.Visibility = dashboard ? Visibility.Hidden : Visibility.Visible;
         Dashboard.Visibility = dashboard ? Visibility.Visible : Visibility.Collapsed;
+        ApplyContextBar();
 
         foreach (var tab in Tabs)
         {
@@ -535,16 +545,24 @@ public partial class MainWindow
         var agents = paths.Any(p => p.StartsWith(AppPaths.AgentsDir, StringComparison.OrdinalIgnoreCase));
         var layouts = paths.Any(p => p.StartsWith(AppPaths.LayoutsDir, StringComparison.OrdinalIgnoreCase));
         var skins = paths.Any(p => p.StartsWith(AppPaths.SkinsDir, StringComparison.OrdinalIgnoreCase));
+        var palettes = paths.Any(p => p.StartsWith(AppPaths.PalettesDir, StringComparison.OrdinalIgnoreCase));
         var workspaces = paths.Any(p => p.StartsWith(AppPaths.WorkspacesDir, StringComparison.OrdinalIgnoreCase));
         var snippets = paths.Any(p => string.Equals(p, AppPaths.SnippetsFile, StringComparison.OrdinalIgnoreCase));
 
-        ReloadConfiguration(all: false, settings, keys, agents, layouts, skins, snippets, workspaces);
+        ReloadConfiguration(all: false, settings, keys, agents, layouts, skins, snippets, workspaces, palettes);
     }
 
     /// <summary>Reloads configuration files and re-applies them to the running window.</summary>
-    internal void ReloadConfiguration(bool all, bool settings = false, bool keybindings = false, bool agents = false, bool layouts = false, bool skins = false, bool snippets = false, bool workspaces = false)
+    internal void ReloadConfiguration(bool all, bool settings = false, bool keybindings = false, bool agents = false, bool layouts = false, bool skins = false, bool snippets = false, bool workspaces = false, bool palettes = false)
     {
         var parts = new List<string>();
+
+        if (all || palettes)
+        {
+            ThemeManager.LoadCatalog();
+            RegisterPaletteCommands();
+            parts.Add($"palettes ({ThemeManager.Catalog.All.Count}{(ThemeManager.Catalog.Problems.Count > 0 ? $", {ThemeManager.Catalog.Problems.Count} problem(s)" : string.Empty)})");
+        }
 
         if (all || workspaces)
         {
@@ -669,18 +687,11 @@ public partial class MainWindow
             parts.Add($"settings{(_settings.Problems.Count > 0 ? $" ({_settings.Problems.Count} problem(s))" : string.Empty)}");
         }
 
-        if (all || settings || skins)
+        if (all || settings || skins || palettes)
         {
-            _trace.Write($"theme: {ThemeManager.Apply(_settings)}");
-            ApplySkinFromSettings();
-            if (IsLoaded)
-            {
-                ApplyBackdrop();
-                foreach (var tearOff in _tearOffs)
-                {
-                    tearOff.ReapplyBackdrop();
-                }
-            }
+            // Style, palette, accent, skin, terminal colours, context bar - one path for all of them.
+            // A preview open in the picker stays previewed; the picker settles it when it closes.
+            ApplyAppearance(_previewPalette);
             if (skins && !settings)
             {
                 parts.Add($"skin{(_settings.Skin is null ? string.Empty : $" '{_settings.Skin}'")}");
@@ -691,8 +702,6 @@ public partial class MainWindow
         {
             ApplyView(_viewId);
         }
-        if (all || settings || skins)
-            foreach (var panel in FloatingPanels) panel.ApplyAppearance();
 
         if (all || settings || keybindings || agents)
         {
@@ -705,9 +714,15 @@ public partial class MainWindow
             _shell?.RaiseSettingsChanged();
         }
 
-        foreach (var problem in _settings.Problems.Concat(_keybindings.Problems).Concat(_rules.Problems).Concat(_layouts.Problems))
+        foreach (var problem in _settings.Problems.Concat(_keybindings.Problems).Concat(_rules.Problems).Concat(_layouts.Problems).Concat(ThemeManager.Catalog.Problems))
         {
             _trace.Write($"reload: {problem}");
+        }
+
+        if (palettes && ThemeManager.Catalog.Problems.Count > 0)
+        {
+            // A palette file being edited is the likeliest place for a typo; say it where it is seen.
+            parts.Add($"first problem: {ThemeManager.Catalog.Problems[0]}");
         }
 
         if (parts.Count > 0)

@@ -1,0 +1,48 @@
+// Evergreen - green-grey forest shades with a moss accent, after Everforest. Work in progress is
+// teal and done is mint, so neither is mistaken for the moss of the accent.
+{
+  "name": "Evergreen",
+  "description": "Green-grey forest shades with a moss accent, Everforest-inspired",
+  "kind": "dark",
+  "colors": {
+    "surface": {
+      "base": "#2D353B",
+      "chrome": "#232A2E",
+      "chromeTranslucent": "#CC232A2E",
+      "statusTranslucent": "#CC232A2E",
+      "raised": "#343F44",
+      "hover": "#3D484D",
+      "pressed": "#475258",
+      "border": "#343F44"
+    },
+    "text": { "primary": "#D3C6AA", "secondary": "#9DA9A0", "disabled": "#7A8478" },
+    "accent": { "base": "#A7C080", "onAccent": "#232A2E" },
+    "state": {
+      "working": "#7FBBB3",
+      "blocked": "#DBBC7F",
+      "done": "#8FD19E",
+      "error": "#E67E80",
+      "idle": "#7A8478"
+    },
+    "keycap": { "background": "#0DD3C6AA", "border": "#26D3C6AA", "text": "#9DA9A0" },
+    "segment": { "background": "#A61E2326", "selected": "accent.base@22%", "selectedText": "#E5DCC5" },
+    "attention": { "text": "#2A2210" }
+  },
+  "tabAccents": ["#A7C080", "#7FBBB3", "#DBBC7F", "#E69875", "#D699B6", "#83C092", "#E67E80", "#9DA9A0"],
+  "terminal": {
+    "background": "#2D353B",
+    "foreground": "#D3C6AA",
+    "cursorColor": "#A7C080",
+    "selectionBackground": "#475258",
+    "black": "#475258",
+    "red": "#E67E80",
+    "green": "#A7C080",
+    "yellow": "#DBBC7F",
+    "blue": "#7FBBB3",
+    "purple": "#D699B6",
+    "cyan": "#83C092",
+    "white": "#D3C6AA",
+    "brightBlack": "#859289",
+    "brightWhite": "#ECE3CC"
+  }
+}

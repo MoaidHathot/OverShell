@@ -21,7 +21,7 @@ Contents
 10. [The prompt bar and snippets](#10-the-prompt-bar-and-snippets)
 11. [Sessions: restore, resume and history](#11-sessions-restore-resume-and-history)
 12. [`overshell://` and toast clicks](#12-overshell-and-toast-clicks)
-13. [Themes and skins](#13-themes-and-skins)
+13. [Appearance: styles, palettes and skins](#13-appearance-styles-palettes-and-skins)
 14. [Command line](#14-command-line)
 15. [Diagnostics and troubleshooting](#15-diagnostics-and-troubleshooting)
 
@@ -51,8 +51,8 @@ The details are selectable, and **Copy details** copies them together. **Esc** o
 
 `dnx OverShell -- version` reports the package DNX selects. A new launch hands off to
 an existing OverShell window, so close the running instance before starting an update.
-For an exact local-feed version, use `dnx OverShell@0.7.6`; see the
-[upgrade instructions](RELEASE-0.7.6.md#upgrade).
+For an exact local-feed version, use `dnx OverShell@0.8.0`; see the
+[upgrade instructions](RELEASE-0.8.0.md#upgrade).
 If DNX still selects an older cached package, use
 `dnx OverShell --no-http-cache -- version` to refresh and inspect the resolution.
 
@@ -109,7 +109,8 @@ applies the way a hand edit does, live. Files under the configuration root:
 | `snippets.jsonc` | Reusable prompts ([§10](#10-the-prompt-bar-and-snippets)) |
 | `agents\*.jsonc` | Per-harness detection rules ([§7](#7-agents-what-overshell-sees-and-how)) |
 | `layouts\*.jsonc` | Chrome arrangements ([§6](#6-views-and-layouts)) |
-| `skins\*.xaml` | Colour overrides on top of the theme ([§13](#13-themes-and-skins)) |
+| `palettes\*.jsonc` | Colour palettes of your own, or your versions of the built-ins ([§13](#13-appearance-styles-palettes-and-skins)) |
+| `skins\*.xaml` | XAML overrides over the style and palette ([§13](#13-appearance-styles-palettes-and-skins)) |
 | `workspaces\*.jsonc` | Named sets of tabs to open together ([§11](#11-sessions-restore-resume-and-history)) |
 
 **Every one of them reloads live** when saved (a 400 ms debounce lets editors finish
@@ -150,11 +151,17 @@ init` gives you the full default file, commented, as a starting point.
     "zen":       { "layout": "zen",       "content": "terminal",  "title": "Zen" }
   },
 
-  // Chrome palette and accent (§13): system follows Windows, live.
+  // The look (§13), all live: shapes and sizes, the colours (a pair "theme" picks from, or one
+  // name), the accent, the terminals' colours, density and the active tab's context line.
+  "style": "modern",                 // modern | classic
+  "palette": { "dark": "rose", "light": "porcelain" },
   "theme": "system",                 // system | dark | light
-  "accent": "system",                // system | palette | "#RRGGBB"
+  "accent": "palette",               // palette | system | "#RRGGBB"
+  "terminalColors": "profile",       // profile (each profile's scheme) | palette
+  "density": "comfortable",          // comfortable | compact
+  "contextBar": { "visible": true, "placement": "bottom" },   // bottom | top
 
-  // A ResourceDictionary under skins\<name>.xaml overriding theme keys; null for none.
+  // A ResourceDictionary under skins\<name>.xaml over all of the above; null for none.
   "skin": null,
 
   "detection": {
@@ -1287,21 +1294,186 @@ to the first and exits. So:
   archived session, `overshell://autosaves` and `overshell://autosaves/<autosave>` the same
   for the autosaves — the jump list uses these (§11).
 
-## 13. Themes and skins
+## 13. Appearance: styles, palettes and skins
 
-`"theme": "system" | "dark" | "light"` picks the chrome palette; `system` (default) follows the
-Windows *Choose your mode* setting and changes live when it does. `"accent": "system" |
-"palette" | "#RRGGBB"` picks the accent — `system` (default) is the Windows accent colour in
-the variant that suits the theme, `palette` the theme's own blue, or any colour. The
-terminal body keeps its colour scheme either way; the theme is the chrome around it, the
-tear-off windows included.
+The look has four parts, all in `settings.jsonc` and all applied live: the **style** (shapes and
+sizes), the **palette** (colours), the **density**, and an optional **skin** over everything.
+They stack in that order (style, density, palette with its accent, then the skin), so a skin
+still has the last word. The defaults:
 
-`"skin": "mine"` loads `skins\mine.xaml`, a WPF `ResourceDictionary` whose keys override
-the theme's — brushes (`Surface.Chrome`, `Surface.Base`, `Accent.Base`, `Text.Primary`,
-`State.Blocked`, `State.Done`, …), fonts (`Font.Ui`, `Font.Mono`), metrics
-(`Metrics.TabHeight`, `Metrics.StatusBarHeight`). It is applied before the first window,
-so everything picks it up; when you save it later, **colours** update live, fonts and
-metrics at the next start. Skins are your own files and are trusted like configuration.
+```jsonc
+"style": "modern",                                    // modern | classic
+"palette": { "dark": "rose", "light": "porcelain" },  // a pair "theme" picks from, or one name
+"theme": "system",                                    // system (follow Windows) | dark | light
+"accent": "palette",                                  // palette | system | "#RRGGBB"
+"terminalColors": "profile",                          // profile | palette
+"density": "comfortable",                             // comfortable | compact
+"contextBar": { "visible": true, "placement": "bottom" },   // bottom | top
+"skin": null
+```
+
+The commands are under **Appearance** in the palette, and each setting is also in the settings
+picker (**Setting: Style**, **Setting: Palette in dark mode**, …).
+
+### Styles
+
+**modern** (the default) has rounded tabs with each tab's key hint as a keycap under its state
+dot. The active tab joins the terminal below it: it is filled with the terminal's own background
+(at the body's opacity) and curves into it with concave corners. The caption shows the logo and
+a compact view switch with the count of tabs needing you on Herd. The Herd sidebar has
+small-capital project groups and a *Send to agents…* box that opens the prompt bar. With a
+translucent body, the side panels are glass. Caption 48, tabs 40 (the active one 44), status bar 28.
+
+**classic** is the tab strip, sidebar and sizes as they were before styles: caption 44, tabs
+40, status bar 26. With `"palette": { "dark": "classic", "light": "classic-light" }`,
+`"accent": "system"` and `"contextBar": { "visible": false }`, the window looks exactly as it
+did.
+
+Commands: **Style: Modern**, **Style: Classic**, **Style: Switch between modern and classic**.
+
+### Palettes
+
+| Palette | Kind | |
+|---|---|---|
+| `rose` | dark | Warm aubergine, Rosé Pine-inspired: rose accent, lavender for work in progress. The dark default |
+| `indigo-dusk` | dark | Deep indigo-navy with a periwinkle accent |
+| `graphite` | dark | Monochrome charcoal: only an agent's state adds colour |
+| `frost` | dark | Calm Nord-inspired slate with a frost-cyan accent; lower contrast |
+| `porcelain` | light | Warm paper-white with a cobalt accent. The light default |
+| `mocha` | dark | Soft pastels on deep blue-grey, Catppuccin-inspired: mauve accent |
+| `evergreen` | dark | Green-grey forest shades with a moss accent, Everforest-inspired |
+| `ember` | dark | Warm charcoal with an ember-orange accent, Gruvbox-inspired |
+| `solstice` | light | Sunlit parchment with a deep teal accent, Solarized-inspired |
+| `sakura` | light | Cherry-blossom white with a raspberry accent and plum ink |
+| `classic` | dark | The colours before palettes: cool greys, blue accent |
+| `classic-light` | light | The light colours before palettes |
+
+In every palette amber means *needs you* and green means *done*. Where a palette's accent is
+orange or green, work in progress takes another colour, so the two never blur. Every built-in
+is checked for contrast: text at 7:1 and, the classic pair aside (they keep the earlier colours
+exactly), the states at 3:1 on the chrome.
+
+`"palette"` is one name for both modes (`"palette": "graphite"`) or a pair that `"theme"`
+picks from; `system` follows Windows' *Choose your mode*, live. The palette's own kind decides
+the window frame and the backdrop's tint, so a light palette chosen as the dark side shows light.
+
+**Palette: Choose…** lists every palette and previews each on the whole window as you move.
+Enter keeps it: it is written to `settings.jsonc` as the side of the pair on screen, or as the
+one name if that is how the file has it. Esc or clicking away goes back. **Palette: Next** and
+**Palette: Previous** step through them, and each palette is a command of its own
+(**Palette: Mocha**). `OverShell palettes list` shows them all and which one is showing.
+
+`"accent"`: `palette` (the default) is the palette's own; `system` is the Windows accent colour,
+in the variant that reads on the palette; or any `"#RRGGBB"`. An accent from settings replaces
+the accent and the colours that are the accent in another form (text on it, the colour of work
+in progress); the rest of the palette stays.
+
+### Your own palettes
+
+Palettes of yours go in `palettes\` beside `settings.jsonc` (`OverShell palettes path`), one
+`.jsonc` each; the file name is the palette's id. They are read while OverShell runs: a new file
+becomes a palette and a command at once, and saving one repaints the window. There is no restart
+and no rebuild. Three ways to start one:
+
+- **Palette: Customize current…** writes `palettes\<current>.jsonc` and opens it. It is the
+  current palette's replacement, every colour listed at its value and commented out. Uncomment
+  a line, change it, save.
+- `OverShell palettes new "My Rose" --from rose` writes `palettes\my-rose.jsonc`, a palette
+  of its own starting from Rosé, laid out the same way.
+- By hand. Three colours make a whole palette; everything else is derived from them:
+
+  ```jsonc
+  // palettes\dusk.jsonc
+  { "colors": { "background": "#1B1D2A", "foreground": "#E6E6F0", "accent": "#FF9E64" } }
+  ```
+
+A palette file in full:
+
+```jsonc
+{
+  "extends": "rose",           // start from another palette, built in or yours; optional
+  "name": "My Rose",           // shown in the pickers; default: from the file name
+  "description": "Rosé, bluer",
+  "kind": "dark",              // dark | light; default: decided by the background
+  "colors": {
+    "surface": { "base": "#191724", "chrome": "#1F1D2E" },  // nested...
+    "accent.base": "#9CCFD8",                               // ...or dotted, alike
+    "segment.selected": "accent.base@20%",                  // another colour, at an opacity
+    "surface.raised": null                                  // back to the derived colour
+  },
+  "tabAccents": ["#EBBCBA", "#C4A7E7", "#9CCFD8"],          // the profiles' dots; fewer than 8 repeat
+  "terminal": { "background": "#191724", "foreground": "#E0DEF4", "red": "#EB6F92" }
+}
+```
+
+- Colours are `#RRGGBB` or `#AARRGGBB`, alpha **first** as in XAML (not CSS's `#RRGGBBAA`).
+- `background`, `foreground` (or `text`) and `accent` are short for `surface.base`,
+  `text.primary` and `accent.base`.
+- What a file leaves out is derived from the background, the text and the accent, in the
+  classic palette's proportions, so a palette stays whole when OverShell grows a colour.
+- A file named like a built-in replaces it wherever that name is used. `"extends"` with its own
+  name starts from the original: `palettes\frost.jsonc` with
+  `{ "extends": "frost", "colors": { "accent": "#FF8FAB" } }` is Frost with a pink accent.
+- `"terminal"` is a Windows Terminal colour scheme (`background`, `foreground`, `cursorColor`,
+  `selectionBackground`, `black` … `brightWhite`; `magenta` works for `purple`) or the name of
+  a scheme you have installed: `"terminal": "One Half Dark"`. Without it, the terminal's colours
+  come from the palette: red is its error colour, green done, yellow blocked, blue the accent.
+- Mistakes are reported, never fatal: an unknown colour name (with a suggestion), a value that
+  is not a colour, references in a loop, a file that does not parse. They show in the status bar
+  when the file is saved and in `OverShell palettes list`. The rest of the file still applies, a
+  file that does not parse is left out, and a palette name in settings that does not exist falls
+  back to Rosé or Porcelain, with the reason in the status bar.
+
+The colours a palette sets (the same keys a skin overrides, written `Surface.Base` there):
+
+| Colour | Paints |
+|---|---|
+| `surface.base` | the window behind everything; the backdrop's tint when it is off |
+| `surface.chrome` | caption bar, side panels and status bar without a backdrop |
+| `surface.chromeTranslucent`, `surface.statusTranslucent` | the same over the acrylic or mica backdrop |
+| `surface.raised` | selected rows, cards, menus and pickers |
+| `surface.hover`, `surface.pressed` | under the pointer; a pressed button |
+| `surface.border` | hairlines between regions |
+| `text.primary`, `text.secondary`, `text.disabled` | labels; secondary labels and idle icons; quiet text (details, ages) |
+| `accent.base`, `accent.muted`, `accent.onAccent` | selection, the active tab's line, focus; a pressed accent; text on the accent |
+| `danger.base` | the close button under the pointer |
+| `state.working`, `state.blocked`, `state.done`, `state.error`, `state.idle`, `state.exited` | an agent's state |
+| `scroll.thumb`, `scroll.thumbHover`, `scroll.thumbActive` | the terminal's scroll bar |
+| `keycap.background`, `keycap.border`, `keycap.text` | the boxes around tab hints and key names |
+| `segment.background`, `segment.border`, `segment.selected`, `segment.selectedText` | the view switch |
+| `attention.text` | the count on the Herd button, drawn on the state colour |
+
+### Terminal colours
+
+`"terminalColors": "profile"` (the default) keeps each terminal in its profile's Windows Terminal
+colour scheme. `"palette"` paints every terminal with the palette's scheme, live, so the window
+is one colour system; switching back gives each terminal its own scheme again. The active tab
+and the margin around the terminal follow whichever scheme is in force. Command: **Terminal
+colours: Switch between the palette's and each profile's**.
+
+### The context bar
+
+The active tab at a glance: its state, its name, then project, branch, agent and the time since
+it last moved. `"placement": "bottom"` (the default) puts it at the start of the status bar and
+moves the profile to the right; `"top"` makes it a slim bar above the terminal in the
+terminal's own colours (not over the dashboard, which has no single terminal);
+`"visible": false` hides it. Commands: **Context bar: Show or hide**, **Context bar: Move
+between the status bar and the top**.
+
+### Density
+
+`"density": "compact"` shortens the caption (42), the tabs (34) and the status bar (24) and
+tightens the sidebar's rows, with either style. Command: **Density: Switch between comfortable
+and compact**.
+
+### Skins
+
+`"skin": "mine"` loads `skins\mine.xaml`, a WPF `ResourceDictionary` over all of the above, for
+what a palette cannot say. Colours (any key from the table above, written `Surface.Chrome`,
+`Accent.Base`, `State.Blocked`, …, and `TabAccent.0` to `TabAccent.7`) update live when you
+save it; fonts (`Font.Ui`, `Font.Mono`, `Font.Size.Body`, …) and sizes (`Metrics.CaptionHeight`,
+`Metrics.TabHeight`, `Metrics.StatusBarHeight`, `Tab.MinWidth`, `Tab.MaxWidth`, …) apply at the
+next start. Skins are your own files and are trusted like configuration.
 
 ```xml
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -1310,6 +1482,14 @@ metrics at the next start. Skins are your own files and are trusted like configu
   <SolidColorBrush x:Key="Surface.Chrome" Color="#FF14171C" />
 </ResourceDictionary>
 ```
+
+A skin can replace the templates too: `TabStrip.StripTemplate`, `TabStrip.ListTemplate`,
+`TabStrip.RailTemplate`, `TabStrip.StripGroupStyle`, `TabStrip.ListGroupStyle` and
+`Herd.GroupTemplate` (start from `Theme\Style.Modern.xaml` in the source). Templates carry no
+code: the strip handles clicks, drags and menus whatever the template, and a close button is
+`Command="{x:Static chrome:TabStrip.CloseTabCommand}" CommandParameter="{Binding}"`. Keep the
+part names `TabRoot`, `TabLabel`, `TabDetail` and `TabHint`, which OverShell's own checks look
+for. Templates are taken when the window starts or the style changes.
 
 ### A translucent terminal body
 
@@ -1350,6 +1530,9 @@ OverShell                                   # the window (a second start hands o
 OverShell --fresh                           # the window without the last session (kept in the history)
 OverShell overshell://focus/<tabId>         # same, with a request for the running window
 OverShell settings path|init|open
+OverShell palettes list                     # every palette, built in and yours, and which one shows
+OverShell palettes new <name> [--from <id>] # palettes\<name>.jsonc to edit, every colour listed (§13)
+OverShell palettes path|open                # where your palettes go
 OverShell integrations status
 OverShell integrations install   <opencode|copilot|claude|codex|shell|all>
 OverShell integrations uninstall <opencode|copilot|claude|codex|shell|all>

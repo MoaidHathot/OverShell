@@ -1,35 +1,19 @@
+using System.Windows;
 using System.Windows.Media;
+using OverShell.Core.Appearance;
 
 namespace OverShell.App;
 
 /// <summary>
-/// Deterministic accent colour per profile, so a given profile always gets the same
-/// dot colour across restarts and tabs are told apart at a glance.
+/// Deterministic accent colour per profile, so a given profile always gets the same dot
+/// colour across restarts and tabs are told apart at a glance. The colour is one of the
+/// palette's eight tab colours (<c>TabAccent.0</c>..<c>TabAccent.7</c>), the brush shared
+/// application-wide, so a palette change repaints every dot at once.
 /// </summary>
 public static class TabAccent
 {
-    private static readonly string[] Palette =
-    [
-        "#4C8DFF", "#3FB950", "#D29922", "#DB6D28",
-        "#A371F7", "#39C5CF", "#F778BA", "#7EE787",
-    ];
-
-    private static readonly Dictionary<string, Brush> Cache = [];
-
-    public static Brush For(string key)
-    {
-        lock (Cache)
-        {
-            if (Cache.TryGetValue(key, out var cached))
-            {
-                return cached;
-            }
-
-            var brush = TerminalThemeMapper.ToBrush(Palette[StableIndex(key, Palette.Length)]);
-            Cache[key] = brush;
-            return brush;
-        }
-    }
+    public static Brush For(string key) =>
+        (Brush)Application.Current.FindResource(PaletteRoles.TabAccentKey(StableIndex(key, PaletteRoles.TabAccentCount)));
 
     /// <summary>FNV-1a — stable across processes, unlike string.GetHashCode.</summary>
     private static int StableIndex(string key, int modulo)

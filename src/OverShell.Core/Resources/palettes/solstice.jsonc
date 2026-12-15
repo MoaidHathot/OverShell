@@ -1,0 +1,48 @@
+// Solstice - sunlit parchment with a deep teal accent, after Solarized Light. Its text is darkened
+// from Solarized's grey-blue to the deep teal-navy so it reads at 7:1, and the states are deepened
+// to stand out on parchment.
+{
+  "name": "Solstice",
+  "description": "Sunlit parchment with a deep teal accent, Solarized-inspired",
+  "kind": "light",
+  "colors": {
+    "surface": {
+      "base": "#FDF6E3",
+      "chrome": "#F3ECD8",
+      "chromeTranslucent": "#C7F3ECD8",
+      "statusTranslucent": "#C7F3ECD8",
+      "raised": "#FFFBF0",
+      "hover": "#EAE2CC",
+      "pressed": "#DFD6BE",
+      "border": "#DDD4BC"
+    },
+    "text": { "primary": "#073642", "secondary": "#4D626A", "disabled": "#7A8B8E" },
+    "accent": { "base": "#1A7F78", "onAccent": "#FFFFFF" },
+    "state": {
+      "blocked": "#9A6500",
+      "done": "#5F7A00",
+      "error": "#C9302C",
+      "idle": "#93A1A1"
+    },
+    "keycap": { "background": "#FFFBF0", "border": "#33073642", "text": "#4D626A" },
+    "segment": { "background": "#0D073642", "selected": "#FFFBF0", "selectedText": "#073642" },
+    "attention": { "text": "#FFFFFF" }
+  },
+  "tabAccents": ["#1A7F78", "#268BD2", "#859900", "#B58900", "#6C71C4", "#D33682", "#CB4B16", "#657B83"],
+  "terminal": {
+    "background": "#FDF6E3",
+    "foreground": "#284B54",
+    "cursorColor": "#1A7F78",
+    "selectionBackground": "#E6DDC3",
+    "black": "#073642",
+    "red": "#DC322F",
+    "green": "#859900",
+    "yellow": "#B58900",
+    "blue": "#268BD2",
+    "purple": "#D33682",
+    "cyan": "#2AA198",
+    "white": "#EEE8D5",
+    "brightBlack": "#657B83",
+    "brightWhite": "#FFFBF0"
+  }
+}

@@ -1,0 +1,670 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+                    xmlns:local="clr-namespace:OverShell.App"
+                    xmlns:chrome="clr-namespace:OverShell.App.Chrome">
+
+    <!-- ========================== Modern style ========================== -->
+    <!-- The default look (DESIGN.md §12.32): rounded tabs with their key hint as a keycap under the
+         status dot, the active tab joined to the terminal below by concave corners, a compact view
+         switch with the attention count on Herd, glass side panels, a roomier Herd sidebar. Sizes
+         override Tokens.xaml; colours are the palette's. Templates carry no event handlers (the
+         controls handle clicks whatever the template), so a skin can replace any of them. -->
+
+    <sys:Double x:Key="Metrics.CaptionHeight">48</sys:Double>
+    <sys:Double x:Key="Metrics.CaptionSlimHeight">38</sys:Double>
+    <sys:Double x:Key="Metrics.TabHeight">40</sys:Double>
+    <sys:Double x:Key="Metrics.ActiveTabHeight">44</sys:Double>
+    <sys:Double x:Key="Metrics.StatusBarHeight">28</sys:Double>
+    <CornerRadius x:Key="Metrics.TabCorner">9,9,0,0</CornerRadius>
+    <sys:Double x:Key="Tab.MinWidth">140</sys:Double>
+    <sys:Double x:Key="Tab.MaxWidth">200</sys:Double>
+    <sys:Double x:Key="Tab.CrowdedMinWidth">104</sys:Double>
+    <sys:Double x:Key="Tab.Spacing">4</sys:Double>
+    <Thickness x:Key="Tab.StripPadding">6,0,6,0</Thickness>
+
+    <CornerRadius x:Key="ViewSwitch.CornerRadius">9</CornerRadius>
+    <Thickness x:Key="ViewSwitch.Padding">3</Thickness>
+    <Thickness x:Key="ViewSwitch.BorderThickness">1</Thickness>
+    <Thickness x:Key="ViewSwitch.Margin">0,0,8,0</Thickness>
+    <sys:Double x:Key="ViewSwitch.ButtonWidth">30</sys:Double>
+    <sys:Double x:Key="ViewSwitch.ButtonHeight">26</sys:Double>
+    <CornerRadius x:Key="ViewSwitch.ButtonRadius">6</CornerRadius>
+    <sys:Double x:Key="ViewSwitch.BadgeSize">16</sys:Double>
+    <Thickness x:Key="ViewSwitch.BadgeRing">2</Thickness>
+    <Thickness x:Key="ViewSwitch.BadgeMargin">0,-7,-7,0</Thickness>
+    <VerticalAlignment x:Key="ViewSwitch.VerticalAlignment">Center</VerticalAlignment>
+    <VerticalAlignment x:Key="CaptionButtons.VerticalAlignment">Center</VerticalAlignment>
+
+    <Thickness x:Key="StatusBar.Padding">16,0</Thickness>
+    <sys:Boolean x:Key="Chrome.GlassSidePanels">True</sys:Boolean>
+
+    <Thickness x:Key="Herd.HeaderPadding">18,14,16,4</Thickness>
+    <VerticalAlignment x:Key="Herd.HeaderTextAlignment">Center</VerticalAlignment>
+    <FontFamily x:Key="Herd.TitleFont">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <sys:Double x:Key="Herd.TitleFontSize">14</sys:Double>
+    <Visibility x:Key="Herd.SendBoxVisibility">Visible</Visibility>
+    <Thickness x:Key="Herd.RowPadding">12,8,10,8</Thickness>
+
+    <!-- A tab hint as a keycap: shown when the hints extension gives the tab a badge. -->
+    <Style x:Key="Modern.HintKeycap" TargetType="Border" BasedOn="{StaticResource Keycap}">
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="ToolTip" Value="{Binding Badge.Help}" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding Badge.Text, StringFormat='Tab hint {0}'}" />
+        <Setter Property="AutomationProperties.HelpText" Value="{Binding Badge.Help}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Badge}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="Modern.HintKeycapText" TargetType="TextBlock" BasedOn="{StaticResource KeycapText}">
+        <Setter Property="Text" Value="{Binding Badge.Text}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Badge.Emphasized}" Value="True">
+                <Setter Property="Foreground" Value="{StaticResource Text.Primary}" />
+                <Setter Property="FontWeight" Value="Bold" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Group headers (tab.moveToGroup): small tracked capitals before the group's tabs. -->
+    <GroupStyle x:Key="TabStrip.StripGroupStyle">
+        <GroupStyle.ContainerStyle>
+            <Style TargetType="GroupItem">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="GroupItem">
+                            <StackPanel Orientation="Horizontal">
+                                <Border x:Name="Header" Margin="8,0,2,15" VerticalAlignment="Bottom" Padding="7,2" CornerRadius="5" Background="{StaticResource Keycap.Background}">
+                                    <TextBlock Text="{Binding Name, Converter={StaticResource TrackedCaps}}" FontFamily="{StaticResource Font.Ui}" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource Text.Disabled}" />
+                                </Border>
+                                <ItemsPresenter />
+                            </StackPanel>
+                            <ControlTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Name}" Value="{x:Null}">
+                                    <Setter TargetName="Header" Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </GroupStyle.ContainerStyle>
+        <GroupStyle.Panel>
+            <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+        </GroupStyle.Panel>
+    </GroupStyle>
+
+    <GroupStyle x:Key="TabStrip.ListGroupStyle">
+        <GroupStyle.ContainerStyle>
+            <Style TargetType="GroupItem">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="GroupItem">
+                            <StackPanel Orientation="Vertical">
+                                <TextBlock x:Name="Header" Text="{Binding Name, Converter={StaticResource TrackedCaps}}" Margin="18,12,8,4" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource Text.Disabled}" />
+                                <ItemsPresenter />
+                            </StackPanel>
+                            <ControlTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Name}" Value="{x:Null}">
+                                    <Setter TargetName="Header" Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </GroupStyle.ContainerStyle>
+        <GroupStyle.Panel>
+            <ItemsPanelTemplate>
+                <StackPanel Orientation="Vertical" />
+            </ItemsPanelTemplate>
+        </GroupStyle.Panel>
+    </GroupStyle>
+
+    <!-- ================= strip: horizontal, two lines (caption / bottom) ================= -->
+    <!-- Eight pixels either side of the tab are its corner columns: the active tab's concave
+         corners are drawn there, inside the item - the strip's scroller clips what lies outside -
+         and the negative margin lets neighbours share them, four pixels apart. -->
+    <DataTemplate x:Key="TabStrip.StripTemplate" DataType="{x:Type local:TerminalTab}">
+        <Grid x:Name="TabOuter" Margin="-6,0,-6,0" VerticalAlignment="Bottom">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="8" />
+            </Grid.ColumnDefinitions>
+            <Path x:Name="CornerLeft" Grid.Column="0" Width="8" Height="8" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed"
+                  Data="M8,0 L8,8 L0,8 A8,8 0 0 0 8,0 Z" Fill="{Binding Background}"
+                  Opacity="{Binding BodyOpacity, RelativeSource={RelativeSource AncestorType=local:MainWindow}, FallbackValue=1}" />
+            <Path x:Name="CornerRight" Grid.Column="2" Width="8" Height="8" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed"
+                  Data="M0,0 L0,8 L8,8 A8,8 0 0 1 0,0 Z" Fill="{Binding Background}"
+                  Opacity="{Binding BodyOpacity, RelativeSource={RelativeSource AncestorType=local:MainWindow}, FallbackValue=1}" />
+
+            <Border x:Name="TabRoot" Grid.Column="1"
+                    MinWidth="{Binding TabMinWidth, RelativeSource={RelativeSource AncestorType=chrome:TabStrip}}"
+                    MaxWidth="{Binding TabMaxWidth, RelativeSource={RelativeSource AncestorType=chrome:TabStrip}}"
+                    Height="{DynamicResource Metrics.TabHeight}"
+                    Margin="0,0,0,4"
+                    VerticalAlignment="Bottom"
+                    Background="Transparent"
+                    ToolTip="{Binding Tooltip}">
+              <Grid>
+                <!-- The fill is its own layer: the active tab's takes the body's opacity, its text does not. -->
+                <Border x:Name="Fill" CornerRadius="8" Background="Transparent" />
+                <Border x:Name="TopLine" Height="2" VerticalAlignment="Top" Margin="14,0" CornerRadius="0,0,2,2" Background="{StaticResource Accent.Base}" Visibility="Collapsed" />
+                <Grid Margin="11,0,8,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Width="16" Margin="0,0,10,0" VerticalAlignment="Center">
+                        <Grid Width="16" Height="16">
+                            <Border x:Name="BlockedRing" Width="14" Height="14" CornerRadius="7" BorderThickness="1.5" BorderBrush="{StaticResource State.Blocked}" Visibility="Collapsed" />
+                            <Border x:Name="StateDot" Width="8" Height="8" CornerRadius="4" Background="{Binding Accent}" />
+                        </Grid>
+                        <Border x:Name="Keycap" Style="{StaticResource Modern.HintKeycap}" Margin="0,2,0,0">
+                            <TextBlock x:Name="TabHint" Style="{StaticResource Modern.HintKeycapText}" />
+                        </Border>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <chrome:HarnessIcon Grid.Column="0" x:Name="TabGlyph" Tab="{Binding}" Size="12" Margin="0,0,5,0" VerticalAlignment="Center" Fill="{StaticResource Text.Secondary}" Visibility="Collapsed" />
+                            <TextBlock x:Name="TabLabel" Grid.Column="1" Text="{Binding DisplayLabel}" VerticalAlignment="Center" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Secondary}" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="DetachedMark" Text="&#xE8A7;" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="In its own window" Visibility="Collapsed" />
+                                <TextBlock x:Name="MutedMark" Text="&#xE74F;" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="Muted: no notifications" Visibility="Collapsed" />
+                                <TextBlock x:Name="ChangesMark" Text="{Binding ChangesWhileAway, StringFormat=\{0\} changed}" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Accent.Base}" ToolTip="Files changed while you were away (herd mode D)" Visibility="Collapsed" />
+                            </StackPanel>
+                            <Border x:Name="UnreadBadge" Grid.Column="3" Width="6" Height="6" Margin="6,0,0,0" CornerRadius="3" VerticalAlignment="Center" Background="{Binding StateBrush}" Visibility="Collapsed" />
+                        </Grid>
+                        <TextBlock x:Name="TabDetail" Text="{Binding Detail}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Text.Disabled}" />
+                    </StackPanel>
+                    <Button x:Name="TabClose" Grid.Column="2" Width="20" Height="20" Margin="6,0,0,0" Content="&#xE8BB;" FontSize="8" Opacity="0" Style="{StaticResource ChromeIconButton}"
+                            Command="{x:Static chrome:TabStrip.CloseTabCommand}" CommandParameter="{Binding}" />
+                </Grid>
+                <ProgressBar x:Name="TabProgress" Height="2" Margin="11,0,11,1" VerticalAlignment="Bottom" Minimum="0" Maximum="1"
+                             Value="{Binding Progress, Mode=OneWay, TargetNullValue=0}" IsIndeterminate="{Binding ProgressIndeterminate, Mode=OneWay}"
+                             Foreground="{Binding StateBrush}" Background="Transparent" BorderThickness="0" Visibility="Collapsed" />
+              </Grid>
+            </Border>
+        </Grid>
+        <DataTemplate.Triggers>
+            <!-- The active tab is the top of its terminal: the terminal's own background, at the body's
+                 opacity, reaching down to the body; its text takes the scheme's foreground, so a dark
+                 scheme under a light palette (or the other way round) stays readable. -->
+            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                <Setter TargetName="TabRoot" Property="Height" Value="{DynamicResource Metrics.ActiveTabHeight}" />
+                <Setter TargetName="TabRoot" Property="Margin" Value="0" />
+                <Setter TargetName="Fill" Property="Background" Value="{Binding Background}" />
+                <Setter TargetName="Fill" Property="CornerRadius" Value="{DynamicResource Metrics.TabCorner}" />
+                <Setter TargetName="Fill" Property="Opacity" Value="{Binding BodyOpacity, RelativeSource={RelativeSource AncestorType=local:MainWindow}, FallbackValue=1}" />
+                <Setter TargetName="TopLine" Property="Visibility" Value="Visible" />
+                <Setter TargetName="TabLabel" Property="Foreground" Value="{Binding Foreground}" />
+                <Setter TargetName="TabLabel" Property="FontWeight" Value="SemiBold" />
+                <Setter TargetName="TabDetail" Property="Foreground" Value="{Binding Foreground}" />
+                <Setter TargetName="TabDetail" Property="Opacity" Value="0.66" />
+                <Setter TargetName="TabGlyph" Property="Fill" Value="{Binding Foreground}" />
+                <Setter TargetName="DetachedMark" Property="Foreground" Value="{Binding Foreground}" />
+                <Setter TargetName="TabClose" Property="Foreground" Value="{Binding Foreground}" />
+                <Setter TargetName="TabClose" Property="Opacity" Value="0.8" />
+                <Setter TargetName="Keycap" Property="Background" Value="Transparent" />
+                <Setter TargetName="Keycap" Property="BorderBrush" Value="{Binding Foreground}" />
+                <Setter TargetName="Keycap" Property="Opacity" Value="0.55" />
+                <Setter TargetName="TabHint" Property="Foreground" Value="{Binding Foreground}" />
+            </DataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsActive}" Value="True" />
+                    <Condition Binding="{Binding IsInCaption, RelativeSource={RelativeSource AncestorType=chrome:TabStrip}}" Value="True" />
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="CornerLeft" Property="Visibility" Value="Visible" />
+                <Setter TargetName="CornerRight" Property="Visibility" Value="Visible" />
+            </MultiDataTrigger>
+            <!-- Away from the caption the active tab joins nothing: a whole rounded chip. -->
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsActive}" Value="True" />
+                    <Condition Binding="{Binding IsInCaption, RelativeSource={RelativeSource AncestorType=chrome:TabStrip}}" Value="False" />
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="TabRoot" Property="Height" Value="{DynamicResource Metrics.TabHeight}" />
+                <Setter TargetName="TabRoot" Property="Margin" Value="0,0,0,4" />
+                <Setter TargetName="Fill" Property="CornerRadius" Value="8" />
+            </MultiDataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsActive}" Value="False" />
+                    <Condition Binding="{Binding IsMouseOver, ElementName=TabRoot}" Value="True" />
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="Fill" Property="Background" Value="{StaticResource Surface.Hover}" />
+                <Setter TargetName="TabLabel" Property="Foreground" Value="{StaticResource Text.Primary}" />
+                <Setter TargetName="TabClose" Property="Opacity" Value="1" />
+            </MultiDataTrigger>
+            <DataTrigger Binding="{Binding IsRunning}" Value="False">
+                <Setter TargetName="TabLabel" Property="Foreground" Value="{StaticResource Text.Disabled}" />
+                <Setter TargetName="TabLabel" Property="FontStyle" Value="Italic" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Detached}" Value="True">
+                <Setter TargetName="DetachedMark" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsMuted}" Value="True"><Setter TargetName="MutedMark" Property="Visibility" Value="Visible" /></DataTrigger>
+            <DataTrigger Binding="{Binding HasChangesWhileAway}" Value="True"><Setter TargetName="ChangesMark" Property="Visibility" Value="Visible" /></DataTrigger>
+            <DataTrigger Binding="{Binding ShowsHarnessIcon}" Value="True">
+                <Setter TargetName="TabGlyph" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding ShowsDetail}" Value="False">
+                <Setter TargetName="TabDetail" Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Working">
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Working}" />
+                <DataTrigger.EnterActions>
+                    <BeginStoryboard x:Name="WorkingPulse">
+                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                            <DoubleAnimation Storyboard.TargetName="StateDot" Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:0.9" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </DataTrigger.EnterActions>
+                <DataTrigger.ExitActions>
+                    <StopStoryboard BeginStoryboardName="WorkingPulse" />
+                </DataTrigger.ExitActions>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Blocked">
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Blocked}" />
+                <Setter TargetName="BlockedRing" Property="Visibility" Value="Visible" />
+                <Setter TargetName="TabDetail" Property="Foreground" Value="{StaticResource State.Blocked}" />
+                <Setter TargetName="TabDetail" Property="Opacity" Value="1" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Done">
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Done}" />
+                <Setter TargetName="TabDetail" Property="Foreground" Value="{StaticResource State.Done}" />
+                <Setter TargetName="TabDetail" Property="Opacity" Value="1" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Error">
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Error}" />
+                <Setter TargetName="TabDetail" Property="Foreground" Value="{StaticResource State.Error}" />
+                <Setter TargetName="TabDetail" Property="Opacity" Value="1" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Idle">
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Idle}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Exited">
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Exited}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Unread}" Value="True">
+                <Setter TargetName="UnreadBadge" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding ProgressIndeterminate}" Value="True">
+                <Setter TargetName="TabProgress" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Progress, Converter={StaticResource IsNotNull}}" Value="True">
+                <Setter TargetName="TabProgress" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- ================= list: vertical, two lines, full width (left / right) ================= -->
+    <DataTemplate x:Key="TabStrip.ListTemplate" DataType="{x:Type local:TerminalTab}">
+        <Border x:Name="TabRoot"
+                Background="Transparent"
+                CornerRadius="8"
+                MinHeight="{DynamicResource Metrics.TabHeight}"
+                Padding="{DynamicResource Herd.RowPadding}"
+                Margin="8,1"
+                ToolTip="{Binding Tooltip}">
+            <Grid>
+                <Border x:Name="ActiveBar" Width="3" HorizontalAlignment="Left" Margin="-12,2,0,2" CornerRadius="2" Background="{StaticResource Accent.Base}" Visibility="Collapsed" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Width="16" Margin="0,0,10,0" VerticalAlignment="Center">
+                        <Grid Width="16" Height="16">
+                            <Border x:Name="BlockedRing" Width="14" Height="14" CornerRadius="7" BorderThickness="1.5" BorderBrush="{StaticResource State.Blocked}" Visibility="Collapsed" />
+                            <Border x:Name="StateDot" Width="8" Height="8" CornerRadius="4" Background="{Binding Accent}" />
+                        </Grid>
+                        <Border Style="{StaticResource Modern.HintKeycap}" Margin="0,2,0,0">
+                            <TextBlock x:Name="TabHint" Style="{StaticResource Modern.HintKeycapText}" />
+                        </Border>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <chrome:HarnessIcon Grid.Column="0" x:Name="TabGlyph" Tab="{Binding}" Size="12" Margin="0,0,5,0" VerticalAlignment="Center" Fill="{StaticResource Text.Secondary}" Visibility="Collapsed" />
+                            <TextBlock x:Name="TabLabel" Grid.Column="1" Text="{Binding DisplayLabel}" VerticalAlignment="Center" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Secondary}" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="DetachedMark" Text="&#xE8A7;" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="In its own window" Visibility="Collapsed" />
+                                <TextBlock x:Name="MutedMark" Text="&#xE74F;" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="Muted: no notifications" Visibility="Collapsed" />
+                                <TextBlock x:Name="ChangesMark" Text="{Binding ChangesWhileAway, StringFormat=\{0\} changed}" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Accent.Base}" ToolTip="Files changed while you were away (herd mode D)" Visibility="Collapsed" />
+                            </StackPanel>
+                            <Border x:Name="UnreadBadge" Grid.Column="3" Width="6" Height="6" Margin="6,0,0,0" CornerRadius="3" VerticalAlignment="Center" Background="{Binding StateBrush}" Visibility="Collapsed" />
+                        </Grid>
+                        <TextBlock x:Name="TabDetail" Text="{Binding Detail}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Text.Disabled}" />
+                        <ProgressBar x:Name="TabProgress" Height="2" Margin="0,5,0,0" Minimum="0" Maximum="1"
+                                     Value="{Binding Progress, Mode=OneWay, TargetNullValue=0}" IsIndeterminate="{Binding ProgressIndeterminate, Mode=OneWay}"
+                                     Foreground="{Binding StateBrush}" Background="{StaticResource Keycap.Background}" BorderThickness="0" Visibility="Collapsed" />
+                    </StackPanel>
+                    <Button x:Name="TabClose" Grid.Column="2" Width="20" Height="20" Margin="4,0,0,0" VerticalAlignment="Center" Content="&#xE8BB;" FontSize="8" Opacity="0" Style="{StaticResource ChromeIconButton}"
+                            Command="{x:Static chrome:TabStrip.CloseTabCommand}" CommandParameter="{Binding}" />
+                </Grid>
+            </Grid>
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                <Setter TargetName="TabRoot" Property="Background" Value="{StaticResource Surface.Raised}" />
+                <Setter TargetName="ActiveBar" Property="Visibility" Value="Visible" />
+                <Setter TargetName="TabLabel" Property="Foreground" Value="{StaticResource Text.Primary}" />
+                <Setter TargetName="TabLabel" Property="FontWeight" Value="SemiBold" />
+                <Setter TargetName="TabDetail" Property="Foreground" Value="{StaticResource Text.Secondary}" />
+                <Setter TargetName="TabClose" Property="Opacity" Value="1" />
+            </DataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsActive}" Value="False" />
+                    <Condition Binding="{Binding IsMouseOver, ElementName=TabRoot}" Value="True" />
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="TabRoot" Property="Background" Value="{StaticResource Surface.Hover}" />
+                <Setter TargetName="TabLabel" Property="Foreground" Value="{StaticResource Text.Primary}" />
+                <Setter TargetName="TabClose" Property="Opacity" Value="1" />
+            </MultiDataTrigger>
+            <DataTrigger Binding="{Binding IsRunning}" Value="False">
+                <Setter TargetName="TabLabel" Property="Foreground" Value="{StaticResource Text.Disabled}" />
+                <Setter TargetName="TabLabel" Property="FontStyle" Value="Italic" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Detached}" Value="True">
+                <Setter TargetName="DetachedMark" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsMuted}" Value="True"><Setter TargetName="MutedMark" Property="Visibility" Value="Visible" /></DataTrigger>
+            <DataTrigger Binding="{Binding HasChangesWhileAway}" Value="True"><Setter TargetName="ChangesMark" Property="Visibility" Value="Visible" /></DataTrigger>
+            <DataTrigger Binding="{Binding ShowsHarnessIcon}" Value="True">
+                <Setter TargetName="TabGlyph" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding ShowsDetail}" Value="False">
+                <Setter TargetName="TabDetail" Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Working">
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Working}" />
+                <DataTrigger.EnterActions>
+                    <BeginStoryboard x:Name="WorkingPulse">
+                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                            <DoubleAnimation Storyboard.TargetName="StateDot" Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:0.9" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </DataTrigger.EnterActions>
+                <DataTrigger.ExitActions>
+                    <StopStoryboard BeginStoryboardName="WorkingPulse" />
+                </DataTrigger.ExitActions>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Blocked">
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Blocked}" />
+                <Setter TargetName="BlockedRing" Property="Visibility" Value="Visible" />
+                <Setter TargetName="TabDetail" Property="Foreground" Value="{StaticResource State.Blocked}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Done">
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Done}" />
+                <Setter TargetName="TabDetail" Property="Foreground" Value="{StaticResource State.Done}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Error">
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Error}" />
+                <Setter TargetName="TabDetail" Property="Foreground" Value="{StaticResource State.Error}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Idle">
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Idle}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Exited">
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Exited}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Unread}" Value="True">
+                <Setter TargetName="UnreadBadge" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding ProgressIndeterminate}" Value="True">
+                <Setter TargetName="TabProgress" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Progress, Converter={StaticResource IsNotNull}}" Value="True">
+                <Setter TargetName="TabProgress" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- ================= rail: dot, keycap and glyph; the label lives in the tooltip ================= -->
+    <DataTemplate x:Key="TabStrip.RailTemplate" DataType="{x:Type local:TerminalTab}">
+        <Border x:Name="TabRoot"
+                Background="Transparent"
+                CornerRadius="8"
+                Width="40" MinHeight="40"
+                Margin="4,2"
+                ToolTip="{Binding Tooltip}">
+            <Grid>
+                <Border x:Name="ActiveBar" Width="3" HorizontalAlignment="Left" Margin="0,9" CornerRadius="2" Background="{StaticResource Accent.Base}" Visibility="Collapsed" />
+                <StackPanel VerticalAlignment="Center" Margin="0,8">
+                    <Grid Width="16" Height="16" HorizontalAlignment="Center">
+                        <Border x:Name="BlockedRing" Width="16" Height="16" CornerRadius="8" BorderThickness="1.5" BorderBrush="{StaticResource State.Blocked}" Visibility="Collapsed" />
+                        <Border x:Name="StateDot" Width="10" Height="10" CornerRadius="5" Background="{Binding Accent}" />
+                    </Grid>
+                    <Border Style="{StaticResource Modern.HintKeycap}" Margin="0,4,0,0">
+                        <TextBlock x:Name="TabHint" Style="{StaticResource Modern.HintKeycapText}" />
+                    </Border>
+                </StackPanel>
+                <chrome:HarnessIcon x:Name="TabGlyph" Tab="{Binding}" Size="11" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,4,4" Fill="{StaticResource Text.Secondary}" Visibility="Collapsed" />
+                <TextBlock x:Name="DetachedMark" Text="&#xE8A7;" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="5,0,0,4" FontFamily="{StaticResource Font.Icons}" FontSize="8" Foreground="{StaticResource Text.Disabled}" ToolTip="In its own window" Visibility="Collapsed" />
+                <TextBlock x:Name="MutedMark" Text="&#xE74F;" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="5,4,0,0" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="Muted: no notifications" Visibility="Collapsed" />
+                <Border x:Name="UnreadBadge" Width="6" Height="6" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,5,0" CornerRadius="3" Background="{Binding StateBrush}" Visibility="Collapsed" />
+            </Grid>
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                <Setter TargetName="TabRoot" Property="Background" Value="{StaticResource Surface.Raised}" />
+                <Setter TargetName="ActiveBar" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsActive}" Value="False" />
+                    <Condition Binding="{Binding IsMouseOver, ElementName=TabRoot}" Value="True" />
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="TabRoot" Property="Background" Value="{StaticResource Surface.Hover}" />
+            </MultiDataTrigger>
+            <DataTrigger Binding="{Binding Detached}" Value="True">
+                <Setter TargetName="DetachedMark" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsMuted}" Value="True"><Setter TargetName="MutedMark" Property="Visibility" Value="Visible" /></DataTrigger>
+            <DataTrigger Binding="{Binding ShowsHarnessIcon}" Value="True">
+                <Setter TargetName="TabGlyph" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Working">
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Working}" />
+                <DataTrigger.EnterActions>
+                    <BeginStoryboard x:Name="WorkingPulse">
+                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                            <DoubleAnimation Storyboard.TargetName="StateDot" Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:0.9" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </DataTrigger.EnterActions>
+                <DataTrigger.ExitActions>
+                    <StopStoryboard BeginStoryboardName="WorkingPulse" />
+                </DataTrigger.ExitActions>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Blocked">
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Blocked}" />
+                <Setter TargetName="BlockedRing" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Done">
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Done}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Error">
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Error}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Idle">
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Idle}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="Exited">
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Exited}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Unread}" Value="True">
+                <Setter TargetName="UnreadBadge" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- ===================== Herd sidebar: one project's block ===================== -->
+    <DataTemplate x:Key="Herd.GroupTemplate" DataType="{x:Type chrome:HerdGroupView}">
+        <StackPanel Margin="0,10,0,0">
+            <!-- project header: the group's worst state, the name in small tracked capitals -->
+            <Grid Margin="12,0,10,5">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Width="6" Height="6" CornerRadius="3" Margin="0,0,8,0" VerticalAlignment="Center" Background="{Binding RollupBrush}" />
+                <TextBlock Grid.Column="1"
+                           Text="{Binding Project, Converter={StaticResource TrackedCaps}}"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center"
+                           FontFamily="{StaticResource Font.Ui}"
+                           FontSize="10.5"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource Text.Disabled}" />
+                <TextBlock Grid.Column="2"
+                           Text="{Binding Summary}"
+                           VerticalAlignment="Center"
+                           FontFamily="{StaticResource Font.Ui}"
+                           FontSize="{StaticResource Font.Size.Detail}"
+                           Foreground="{StaticResource Text.Disabled}" />
+            </Grid>
+
+            <ItemsControl ItemsSource="{Binding Tabs}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type local:TerminalTab}">
+                        <Border x:Name="Row"
+                                Background="Transparent"
+                                CornerRadius="8"
+                                Padding="{DynamicResource Herd.RowPadding}"
+                                Margin="2,1"
+                                Cursor="Hand"
+                                BorderThickness="1"
+                                BorderBrush="Transparent"
+                                ToolTip="{Binding Tooltip}">
+                            <Grid>
+                                <Border x:Name="ActiveBar" Width="3" HorizontalAlignment="Left" Margin="-13,2,0,2" CornerRadius="2" Background="{StaticResource Accent.Base}" Visibility="Collapsed" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Width="16" Margin="0,0,10,0" VerticalAlignment="Top">
+                                        <Grid Width="16" Height="16">
+                                            <Border x:Name="BlockedRing" Width="14" Height="14" CornerRadius="7" BorderThickness="1.5" BorderBrush="{StaticResource State.Blocked}" Visibility="Collapsed" />
+                                            <Border x:Name="StateDot" Width="8" Height="8" CornerRadius="4" Background="{Binding StateBrush}" />
+                                        </Grid>
+                                        <Border Style="{StaticResource Modern.HintKeycap}" Margin="0,2,0,0">
+                                            <TextBlock x:Name="TabHint" Style="{StaticResource Modern.HintKeycapText}" />
+                                        </Border>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <StackPanel Orientation="Horizontal" Height="16">
+                                            <chrome:HarnessIcon x:Name="Glyph" Tab="{Binding}" Size="12" Margin="0,0,5,0" VerticalAlignment="Center" Fill="{StaticResource Text.Secondary}" Visibility="Collapsed" />
+                                            <TextBlock x:Name="Label" Text="{Binding DisplayLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Primary}" />
+                                            <TextBlock x:Name="DetachedMark" Text="&#xE8A7;" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="In its own window" Visibility="Collapsed" />
+                                            <TextBlock x:Name="MutedMark" Text="&#xE74F;" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="Muted: no notifications" Visibility="Collapsed" />
+                                            <TextBlock x:Name="ChangesMark" Text="{Binding ChangesWhileAway, StringFormat=\{0\} changed}" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Accent.Base}" ToolTip="Files changed while you were away (herd mode D)" Visibility="Collapsed" />
+                                            <Border x:Name="UnreadBadge" Width="6" Height="6" Margin="6,0,0,0" CornerRadius="3" VerticalAlignment="Center" Background="{Binding StateBrush}" Visibility="Collapsed" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="Detail" Text="{Binding SidebarDetail}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Text.Disabled}" />
+                                        <ProgressBar x:Name="Progress" Height="2" Margin="0,6,0,0" Minimum="0" Maximum="1"
+                                                     Value="{Binding Progress, Mode=OneWay, TargetNullValue=0}" IsIndeterminate="{Binding ProgressIndeterminate, Mode=OneWay}"
+                                                     Foreground="{Binding StateBrush}" Background="{StaticResource Keycap.Background}" BorderThickness="0" Visibility="Collapsed" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2"
+                                               Text="{Binding ActivityText}"
+                                               Margin="8,1,0,0"
+                                               VerticalAlignment="Top"
+                                               FontFamily="{StaticResource Font.Ui}"
+                                               FontSize="{StaticResource Font.Size.Detail}"
+                                               Foreground="{StaticResource Text.Disabled}" />
+                                </Grid>
+                            </Grid>
+                        </Border>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{StaticResource Surface.Raised}" />
+                                <Setter TargetName="ActiveBar" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Label" Property="FontWeight" Value="SemiBold" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsCursor}" Value="True">
+                                <Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource Accent.Base}" />
+                            </DataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsActive}" Value="False" />
+                                    <Condition Binding="{Binding IsMouseOver, ElementName=Row}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="Row" Property="Background" Value="{StaticResource Surface.Hover}" />
+                            </MultiDataTrigger>
+                            <DataTrigger Binding="{Binding Detached}" Value="True">
+                                <Setter TargetName="DetachedMark" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsMuted}" Value="True"><Setter TargetName="MutedMark" Property="Visibility" Value="Visible" /></DataTrigger>
+                            <DataTrigger Binding="{Binding HasChangesWhileAway}" Value="True"><Setter TargetName="ChangesMark" Property="Visibility" Value="Visible" /></DataTrigger>
+                            <DataTrigger Binding="{Binding ShowsHarnessIcon}" Value="True">
+                                <Setter TargetName="Glyph" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding State}" Value="Working">
+                                <DataTrigger.EnterActions>
+                                    <BeginStoryboard x:Name="WorkingPulse">
+                                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                            <DoubleAnimation Storyboard.TargetName="StateDot" Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:0.9" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </DataTrigger.EnterActions>
+                                <DataTrigger.ExitActions>
+                                    <StopStoryboard BeginStoryboardName="WorkingPulse" />
+                                </DataTrigger.ExitActions>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding State}" Value="Blocked">
+                                <Setter TargetName="BlockedRing" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Detail" Property="Foreground" Value="{StaticResource State.Blocked}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding State}" Value="Done">
+                                <Setter TargetName="Detail" Property="Foreground" Value="{StaticResource State.Done}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding State}" Value="Error">
+                                <Setter TargetName="Detail" Property="Foreground" Value="{StaticResource State.Error}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Unread}" Value="True">
+                                <Setter TargetName="UnreadBadge" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding ProgressIndeterminate}" Value="True">
+                                <Setter TargetName="Progress" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Progress, Converter={StaticResource IsNotNull}}" Value="True">
+                                <Setter TargetName="Progress" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsRunning}" Value="False">
+                                <Setter TargetName="Label" Property="Foreground" Value="{StaticResource Text.Disabled}" />
+                                <Setter TargetName="Label" Property="FontStyle" Value="Italic" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </DataTemplate>
+
+</ResourceDictionary>

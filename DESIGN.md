@@ -274,7 +274,7 @@ solution pins x64 so only that copy is shipped.
 | `OVERSHELL_PROFILE_ROOT` | a directory | Stands in for *Documents* when `integrations install shell` looks for the PowerShell profiles (tests) |
 | `OVERSHELL_SPIKES` | `1`, `find` | Run the §12.7 spikes in-process (`find`: spike 7, the UIA text provider as a search engine), log to `%TEMP%\overshell-spikes.log` |
 | `OVERSHELL_STATE_DIR` | a directory | State root override (`state.json`, `session.json`) |
-| `OVERSHELL_SELFTEST` | `1`, `opencode`, `opencode-resume`, `session1`/`session2`, `sessionend`, `signout1`/`signout2`, `autosaves`, `history`, `icons`, `polish`, `cwd`, `resilience`, `ghost`, `workspaces`, `overflow`, `jumplist`, `theme`, `tearoff`, `find`, `inject`, `env`, `herdmode`, `mru`, `summon`, `address`, `keynav`, `inbox`, `triage`, `opencode-reply`, `spawn`, `spawn-opencode`, `mcp`, `herdlog`, `changes`, `transparency`, `settings`, `unfocused`, `transfers`, `promptattachments` | Run the end-to-end self-test in-process (§12.9–12.17): stream signals, endpoint, hook shims, process probe, palette focus, labels, views, layouts, reload, prompt bar, groups, explain, protocol handoff, skins; `opencode` runs the real `opencode run` with the installed plugin, `opencode-resume` resumes a session by id in a second process; `session1` then `session2` check restore across a restart (placement, tear-off, archive); `sessionend` sends WM_QUERYENDSESSION; `signout1` (`-End kill`) then `signout2` (`-KeepState`) a restart Windows forces - shells ended with its exit code before it asks, kept as they were, restored and resumed (§12.31); `autosaves` the autosaves, their picker and the choice of tabs (§12.31); `history` closes, reopens and lists sessions; `icons` renders the harness icons; the P5 modes (§12.14) each cover one batch - polish, the directory probe, the restore hold and close question, the previous screen, workspaces, strip overflow, the jump list, themes, tear-off chrome, find; `inject` the shell integration on the command line and `env` the registry-built environment (§12.15); the P6 modes one keyboard feature each (§12.16); `inbox` and `triage` the reply channels, inbox, toasts, mute and watch, `opencode-reply` the channel against the real OpenCode (§12.17); `transfers` and `promptattachments` cover clipboard routing, native drops and prompt file delivery (§12.26). Log: `%TEMP%\overshell-selftest.log`. Run through `tools\Invoke-SelfTest.ps1 -Mode <mode>`: a private desktop, so nothing takes the focus (§12.21); `-Visible` for the pixel checks |
+| `OVERSHELL_SELFTEST` | `1`, `opencode`, `opencode-resume`, `session1`/`session2`, `sessionend`, `signout1`/`signout2`, `autosaves`, `history`, `icons`, `polish`, `cwd`, `resilience`, `ghost`, `workspaces`, `overflow`, `jumplist`, `theme`, `tearoff`, `find`, `inject`, `env`, `herdmode`, `mru`, `summon`, `address`, `keynav`, `inbox`, `triage`, `opencode-reply`, `spawn`, `spawn-opencode`, `mcp`, `herdlog`, `changes`, `transparency`, `settings`, `unfocused`, `transfers`, `promptattachments`, `appearance` | Run the end-to-end self-test in-process (§12.9–12.17): stream signals, endpoint, hook shims, process probe, palette focus, labels, views, layouts, reload, prompt bar, groups, explain, protocol handoff, skins; `opencode` runs the real `opencode run` with the installed plugin, `opencode-resume` resumes a session by id in a second process; `session1` then `session2` check restore across a restart (placement, tear-off, archive); `sessionend` sends WM_QUERYENDSESSION; `signout1` (`-End kill`) then `signout2` (`-KeepState`) a restart Windows forces - shells ended with its exit code before it asks, kept as they were, restored and resumed (§12.31); `autosaves` the autosaves, their picker and the choice of tabs (§12.31); `history` closes, reopens and lists sessions; `icons` renders the harness icons; the P5 modes (§12.14) each cover one batch - polish, the directory probe, the restore hold and close question, the previous screen, workspaces, strip overflow, the jump list, themes, tear-off chrome, find; `inject` the shell integration on the command line and `env` the registry-built environment (§12.15); the P6 modes one keyboard feature each (§12.16); `inbox` and `triage` the reply channels, inbox, toasts, mute and watch, `opencode-reply` the channel against the real OpenCode (§12.17); `transfers` and `promptattachments` cover clipboard routing, native drops and prompt file delivery (§12.26); `appearance` the styles, palettes, terminal colours, context bar and the picker, live, with renders (§12.32). Log: `%TEMP%\overshell-selftest.log`. Run through `tools\Invoke-SelfTest.ps1 -Mode <mode>`: a private desktop, so nothing takes the focus (§12.21); `-Visible` for the pixel checks |
 | `OVERSHELL_WT_SETTINGS` | a file | Read this Windows Terminal `settings.json` instead of the installed one (a portable Terminal; tests that need profiles the machine lacks) |
 
 Every child process additionally receives `OVERSHELL_ENDPOINT`, `OVERSHELL_TOKEN`,
@@ -298,7 +298,7 @@ too without a second variable. A relative XDG value is ignored, as the specifica
 says. `AppPaths.ResolveConfigRoot`/`ResolveStateRoot` are pure over an environment
 lookup (unit-tested); `OverShell settings path` prints the outcome and the variable
 that decided it. Only the two roots are created at start — the optional sub-folders
-(`agents\`, `layouts\`, `skins\`) appear when something is put in them, so a
+(`agents\`, `layouts\`, `palettes\`, `skins\`) appear when something is put in them, so a
 dotfiles repository is not littered with empty directories.
 
 ### Command line
@@ -823,6 +823,7 @@ queue on the UI thread into `AgentStateMachine`, one dispatcher operation per bu
 | **Switcher completeness, the inactive body** (§12.24) | The MRU switcher lists every open tab (background-opened ones last) and drops a closing one at once - no tab is ever skipped; `window.terminalOpacityUnfocused` (default 1.0) makes an inactive window's body the theme's own background instead of the translucency over DWM's grey fallback, per window, live; `unfocused` self-test mode measures it on screen. |
 | **The bar beside the body, Ctrl+Tab's direction, the caption icon, the inactive body** (§12.25) | The control's scrollbar column was 17 dip of bare backdrop (WPF's MinWidth beat the style's Width); the style sets MinWidth and the body ring runs under the column. Ctrl+Tab / Ctrl+Shift+Tab go right / left along the order the strip shows, wrapping (`switcherMode: inOrder`, the new default; `mru` keeps the overlay); `DisplayOrder` makes Alt+N agree with a grouped strip. The caption shows the application icon's exact-pixel frame. The inactive window looks exactly like the active one, as Windows Terminal's does: the main window drops the caption style (with it DWM painted the backdrop's fallback whenever it re-evaluated) and both windows answer `WM_NCACTIVATE` as active so DWM keeps the material; the body keeps `terminalOpacity` (`terminalOpacityUnfocused: null`), `1.0` is the opt-in for opaque. | done |
 | **A restart Windows forces, and autosaves** (§12.31) | Windows ends every shell before it asks the window to close - with `0x40010004`, or while signing out - and the saves in between found no tab to keep, so a real forced restart restored nothing. `SessionSavePolicy` saves such tabs as they were before, agents and session ids included; the sign-out's own save and the next start follow. **Autosaves**: a copy of the session every `session.autosaveMinutes` (10) when the tabs changed, under `sessions\autosaves\`, kept every one for an hour, hourly for a day, daily for `session.autosaveDays` (7); `session.autosaves` lists them with a preview of their tabs, Enter opens one's tabs, Shift+Enter chooses which - the same on the history's sessions; `overshell://autosaves[/<stem>]`, a jump-list task, a start note when the last run came back empty. `settings path` reported folders absent. 613 unit tests; `signout1` 12/12, `signout2` 6/6, `autosaves` 20/20 |
+| **Appearance: styles and palettes** (§12.32) | `style`: **modern**, the default (rounded tabs with keycap hints, the active tab joined to the terminal, a quieter view switch carrying the attention count, the Herd send box), or **classic**, the earlier look pixel for pixel with the classic palettes. **Twelve palettes** in Core as JSONC: Rosé and Porcelain (the default pair), Indigo Dusk, Graphite, Frost, Mocha, Evergreen, Ember, Solstice, Sakura, Classic, Classic Light, all held to a contrast gate. **Palettes of your own** in `palettes\*.jsonc` (three colours make one; `extends`, references, a built-in's name replaces it), reloaded live, with **Palette: Customize current…** and `OverShell palettes list/new/path`. A picker that previews as you move, and commands. `accent` is now the palette's own by default. `terminalColors: palette` re-themes every terminal live. The context bar sits in the status bar or on top; compact density. 642 unit tests; `appearance` 90/90, and 105/105 on screen; the general run 109/109 in both styles |
 
 ### Confirmed by a human — 2026-09-13
 
@@ -3109,6 +3110,198 @@ each isolated (`tools/Invoke-QuickAccessTests.ps1`, which now knows the `signout
 32/32, `quickrestore1`/`quickrestore2` 3/3 + 8/8, `details1`/`details2` 3/3 + 8/8, `hints`
 49/49, `details` 11/11, `labels` 29/29, `session1`/`session2` 15/15, `labels1`/`labels2`
 7/7, and the general run 109/109. Not exercised: a real forced restart (§8).
+
+### 12.32 Appearance: styles and palettes
+
+**What was asked.** A new look, approved from mockups (a caption with the logo and nothing else,
+rounded tabs with their key hints, the active tab joined to the terminal, a quieter view switch
+carrying the attention count, a Herd sidebar with a send box), as the default, with the earlier
+look kept. Colours as palettes in the configuration layer, switched live, five to start and more
+after; the terminal's own colours from the palette only when asked; the context bar (task,
+project, branch, agent, time) where the user wants it; a denser variant; and palettes of the
+user's own, written in configuration, applied without a restart or a rebuild.
+
+**The split.** A *style* owns shapes, sizes and templates; a *palette* owns colours only. They
+never meet: a style names colours by role (`Surface.Chrome`, `State.Blocked`), a palette fills
+the roles. The layers stack in a fixed order - style, density, palette (the side of the pair
+`theme` picks), accent, skin - so a skin keeps the last word it always had. Two styles ship:
+`modern` (the default) and `classic`, the look before styles; with the `classic` palette pair
+and the Windows accent it is the earlier look pixel for pixel (below).
+
+**Palettes are data, in Core.** `OverShell.Core.Appearance` (WPF-free) holds the model.
+`PaletteRoles` lists 32 colours and 8 tab colours; they are the theme keys a skin overrides, so a
+palette and a skin speak the same names. `PaletteResolver` turns a file into a full palette.
+Three colours (background, text, accent) are enough, and the rest are derived in the
+proportions of the classic palette's own colours. Values may name another colour at an opacity
+(`accent.base@20%`), and `null` asks for the derived colour back. `PaletteCatalog` reads the
+built-ins (embedded `Resources/palettes/*.jsonc`) and the user's `palettes\*.jsonc`, the layouts
+convention: a built-in's name replaces it, and `extends` (its own name meaning the built-in it
+replaces) merges a parent, with cycles caught. Problems are collected, never thrown: an unknown
+colour with a suggestion by edit distance, a malformed value, a loop, a file that does not parse
+(left out). A palette name in settings that does not exist falls back to Rosé or Porcelain with
+the reason in the status bar. A palette carries its terminal scheme in Windows Terminal's shape,
+or the name of an installed scheme; without one, the console colours come from its states (red
+the error colour, green done, yellow blocked, blue the accent), so every palette has a terminal
+that belongs to it.
+
+**Applying them live, on the mechanism the skins already had.** Every theme brush is bound
+to a colour model at start (§12.11's live recolour), and `SkinLoader.SetBase` writes the
+palette's colours under the skin's, so a palette change repaints every brush in place: dots,
+templates, tear-offs and floating panels alike. `ThemeManager` decides which palette shows
+(`theme: system` follows Windows' app mode, live, through `WM_SETTINGCHANGE`) and applies
+`accent`. That is now `palette` by default, each palette's own; `system` and `#RRGGBB` replace
+only the accent's family (`Accent.Base`, `.Muted`, `.OnAccent`, `State.Working`), exactly what
+the earlier theme recomputed from an accent. The palette's kind sets the dark-mode frame and the
+backdrop's tint, and the frame border takes `Surface.Border`. The non-colour tokens moved out
+of `Palette.xaml` into `Tokens.xaml` and are referenced dynamically where a style or density
+changes them. `StyleManager` swaps `Style.Modern.xaml` or `Style.Classic.xaml`, and
+`Density.Compact.xaml`, in place among the application's dictionaries, before a skin.
+
+**Templates without code.** The tab templates (strip, list, rail, group headers) and the Herd
+sidebar's group template moved into the style dictionaries. A dictionary has no code-behind, so
+the handlers left them. `TabStrip` and `HerdSidebar` handle presses at the container and find
+the tab by walking up from the original source to its item (`TabStrip.ItemFrom`), and the close
+button is the routed `TabStrip.CloseTabCommand`. A style or a skin can therefore replace a
+template whole. The part names the checks and skin authors use stayed: `TabRoot`, `TabHint`,
+`TabLabel`, `TabDetail`.
+
+**One path.** `MainWindow.ApplyAppearance` takes everything that can change the look: the start,
+a saved `settings.jsonc` or palette file (the configuration watcher covers `palettes\`), Windows
+switching mode or accent, a command, and the picker's preview. It applies the style and density,
+the palette and accent, the skin, every terminal's scheme, the caption height, the context bar,
+the backdrop bands, tear-offs and floats. Commands only write `settings.jsonc`, as the settings
+picker does, and the reload does the rest, so what is on screen and what the file says never
+disagree.
+
+**The modern style.** The caption is 48 tall and holds the logo, the tabs and the view switch.
+The switch has a hairline, and the attention count sits on Herd in a ring of the caption's
+colour. Tabs are rounded and 140-200 wide; under each state dot, the tab's hint is a keycap. The
+active tab is 44 tall: it reaches the caption's bottom edge, is filled with its terminal's
+background at the body's opacity (`MainWindow.BodyOpacity`, so it matches a translucent body,
+§12.20), and curves into the body with concave corners. The corners are drawn inside the item,
+in 8-px columns either side, the items overlapping by 6 px, with 6 px of strip padding, because
+the strip's scroller clips anything outside it. With a translucent body, the caption's chrome is
+not painted under the active tab: it is drawn as a shape with the tab cut out
+(`MainWindow.UpdateCaptionCut`, redrawn after a layout pass only when the tab, the strip's viewport
+or the caption moved), so the tab has the backdrop behind it as the terminal does (below). The
+Herd sidebar's project groups are small capitals with hair spaces for tracking (a `TextBlock` has
+no letter spacing). Its *Send to agents…* box opens the prompt bar, with that command's chord as
+keycaps. Side panels go glass where the body is composed and the backdrop runs under the whole
+window; anywhere else a translucent brush would show what WPF left there. Compact density:
+caption 42, tabs 34 (active 38), status bar 24.
+
+**Terminal colours** (`terminalColors`) are opt-in. `profile`, the default, keeps each
+profile's Windows Terminal scheme. `palette` sets `TerminalTab.PaletteScheme`: every open tab
+re-themes at once (`ApplyPaletteScheme` → `Surface.ApplyTheme`; the native control takes a theme
+at any time), a new tab starts in it, and switching back restores each profile's own. The tab's
+`Background` and `Foreground` now notify, so the active tab's fill, the margin ring and the
+context bar follow whichever scheme is in force. A palette naming an installed scheme uses it,
+or its own colours when Windows Terminal has no such scheme.
+
+**The context bar** (`contextBar.visible`, `.placement`) shows the active tab's state dot,
+label and `ContextDetail` (project · branch · harness · activity), raised whenever one of its
+parts changes. `bottom`, the default, leads the status bar and moves the profile to the right.
+`top` is a 36-px bar above the terminal in the terminal's own background at the body's opacity,
+never over the dashboard. `MainHost` stays one cell, because floating panels and toasts are added
+to it over everything; the bar and the terminal sit in an inner `TerminalColumn` grid.
+
+**The picker and the commands.** `palette.pick` previews the selection on the whole window as it
+moves (`PaletteItem.Selected`, once per row that becomes the selection) and opens on the current
+palette (`Preferred`). Esc or clicking away restores the configured palette; Enter writes the
+side of the pair on screen (or the one name). Building the check for it turned up a bug: a
+preview the picker accepted was never cleared, so every later reload kept showing it, and a
+hand edit of `settings.jsonc` would have been ignored; the preview now ends with the picker,
+kept or not. The commands: `palette.next`/`.previous`/`.customize`/`.openFolder`, a
+`palette.use.<id>` per palette (re-registered when `palettes\` changes), `style.modern`/
+`.classic`/`.toggle`, `density.toggle`, `terminalColors.toggle`, `contextBar.toggle`/`.move`.
+The settings picker gained the style, both sides of the palette (their choices read from the
+catalog), terminal colours, density and the context bar.
+
+**Palettes of the user's own, without a rebuild.** `palettes\<name>.jsonc` is picked up,
+reloaded and turned into a command while the window runs. `Palette: Customize current…` writes
+the current palette's replacement, extending the original with every colour listed at its value
+and commented out, and opens it. `OverShell palettes list|new <name> [--from <id>]|path|open`
+does the same from a console and says which palette shows and what is wrong in which file. The
+template is valid as written, and uncommented it reproduces its palette exactly. A unit test does
+that for every built-in, and it found the header's prose starting a line with a quote, which a
+blanket uncomment turned into invalid JSON.
+
+**Twelve built in.** Rosé (the dark default), Indigo Dusk, Graphite and Frost, with Porcelain
+(the light default), from the mockups. Then Mocha, Evergreen and Ember (dark), Solstice and
+Sakura (light), after Catppuccin Mocha, Everforest, Gruvbox and Solarized Light, with their text
+and states adjusted where those fall short of the gate. Classic and Classic Light carry the
+earlier colours exactly. A unit test holds every built-in to contrast minimums (WCAG ratios):
+text 7:1 on the base and the chrome, 4.5 on raised surfaces, secondary text 4.5, quiet text 2.5,
+text on the accent 4.5, terminal text 7, the four agent states 3 on the chrome, the attention
+count 4.5 on its colour, a hint 3 on its keycap. The classic pair is exempt from the last three,
+as the colours it reproduces predate them. Amber stays *needs you* and green *done* everywhere:
+where a palette's accent is orange (Ember) or green (Evergreen), work in progress takes another
+colour. The app's `TabAccent` maps a profile onto the palette's eight tab colours with the same
+FNV index as before, so the classic dots keep their colours.
+
+**Verified** (in-process, no synthetic input; 642 unit tests, 29 of them new). The unit tests
+cover colours, the catalog, `extends` and replacement, references, mistakes, the accent family,
+terminal schemes, the fallback, the contrast gate, the template round trip, and the settings
+with their knobs. The new `appearance` mode, 90/90 on a private desktop, drives the running
+window through `settings.jsonc`, `palettes\` and the commands:
+
+- the defaults: all 40 colours on their keys, every command registered;
+- the modern geometry, measured: caption 48; the active tab 44, its bottom at the caption's edge
+  and the others 4 px above it; concave corners on the active tab only; its fill the terminal's
+  background at the body's opacity (0.85); the caption's chrome cut around it, and whole in
+  classic;
+- classic live and back, the caption rendering as before (0 of 127,224 pixels differ); compact
+  over both styles;
+- the context bar's three places: the top bar 36 px, the terminal 36 px lower, not over the
+  dashboard;
+- a `#RRGGBB` accent and its family;
+- each built-in applied live: all its colours on their keys, the frame's kind, the profile's dot
+  repainted in place, a render each;
+- terminal colours read back from the native terminal's own snapshot: Rosé's `#191724` read as
+  `0x241719`, then Frost's, then the profile's Campbell `#0C0C0C` again; a tab opened meanwhile
+  starts in the palette's scheme;
+- a palette of the user's picked up, made a command, applied, edited and repainted live; a
+  built-in replaced by a file extending it; a misspelt colour (with its suggestion), an unknown
+  key and an unparsable file reported, the screen untouched; an unknown name falling back with
+  the reason;
+- the picker opening on the current palette, previewing, reverting on close, keeping on Enter,
+  and leaving no preview behind;
+- each command through the file and the watcher.
+
+On the same build: the general run 109/109, `theme` 14/14 (rewritten for palettes), `overflow`
+34/34 (now reading each style's width band), `hints` 49/49, `settings` 26/26, `tearoff` 10/10,
+`icons` 19/19, `labels` 29/29, `details` 11/11, `floats` 57/57, `previews` 45/45 (one pixel check
+needs the input desktop), `polish` 14/14. They caught one fault, now fixed: the end tabs stopped
+6 px short of the strip's ends, the modern strip's padding, and `EnsureVisible` now includes it.
+Three checks had assumed the classic widths, a settings file, or a settings file to overwrite
+wholesale; they now read the style's tokens and merge into what they find.
+
+**Classic, pixel for pixel.** The general, `overflow` and `icons` runs were repeated with
+`"style": "classic"`, the classic palette pair, the Windows accent and no context bar, and
+compared with the same runs before the change. 17 of 22 renders are identical. Each of the other
+five was zoomed: they differ only in what changes from run to run (an activity age, the caret's
+blink, an agent's state at the moment of capture, a grid size read while the terminal was still
+resizing). The comparison also found two real differences, both now fixed: the Herd header's
+text had been centred (it is a style token now), and the sidebar had stopped painting its own
+background (it takes its panel's brush again).
+
+**On screen** (`tools\Invoke-SelfTest.ps1 -Mode appearance -Visible`, 105/105 on the input
+desktop). Run where the user sees it, the same mode adds 15 checks and 21 captures of the real
+window. The captures include the acrylic, the native terminal with the sixteen console colours
+its shell wrote, every palette in its own terminal colours, classic, compact, the context bar on
+top, the picker previewing, and Herd in both styles. Two things only the screen could show:
+
+- With `terminalColors: palette`, the terminal's pixels moved by (11, 9, 20) on screen, against
+  (11.0, 9.3, 20.4) predicted from Rosé's background, Campbell's and the body's opacity 0.85. The
+  native terminal draws the palette's background at the body's opacity.
+- The first run failed seven of the "one surface" checks: the active tab and the terminal just
+  below it differed by 11 to 19 levels a channel, most with light palettes. The tab's fill lay
+  over the caption's tinted chrome while the terminal sat on the bare backdrop, so the 15 % each
+  lets through showed different things over a coloured desktop. With the chrome cut around the
+  tab (above), the second run has tab and terminal within 2 levels of each other in every palette.
+
+**Not exercised:** Windows changing its app mode while the window runs. The `theme` setting's
+`dark` and `light` are covered, and the light palettes were seen on screen.
 
 ## 13. Distribution
 

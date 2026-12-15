@@ -1,0 +1,41 @@
+// Indigo Dusk - deep indigo-navy with a periwinkle accent.
+{
+  "name": "Indigo Dusk",
+  "description": "Deep indigo-navy with a periwinkle accent",
+  "kind": "dark",
+  "colors": {
+    "surface": {
+      "base": "#0F1124",
+      "chrome": "#161936",
+      "chromeTranslucent": "#CC161936",
+      "statusTranslucent": "#CC161936",
+      "raised": "#262B55",
+      "hover": "#2A2F5C",
+      "pressed": "#323870",
+      "border": "#2C3160"
+    },
+    "text": { "primary": "#E8EAF6", "secondary": "#9AA0C8", "disabled": "#6B7099" },
+    "accent": { "base": "#7C8CFF", "onAccent": "#0B0F2A" },
+    "state": { "blocked": "#F5A524", "done": "#3DD68C", "error": "#F2555A", "idle": "#6B7099" },
+    "keycap": { "background": "#0DFFFFFF", "border": "#21FFFFFF", "text": "#A3A9D1" },
+    "segment": { "background": "#8C0A0C1E", "selected": "accent.base@24%", "selectedText": "#FFFFFF" },
+    "attention": { "text": "#231500" }
+  },
+  "tabAccents": ["#7C8CFF", "#3DD68C", "#F5A524", "#C49BFF", "#6CCFF6", "#FF8FB3", "#FFB079", "#9AA0C8"],
+  "terminal": {
+    "background": "#0F1124",
+    "foreground": "#D6DAF5",
+    "cursorColor": "#7C8CFF",
+    "selectionBackground": "#2A2F5C",
+    "black": "#1C1F3A",
+    "red": "#F2555A",
+    "green": "#3DD68C",
+    "yellow": "#F5A524",
+    "blue": "#7C8CFF",
+    "purple": "#C49BFF",
+    "cyan": "#6CCFF6",
+    "white": "#D6DAF5",
+    "brightBlack": "#6B7099",
+    "brightWhite": "#FFFFFF"
+  }
+}

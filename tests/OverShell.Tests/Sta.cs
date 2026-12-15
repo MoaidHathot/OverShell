@@ -12,14 +12,14 @@ internal static class Sta
             try
             {
                 // Load the shipped resources without running the product's OnStartup,
-                // which would launch sessions or perform single-instance handoff.
+                // which would launch sessions or perform single-instance handoff: App.xaml's
+                // dictionaries, then the default style the app's StyleManager adds after them.
                 var application = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
-                foreach (var name in new[] { "Palette", "Icons", "Controls" })
+                foreach (var name in new[] { "Palette", "Tokens", "Icons", "Controls", "Style.Modern" })
                     application.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
                     {
                         Source = new Uri($"pack://application:,,,/OverShell;component/Theme/{name}.xaml", UriKind.Absolute),
                     });
-                application.Resources["IsNotNull"] = new OverShell.App.Chrome.IsNotNullConverter();
                 ready.SetResult(System.Windows.Threading.Dispatcher.CurrentDispatcher);
                 System.Windows.Threading.Dispatcher.Run();
             }

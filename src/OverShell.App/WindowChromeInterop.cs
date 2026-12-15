@@ -190,11 +190,15 @@ internal static class WindowChromeInterop
         }
 
         // DWM tints acrylic/mica by the window's dark-mode flag, so the backdrop follows the
-        // theme (§12.14); the frame border matches the theme's Surface.Border (0x00BBGGRR).
+        // palette's kind (§12.14, §12.32); the frame border is the palette's Surface.Border
+        // (COLORREF, 0x00BBGGRR) - the classic palettes give the colours this used to hard-code.
         var light = Chrome.SkinLoader.CurrentTheme == "light";
         Set(handle, Attribute.UseImmersiveDarkMode, light ? 0 : 1);
         Set(handle, Attribute.WindowCornerPreference, (int)CornerPreference.Round);
-        Set(handle, Attribute.BorderColor, light ? 0x00E0D8D3 : 0x00332A26);
+        var border = window.TryFindResource("Surface.Border") is System.Windows.Media.SolidColorBrush { Color: var c }
+            ? c.R | (c.G << 8) | (c.B << 16)
+            : light ? 0x00E0D8D3 : 0x00332A26;
+        Set(handle, Attribute.BorderColor, border);
 
         var wanted = requested;
         if (wanted != BackdropKind.None && !TransparencyEffectsEnabled())

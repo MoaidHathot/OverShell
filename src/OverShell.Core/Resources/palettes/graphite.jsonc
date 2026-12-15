@@ -1,0 +1,41 @@
+// Graphite - neutral charcoal with no hue; the accent is white and only an agent's state adds colour.
+{
+  "name": "Graphite",
+  "description": "Monochrome charcoal, Linear/Vercel-like: only state adds colour",
+  "kind": "dark",
+  "colors": {
+    "surface": {
+      "base": "#0A0A0B",
+      "chrome": "#121214",
+      "chromeTranslucent": "#CC121214",
+      "statusTranslucent": "#CC121214",
+      "raised": "#1F1F23",
+      "hover": "#242428",
+      "pressed": "#2C2C31",
+      "border": "#2A2A2E"
+    },
+    "text": { "primary": "#FAFAFA", "secondary": "#A1A1AA", "disabled": "#6E6E76" },
+    "accent": { "base": "#FAFAFA", "onAccent": "#0A0A0B" },
+    "state": { "blocked": "#F5A524", "done": "#34D399", "error": "#F43F5E", "idle": "#6E6E76" },
+    "keycap": { "background": "#0AFFFFFF", "border": "#21FFFFFF", "text": "#A1A1AA" },
+    "segment": { "background": "#73000000", "selected": "#FAFAFA", "selectedText": "#0A0A0B" },
+    "attention": { "text": "#1F1400" }
+  },
+  "tabAccents": ["#D4D4D8", "#93C5FD", "#34D399", "#FBBF24", "#D8B4FE", "#67E8F9", "#FDA4AF", "#A1A1AA"],
+  "terminal": {
+    "background": "#0A0A0B",
+    "foreground": "#E4E4E7",
+    "cursorColor": "#FAFAFA",
+    "selectionBackground": "#2A2A2E",
+    "black": "#18181B",
+    "red": "#F43F5E",
+    "green": "#34D399",
+    "yellow": "#FBBF24",
+    "blue": "#93C5FD",
+    "purple": "#D8B4FE",
+    "cyan": "#67E8F9",
+    "white": "#E4E4E7",
+    "brightBlack": "#71717A",
+    "brightWhite": "#FAFAFA"
+  }
+}

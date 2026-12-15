@@ -28,7 +28,7 @@ internal static partial class HerdSelfTest
 {
     private static readonly string? Mode = Environment.GetEnvironmentVariable("OVERSHELL_SELFTEST");
 
-    private static readonly bool Enabled = Mode is "1" or "opencode" or "opencode-resume" or "session1" or "session2" or "sessionend" or "signout1" or "signout2" or "autosaves" or "history" or "icons" or "polish" or "cwd" or "resilience" or "ghost" or "workspaces" or "overflow" or "jumplist" or "theme" or "tearoff" or "find" or "inject" or "env" or "herdmode" or "mru" or "summon" or "address" or "keynav" or "inbox" or "opencode-reply" or "triage" or "spawn" or "spawn-opencode" or "mcp" or "herdlog" or "changes" or "transparency" or "settings" or "unfocused" or "transfers" or "promptattachments" or "labels" or "labels1" or "labels2" or "opencode-labels" or "profiles" or "previewbench" or "previewnative" or "previews" or "switcherpreviews" or "sixel";
+    private static readonly bool Enabled = Mode is "1" or "opencode" or "opencode-resume" or "session1" or "session2" or "sessionend" or "signout1" or "signout2" or "autosaves" or "history" or "icons" or "polish" or "cwd" or "resilience" or "ghost" or "workspaces" or "overflow" or "jumplist" or "theme" or "tearoff" or "find" or "inject" or "env" or "herdmode" or "mru" or "summon" or "address" or "keynav" or "inbox" or "opencode-reply" or "triage" or "spawn" or "spawn-opencode" or "mcp" or "herdlog" or "changes" or "transparency" or "settings" or "unfocused" or "transfers" or "promptattachments" or "labels" or "labels1" or "labels2" or "opencode-labels" or "profiles" or "previewbench" or "previewnative" or "previews" or "switcherpreviews" or "sixel" or "appearance";
 
     private static readonly string LogPath =
         System.IO.Path.Combine(System.IO.Path.GetTempPath(), "overshell-selftest.log");
@@ -234,6 +234,9 @@ internal static partial class HerdSelfTest
                         break;
                     case "profiles":
                         await RunProfilesAsync(window, firstTab);
+                        break;
+                    case "appearance":
+                        await RunAppearanceAsync(window, firstTab);
                         break;
                     default:
                         await RunAsync(window, firstTab);
@@ -3447,15 +3450,19 @@ internal static partial class HerdSelfTest
         }
 
         Color BrushColor(string key) => ((System.Windows.Media.SolidColorBrush)System.Windows.Application.Current.FindResource(key)).Color;
+        Color PaletteColor(string paletteId, string key) => Chrome.ThemeManager.Catalog.Find(paletteId) is { } p ? Color.FromArgb(p[key].A, p[key].R, p[key].G, p[key].B) : default;
         var caption = (System.Windows.FrameworkElement)window.FindName("TitleBarSurface")!;
         var windowsLight = Chrome.SystemTheme.AppsUseLightTheme();
         var systemAccent = Chrome.SystemTheme.Accent(onLight: windowsLight);
 
         var start = Chrome.ThemeManager.Current;
-        Log($"  start: theme={start.Theme} accent={start.Accent} from {start.AccentSource}; Windows apps {(windowsLight ? "light" : "dark")}, system accent {systemAccent}");
+        var startPalette = Chrome.ThemeManager.Palette.Id;
+        Log($"  start: theme={start.Theme} palette={startPalette} accent={start.Accent} from {start.AccentSource}; Windows apps {(windowsLight ? "light" : "dark")}, system accent {systemAccent}");
         Check(start.Theme == (windowsLight ? "light" : "dark"), "theme=system follows the Windows app theme");
-        Check(systemAccent is null || (start.AccentSource == "system" && BrushColor("Accent.Base") == systemAccent.Value && BrushColor("State.Working") == systemAccent.Value), "accent=system: Accent.Base and State.Working are the Windows accent (the variant for this theme)");
+        Check(startPalette == (windowsLight ? "porcelain" : "rose"), "the default palette pair: Rosé in dark mode, Porcelain in light");
+        Check(start.AccentSource == "palette" && BrushColor("Accent.Base") == PaletteColor(startPalette, "Accent.Base"), "accent=palette (the default): Accent.Base is the palette's own");
         var darkChrome = BrushColor("Surface.Chrome");
+        var startText = BrushColor("Text.Primary");
         SaveVisual(caption, $"overshell-selftest-theme-{start.Theme}.png");
 
         // ---- light, live, through settings.jsonc ----
@@ -3481,21 +3488,28 @@ internal static partial class HerdSelfTest
         Check(BrushColor("Accent.Base") == Color.FromRgb(0x00, 0xAA, 0x55), "a skin's Accent.Base wins over the theme's accent");
         System.IO.File.WriteAllText(settingsFile, """{ "theme": "dark", "accent": "palette", "skin": "selftest-theme" }""");
         await Task.Delay(1800);
-        Check(Chrome.ThemeManager.Current.Theme == "dark" && BrushColor("Surface.Chrome") == darkChrome, "theme=dark brought the dark chrome back");
+        Check(Chrome.ThemeManager.Current.Theme == "dark" && BrushColor("Surface.Chrome") == PaletteColor("rose", "Surface.Chrome"), "theme=dark brought the dark side of the pair back (Rosé)");
         Check(BrushColor("Accent.Base") == Color.FromRgb(0x00, 0xAA, 0x55), "…and the skin's accent survived the theme change");
-        Check(BrushColor("Text.Primary") == Color.FromRgb(0xE8, 0xEA, 0xED), "…while unskinned keys went back to the dark palette");
+        Check(BrushColor("Text.Primary") == PaletteColor("rose", "Text.Primary"), "…while unskinned keys went back to the palette's");
+
+        // ---- accent=system: the Windows accent and its family, over the palette ----
+        System.IO.File.WriteAllText(settingsFile, """{ "theme": "dark", "accent": "system" }""");
+        await Task.Delay(1800);
+        var windowsAccent = Chrome.SystemTheme.Accent(onLight: false);
+        Check(windowsAccent is null || (BrushColor("Accent.Base") == windowsAccent.Value && BrushColor("State.Working") == windowsAccent.Value),
+            "accent=system: Accent.Base and State.Working are the Windows accent (the variant for a dark palette)");
 
         // ---- skin off: the palette accent (not the system one) as asked ----
         System.IO.File.WriteAllText(settingsFile, """{ "theme": "dark", "accent": "palette" }""");
         await Task.Delay(1800);
-        Check(BrushColor("Accent.Base") == Color.FromRgb(0x4C, 0x8D, 0xFF), "accent=palette: the dark palette's own blue");
+        Check(BrushColor("Accent.Base") == PaletteColor("rose", "Accent.Base") && BrushColor("State.Working") == PaletteColor("rose", "State.Working"), "accent=palette: Rosé's own rose, and its lavender for work in progress");
 
         // restore
         System.IO.File.Delete(skin);
         if (previous is not null) { System.IO.File.WriteAllText(settingsFile, previous); } else { System.IO.File.Delete(settingsFile); }
         await Task.Delay(1500);
         Log($"  restored: theme={Chrome.ThemeManager.Current.Theme} accent={Chrome.ThemeManager.Current.Accent} from {Chrome.ThemeManager.Current.AccentSource}");
-        Check(Chrome.ThemeManager.Current.Theme == start.Theme, "the start state came back once the overrides were removed");
+        Check(Chrome.ThemeManager.Current.Theme == start.Theme && BrushColor("Surface.Chrome") == darkChrome && BrushColor("Text.Primary") == startText, "the start state came back once the overrides were removed");
 
         Log($"=== selftest (theme) result: {(pass ? "ALL PASS" : "FAILED")} ===");
 
@@ -3613,28 +3627,33 @@ internal static partial class HerdSelfTest
         }
 
         await AddUntil(4);
-        Log($"  4 tabs: width={TabWidth():F0} overflow={strip.IsOverflowing} chevron={chevron.IsVisible} fades={fadeLeft.IsVisible}/{fadeRight.IsVisible} strip={strip.ActualWidth:F0} caption={caption.ActualWidth:F0}");
-        Check(TabWidth() is >= 150 and <= 240 && !strip.IsOverflowing && !chevron.IsVisible, "4 tabs: relaxed widths, no overflow chrome");
+        // The style's band (Tab.MinWidth..Tab.MaxWidth, floor Tab.CrowdedMinWidth): classic 150-240/104, modern 140-200/104.
+        var relaxedMin = (double)window.FindResource("Tab.MinWidth");
+        var relaxedMax = (double)window.FindResource("Tab.MaxWidth");
+        var floor = (double)window.FindResource("Tab.CrowdedMinWidth");
+        bool Relaxed(double width) => width >= relaxedMin && width <= relaxedMax;
+        Log($"  4 tabs: width={TabWidth():F0} band={relaxedMin}-{relaxedMax} floor={floor} overflow={strip.IsOverflowing} chevron={chevron.IsVisible} fades={fadeLeft.IsVisible}/{fadeRight.IsVisible} strip={strip.ActualWidth:F0} caption={caption.ActualWidth:F0}");
+        Check(Relaxed(TabWidth()) && !strip.IsOverflowing && !chevron.IsVisible, "4 tabs: relaxed widths, no overflow chrome");
         SaveVisual(caption, "overshell-selftest-overflow-04.png");
 
         var groupBefore = window.Tabs.Select(t => (Tab: t, t.Group)).ToArray();
         for (var i = 0; i < window.Tabs.Count; i++) window.Tabs[i].Group = i < 2 ? "one" : "two";
         await Task.Delay(300);
-        Check(!strip.IsOverflowing && TabWidth() is >= 150 and <= 240, "group headers share the width budget with long tab labels");
+        Check(!strip.IsOverflowing && Relaxed(TabWidth()), "group headers share the width budget with long tab labels");
         foreach (var (groupTab, group) in groupBefore) groupTab.Group = group;
         await Task.Delay(300);
 
         await AddUntil(12);
         var w12 = TabWidth();
         Log($"  12 tabs: width={w12:F0} overflow={strip.IsOverflowing} chevron={chevron.IsVisible} fades={fadeLeft.IsVisible}/{fadeRight.IsVisible}");
-        Check(w12 < 150 && w12 >= 104, "12 tabs: every tab shrank below 150 px but not below 104");
+        Check(w12 < relaxedMin && w12 >= floor, $"12 tabs: every tab shrank below {relaxedMin} px but not below {floor}");
         Check(Visible() == 12, "…all twelve are laid out");
         SaveVisual(caption, "overshell-selftest-overflow-12.png");
 
         await AddUntil(20);
         var w20 = TabWidth();
         Log($"  20 tabs: width={w20:F0} overflow={strip.IsOverflowing} chevron={chevron.IsVisible} fades={fadeLeft.IsVisible}/{fadeRight.IsVisible} scrollable={((System.Windows.Controls.ScrollViewer)strip.FindName("Scroller")).ScrollableWidth:F0}");
-        Check(Math.Abs(w20 - 104) < 1.5, "20 tabs: tabs stopped at the 104 px floor");
+        Check(Math.Abs(w20 - floor) < 1.5, $"20 tabs: tabs stopped at the {floor} px floor");
         Check(strip.IsOverflowing && chevron.IsVisible, "…the strip scrolls and the overflow chevron is shown");
         Check(fadeRight.IsVisible && !fadeLeft.IsVisible, "…the right edge fades (more tabs that way), the left does not (at the start)");
         SaveVisual(caption, "overshell-selftest-overflow-20-start.png");
@@ -3663,7 +3682,7 @@ internal static partial class HerdSelfTest
         }
 
         await Task.Delay(700);
-        Check(TabWidth() >= 150 && !strip.IsOverflowing && !chevron.IsVisible, "closing them relaxes the widths and hides the chrome");
+        Check(Relaxed(TabWidth()) && !strip.IsOverflowing && !chevron.IsVisible, "closing them relaxes the widths and hides the chrome");
         Log($"=== selftest (overflow) result: {(pass ? "ALL PASS" : "FAILED")} ===");
     }
 
@@ -4930,7 +4949,7 @@ internal static partial class HerdSelfTest
         window.Commands.TryExecute("view.terminal");
         await Task.Delay(700);
         Log($"  terminal: layout={window.CurrentLayout.Name} caption={window.CaptionHeight} strip-in-caption={window.Strip.Parent is System.Windows.Controls.ContentControl { Name: "CaptionTabsHost" }} focus=0x{ShortcutRouter.FocusedWindow():X} ({WindowClass(ShortcutRouter.FocusedWindow())}) terminal=0x{MainWindow.FindTerminalHwnd(window.ActiveTab!.View):X} active=0x{GetActiveWindow():X} ({WindowClass(GetActiveWindow())})");
-        Check(window.CurrentLayout.Name == "top" && window.CaptionHeight == 44 && window.Strip.Parent is System.Windows.Controls.ContentControl, "view.terminal restores the compact top layout with the strip in the caption");
+        Check(window.CurrentLayout.Name == "top" && window.CaptionHeight == (double)window.FindResource("Metrics.CaptionHeight") && window.Strip.Parent is System.Windows.Controls.ContentControl, "view.terminal restores the compact top layout with the strip in the caption");
         Check(!window.IsActive || ShortcutRouter.FocusedWindow() == MainWindow.FindTerminalHwnd(window.ActiveTab!.View), "focus is back in the terminal (when the window is foreground)");
         Check(window.Tabs.All(t => !t.ScreenWatched), "screen watching stops when no view needs it");
 
@@ -5008,7 +5027,7 @@ internal static partial class HerdSelfTest
             System.IO.File.Delete(OverShell.Core.AppPaths.KeybindingsFile);
             await Task.Delay(1500);
             Log($"  after removing overrides: layout tabs={window.CurrentLayout.Tabs.Placement} caption={window.CaptionHeight}");
-            Check(window.CurrentLayout.Tabs.Placement == OverShell.Core.Layout.TabsPlacement.Top && window.CaptionHeight == 44, "deleting the override restores the compact preset live");
+            Check(window.CurrentLayout.Tabs.Placement == OverShell.Core.Layout.TabsPlacement.Top && window.CaptionHeight == (double)window.FindResource("Metrics.CaptionHeight"), "deleting the override restores the compact preset live");
             Check(window.DispatchChord(System.Windows.Input.Key.T, System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift), "…and Ctrl+Shift+T is bound again");
             await Task.Delay(800);
             window.CloseTab(window.Tabs[^1]);
@@ -5110,19 +5129,23 @@ internal static partial class HerdSelfTest
 
         if (tempConfig)
         {
+            // Merged into whatever settings.jsonc holds and put back after, so the check means the
+            // same under a seeded configuration (a style or palette run) as under the defaults.
+            var settingsBefore = System.IO.File.Exists(OverShell.Core.AppPaths.SettingsFile) ? System.IO.File.ReadAllText(OverShell.Core.AppPaths.SettingsFile) : null;
+            string WithSkin(string skin) => Jsonc.Serialize(Jsonc.Merge(Jsonc.Parse(settingsBefore ?? "{}", out _), Jsonc.Parse($$"""{ "skin": {{skin}} }""", out _)));
             var accent = (System.Windows.Media.SolidColorBrush)System.Windows.Application.Current.FindResource("Accent.Base");
             var original = accent.Color;
             System.IO.Directory.CreateDirectory(OverShell.Core.AppPaths.SkinsDir);
             System.IO.File.WriteAllText(System.IO.Path.Combine(OverShell.Core.AppPaths.SkinsDir, "selftest.xaml"),
                 """<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"><SolidColorBrush x:Key="Accent.Base" Color="#FF00FF00" /></ResourceDictionary>""");
-            System.IO.File.WriteAllText(OverShell.Core.AppPaths.SettingsFile, """{ "skin": "selftest" }""");
+            System.IO.File.WriteAllText(OverShell.Core.AppPaths.SettingsFile, WithSkin("\"selftest\""));
             await Task.Delay(1500);
             Log($"  skin: Accent.Base {original} -> {accent.Color} (skin '{Chrome.SkinLoader.CurrentName}')");
             Check(accent.Color == System.Windows.Media.Color.FromArgb(0xFF, 0x00, 0xFF, 0x00), "a skin named in settings.jsonc recoloured a theme brush live");
-            System.IO.File.WriteAllText(OverShell.Core.AppPaths.SettingsFile, """{ "skin": null }""");
+            System.IO.File.WriteAllText(OverShell.Core.AppPaths.SettingsFile, WithSkin("null"));
             await Task.Delay(1500);
             Check(accent.Color == original, "removing the skin restores the original colour");
-            System.IO.File.Delete(OverShell.Core.AppPaths.SettingsFile);
+            if (settingsBefore is null) System.IO.File.Delete(OverShell.Core.AppPaths.SettingsFile); else System.IO.File.WriteAllText(OverShell.Core.AppPaths.SettingsFile, settingsBefore);
             await Task.Delay(800);
         }
 
@@ -5249,51 +5272,70 @@ internal static partial class HerdSelfTest
     /// <summary>Non-ASCII made visible, for log lines a console may mangle.</summary>
     private static string Escape(string s) => string.Concat(s.Select(c => c < 0x7F ? c.ToString() : $"\\u{(int)c:X4}"));
 
-    /// <summary>Renders a WPF element exactly as laid out (no DWM shadow, no other windows on top) to <c>%TEMP%</c>.</summary>
-    private static void SaveVisual(System.Windows.FrameworkElement element, string fileName)
+    /// <summary>
+    /// Renders a WPF element exactly as laid out (no DWM shadow, no other windows on top) to <c>%TEMP%</c>.
+    /// <paramref name="background"/> is painted first: the system backdrop a translucent chrome sits on
+    /// is not part of a WPF render, and without it that chrome comes out over nothing.
+    /// </summary>
+    private static void SaveVisual(System.Windows.FrameworkElement element, string fileName, System.Windows.Media.Brush? background = null)
     {
         try
         {
-            var width = (int)Math.Ceiling(element.ActualWidth);
-            var height = (int)Math.Ceiling(element.ActualHeight);
-            if (width <= 0 || height <= 0)
+            if (RenderVisual(element, background) is not { } bitmap)
             {
-                Log($"  visual {fileName}: nothing to render ({width}x{height})");
+                Log($"  visual {fileName}: nothing to render ({element.ActualWidth:F0}x{element.ActualHeight:F0})");
                 return;
             }
-
-            var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(element);
-            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
-                (int)(width * dpi.DpiScaleX), (int)(height * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
-
-            // Through a VisualBrush, so an element laid out away from its parent's origin lands at 0,0.
-            var visual = new System.Windows.Media.DrawingVisual();
-            using (var dc = visual.RenderOpen())
-            {
-                // Auto bounds include overflowing descendants and can squeeze a whole
-                // scroll extent into the capture. Use the actual viewport in local DIPs.
-                var bounds = new System.Windows.Rect(0, 0, width, height);
-                dc.DrawRectangle(new System.Windows.Media.VisualBrush(element)
-                {
-                    ViewboxUnits = System.Windows.Media.BrushMappingMode.Absolute,
-                    Viewbox = bounds,
-                    Stretch = System.Windows.Media.Stretch.Fill,
-                }, null, bounds);
-            }
-
-            bitmap.Render(visual);
 
             var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
             encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
             var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), fileName);
             using var stream = System.IO.File.Create(path);
             encoder.Save(stream);
-            Log($"  visual saved: {path} ({width}x{height})");
+            Log($"  visual saved: {path} ({Math.Ceiling(element.ActualWidth)}x{Math.Ceiling(element.ActualHeight)})");
         }
         catch (Exception e)
         {
             Log($"  visual {fileName} failed: {e.GetType().Name}: {e.Message}");
         }
+    }
+
+    /// <summary>The bitmap <see cref="SaveVisual"/> writes, at the element's DPI; null when it has no size.</summary>
+    private static System.Windows.Media.Imaging.RenderTargetBitmap? RenderVisual(System.Windows.FrameworkElement element, System.Windows.Media.Brush? background = null)
+    {
+        var width = (int)Math.Ceiling(element.ActualWidth);
+        var height = (int)Math.Ceiling(element.ActualHeight);
+        if (width <= 0 || height <= 0)
+        {
+            return null;
+        }
+
+        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(element);
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+            (int)(width * dpi.DpiScaleX), (int)(height * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
+
+        // Through a VisualBrush, so an element laid out away from its parent's origin lands at 0,0.
+        var visual = new System.Windows.Media.DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            // Auto bounds include overflowing descendants and can squeeze a whole
+            // scroll extent into the capture. Use the actual viewport in local DIPs.
+            var bounds = new System.Windows.Rect(0, 0, width, height);
+            if (background is not null)
+            {
+                dc.DrawRectangle(background, null, bounds);
+            }
+
+            dc.DrawRectangle(new System.Windows.Media.VisualBrush(element)
+            {
+                ViewboxUnits = System.Windows.Media.BrushMappingMode.Absolute,
+                Viewbox = bounds,
+                Stretch = System.Windows.Media.Stretch.Fill,
+            }, null, bounds);
+        }
+
+        bitmap.Render(visual);
+        return bitmap;
     }
 
     // One line a harness can parse, whatever mode ran: the result lines above are per mode and

@@ -1,0 +1,41 @@
+// Frost - calm, low-contrast slate with a frost-cyan accent, after Nord.
+{
+  "name": "Frost",
+  "description": "Calm Nord-inspired slate with a frost-cyan accent; lower contrast",
+  "kind": "dark",
+  "colors": {
+    "surface": {
+      "base": "#242933",
+      "chrome": "#2E3440",
+      "chromeTranslucent": "#CC2E3440",
+      "statusTranslucent": "#CC2E3440",
+      "raised": "#3B4252",
+      "hover": "#434C5E",
+      "pressed": "#4C566A",
+      "border": "#414753"
+    },
+    "text": { "primary": "#ECEFF4", "secondary": "#C0C8D6", "disabled": "#8A93A6" },
+    "accent": { "base": "#88C0D0", "onAccent": "#2E3440" },
+    "state": { "blocked": "#EBCB8B", "done": "#A3BE8C", "error": "#BF616A", "idle": "#7B869A" },
+    "keycap": { "background": "#0DECEFF4", "border": "#26ECEFF4", "text": "#C0C8D6" },
+    "segment": { "background": "#A6242933", "selected": "accent.base@22%", "selectedText": "#ECEFF4" },
+    "attention": { "text": "#2E2410" }
+  },
+  "tabAccents": ["#88C0D0", "#81A1C1", "#A3BE8C", "#EBCB8B", "#B48EAD", "#8FBCBB", "#D08770", "#5E81AC"],
+  "terminal": {
+    "background": "#242933",
+    "foreground": "#D8DEE9",
+    "cursorColor": "#88C0D0",
+    "selectionBackground": "#434C5E",
+    "black": "#3B4252",
+    "red": "#BF616A",
+    "green": "#A3BE8C",
+    "yellow": "#EBCB8B",
+    "blue": "#81A1C1",
+    "purple": "#B48EAD",
+    "cyan": "#88C0D0",
+    "white": "#E5E9F0",
+    "brightBlack": "#616E88",
+    "brightWhite": "#ECEFF4"
+  }
+}

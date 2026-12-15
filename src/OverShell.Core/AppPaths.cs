@@ -50,6 +50,9 @@ public static class AppPaths
 
     public static string SkinsDir => Path.Combine(ConfigRoot, "skins");
 
+    /// <summary>The user's palettes (§12.32), one <c>*.jsonc</c> each; a built-in's name replaces it.</summary>
+    public static string PalettesDir => Path.Combine(ConfigRoot, "palettes");
+
     /// <summary>Named tab sets (§12.14), in the configuration root so they travel with the dotfiles.</summary>
     public static string WorkspacesDir => Path.Combine(ConfigRoot, "workspaces");
 

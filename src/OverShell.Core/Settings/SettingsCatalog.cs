@@ -190,20 +190,63 @@ public static class SettingsCatalog
                 new("\"none\"", "none", "a solid window; the terminal body stays opaque"),
             ]),
         new("theme", "Theme",
-            "The chrome palette: follow the Windows app mode, or dark, or light. Live.",
+            "Which side of the palette pair shows: follow the Windows app mode, or dark, or light. Live.",
             SettingKind.Choice,
             [
                 new("\"system\"", "system", "follow Windows (default)"),
                 new("\"dark\"", "dark"),
                 new("\"light\"", "light"),
             ]),
+        new("style", "Style",
+            "The chrome's shapes and sizes: modern, or classic - the look before palettes. Live.",
+            SettingKind.Choice,
+            [
+                new("\"modern\"", "modern", "rounded tabs with key hints, compact switch (default)"),
+                new("\"classic\"", "classic", "the earlier tab strip and sidebar"),
+            ]),
+        new("palette.dark", "Palette in dark mode",
+            "The colours while the theme is dark. Live; Palette: Choose... previews them as you move.",
+            SettingKind.Choice,
+            [new("\"rose\"", "Rosé", "dark · default · warm aubergine with a rose accent")])
+        {
+            MoreChoices = () => PaletteChoices(light: false, except: "rose"),
+        },
+        new("palette.light", "Palette in light mode",
+            "The colours while the theme is light. Live.",
+            SettingKind.Choice,
+            [new("\"porcelain\"", "Porcelain", "light · default · warm white with a cobalt accent")])
+        {
+            MoreChoices = () => PaletteChoices(light: true, except: "porcelain"),
+        },
         new("accent", "Accent colour",
-            "The accent of the chrome: the Windows accent, the theme's own blue, or a colour of yours (#RRGGBB). Live.",
+            "The accent of the chrome: the palette's own, the Windows accent, or a colour of yours (#RRGGBB). Live.",
             SettingKind.Text,
             [
-                new("\"system\"", "system", "the Windows accent colour (default)"),
-                new("\"palette\"", "palette", "the theme's own blue"),
+                new("\"palette\"", "palette", "the palette's own accent (default)"),
+                new("\"system\"", "system", "the Windows accent colour"),
             ]) { Validate = text => HexColour.IsMatch(text) ? JsoncEdit.ToJson(text.ToUpperInvariant()) : null },
+        new("terminalColors", "Terminal colours",
+            "Keep each profile's Windows Terminal colour scheme, or paint every terminal with the palette's own scheme. Live.",
+            SettingKind.Choice,
+            [
+                new("\"profile\"", "profile", "each profile's own scheme (default)"),
+                new("\"palette\"", "palette", "the palette's scheme, one colour system"),
+            ]),
+        new("density", "Density",
+            "Tab, caption and status bar heights and row padding. Live.",
+            SettingKind.Choice,
+            [
+                new("\"comfortable\"", "comfortable", "default"),
+                new("\"compact\"", "compact", "shorter tabs and bars"),
+            ]),
+        new("contextBar.visible", "Context bar", "The active tab's task, project, branch, agent and time.", SettingKind.Toggle, [On, Off]),
+        new("contextBar.placement", "Context bar placement",
+            "In the status bar, where there is room, or as a slim bar above the terminal.",
+            SettingKind.Choice,
+            [
+                new("\"bottom\"", "bottom", "in the status bar (default)"),
+                new("\"top\"", "top", "a bar above the terminal"),
+            ]),
         new("skin", "Skin",
             "A ResourceDictionary under skins\\ overriding the theme's brushes, fonts and metrics; colours apply live, the rest at the next start.",
             SettingKind.Choice,
@@ -317,4 +360,20 @@ public static class SettingsCatalog
         Knobs.FirstOrDefault(k => string.Equals(k.Path, path, StringComparison.OrdinalIgnoreCase));
 
     private static string? Chord(string text) => KeyChord.TryParse(text, out _) ? JsoncEdit.ToJson(text.ToLowerInvariant()) : null;
+
+    /// <summary>
+    /// Every palette - built in and the user's - for one mode's knob: those made for the mode first,
+    /// then the rest, since a light palette in dark mode is a legitimate choice.
+    /// </summary>
+    private static IEnumerable<SettingChoice> PaletteChoices(bool light, string except)
+    {
+        var catalog = OverShell.Core.Appearance.PaletteCatalog.Load(AppPaths.PalettesDir);
+        return catalog.All
+            .Where(p => !p.Id.Equals(except, StringComparison.OrdinalIgnoreCase) || !p.IsBuiltIn)
+            .OrderBy(p => p.IsLight == light ? 0 : 1)
+            .Select(p => new SettingChoice(
+                JsoncEdit.ToJson(p.Id),
+                p.Name,
+                $"{(p.IsLight ? "light" : "dark")}{(p.IsBuiltIn ? string.Empty : p.ReplacesBuiltIn ? " · your version" : " · yours")}{(string.IsNullOrEmpty(p.Description) ? string.Empty : " · " + p.Description)}"));
+    }
 }

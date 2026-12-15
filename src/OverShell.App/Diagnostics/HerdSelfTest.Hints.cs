@@ -22,7 +22,7 @@ internal static partial class HerdSelfTest
         var extension = window.Extensions.Loaded.OfType<TabHintsExtension>().SingleOrDefault();
         Check(extension is not null, "tab hints are a loaded first-party extension");
         if (extension is null) return;
-        var oldSettings = File.ReadAllText(AppPaths.SettingsFile);
+        var oldSettings = File.Exists(AppPaths.SettingsFile) ? File.ReadAllText(AppPaths.SettingsFile) : null;
         var oldKeys = File.Exists(AppPaths.KeybindingsFile) ? File.ReadAllText(AppPaths.KeybindingsFile) : null;
         var created = new List<TerminalTab>();
         TerminalTab Add()
@@ -37,7 +37,7 @@ internal static partial class HerdSelfTest
         bool Assigned() => window.Shell.DisplayOrder.Select((t, i) => t.Badge?.Text == TabHints.Assign(window.Shell.DisplayOrder.Select(t => t.Id).ToArray())[i].Text).All(ok => ok);
         void Settings(string json)
         {
-            File.WriteAllText(AppPaths.SettingsFile, Jsonc.Serialize(Jsonc.Merge(Jsonc.Parse(oldSettings, out _), Jsonc.Parse(json, out _))));
+            File.WriteAllText(AppPaths.SettingsFile, Jsonc.Serialize(Jsonc.Merge(Jsonc.Parse(oldSettings ?? "{}", out _), Jsonc.Parse(json, out _))));
             window.ReloadConfiguration(all: false, settings: true);
         }
         try
@@ -203,7 +203,7 @@ internal static partial class HerdSelfTest
         {
             window.CancelKeyMode();
             foreach (var tab in created) if (window.Tabs.Contains(tab)) window.CloseTab(tab);
-            File.WriteAllText(AppPaths.SettingsFile, oldSettings);
+            if (oldSettings is null) File.Delete(AppPaths.SettingsFile); else File.WriteAllText(AppPaths.SettingsFile, oldSettings);
             if (oldKeys is null) File.Delete(AppPaths.KeybindingsFile); else File.WriteAllText(AppPaths.KeybindingsFile, oldKeys);
         }
         Log($"=== selftest (hints) result: {(pass ? "ALL PASS" : "FAILED")} ===");

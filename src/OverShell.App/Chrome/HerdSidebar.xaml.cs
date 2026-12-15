@@ -34,6 +34,8 @@ public partial class HerdSidebar : UserControl
     {
         InitializeComponent();
         Groups.ItemsSource = Items;
+        Groups.AddHandler(MouseLeftButtonDownEvent, new MouseButtonEventHandler(Row_MouseLeftButtonDown));
+        Groups.AddHandler(MouseRightButtonUpEvent, new MouseButtonEventHandler(Row_MouseRightButtonUp));
     }
 
     public ObservableCollection<HerdGroupView> Items { get; } = [];
@@ -42,6 +44,20 @@ public partial class HerdSidebar : UserControl
 
     /// <summary>Right-click on a row; the window shows the tab menu anchored to it.</summary>
     public event Action<TerminalTab, FrameworkElement>? TabMenuRequested;
+
+    /// <summary>The "Send to agents" box was clicked: the window opens the prompt bar.</summary>
+    public event Action? SendRequested;
+
+    /// <summary>The prompt bar's chord as keycaps (<c>Ctrl+Shift+Enter</c> → Ctrl, ⇧, ⏎); none when unbound.</summary>
+    public void SetSendHint(string? chord) =>
+        SendKeys.ItemsSource = chord?.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(key => key.ToLowerInvariant() switch
+            {
+                "shift" => "\u21E7",
+                "enter" or "return" => "\u23CE",
+                _ => key.Length == 1 ? key.ToUpperInvariant() : char.ToUpperInvariant(key[0]) + key[1..],
+            })
+            .ToList();
 
     /// <summary>
     /// Recomputes the grouping. Cheap when nothing moved: the ordering is compared as a
@@ -92,7 +108,7 @@ public partial class HerdSidebar : UserControl
 
     private void Row_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: TerminalTab tab })
+        if (TabStrip.ItemFrom(e.OriginalSource, Groups) is var (tab, _))
         {
             TabSelected?.Invoke(tab);
             e.Handled = true;
@@ -101,10 +117,16 @@ public partial class HerdSidebar : UserControl
 
     private void Row_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: TerminalTab tab } element)
+        if (TabStrip.ItemFrom(e.OriginalSource, Groups) is var (tab, element))
         {
             TabMenuRequested?.Invoke(tab, element);
             e.Handled = true;
         }
+    }
+
+    private void SendBox_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        SendRequested?.Invoke();
+        e.Handled = true;
     }
 }

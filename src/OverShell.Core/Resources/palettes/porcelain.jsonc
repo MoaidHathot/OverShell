@@ -1,0 +1,41 @@
+// Porcelain - warm paper-white with a cobalt accent. The default palette in light mode.
+{
+  "name": "Porcelain",
+  "description": "Light and paper-like: warm white with a cobalt accent",
+  "kind": "light",
+  "colors": {
+    "surface": {
+      "base": "#F7F5F0",
+      "chrome": "#F3F1EC",
+      "chromeTranslucent": "#C7F3F1EC",
+      "statusTranslucent": "#C7F3F1EC",
+      "raised": "#FFFFFF",
+      "hover": "#ECE9E2",
+      "pressed": "#E2DED5",
+      "border": "#DDD8CE"
+    },
+    "text": { "primary": "#1D1B18", "secondary": "#5F5A52", "disabled": "#8A847A" },
+    "accent": { "base": "#2F5BEA", "onAccent": "#FFFFFF" },
+    "state": { "blocked": "#C27803", "done": "#15935A", "error": "#D93025", "idle": "#A39D93" },
+    "keycap": { "background": "#FFFFFF", "border": "#2E3C321E", "text": "#5F5A52" },
+    "segment": { "background": "#0D3C321E", "selected": "#FFFFFF", "selectedText": "#1D1B18" },
+    "attention": { "text": "#2A1A00" }
+  },
+  "tabAccents": ["#2F5BEA", "#15935A", "#C27803", "#8E44AD", "#0E7C86", "#D6457F", "#B5530F", "#5F5A52"],
+  "terminal": {
+    "background": "#FDFCFA",
+    "foreground": "#2B2925",
+    "cursorColor": "#2F5BEA",
+    "selectionBackground": "#D9E2FB",
+    "black": "#3B3833",
+    "red": "#D93025",
+    "green": "#15935A",
+    "yellow": "#B26B00",
+    "blue": "#2F5BEA",
+    "purple": "#8E44AD",
+    "cyan": "#0E7C86",
+    "white": "#E9E6DF",
+    "brightBlack": "#8A847A",
+    "brightWhite": "#FFFFFF"
+  }
+}

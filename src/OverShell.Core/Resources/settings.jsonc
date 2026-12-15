@@ -186,17 +186,30 @@
     "control": true
   },
 
-  // A ResourceDictionary under %APPDATA%\OverShell\skins\<name>.xaml overriding theme keys
-  // (Surface.Chrome, Accent.Base, State.Blocked, Font.Ui, Metrics.TabHeight, ...). Brush
-  // colours update live when the file is saved; fonts and metrics apply at the next start.
-  "skin": null,
-
-  // Colours: theme is "system" (follow the Windows app theme), "dark" or "light"; accent is
-  // "system" (the Windows accent, in the variant that reads on the theme), "palette" (the
-  // theme's own blue) or a "#RRGGBB" colour. Both change live, with Windows and on save; a
-  // skin's colours still win over them.
+  // The look (all live; the guide's "Appearance" has the details):
+  //   style           modern | classic - the chrome's shapes and sizes; classic is the look before palettes.
+  //   palette         the colours: one name for both modes, or a pair that "theme" picks from.
+  //                   Built in: rose, indigo-dusk, graphite, frost, porcelain (light), mocha,
+  //                   evergreen, ember, solstice (light), sakura (light), classic, classic-light.
+  //                   Yours: palettes\<name>.jsonc beside this file - "extends" starts from another,
+  //                   a built-in's name replaces it (Palette: Customize current... writes one for you).
+  //   theme           system | dark | light - which side of the pair; system follows Windows.
+  //   accent          palette (its own) | system (the Windows accent) | "#RRGGBB".
+  //   terminalColors  profile - each profile keeps its Windows Terminal colour scheme;
+  //                   palette - every terminal takes the palette's own scheme.
+  //   density         comfortable | compact.
+  //   contextBar      the active tab's task, project, branch, agent and time: in the status bar
+  //                   (bottom) or above the terminal (top).
+  //   skin            skins\<name>.xaml: a XAML ResourceDictionary over all of the above (colours,
+  //                   fonts, sizes, even the tab templates), for what a palette cannot say.
+  "style": "modern",
+  "palette": { "dark": "rose", "light": "porcelain" },
   "theme": "system",
-  "accent": "system",
+  "accent": "palette",
+  "terminalColors": "profile",
+  "density": "comfortable",
+  "contextBar": { "visible": true, "placement": "bottom" },
+  "skin": null,
 
   "notifications": {
     // Default notification activation: tab | floating | preview.

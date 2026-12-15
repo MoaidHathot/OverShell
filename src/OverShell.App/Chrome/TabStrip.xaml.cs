@@ -35,21 +35,24 @@ public partial class TabStrip : UserControl
     private Point _pressedAt;
     private bool _dragging;
 
-    /// <summary>A tab item's width bounds in the strip when the tabs fit; when they do not, both become the crowded width.</summary>
-    private const double RelaxedMinWidth = 150;
-    private const double RelaxedMaxWidth = 240;
-
-    /// <summary>Narrower than this and the label is unreadable; below it the strip scrolls instead of shrinking further.</summary>
-    private const double CrowdedMinWidth = 104;
+    /// <summary>
+    /// The close button in a tab template. A routed command rather than a Click handler: templates
+    /// come from style dictionaries and skins, which cannot carry code-behind.
+    /// </summary>
+    public static readonly RoutedCommand CloseTabCommand = new(nameof(CloseTabCommand), typeof(TabStrip));
 
     public static readonly DependencyProperty TabMinWidthProperty =
-        DependencyProperty.Register(nameof(TabMinWidth), typeof(double), typeof(TabStrip), new PropertyMetadata(RelaxedMinWidth));
+        DependencyProperty.Register(nameof(TabMinWidth), typeof(double), typeof(TabStrip), new PropertyMetadata(150.0));
 
     public static readonly DependencyProperty TabMaxWidthProperty =
-        DependencyProperty.Register(nameof(TabMaxWidth), typeof(double), typeof(TabStrip), new PropertyMetadata(RelaxedMaxWidth));
+        DependencyProperty.Register(nameof(TabMaxWidth), typeof(double), typeof(TabStrip), new PropertyMetadata(240.0));
 
     public static readonly DependencyProperty EdgeFadeBrushProperty =
         DependencyProperty.Register(nameof(EdgeFadeBrush), typeof(Brush), typeof(TabStrip), new PropertyMetadata(Brushes.Transparent));
+
+    /// <summary>True while the strip sits in the caption bar above the terminal: the modern active tab then joins the body below it.</summary>
+    public static readonly DependencyProperty IsInCaptionProperty =
+        DependencyProperty.Register(nameof(IsInCaption), typeof(bool), typeof(TabStrip), new PropertyMetadata(false));
 
     public TabStrip()
     {
@@ -61,7 +64,28 @@ public partial class TabStrip : UserControl
         Items.SizeChanged += (_, _) => UpdateOverflow();
         ActionBar.SizeChanged += (_, _) => UpdateOverflow();
         SizeChanged += (_, _) => UpdateOverflow();
+        Items.AddHandler(MouseLeftButtonDownEvent, new MouseButtonEventHandler(Item_MouseLeftButtonDown));
+        Items.AddHandler(MouseDownEvent, new MouseButtonEventHandler(Item_MouseDown));
+        CommandBindings.Add(new CommandBinding(CloseTabCommand, (_, e) =>
+        {
+            if (e.Parameter is TerminalTab tab)
+            {
+                TabCloseRequested?.Invoke(tab);
+                e.Handled = true;
+            }
+        }));
     }
+
+    public bool IsInCaption
+    {
+        get => (bool)GetValue(IsInCaptionProperty);
+        set => SetValue(IsInCaptionProperty, value);
+    }
+
+    /// <summary>The style changed (Chrome/StyleManager): take its templates and widths.</summary>
+    public void RefreshStyle() => ApplyMode();
+
+    private double Token(string key, double fallback) => TryFindResource(key) is double value ? value : fallback;
 
     /// <summary>The strip template's lower width bound; the crowded width when the tabs do not fit (§12.14).</summary>
     public double TabMinWidth
@@ -109,10 +133,19 @@ public partial class TabStrip : UserControl
         {
             if (FindPresenter(Items, tab) is { } presenter)
             {
-                presenter.BringIntoView();
+                // With the strip's padding either side: what a style draws outside a tab (the modern
+                // active tab's corners) is seen too, and the end tabs scroll the strip to its very ends.
+                var padding = Items.Padding;
+                presenter.BringIntoView(new Rect(-padding.Left, 0, presenter.ActualWidth + padding.Left + padding.Right, presenter.ActualHeight));
             }
         }, DispatcherPriority.Loaded);
     }
+
+    /// <summary>The item showing <paramref name="tab"/>, for the window's caption cut; null when it is not laid out.</summary>
+    internal FrameworkElement? ContainerOf(TerminalTab tab) => FindPresenter(Items, tab);
+
+    /// <summary>The part of the strip that shows tabs: what scrolls them, and what clips them.</summary>
+    internal FrameworkElement Viewport => Scroller;
 
     private static FrameworkElement? FindPresenter(DependencyObject root, TerminalTab tab)
     {
@@ -137,17 +170,21 @@ public partial class TabStrip : UserControl
     // ---------------------------------------------------------- overflow
 
     /// <summary>
-    /// Fits the tabs to the room there is: between 150 and 240 px each while they fit, then
-    /// every tab the same width down to 104 px, then the strip scrolls (wheel, the active tab
-    /// brought into view, fades at the edges, an overflow menu). Action buttons are pinned.
+    /// Fits the tabs to the room there is: within the style's width band (Tab.MinWidth to
+    /// Tab.MaxWidth) while they fit, then every tab the same width down to Tab.CrowdedMinWidth,
+    /// then the strip scrolls (wheel, the active tab brought into view, fades at the edges, an
+    /// overflow menu). Action buttons are pinned.
     /// </summary>
     private void UpdateOverflow()
     {
+        var relaxedMin = Token("Tab.MinWidth", 150);
+        var relaxedMax = Token("Tab.MaxWidth", 240);
+        var crowdedMin = Token("Tab.CrowdedMinWidth", 104);
         if (_mode != TabsStyle.Strip || _view is null)
         {
             Scroller.MaxWidth = double.PositiveInfinity;
-            TabMinWidth = RelaxedMinWidth;
-            TabMaxWidth = RelaxedMaxWidth;
+            TabMinWidth = relaxedMin;
+            TabMaxWidth = relaxedMax;
             SetOverflowChrome(false, false, false);
             return;
         }
@@ -158,19 +195,19 @@ public partial class TabStrip : UserControl
         var available = Math.Max(0, ActualWidth - ActionBar.ActualWidth);
         Scroller.MaxWidth = available;
         var count = _view.Count;
-        var room = available - GroupHeaderWidth(Items) - 6;
+        var room = available - GroupHeaderWidth(Items) - 6 - Items.Padding.Left - Items.Padding.Right;
         if (count > 0)
         {
-            // Cap long labels even while the 150 px minimum fits; otherwise their
-            // natural widths can overflow a strip with room to show every tab.
-            var each = Math.Clamp(Math.Floor(room / count) - 2, CrowdedMinWidth, RelaxedMaxWidth);
-            TabMinWidth = Math.Min(RelaxedMinWidth, each);
+            // Cap long labels even while the minimum fits; otherwise their natural widths
+            // can overflow a strip with room to show every tab.
+            var each = Math.Clamp(Math.Floor(room / count) - Token("Tab.Spacing", 2), crowdedMin, relaxedMax);
+            TabMinWidth = Math.Min(relaxedMin, each);
             TabMaxWidth = each;
         }
         else
         {
-            TabMinWidth = RelaxedMinWidth;
-            TabMaxWidth = RelaxedMaxWidth;
+            TabMinWidth = relaxedMin;
+            TabMaxWidth = relaxedMax;
         }
 
         Dispatcher.BeginInvoke(() =>
@@ -283,19 +320,31 @@ public partial class TabStrip : UserControl
     {
         var horizontal = _mode == TabsStyle.Strip;
 
-        Items.ItemTemplate = (DataTemplate)Resources[_mode switch
+        // From the style in force, so a style switch or a skin brings its own.
+        Items.ItemTemplate = (DataTemplate)FindResource(_mode switch
         {
-            TabsStyle.List => "ListTemplate",
-            TabsStyle.Rail => "RailTemplate",
-            _ => "StripTemplate",
-        }];
+            TabsStyle.List => "TabStrip.ListTemplate",
+            TabsStyle.Rail => "TabStrip.RailTemplate",
+            _ => "TabStrip.StripTemplate",
+        });
 
         var panel = new FrameworkElementFactory(typeof(StackPanel));
         panel.SetValue(StackPanel.OrientationProperty, horizontal ? Orientation.Horizontal : Orientation.Vertical);
         Items.ItemsPanel = new ItemsPanelTemplate(panel);
 
         Items.GroupStyle.Clear();
-        Items.GroupStyle.Add((GroupStyle)Resources[horizontal ? "StripGroupStyle" : "ListGroupStyle"]);
+        Items.GroupStyle.Add((GroupStyle)FindResource(horizontal ? "TabStrip.StripGroupStyle" : "TabStrip.ListGroupStyle"));
+
+        // Room at the strip's ends for what a style draws outside a tab (the modern active tab's
+        // corners): the scroller clips to its viewport.
+        if (horizontal)
+        {
+            Items.SetResourceReference(PaddingProperty, "Tab.StripPadding");
+        }
+        else
+        {
+            Items.Padding = default;
+        }
 
         Row.Orientation = horizontal ? Orientation.Horizontal : Orientation.Vertical;
         Grid.SetColumnSpan(Scroller, horizontal ? 1 : 2);
@@ -317,20 +366,54 @@ public partial class TabStrip : UserControl
 
     // ------------------------------------------------------------- mouse
 
-    private void Tab_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    /// <summary>
+    /// The tab an event came from and its template's root element - the element a menu anchors
+    /// to. Walks up from the original source to the item's container, whatever the template;
+    /// null for presses between tabs or on a group header.
+    /// </summary>
+    internal static (TerminalTab Tab, FrameworkElement Root)? ItemFrom(object? source, DependencyObject stop)
     {
-        if (sender is FrameworkElement { DataContext: TerminalTab tab })
+        FrameworkElement? root = null;
+        for (var current = source as DependencyObject; current is not null && !ReferenceEquals(current, stop); current = ParentOf(current))
         {
-            TabSelected?.Invoke(tab);
+            if (current is ContentPresenter { Content: TerminalTab tab } && root is not null)
+            {
+                return (tab, root);
+            }
 
-            // A press may become a drag; remember where it started.
-            _pressed = tab;
-            _pressedAt = e.GetPosition(this);
-            _dragging = false;
-
-            // Stop this bubbling to the title bar, which would start a window drag.
-            e.Handled = true;
+            if (current is FrameworkElement element)
+            {
+                root = element;
+            }
         }
+
+        return null;
+    }
+
+    // Text runs are content elements, not visuals: the visual tree has no parent for them.
+    private static DependencyObject? ParentOf(DependencyObject element) => element switch
+    {
+        Visual or System.Windows.Media.Media3D.Visual3D => VisualTreeHelper.GetParent(element),
+        FrameworkContentElement content => content.Parent,
+        _ => null,
+    };
+
+    private void Item_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (ItemFrom(e.OriginalSource, Items) is not var (tab, _))
+        {
+            return;
+        }
+
+        TabSelected?.Invoke(tab);
+
+        // A press may become a drag; remember where it started.
+        _pressed = tab;
+        _pressedAt = e.GetPosition(this);
+        _dragging = false;
+
+        // Stop this bubbling to the title bar, which would start a window drag.
+        e.Handled = true;
     }
 
     private void OnPreviewMouseMove(object sender, MouseEventArgs e)
@@ -410,9 +493,9 @@ public partial class TabStrip : UserControl
         return null;
     }
 
-    private void Tab_MouseDown(object sender, MouseButtonEventArgs e)
+    private void Item_MouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: TerminalTab tab } element)
+        if (ItemFrom(e.OriginalSource, Items) is not var (tab, element))
         {
             return;
         }
@@ -429,15 +512,6 @@ public partial class TabStrip : UserControl
                 TabMenuRequested?.Invoke(tab, element);
                 e.Handled = true;
                 break;
-        }
-    }
-
-    private void CloseTab_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { DataContext: TerminalTab tab })
-        {
-            TabCloseRequested?.Invoke(tab);
-            e.Handled = true;
         }
     }
 

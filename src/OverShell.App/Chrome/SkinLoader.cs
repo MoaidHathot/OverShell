@@ -64,7 +64,7 @@ internal static class SkinLoader
         }
     }
 
-    /// <summary>The brush colours of a compiled palette dictionary (<c>Theme/Palette.Light.xaml</c>), by key.</summary>
+    /// <summary>The brush colours of a compiled palette dictionary, by key.</summary>
     public static IReadOnlyDictionary<string, Color> LoadPalette(string relativeUri)
     {
         var dictionary = (ResourceDictionary)Application.LoadComponent(new Uri(relativeUri, UriKind.Relative));

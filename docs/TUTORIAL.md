@@ -354,7 +354,7 @@ can then open three more, wait for them, read their screens and answer their pro
 - The [guide](GUIDE.md): [settings](GUIDE.md#3-settingsjsonc), [keys](GUIDE.md#4-keys-and-the-command-palette),
   [agents and detection](GUIDE.md#7-agents-what-overshell-sees-and-how),
   [integrations](GUIDE.md#8-harness-integrations), [notifications](GUIDE.md#9-notifications),
-  [sessions](GUIDE.md#11-sessions-restore-resume-and-history), [themes and skins](GUIDE.md#13-themes-and-skins),
+  [sessions](GUIDE.md#11-sessions-restore-resume-and-history), [themes, palettes and skins](GUIDE.md#13-appearance-styles-palettes-and-skins),
   [the command line](GUIDE.md#14-command-line), [troubleshooting](GUIDE.md#15-diagnostics-and-troubleshooting).
 - `OverShell settings path` prints where your configuration and state live and which
   variable chose them; `OverShell integrations status` what is installed; `Ctrl+Shift+E` why

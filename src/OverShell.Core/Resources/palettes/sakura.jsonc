@@ -1,0 +1,48 @@
+// Sakura - cherry-blossom white with a raspberry accent and plum ink. Work in progress is iris and
+// errors are tomato red, both well away from the raspberry of the accent.
+{
+  "name": "Sakura",
+  "description": "Cherry-blossom white with a raspberry accent and plum ink",
+  "kind": "light",
+  "colors": {
+    "surface": {
+      "base": "#FCF8F9",
+      "chrome": "#F7EFF2",
+      "chromeTranslucent": "#C7F7EFF2",
+      "statusTranslucent": "#C7F7EFF2",
+      "raised": "#FFFFFF",
+      "hover": "#F0E4E9",
+      "pressed": "#E8D8DF",
+      "border": "#E6D5DC"
+    },
+    "text": { "primary": "#2B1F26", "secondary": "#66545E", "disabled": "#9A8790" },
+    "accent": { "base": "#C2457A", "onAccent": "#FFFFFF" },
+    "state": {
+      "working": "#6A55C2",
+      "blocked": "#A86200",
+      "done": "#1E8A55",
+      "error": "#D23B2A",
+      "idle": "#A8959E"
+    },
+    "keycap": { "background": "#FFFFFF", "border": "#2E5A2A40", "text": "#66545E" },
+    "segment": { "background": "#0D5A2A40", "selected": "#FFFFFF", "selectedText": "#2B1F26" },
+    "attention": { "text": "#FFFFFF" }
+  },
+  "tabAccents": ["#C2457A", "#6A55C2", "#1E8A55", "#A86200", "#2F6FD6", "#0E8A8A", "#D23B2A", "#7A6872"],
+  "terminal": {
+    "background": "#FFFBFC",
+    "foreground": "#33262D",
+    "cursorColor": "#C2457A",
+    "selectionBackground": "#F6D9E5",
+    "black": "#3A2C33",
+    "red": "#C8304A",
+    "green": "#2E8B57",
+    "yellow": "#A86200",
+    "blue": "#2F6FD6",
+    "purple": "#8E44AD",
+    "cyan": "#0E8A8A",
+    "white": "#EADFE3",
+    "brightBlack": "#8C7A83",
+    "brightWhite": "#FFFFFF"
+  }
+}

@@ -54,6 +54,9 @@ public partial class App : Application
             case "settings":
                 Shutdown(RunSettingsCli(e.Args.Skip(1).ToArray()));
                 return;
+            case "palettes" or "palette":
+                Shutdown(RunPalettesCli(e.Args.Skip(1).ToArray()));
+                return;
             case "version" or "--version" or "-v":
                 Shutdown(RunVersionCli());
                 return;
@@ -106,7 +109,17 @@ public partial class App : Application
         Diagnostics.TraceLog.Agents.Write($"theme: {unfrozen} brush(es) made recolourable");
         Diagnostics.HerdSelfTest.SeedState();
         var settings = Core.Settings.AppSettings.Load(File.Exists(Core.AppPaths.SettingsFile) ? Core.AppPaths.SettingsFile : null);
-        Diagnostics.TraceLog.Agents.Write($"theme: {Chrome.ThemeManager.Apply(settings)}");
+
+        // Palettes, then the style: the style dictionary carries the templates the first window
+        // instantiates, and its sizes are what that window's StaticResources resolve to.
+        Chrome.ThemeManager.LoadCatalog();
+        foreach (var problem in Chrome.ThemeManager.Catalog.Problems)
+        {
+            Diagnostics.TraceLog.Agents.Write($"palettes: {problem}");
+        }
+
+        Chrome.StyleManager.Apply(settings);
+        Diagnostics.TraceLog.Agents.Write($"theme: {Chrome.ThemeManager.Apply(settings)}; style {Chrome.StyleManager.Current}{(Chrome.StyleManager.Compact ? ", compact" : string.Empty)}");
         if (Chrome.SkinLoader.Apply(settings.Skin) is { } skinProblem)
         {
             Diagnostics.TraceLog.Agents.Write($"skin: {skinProblem}");
@@ -319,7 +332,7 @@ public partial class App : Application
                     {
                         ("settings.jsonc", Core.AppPaths.SettingsFile), ("keybindings.jsonc", Core.AppPaths.KeybindingsFile),
                         ("snippets.jsonc", Core.AppPaths.SnippetsFile), ("agents\\", Core.AppPaths.AgentsDir),
-                        ("layouts\\", Core.AppPaths.LayoutsDir), ("skins\\", Core.AppPaths.SkinsDir),
+                        ("layouts\\", Core.AppPaths.LayoutsDir), ("skins\\", Core.AppPaths.SkinsDir), ("palettes\\", Core.AppPaths.PalettesDir),
                         ("session.json", Core.AppPaths.SessionFile), ("state.json", Core.AppPaths.StateFile),
                         ("sessions\\", Core.Settings.SessionHistory.Directory(Core.AppPaths.StateRoot)),
                         ("sessions\\autosaves\\", Core.Settings.SessionAutosaves.Directory(Core.AppPaths.StateRoot)),
@@ -375,6 +388,136 @@ public partial class App : Application
                 ? "%APPDATA%\\OverShell (default; set XDG_CONFIG_HOME or OVERSHELL_CONFIG_DIR to move it)"
                 : "%LOCALAPPDATA%\\OverShell (default; set XDG_STATE_HOME or OVERSHELL_STATE_DIR to move it)",
         };
+    }
+
+    /// <summary>
+    /// <c>palettes list</c> — every palette, where it comes from, which one shows now, and any problem
+    /// in a file · <c>palettes new &lt;name&gt; [--from &lt;id&gt;]</c> — a palette file to edit, extending
+    /// another, every colour listed and commented out (never over an existing file) ·
+    /// <c>palettes path</c> / <c>open</c> — the folder they go in.
+    /// </summary>
+    private static int RunPalettesCli(string[] args)
+    {
+        var out_ = OpenCliOutput();
+        try
+        {
+            var directory = Core.AppPaths.PalettesDir;
+            var catalog = Core.Appearance.PaletteCatalog.Load(directory);
+            var settings = Core.Settings.AppSettings.Load(File.Exists(Core.AppPaths.SettingsFile) ? Core.AppPaths.SettingsFile : null);
+            var light = settings.Theme?.ToLowerInvariant() switch
+            {
+                "light" => true,
+                "dark" => false,
+                _ => Chrome.SystemTheme.AppsUseLightTheme(),
+            };
+            var showing = catalog.Resolve(settings.PaletteChoice.For(light), light, out var missing);
+
+            switch (args.Length > 0 ? args[0].ToLowerInvariant() : "list")
+            {
+                case "list":
+                    out_.WriteLine();
+                    foreach (var palette in catalog.All)
+                    {
+                        var origin = palette.IsBuiltIn ? "built-in" : palette.ReplacesBuiltIn ? "your version" : "yours";
+                        out_.WriteLine($"  {(palette.Id == showing.Id ? "*" : " ")} {palette.Id,-16} {(palette.IsLight ? "light" : "dark"),-6} {origin,-13} {palette.Name}{(string.IsNullOrEmpty(palette.Description) ? string.Empty : " - " + palette.Description)}");
+                    }
+
+                    out_.WriteLine();
+                    var choice = settings.PaletteChoice;
+                    out_.WriteLine(choice.Single
+                        ? $"  * showing: {showing.Id} (\"palette\": \"{choice.Dark}\" for both modes)"
+                        : $"  * showing: {showing.Id} - the {(light ? "light" : "dark")} side of \"palette\": {{ \"dark\": \"{choice.Dark}\", \"light\": \"{choice.Light}\" }} (\"theme\": \"{settings.Theme}\")");
+                    if (missing is not null)
+                    {
+                        out_.WriteLine($"  ! {missing}");
+                    }
+
+                    out_.WriteLine($"  yours: {directory} - one .jsonc each; a built-in's name replaces it. OverShell palettes new <name> writes one.");
+                    foreach (var problem in catalog.Problems)
+                    {
+                        out_.WriteLine($"  ! {problem}");
+                    }
+
+                    return catalog.Problems.Count > 0 ? 1 : 0;
+
+                case "new":
+                    var rest = args.Skip(1).ToList();
+                    var fromAt = rest.FindIndex(a => a.Equals("--from", StringComparison.OrdinalIgnoreCase));
+                    var fromId = fromAt >= 0 && fromAt + 1 < rest.Count ? rest[fromAt + 1] : null;
+                    if (fromAt >= 0)
+                    {
+                        rest.RemoveRange(fromAt, Math.Min(2, rest.Count - fromAt));
+                    }
+
+                    var name = string.Join(' ', rest).Trim();
+                    if (name.EndsWith(".jsonc", StringComparison.OrdinalIgnoreCase))
+                    {
+                        name = name[..^".jsonc".Length];
+                    }
+
+                    var id = Core.Appearance.PaletteCatalog.NormalizeId(name);
+                    if (id.Length == 0 || id.IndexOfAny([.. Path.GetInvalidFileNameChars(), '.']) >= 0 || (fromAt >= 0 && fromId is null))
+                    {
+                        out_.WriteLine();
+                        out_.WriteLine("usage: OverShell palettes new <name> [--from <palette>]");
+                        out_.WriteLine("       <name> becomes palettes\\<name>.jsonc; --from is where it starts (default: the palette showing now).");
+                        return 2;
+                    }
+
+                    // A built-in's name makes the file that built-in's replacement: it extends the original
+                    // and keeps its name. Any other name is a palette of its own, named as typed.
+                    var replaces = catalog.Find(id) is { IsBuiltIn: true };
+                    var from = replaces ? catalog.Find(id) : fromId is null ? showing : catalog.Find(fromId);
+                    if (from is null)
+                    {
+                        out_.WriteLine();
+                        out_.WriteLine($"error: no palette '{fromId}' to start from (OverShell palettes list shows them)");
+                        return 1;
+                    }
+
+                    var display = replaces ? null : name.Contains(' ') || name.Any(char.IsUpper) ? name : Core.Appearance.PaletteCatalog.NameFor(id);
+                    var (path, written) = Core.Appearance.PaletteFiles.Write(directory, id, from, from.Id, display);
+                    out_.WriteLine();
+                    if (!written)
+                    {
+                        out_.WriteLine($"  kept     {path} (it exists; edit it, or choose another name)");
+                        return 1;
+                    }
+
+                    out_.WriteLine($"  written  {path}");
+                    out_.WriteLine(replaces
+                        ? $"           your version of {from.Name}: it replaces the built-in wherever \"{id}\" is named."
+                        : $"           starts from {from.Name}; every colour is listed, commented out - uncomment what you change.");
+                    out_.WriteLine($"  Use it:  \"palette\": \"{id}\" in settings.jsonc, or Palette: {display ?? from.Name} in the command palette.");
+                    out_.WriteLine("  Saved changes apply live while OverShell runs.");
+                    return 0;
+
+                case "path":
+                    Directory.CreateDirectory(directory);
+                    out_.WriteLine(directory);
+                    return 0;
+
+                case "open":
+                    Directory.CreateDirectory(directory);
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(directory) { UseShellExecute = true });
+                    return 0;
+
+                default:
+                    out_.WriteLine();
+                    out_.WriteLine("usage: OverShell palettes list|new <name> [--from <palette>]|path|open");
+                    return 2;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            out_.WriteLine();
+            out_.WriteLine($"error: {ex.Message}");
+            return 1;
+        }
+        finally
+        {
+            out_.Flush();
+        }
     }
 
     internal static string InformationalVersion
@@ -433,6 +576,9 @@ public partial class App : Application
         out_.WriteLine("  OverShell --fresh                           open without restoring the last session (it stays in the history)");
         out_.WriteLine("  OverShell overshell://focus/<tabId>         focus a tab in the running window (also view/<id>, new?profile=&cwd=)");
         out_.WriteLine("  OverShell settings path|init|open           configuration and state roots; starter files from the defaults");
+        out_.WriteLine("  OverShell palettes list                     every palette, built in and yours, and which one shows");
+        out_.WriteLine("  OverShell palettes new <name> [--from <id>] a palette file of yours to edit, every colour listed; applies live");
+        out_.WriteLine("  OverShell palettes path|open                where your palettes go");
         out_.WriteLine("  OverShell integrations status");
         out_.WriteLine("  OverShell integrations install   <opencode|copilot|claude|codex|shell|all>");
         out_.WriteLine("  OverShell integrations uninstall <opencode|copilot|claude|codex|shell|all>");

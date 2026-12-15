@@ -55,8 +55,9 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         NamingId = Core.Tabs.TabLabels.IsNamingId(namingId) ? namingId!.ToLowerInvariant() : Guid.NewGuid().ToString("N");
 
         Accent = TabAccent.For(profile.Id);
-        Background = TerminalThemeMapper.ToBrush(scheme.Background);
-        Foreground = TerminalThemeMapper.ToBrush(scheme.Foreground);
+        EffectiveScheme = PaletteScheme ?? scheme;
+        Background = TerminalThemeMapper.ToBrush(EffectiveScheme.Background);
+        Foreground = TerminalThemeMapper.ToBrush(EffectiveScheme.Foreground);
 
         var startingDirectory = ResolveStartingDirectory(profile);
 
@@ -98,7 +99,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
 
         (Session, Surface) = TerminalFactory.Create(descriptor);
 
-        Surface.ApplyTheme(scheme, profile);
+        Surface.ApplyTheme(EffectiveScheme, profile);
         Surface.View.Visibility = Visibility.Hidden;
 
         // Breathing room so glyphs never touch the window chrome. The host grid paints
@@ -140,7 +141,39 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
 
     public TerminalProfile Profile { get; }
 
+    /// <summary>The profile's own colour scheme - what a duplicate or a restored tab starts from, whatever the palette.</summary>
     public ColorScheme Scheme { get; }
+
+    /// <summary>
+    /// The scheme every terminal takes while <c>terminalColors</c> is <c>palette</c>: the palette's own
+    /// (12.32); null keeps each profile's. Set by the window; new tabs read it as they open.
+    /// </summary>
+    public static ColorScheme? PaletteScheme { get; set; }
+
+    /// <summary>The scheme the terminal shows: <see cref="PaletteScheme"/> when set, else <see cref="Scheme"/>.</summary>
+    public ColorScheme EffectiveScheme { get; private set; }
+
+    /// <summary>
+    /// Re-applies <see cref="PaletteScheme"/> (or the profile's scheme when it is cleared) to the live
+    /// terminal and the chrome that wears its colours - the active tab, the margin ring - without
+    /// restarting anything: the native control takes a new theme at any time.
+    /// </summary>
+    internal void ApplyPaletteScheme()
+    {
+        var wanted = PaletteScheme ?? Scheme;
+        if (_disposed || ReferenceEquals(wanted, EffectiveScheme) || wanted == EffectiveScheme)
+        {
+            return;
+        }
+
+        EffectiveScheme = wanted;
+        Surface.ApplyTheme(wanted, Profile);
+        Background = TerminalThemeMapper.ToBrush(wanted.Background);
+        Foreground = TerminalThemeMapper.ToBrush(wanted.Foreground);
+        Raise(nameof(Background));
+        Raise(nameof(Foreground));
+        Raise(nameof(EffectiveScheme));
+    }
 
     public ITerminalSession Session { get; }
 
@@ -162,10 +195,11 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
 
     public Brush Accent { get; }
 
-    public Brush Background { get; }
+    /// <summary>The terminal's background - the scheme in force (<see cref="EffectiveScheme"/>); notifies when the palette's scheme comes or goes.</summary>
+    public Brush Background { get; private set; }
 
     /// <summary>The scheme's default foreground — what a hovered link is underlined with.</summary>
-    public Brush Foreground { get; }
+    public Brush Foreground { get; private set; }
 
     /// <summary>
     /// The application's emitted title when it is meaningful, else the profile
@@ -570,8 +604,30 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         Exited?.Invoke(this, EventArgs.Empty);
     }
 
-    private void Raise([CallerMemberName] string? property = null) =>
+    private void Raise([CallerMemberName] string? property = null)
+    {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property ?? string.Empty));
+
+        // The context line is made of these; one place keeps it current wherever they change.
+        if (property is nameof(ProjectAndBranch) or nameof(Harness) or nameof(ActivityText) or nameof(IsAgent))
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ContextDetail)));
+            if (property is nameof(Harness) or nameof(IsAgent))
+            {
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HarnessName)));
+            }
+        }
+    }
+
+    /// <summary>The harness's display name (OpenCode, Copilot, ...) on an agent tab; null for a shell.</summary>
+    public string? HarnessName => IsAgent ? Agent.Rules.DisplayName : null;
+
+    /// <summary>
+    /// The context bar's line after the label (12.32): "project · branch · harness · activity" - what
+    /// a glance needs to know which work this is, without the tab's own second line.
+    /// </summary>
+    public string ContextDetail =>
+        string.Join(" · ", new[] { ProjectAndBranch, HarnessName, IsAgent ? ActivityText : null }.Where(part => !string.IsNullOrWhiteSpace(part)));
 
     private static string? Expand(string? value) =>
         value is null ? null : Environment.ExpandEnvironmentVariables(value);

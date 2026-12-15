@@ -1,0 +1,33 @@
+// Classic - the colours OverShell had before palettes: cool neutral greys, a touch blue, so
+// they read as intentional and stay calm next to terminal colour. With "style": "classic" and
+// "accent": "system" this is the earlier look exactly.
+{
+  "name": "Classic",
+  "description": "The original cool greys with a blue accent",
+  "kind": "dark",
+  "colors": {
+    "surface": {
+      "base": "#101216",
+      "chrome": "#171A20",
+      "chromeTranslucent": "#A6171A20",
+      "statusTranslucent": "#A6171A20",
+      "raised": "#1E222A",
+      "hover": "#262B34",
+      "pressed": "#2E343E",
+      "border": "#262A33"
+    },
+    "text": { "primary": "#E8EAED", "secondary": "#9AA3B0", "disabled": "#5C646F" },
+    "accent": { "base": "#4C8DFF", "muted": "#2E5FB0", "onAccent": "#0B1020" },
+    "danger": { "base": "#E5484D" },
+    "state": {
+      "blocked": "#F5A524",
+      "done": "#3DD68C",
+      "error": "#E5484D",
+      "idle": "#6B7480",
+      "exited": "#4A5058"
+    },
+    "scroll": { "thumb": "#40FFFFFF", "thumbHover": "#70FFFFFF", "thumbActive": "#90FFFFFF" },
+    "segment": { "background": "surface.base", "selected": "surface.raised", "selectedText": "text.primary" },
+    "attention": { "text": "#0B1020" }
+  }
+}

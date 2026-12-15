@@ -1,0 +1,50 @@
+// Rosé - warm aubergine with a rose accent and lavender for work in progress, after Rosé Pine.
+// The default palette in dark mode. Colours are #RRGGBB or #AARRGGBB (alpha first); a value can
+// also name another colour, optionally at an opacity: "accent.base@20%". Anything left out is
+// derived from the background, the text and the accent.
+{
+  "name": "Rosé",
+  "description": "Warm aubergine, Rosé Pine-inspired: rose accent, lavender for work in progress",
+  "kind": "dark",
+  "colors": {
+    "surface": {
+      "base": "#191724",
+      "chrome": "#1F1D2E",
+      "chromeTranslucent": "#CC1F1D2E",
+      "statusTranslucent": "#CC1F1D2E",
+      "raised": "#2A2740",
+      "hover": "#2E2A45",
+      "pressed": "#363150",
+      "border": "#393552"
+    },
+    "text": { "primary": "#E0DEF4", "secondary": "#A6A2C2", "disabled": "#6E6A86" },
+    "accent": { "base": "#EBBCBA", "onAccent": "#191724" },
+    "state": {
+      "working": "#C4A7E7",
+      "blocked": "#F6C177",
+      "done": "#9CD8B4",
+      "error": "#EB6F92",
+      "idle": "#6E6A86"
+    },
+    "keycap": { "background": "#0DE0DEF4", "border": "#21E0DEF4", "text": "#A6A2C2" },
+    "segment": { "background": "#99191724", "selected": "accent.base@20%", "selectedText": "#F2D5D3" },
+    "attention": { "text": "#2A1C08" }
+  },
+  "tabAccents": ["#EBBCBA", "#C4A7E7", "#9CCFD8", "#F6C177", "#3E8FB0", "#9CD8B4", "#EB6F92", "#908CAA"],
+  "terminal": {
+    "background": "#191724",
+    "foreground": "#E0DEF4",
+    "cursorColor": "#EBBCBA",
+    "selectionBackground": "#403D52",
+    "black": "#26233A",
+    "red": "#EB6F92",
+    "green": "#9CD8B4",
+    "yellow": "#F6C177",
+    "blue": "#3E8FB0",
+    "purple": "#C4A7E7",
+    "cyan": "#9CCFD8",
+    "white": "#E0DEF4",
+    "brightBlack": "#6E6A86",
+    "brightWhite": "#F4F2FC"
+  }
+}
