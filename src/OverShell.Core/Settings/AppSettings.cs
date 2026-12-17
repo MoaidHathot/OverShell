@@ -94,9 +94,23 @@ public sealed class GitSettings
     public int StatusIntervalMs { get; init; } = 10_000;
 }
 
+public enum WindowCloseAction { Disconnect, Ask, Terminate }
+
 /// <summary>What comes back after a restart.</summary>
 public sealed class SessionSettings
 {
+    public string OnWindowClose { get; init; } = "disconnect";
+    public bool ConfirmTerminate { get; init; } = true;
+
+    public WindowCloseAction CloseAction(bool temporary, bool busy, bool explicitEnd = false)
+    {
+        if (explicitEnd) return ConfirmTerminate ? WindowCloseAction.Ask : WindowCloseAction.Terminate;
+        var policy = OnWindowClose?.ToLowerInvariant();
+        if (policy == "ask") return WindowCloseAction.Ask;
+        if (!temporary && policy != "terminate") return WindowCloseAction.Disconnect;
+        return busy && ConfirmCloseWithAgents ? WindowCloseAction.Ask : WindowCloseAction.Terminate;
+    }
+
     /// <summary>Reopen the tabs (profile, directory, label, group) and the view that were open when the window closed.</summary>
     public bool Restore { get; init; } = true;
 
@@ -417,6 +431,8 @@ public sealed class AppSettings
             settings.Problems.Add("scratch.onExit: expected keep, closeOnSuccess or closeAlways; using keep");
         if (settings.Dashboard.PreviewMode?.ToLowerInvariant() is not ("auto" or "styled" or "text"))
             settings.Problems.Add($"dashboard.previewMode: unknown value '{settings.Dashboard.PreviewMode}'; using auto");
+        if (settings.Session.OnWindowClose?.ToLowerInvariant() is not ("disconnect" or "ask" or "terminate"))
+            settings.Problems.Add("session.onWindowClose: expected disconnect, ask or terminate; using disconnect");
         if (settings.Session.AutosaveMinutes < 0)
             settings.Problems.Add("session.autosaveMinutes: expected 0 (off) or more minutes; autosaves are off");
         if (settings.Session.AutosaveDays < 1)

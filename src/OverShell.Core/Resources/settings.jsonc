@@ -78,6 +78,10 @@
   // autosaveDays is how long they stay: every one of the last hour, one an hour for a day,
   // one a day after that.
   "session": {
+    // Closing a persistent window leaves live terminals running. Temporary windows
+    // normally terminate. "ask" always offers a choice; "terminate" ends processes.
+    "onWindowClose": "disconnect",
+    "confirmTerminate": true, // confirm the explicit End instance command
     "restore": true,
     "resumeAgents": true,
     "resumeWithoutId": true,

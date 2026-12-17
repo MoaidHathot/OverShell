@@ -37,6 +37,9 @@ public partial class MainWindow
         _commands.Register("instance.disconnect", "Instances: Disconnect and keep running", "Instances", Disconnect,
             () => _handoff is null, $"Leave {_live.Name} running in the background. Reconnect with --instance {_live.Name}");
         _commands.Register("instance.switch", "Instances: Switch or reconnect…", "Instances", () => ChooseInstance(LaunchAction.Reuse), description: InstanceDetail.Replace('\n', ' '));
+        _commands.Register("instance.terminate", "Instances: Terminate instance and all terminals", "Instances", TerminateInstance, () => _handoff is null && !_superseded);
+        _commands.Register("instance.restart", "Instances: Restart UI", "Instances", () => StartWindow("--instance", _live.Name, "--upgrade"),
+            () => _handoff is null && !_superseded, "Reconnect this build to the same processes");
         _commands.Register("instance.new", "Instances: New named instance…", "Instances", NewInstance);
         _commands.Register("instance.temporary", "Instances: New temporary instance", "Instances", () => StartWindow("--temporary"));
         _commands.Register("instance.clone", "Instances: Try this layout in a temporary instance", "Instances", () =>
@@ -128,6 +131,13 @@ public partial class MainWindow
         tab.SeedResume(saved.SessionId, saved.ResumeCommand, saved.SessionTitle);
         if (info.Alias is not null) _addresses.Assign(tab.Id, info.Alias);
         return tab;
+    }
+
+    private async void TerminateInstance()
+    {
+        if (_settings.Session.CloseAction(_live.Launch.Temporary, false, explicitEnd: true) == WindowCloseAction.Ask &&
+            await _shell.Ui.AskAsync($"Terminate all {Tabs.Count} terminals in {_live.Name}?", ["Cancel", "End processes"]) != 1) return;
+        if (IsVisible && _handoff is null && !_superseded) CloseWithoutAsking();
     }
 
     private void Disconnect()

@@ -1,10 +1,24 @@
 using OverShell.App.Hosting;
+using OverShell.Core.Settings;
 using Xunit;
 
 namespace OverShell.Tests;
 
 public class InstanceLaunchTests
 {
+    [Fact]
+    public void Closing_a_window_does_not_depend_on_detecting_a_long_running_job()
+    {
+        var defaults = AppSettings.LoadDefaults().Session;
+        Assert.Equal(WindowCloseAction.Disconnect, defaults.CloseAction(false, false));
+        Assert.Equal(WindowCloseAction.Disconnect, defaults.CloseAction(false, true));
+        Assert.Equal(WindowCloseAction.Terminate, defaults.CloseAction(true, false));
+        Assert.Equal(WindowCloseAction.Ask, defaults.CloseAction(false, false, explicitEnd: true));
+        Assert.Equal(WindowCloseAction.Ask, new SessionSettings { OnWindowClose = "terminate" }.CloseAction(false, true));
+        Assert.Equal(WindowCloseAction.Ask, new SessionSettings { OnWindowClose = "ask" }.CloseAction(false, false));
+        Assert.Equal(WindowCloseAction.Disconnect, new SessionSettings { OnWindowClose = "typo" }.CloseAction(false, false));
+    }
+
     [Fact]
     public void Default_launch_never_steals_a_live_workspace_and_reuse_picks_the_last_focused_one()
     {

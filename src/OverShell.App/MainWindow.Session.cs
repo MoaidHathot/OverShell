@@ -772,14 +772,16 @@ public partial class MainWindow
     /// </summary>
     internal bool ConfirmClose()
     {
-        if (_closeConfirmed || _sessionEnding || AutoConfirmClose || !_settings.Session.ConfirmCloseWithAgents)
+        if (_closeConfirmed || WindowsEnding || AutoConfirmClose || Tabs.Count == 0)
         {
             return true;
         }
 
         var busy = Tabs.Where(t => t.IsAgent && t.State is Core.Agents.AgentState.Working or Core.Agents.AgentState.Blocked).ToList();
-        if (busy.Count == 0)
+        var action = _settings.Session.CloseAction(_live.Launch.Temporary, busy.Count > 0);
+        if (action != WindowCloseAction.Ask)
         {
+            _preserveHost = action == WindowCloseAction.Disconnect;
             return true;
         }
 
@@ -790,6 +792,7 @@ public partial class MainWindow
             working > 0 ? $"{working} agent{(working == 1 ? string.Empty : "s")} working" : null,
             waiting > 0 ? $"{waiting} waiting for you" : null,
         }.Where(s => s is not null));
+        if (busy.Count == 0) what = $"{Tabs.Count} terminal(s)";
 
         _palette?.Close();
         _palette = PaletteWindow.Ask(this, "\uE7BA", "Close OverShell?",
@@ -811,7 +814,7 @@ public partial class MainWindow
             new PaletteItem
             {
                 Title = $"Close anyway - {what}",
-                Detail = "End the running terminals: " + string.Join(", ", busy.Select(t => t.Label)),
+                Detail = $"End all {Tabs.Count} terminals in {_live.Name}",
                 Glyph = "\uE8BB",
                 Invoke = CloseWithoutAsking,
             },

@@ -38,6 +38,7 @@ try {
         $keep = $mode -in @('quickrestore2', 'details2', 'signout2')
         if (-not $keep) {
             $settings = @{ protocol = @{ register = $false }; session = @{ confirmCloseWithAgents = ($mode -eq 'resilience') }; extensions = @{ summon = @{ enabled = ($mode -eq 'summon') } }; notifications = @{ sinks = @{ sound = @{ enabled = $false }; toast = @{ enabled = $false }; palantir = @{ enabled = $false } } } }
+            $settings.session.onWindowClose = 'terminate'
             [IO.File]::WriteAllText((Join-Path $config 'settings.jsonc'), (ConvertTo-Json $settings -Depth 6).Replace("`r`n", "`n"))
         }
         $env:TEMP = $temp

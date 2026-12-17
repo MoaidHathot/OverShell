@@ -51,3 +51,10 @@ goal (preserving ongoing work), test the affected behavior and update this recor
 10. Reproducible endurance and failure harness, measured baselines, docs and package.
     Record actual duration separately from the 24–48 h endurance target. Keep all
     test work on private desktops and dedicated roots; don't suspend the user's PC.
+
+### 1. Close policy
+
+13 focused Release tests passed. Only closing the main window defaults to
+disconnect; explicit tab close, sign-out and temporary lifetime retain their own
+semantics. The ordinary live fixture now opts into termination for cleanup. The
+resilience fixture continues exercising the busy-agent question.
