@@ -1,0 +1,42 @@
+# Live sessions and replaceable OverShell windows
+
+## Goal and evidence
+
+An agent building OverShell should still be running, with the same process and
+terminal input, after its user switches to the new build. Opening a test build must
+not overwrite the main session. Disk restore remains a fallback for actual process
+loss (including machine restart), never a way to simulate a live migration.
+
+* `App.OnStartup` currently forwards even an empty launch to `SingleInstance`.
+  `ToolLaunch` already starts the exact executable selected by the tool wrapper.
+  `dnx --help` confirms package pinning with `@version` and forwarding arguments.
+* `TerminalTab.Dispose` disposes both the surface and the session. Microsoft's
+  [ConPTY lifecycle](https://learn.microsoft.com/windows/console/creating-a-pseudoconsole-session)
+  and [close semantics](https://learn.microsoft.com/windows/console/closepseudoconsole)
+  require a long-lived owner, continuous output draining and separate input handling.
+  Transferring a tab definition or an agent conversation ID cannot do this.
+* `ITerminalSession` is already independent of the visual tree. The native control
+  owns the screen and scrollback (DESIGN §11.3); a replacement view needs output
+  replay as well as a live connection. The old UI must retain input until replacement
+  surfaces are ready. Historical output must not be sent back to a running process.
+* Keep local IPC scoped to the Windows user, session and state root. .NET's
+  [CurrentUserOnly](https://learn.microsoft.com/dotnet/api/system.io.pipes.pipeoptions)
+  checks the Windows user and elevation on both ends. Tests must use private roots,
+  identity and desktops. A protocol mismatch must not steal an existing session.
+
+## Commit and review gates
+
+1. Define launch policy, instance identities, storage, compatibility and routing.
+   Check default versus explicit reuse, unsafe names, named and isolated roots.
+2. Build a versioned background owner, bounded terminal history, exclusive input,
+   durable integration channels and a session proxy. Test real ConPTY lifetimes,
+   ordering, replay, disconnect and rejected handoffs before changing startup.
+3. Connect the application, state and discovery to the host. Keep current session
+   restore for cold starts. Test fresh, reused, named, isolated and temporary launches,
+   protocol routing, clean exit and crash/reconnect on private desktops.
+4. Implement transactional project/tab moves, merge, UI replacement, version
+   reporting, rollback, instance pickers and layout-only cloning. Verify identity,
+   input ownership, group/label continuity and failures with two distinct builds.
+5. Review compatibility and cleanup. Document actual commands, limits and measured
+   results, run Release builds and the relevant regression suites. Retain no test
+   processes. Record evidence and adjustments at each gate.
