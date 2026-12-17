@@ -32,6 +32,8 @@ internal sealed class SessionHost(InstanceRoots roots, bool legacyMain = false) 
         public Transfer? Transfer;
         public long Focus;
         public SessionSnapshot? Layout;
+        public EndpointInfo? Control;
+        public string? ActiveId;
         public List<LiveTerminal> Terminals { get; } = [];
         public LiveTab[] Tabs => Terminals.Select(t => t.Describe()).ToArray();
         public InstanceInfo Info => new(Name, Owner?.Version, Owner?.Pid, Tabs, Isolated, Temporary);
@@ -201,7 +203,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool legacyMain = false) 
             space.Owner = peer;
             space.Focus = ++_clock;
         }
-        peer.Send(new("welcome", name, Version: App.InformationalVersion, Pid: Environment.ProcessId, Protocol: LiveProtocol.Major,
+        peer.Send(new("welcome", name, space.ActiveId, Version: App.InformationalVersion, Pid: Environment.ProcessId, Protocol: LiveProtocol.Major,
             Launch: launch with { Name = name, Isolated = space.Isolated, Temporary = space.Temporary },
             Tabs: clone ?? space.Tabs, Layout: space.Layout, Ticket: space.Transfer?.Ticket));
         return true;
@@ -238,10 +240,15 @@ internal sealed class SessionHost(InstanceRoots roots, bool legacyMain = false) 
         if (!owner) return packet.Kind is not ("end" or "detach");
         switch (packet.Kind)
         {
+            case "control":
+                space.Control = packet.Control;
+                foreach (var t in space.Terminals) t.Control = space.Control;
+                break;
             case "list": peer.Send(List()); break;
             case "focus": space.Focus = ++_clock; break;
             case "publish" when packet.Tabs is { } ordered:
                 space.Layout = packet.Layout;
+                space.ActiveId = packet.Id;
                 var order = new List<LiveTerminal>();
                 foreach (var tab in ordered)
                 {
@@ -257,7 +264,8 @@ internal sealed class SessionHost(InstanceRoots roots, bool legacyMain = false) 
             case "create" when packet.Tab is { } info && packet.Descriptor is { } descriptor:
                 if (_instances.Values.Any(s => s.Terminals.Any(t => t.Id == info.Id))) throw new InvalidOperationException("Duplicate terminal ID");
                 if (transfer is { Replacement: true }) Abort(transfer, "The tab set changed during replacement");
-                var created = new LiveTerminal(info, descriptor, _rules);
+                var created = new LiveTerminal(info, descriptor, _rules) { Control = space.Control };
+                created.Summary = () => Summaries(created);
                 space.Terminals.Add(created);
                 created.Subscribe(peer.Output);
                 created.Start(packet.X ?? 80, packet.Y ?? 24);
@@ -284,6 +292,15 @@ internal sealed class SessionHost(InstanceRoots roots, bool legacyMain = false) 
         return true;
     }
 
+    private IReadOnlyList<TabSummary> Summaries(LiveTerminal terminal)
+    {
+        lock (_gate)
+        {
+            var space = _instances.Values.FirstOrDefault(s => s.Terminals.Contains(terminal));
+            return space?.Tabs.Select(t => new TabSummary(t.Id, t.Saved.Label ?? t.Profile.Name, t.Saved.Harness, t.Status ?? "Unknown", t.Saved.Project, null)).ToList() ?? [];
+        }
+    }
+
     private void PrepareMove(Workspace source, Packet packet)
     {
         var ids = packet.Ids ?? [];
@@ -306,10 +323,12 @@ internal sealed class SessionHost(InstanceRoots roots, bool legacyMain = false) 
         var source = transfer.From;
         var target = transfer.To;
         var previous = source.Owner;
+        if (transfer.Replacement) target.Control = null;
         source.Transfer = target.Transfer = null;
         foreach (var terminal in transfer.Terminals)
         {
             if (previous is not null) terminal.Unsubscribe(previous.Output);
+            terminal.Control = target.Control;
             if (transfer.Replacement) continue;
             source.Terminals.Remove(terminal);
             target.Terminals.Add(terminal);
@@ -334,7 +353,8 @@ internal sealed class SessionHost(InstanceRoots roots, bool legacyMain = false) 
         if (space.Transfer is { } transfer && (transfer.Candidate == peer || space.Owner == peer)) Abort(transfer, "A window disconnected");
         if (space.Owner != peer) return;
         space.Owner = null;
-        foreach (var tab in space.Terminals) tab.Unsubscribe(peer.Output);
+        space.Control = null;
+        foreach (var tab in space.Terminals) { tab.Unsubscribe(peer.Output); tab.Control = null; }
         if (space.Terminals.Count == 0) Remove(space);
     }
 
@@ -346,8 +366,21 @@ internal sealed class SessionHost(InstanceRoots roots, bool legacyMain = false) 
         space.Lease.Dispose();
         if (space.Temporary)
         {
-            try { Directory.Delete(roots.For(space.Name), recursive: true); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Diagnostics.TraceLog.Agents.Write($"Temporary state cleanup: {e.Message}"); }
+            // A shell or log writer may still hold a handle during shutdown.
+            var directory = roots.For(space.Name);
+            _ = Task.Run(async () =>
+            {
+                for (var i = 0; i < 10; i++)
+                {
+                    try { Directory.Delete(directory, recursive: true); return; }
+                    catch (DirectoryNotFoundException) { return; }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        if (i == 9) Diagnostics.TraceLog.Agents.Write($"Temporary state cleanup: {e.Message}");
+                        await Task.Delay(180).ConfigureAwait(false);
+                    }
+                }
+            });
         }
     }
 

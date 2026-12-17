@@ -2,6 +2,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
+using OverShell.App.Hosting;
 using OverShell.Core.Integrations;
 
 namespace OverShell.App;
@@ -12,7 +13,7 @@ public partial class App : Application
         Path.Combine(Path.GetTempPath(), "overshell-crash.log");
 
     private bool _errorShown;
-    private SingleInstance? _instance;
+    private LiveClient? _client;
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -45,6 +46,10 @@ public partial class App : Application
         // `OverShell integrations …` / `protocol …` / `settings …` / `version` are command-line runs, not a window.
         switch (verb)
         {
+            case "--session-host":
+                var pool = e.Args.Length == 2 ? InstanceLaunch.CheckedName(e.Args[1]) : null;
+                Shutdown(SessionHost.Run(new InstanceRoots(Core.AppPaths.StateRoot, pool), pool is null && SingleInstance.LegacyRunning));
+                return;
             case "integrations":
                 Shutdown(RunIntegrationsCli(e.Args.Skip(1).ToArray()));
                 return;
@@ -68,29 +73,42 @@ public partial class App : Application
                 return;
         }
 
+        var args = ToolLaunch.Strip(e.Args);
+        InstanceLaunch launch;
+        try { launch = InstanceLaunch.Parse(args); }
+        catch (ArgumentException ex) { LaunchError(ex.Message); return; }
+
         // Started through a .NET tool wrapper (`overshell` shim, `dnx OverShell`): the wrapper
         // is a console process that waits for us, which would hold the user's terminal until
         // the window closes. Start a second copy that belongs to nobody and let the wrapper go.
-        if (ToolLaunch.ShouldDetach(e.Args))
+        if (launch.Action is not (LaunchAction.List or LaunchAction.Disconnect) && ToolLaunch.ShouldDetach(e.Args))
         {
             Shutdown(ToolLaunch.Detach(e.Args) ? 0 : 1);
             return;
         }
 
-        var args = ToolLaunch.Strip(e.Args);
-
-        // One window per user: a second start hands its arguments (an overshell:// URL from a
-        // toast click, typically) to the running one and leaves.
-        _instance = new SingleInstance();
-        if (_instance.TryHandOver(args))
+        try
         {
-            Shutdown(0);
+            var roots = new InstanceRoots(Core.AppPaths.StateRoot, launch.Pool);
+            _client = LiveClient.Open(roots, launch).GetAwaiter().GetResult();
+            if (_client.Welcome.Kind != "welcome")
+            {
+                if (_client.Welcome.Kind == "list") PrintInstances(_client.Welcome);
+                Shutdown(0);
+                return;
+            }
+            launch = _client.Launch;
+            Core.AppPaths.SelectInstance(roots.For(_client.Name), roots.Configuration(_client.Name, Core.AppPaths.ConfigRoot, launch.Isolated));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            LaunchError(ex.Message);
             return;
         }
 
         // `--fresh`: start with the default profile and leave the saved session in the
         // history, for when a restore keeps bringing back something unwanted.
-        OverShell.App.MainWindow.StartFresh = args.Any(a => a.Equals("--fresh", StringComparison.OrdinalIgnoreCase));
+        OverShell.App.MainWindow.StartFresh = launch.Fresh || launch.Temporary || launch.CloneLayout is not null;
         if (args.Any(a => a.Equals(ApplicationRestart.Marker, StringComparison.OrdinalIgnoreCase)))
         {
             Diagnostics.TraceLog.Agents.Write("start: restarted by Windows after a restart or sign-out");
@@ -125,7 +143,7 @@ public partial class App : Application
             Diagnostics.TraceLog.Agents.Write($"skin: {skinProblem}");
         }
 
-        var window = new MainWindow();
+        var window = new MainWindow(_client);
         MainWindow = window;
 
         // Sign-out or restart: WPF answers WM_QUERYENDSESSION by *scheduling* Shutdown, and
@@ -137,18 +155,36 @@ public partial class App : Application
             window.SaveSession(force: true, reason: Core.Settings.SessionCloseReason.SessionEnding);
         };
 
-        _instance.Trace += line => Diagnostics.TraceLog.Agents.Write(line);
-        _instance.ArgumentsReceived += args => Dispatcher.BeginInvoke(() => window.HandleArguments(args));
-        _instance.Start();
-
-        window.Loaded += (_, _) => window.HandleArguments(args);
+        window.Loaded += (_, _) => window.HandleArguments(launch.Links ?? []);
         window.Show();
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
-        _instance?.Dispose();
+        _client?.Dispose();
         base.OnExit(e);
+    }
+
+    private void LaunchError(string message)
+    {
+        Diagnostics.TraceLog.Agents.Write("launch: " + message);
+        var writer = OpenCliOutput();
+        writer.WriteLine("OverShell: " + message);
+        writer.Flush();
+        Shutdown(2);
+    }
+
+    private static void PrintInstances(Packet packet)
+    {
+        var writer = OpenCliOutput();
+        writer.WriteLine($"Session host {packet.Version} (PID {packet.Pid}, protocol {packet.Protocol})");
+        foreach (var instance in packet.Instances ?? [])
+        {
+            var owner = instance.UiPid is { } pid ? $"UI {instance.Version} (PID {pid})" : "disconnected";
+            writer.WriteLine($"{instance.Name}  {owner}  {instance.Tabs.Length} tabs{(instance.Temporary ? "  temporary" : instance.Isolated ? "  isolated" : "")}");
+            foreach (var tab in instance.Tabs) writer.WriteLine($"  {tab.Id}  PID {tab.ProcessId}  {tab.Status}  {tab.Saved.Label ?? tab.Saved.TerminalTitle ?? tab.Profile.Name}");
+        }
+        writer.Flush();
     }
 
     /// <summary>

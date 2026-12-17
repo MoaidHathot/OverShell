@@ -337,7 +337,8 @@ internal sealed class ShellHost : IShell, IKeyBindings, IHostUi
 
     internal GlobalHotKeys HotKeys => _hotKeys ??= new GlobalHotKeys(_window);
 
-    public (int? Handle, string? Error) RegisterGlobalHotKey(KeyChord chord, Action onPressed) => HotKeys.Register(chord, onPressed);
+    public (int? Handle, string? Error) RegisterGlobalHotKey(KeyChord chord, Action onPressed) => _window.OwnsDesktop
+        ? HotKeys.Register(chord, onPressed) : (null, "The main instance owns global shortcuts");
 
     public void UnregisterGlobalHotKey(int handle) => _hotKeys?.Unregister(handle);
 

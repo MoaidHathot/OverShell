@@ -60,3 +60,17 @@ Review added a bound even for single large replay bursts, Unicode block boundari
 and refusal to reuse any existing directory for disposable state. This gate tests
 the host on a separate pipe within the test process; WPF and process death are
 separate gates below.
+
+### Gate 3 — real processes
+
+The isolated desktop run `live-f16d706ccc6e43acae161d244c7d3b0d` passed 21 checks
+with an actual PowerShell shell and child (PID 42932), including a report while
+disconnected, UI termination and replacement with the same build. The existing
+application suite passed 109 checks and the hint fixture passed 64. The temporary
+directory check initially failed on the herd log: release extensions before
+asking the host to remove their directory. The worker fixture now uses shared
+reads; its earlier `Add-Content` failed during a concurrent check. A stable
+per-terminal integration endpoint relays UI control to the current window;
+reporting and polling survive detachment. Control is not re-enabled by reconnecting
+when disabled in settings. `--new-window` uses the running UI's native tear-off
+path and therefore shares its process, session and tab list.

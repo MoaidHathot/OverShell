@@ -1,0 +1,159 @@
+<#
+.SYNOPSIS
+Runs real, isolated host/UI processes on a private Windows desktop. No input injection.
+.DESCRIPTION
+Uses a unique state root, configuration, pipe namespace and desktop per invocation.
+Pass two different builds to exercise cross-version replacement and rollback.
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [string] $Exe,
+    [string] $UpgradeExe = $Exe,
+    [string] $Output = (Join-Path $PSScriptRoot '..\artifacts\selftest\live-instances')
+)
+$ErrorActionPreference = 'Stop'
+$Exe = (Resolve-Path -LiteralPath $Exe).Path
+$UpgradeExe = (Resolve-Path -LiteralPath $UpgradeExe).Path
+& "$PSScriptRoot\Invoke-SelfTest.ps1" -LoadDesktopOnly
+$tag = 'live-' + [Guid]::NewGuid().ToString('N')
+$root = [IO.Directory]::CreateDirectory((Join-Path $Output $tag)).FullName
+$config = [IO.Directory]::CreateDirectory((Join-Path $root 'config')).FullName
+$state = [IO.Directory]::CreateDirectory((Join-Path $root 'state')).FullName
+$fixture = Join-Path $root 'profiles.json'
+[IO.File]::WriteAllText($fixture, '{"defaultProfile":"QA","profiles":{"list":[{"guid":"302a0b80-f71f-49ed-83d2-057c26d389db","name":"QA","commandline":"powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass"}]}}')
+[IO.File]::WriteAllText((Join-Path $config 'settings.jsonc'), '{"protocol":{"register":false},"session":{"confirmCloseWithAgents":false},"extensions":{"summon":{"enabled":false}},"notifications":{"sinks":{"sound":{"enabled":false},"toast":{"enabled":false}}}}')
+$envBlock = @{ OVERSHELL_CONFIG_DIR=$config; OVERSHELL_STATE_DIR=$state; OVERSHELL_WT_SETTINGS=$fixture; OVERSHELL_SELFTEST_INSTANCE=$tag;
+    OVERSHELL_SELFTEST=''; OVERSHELL_TRACE_AGENTS='1'; TEMP=$root; TMP=$root }
+$desktop = [OverShellSelfTest.Desktop]::Create($tag)
+$started = Get-Date
+$processes = [Collections.Generic.List[Diagnostics.Process]]::new()
+$log = Join-Path $root 'checks.log'
+function Check($condition, $label) {
+    if (!$condition) { throw "FAIL: $label" }
+    [IO.File]::AppendAllText($log, "PASS: $label`n")
+    Write-Host "PASS: $label"
+}
+function Wait-Check([scriptblock]$condition, $label) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    while ($watch.Elapsed.TotalSeconds -lt 22) {
+        try { if (& $condition) { Check $true $label; return } }
+        catch { $lastError = $_.Exception.Message }
+        Start-Sleep -Milliseconds 120
+    }
+    throw "FAIL: $label ($lastError)"
+}
+function Start-Ui([string[]]$Options, [string]$Image = $Exe) {
+    $childId = [OverShellSelfTest.Desktop]::Start($tag, $Image, [string[]](@('--no-detach') + $Options), $envBlock)
+    $p = [Diagnostics.Process]::GetProcessById($childId)
+    [void]$p.Handle # retain an OS handle to get ExitCode even for a fast handoff
+    $processes.Add($p)
+    return $p
+}
+function Stop-Ui($process) {
+    if (!$process.HasExited) {
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        while (!$process.HasExited -and $clock.Elapsed.TotalSeconds -lt 8) {
+            if ([OverShellSelfTest.Desktop]::CloseWindows($tag, $process.Id, [string[]]@()) -gt 0) { break }
+            Start-Sleep -Milliseconds 80
+        }
+        if (!$process.WaitForExit(10000)) { throw "UI $($process.Id) did not close" }
+    }
+}
+function Endpoint($path = $state) { [IO.File]::ReadAllText((Join-Path $path 'endpoint.json')) | ConvertFrom-Json }
+function Api($route, $body = $null, $path = $state) {
+    $ep = Endpoint $path
+    $options = @{ Uri=$ep.url + '/v1/tabs' + $route; Headers=@{ Authorization='Bearer ' + $ep.token }; TimeoutSec=5; NoProxy=$true }
+    if ($null -ne $body) { $options.Method='Post'; $options.ContentType='application/json'; $options.Body=($body | ConvertTo-Json -Depth 5) }
+    Invoke-RestMethod @options
+}
+function Text($tab) { (Api "/$tab/screen").rows -join ' ' }
+function Send($tab, $line) { [void](Api "/$tab/input" @{text=$line;enter=$true}) }
+function Heartbeat {
+    $stream = [IO.File]::Open((Join-Path $root 'beats.txt'), 'Open', 'Read', 'ReadWrite')
+    $reader = [IO.StreamReader]::new($stream)
+    try { while (!$reader.EndOfStream) { $reader.ReadLine() } } finally { $reader.Dispose() }
+}
+function WorkerProcesses {
+    $ids = @($processes | ForEach-Object { $_.Id })
+    Get-CimInstance Win32_Process -Filter "name='OverShell.exe'" | Where-Object {
+        $_.CreationDate -ge $started -and $_.ParentProcessId -in $ids -and $_.ExecutablePath -in @($Exe,$UpgradeExe) -and $_.CommandLine -match '--session-host'
+    }
+}
+Write-Host "Evidence: $root"
+try {
+    $main = Start-Ui @()
+    Wait-Check { (Endpoint).pid -eq $main.Id -and (Api '').tabs.Count -eq 1 } 'first launch owns the main workspace'
+    $tab = (Api '').tabs[0].id
+    $worker = Join-Path $root 'worker.ps1'
+    [IO.File]::WriteAllText($worker, @'
+$ErrorActionPreference = 'Stop'
+$done = $false
+while (!(Test-Path "$PSScriptRoot\stop")) {
+    [IO.File]::AppendAllText("$PSScriptRoot\beats.txt", "$PID`n")
+    if (!$done -and (Test-Path "$PSScriptRoot\report")) {
+        $body = @{tab=$env:OVERSHELL_TAB_ID;source='fixture';seq=1;state='blocked';harness='fixture';requestId='live-test'} | ConvertTo-Json
+        $headers = @{Authorization="Bearer $env:OVERSHELL_TOKEN"}
+        Invoke-RestMethod -Method Post -Uri "$env:OVERSHELL_ENDPOINT/v1/report" -Headers $headers -ContentType 'application/json' -Body $body | Out-Null
+        Write-Output 'printed-without-ui'
+        $done = $true
+    }
+    Start-Sleep -Milliseconds 180
+}
+'@)
+    Wait-Check { (Text $tab) -match 'PS ' } 'terminal accepts commands'
+    Send $tab "`$liveValue='retained';`$PID | Set-Content '$root\shell.txt';'before-'+'upgrade';powershell.exe -NoProfile -ExecutionPolicy Bypass -File '$worker'"
+    Wait-Check { @(Heartbeat).Count -ge 3 } 'a real child job is running'
+    $terminalPid = [IO.File]::ReadAllText("$root\shell.txt").Trim()
+    $jobId = @(Heartbeat)[0]
+    $other = Start-Ui @()
+    Wait-Check { (Get-ChildItem "$state\instances\id-window-*\endpoint.json").Count -eq 1 } 'a second plain launch opens independently'
+    Stop-Ui $other
+    $work = Start-Ui @('--instance','dev','--isolated')
+    $dev = "$state\instances\id-dev"
+    Wait-Check { (Endpoint $dev).pid -eq $work.Id -and (Test-Path "$dev\instance-config\settings.jsonc") } 'named instance has isolated settings and its own state'
+    $reuse = Start-Ui @('--instance','DEV')
+    Check ($reuse.WaitForExit(10000) -and $reuse.ExitCode -eq 0 -and (Endpoint $dev).pid -eq $work.Id) "named reuse keeps the existing process (exit $($reuse.ExitCode))"
+    $new = Start-Ui @('--instance','dev','--new-tab')
+    Wait-Check { $new.HasExited -and (Api '' $null $dev).tabs.Count -eq 2 } 'new-tab reaches the named window'
+    $temporary = Start-Ui @('--temporary','--clone-layout','dev')
+    Wait-Check { (Get-ChildItem "$state\instances\id-temp-*\endpoint.json").Count -eq 1 } 'temporary clone has a separate control endpoint'
+    $temp = (Get-ChildItem "$state\instances\id-temp-*")[0].FullName
+    Wait-Check { (Api '' $null $temp).tabs.Count -eq 2 } 'clone starts independent shells with the same layout'
+    Stop-Ui $temporary
+    Wait-Check { !(Test-Path $temp) } 'temporary configuration and state are discarded'
+    $disconnect = Start-Ui @('--disconnect','--instance','main')
+    Check ($main.WaitForExit(12000) -and $disconnect.WaitForExit(5000)) 'a requested disconnect closes only the UI'
+    $n = @(Heartbeat).Count
+    [IO.File]::WriteAllText("$root\report",'')
+    Wait-Check { @(Heartbeat).Count -gt $n + 5 } 'child process advances during disconnection'
+    $main = Start-Ui @('--instance','main')
+    Wait-Check { (Endpoint).pid -eq $main.Id -and (Api '').tabs[0].id -eq $tab } 'reconnect uses the same terminal ID'
+    Wait-Check { (Text $tab) -match 'printed-without-ui' -and (Api "/$tab").state -eq 'Blocked' } 'output and integration reports received without a UI are restored'
+    $main.Kill()
+    [void]$main.WaitForExit(5000)
+    $main = Start-Ui @('--instance','main')
+    Wait-Check { (Endpoint).pid -eq $main.Id -and (Text $tab) -match 'printed-without-ui' } 'abrupt UI death does not lose the terminal'
+    $replacement = Start-Ui @('--upgrade','--instance','main') $UpgradeExe
+    Wait-Check { $main.HasExited -and (Endpoint).pid -eq $replacement.Id -and (Text $tab) -match 'printed-without-ui' } 'ready replacement owns input and the previous UI exits'
+    $n = @(Heartbeat).Count
+    Wait-Check { @(Heartbeat).Count -gt $n + 2 } 'job is still producing work after UI replacement'
+    Check (@(Heartbeat | Select-Object -Unique).Count -eq 1) "same worker PID $jobId across disconnect, crash and upgrade"
+    [IO.File]::WriteAllText("$root\stop",'')
+    Wait-Check { !(Get-Process -Id $jobId -ErrorAction SilentlyContinue) } 'job exited normally'
+    Send $tab '"shell-" + $PID + "-" + $liveValue'
+    Wait-Check { (Text $tab) -match "shell-$terminalPid-retained" } 'same PowerShell PID, variables and working terminal input'
+    Stop-Ui $work
+    Stop-Ui $replacement
+    Wait-Check { !(WorkerProcesses) } 'clean shutdown releases the session host'
+}
+finally {
+    [IO.File]::WriteAllText("$root\stop",'')
+    foreach ($process in $processes) {
+        if (!$process.HasExited) { try { Stop-Ui $process } catch { $process.Kill() } }
+    }
+    foreach ($child in WorkerProcesses) {
+        $workerProcess = Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue
+        if ($workerProcess -and !$workerProcess.WaitForExit(5000)) { $workerProcess.Kill() }
+    }
+    [OverShellSelfTest.Desktop]::Close($desktop)
+}

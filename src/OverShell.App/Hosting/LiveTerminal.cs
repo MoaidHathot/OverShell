@@ -37,7 +37,6 @@ internal sealed class LiveTerminal : IDisposable
         // A child keeps its original environment for life, even when moved to another instance.
         // Scope its report / command endpoint to this terminal; UI control stays with the window.
         _endpoint.ReportReceived += Report;
-        _endpoint.TabsProvider = () => [new TabSummary(Id, tab.Saved.Label ?? tab.Profile.Name, Describe().Saved.Harness, Describe().Status ?? "Unknown", tab.Saved.Project, null)];
         _endpoint.Start();
         _session = new ConPtySession(descriptor with { Environment = _endpoint.EnvironmentFor(Id) });
         if (descriptor.Preamble is { } text) _journal.Append(text);
@@ -67,6 +66,8 @@ internal sealed class LiveTerminal : IDisposable
     }
 
     public string Id { get; }
+    public EndpointInfo? Control { set => _endpoint.AttachedWindow = value; }
+    public Func<IReadOnlyList<TabSummary>>? Summary { set => _endpoint.TabsProvider = value; }
     public bool Running => _session.IsRunning;
     public void Start(int columns, int rows)
     {

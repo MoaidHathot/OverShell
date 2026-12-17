@@ -34,7 +34,8 @@ param(
     [string[]] $Arguments = @(),
     [string[]] $TearOffTitles = @(),
     [string] $Desktop = 'overshell-selftest',
-    [switch] $Quiet
+    [switch] $Quiet,
+    [switch] $LoadDesktopOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -200,6 +201,8 @@ namespace OverShellSelfTest
 '@
 }
 
+if ($LoadDesktopOnly) { return }
+
 function Say([string] $text) { if (-not $Quiet) { Write-Output $text } }
 function Ascii([string] $text) { $text -replace '[^\x20-\x7E]', '?' }
 
@@ -284,6 +287,15 @@ if (Test-Path -LiteralPath $crashLog) {
 }
 if ($End -ne 'leave') {
     # Other isolated self-tests may run concurrently; their creation time does not make them ours.
+    # A crash test must also stop its own background host to exercise cold disk recovery.
+    $children = Get-CimInstance Win32_Process -Filter "name='OverShell.exe' AND ParentProcessId=$childPid" -ErrorAction SilentlyContinue
+    foreach ($child in $children) {
+        if ($child.CreationDate -lt $started -or $child.ExecutablePath -ne $Exe -or $child.CommandLine -notmatch '--session-host') { continue }
+        $worker = Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue
+        if (!$worker) { continue }
+        if ($End -eq 'kill') { $worker.Kill() }
+        [void]$worker.WaitForExit(5000)
+    }
     $leftovers = @(Get-CimInstance Win32_Process -Filter "name='OverShell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CreationDate -gt $started -and ($_.ProcessId -eq $childPid -or $_.ParentProcessId -eq $childPid) })
     if ($leftovers.Count -gt 0) { Write-Output "  WARN: $($leftovers.Count) OverShell process(es) started by this run still alive: $($leftovers.ProcessId -join ', ')" }
 }

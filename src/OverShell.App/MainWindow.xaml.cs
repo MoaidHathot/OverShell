@@ -11,6 +11,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using OverShell.App.Hosting;
 using OverShell.App.Overlay;
 using OverShell.App.Terminal;
 using OverShell.App.Terminal.Hyperlinks;
@@ -68,8 +69,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// <summary>A pointer that stays put is looked at again no more often than this.</summary>
     private static readonly TimeSpan HoverRefresh = TimeSpan.FromMilliseconds(150);
 
-    public MainWindow()
+    internal MainWindow(LiveClient client)
     {
+        _live = client;
+        _handoff = client.Welcome.Ticket;
         ClipboardReader = asFiles => Clipboard.GetDataObject() is { } data
             ? Input.TerminalClipboard.Read(data, _transferFiles, asFiles)
             : Input.TransferContent.Empty;
@@ -102,9 +105,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         InitializeWorkspaces();
         InitializeSession();
         InitializeExtensions();
+        InitializeInstances();
 
         // The saved session, else a single terminal — panes and extra tabs are opt-in.
-        var initialView = RestoreOrOpenDefault();
+        var initialView = RestoreLive() ?? RestoreOrOpenDefault();
         ApplyView(initialView);
         WatchConfiguration();
         InitializeProfiles();
@@ -114,6 +118,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             Interval = TimeSpan.FromMilliseconds(500),
         };
         _statusTimer.Tick += (_, _) => UpdateStatus();
+        _statusTimer.Tick += (_, _) => TickLive();
         _statusTimer.Start();
 
         StateChanged += (_, _) => SyncMaximizeState();
@@ -217,10 +222,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     // ------------------------------------------------------------ tab model
 
     internal TerminalTab AddTab(TerminalProfile profile, bool activate, string? preamble = null, IReadOnlyDictionary<string, string>? extra = null, string? namingId = null, string? userLabel = null, ColorScheme? scheme = null,
-        Core.Tabs.TabLifetime? lifetime = null, bool oneShot = false, Action<TerminalTab>? initialize = null, string? processCommandLine = null)
+        Core.Tabs.TabLifetime? lifetime = null, bool oneShot = false, Action<TerminalTab>? initialize = null, string? processCommandLine = null, LiveTab? live = null)
     {
         if (Tabs.Any(t => string.Equals(t.NamingId, namingId, StringComparison.OrdinalIgnoreCase))) namingId = null;
-        var tab = new TerminalTab(profile, scheme ?? _catalog.SchemeFor(profile), Dispatcher, _agents, userLabel, preamble, namingId, lifetime, oneShot, processCommandLine);
+        var tab = new TerminalTab(profile, scheme ?? _catalog.SchemeFor(profile), Dispatcher, _agents, userLabel, preamble, namingId, lifetime, oneShot, processCommandLine, live);
+        if (tab.Session is RemoteSession session) session.Describe = () => DescribeLive(tab);
         tab.Exited += (_, _) =>
         {
             NoteExited(tab);
@@ -286,7 +292,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         return tab;
     }
 
-    internal void CloseTab(TerminalTab tab)
+    internal void CloseTab(TerminalTab tab) => CloseTab(tab, transferred: false);
+
+    private void CloseTab(TerminalTab tab, bool transferred)
     {
         ReleaseFloatsUsing(tab);
         var releasedFloat = ReleaseFloat(tab, returnFocus: false);
@@ -305,7 +313,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         // Remembered while its directory and session id are still readable.
-        RememberClosed(tab);
+        if (!transferred)
+        {
+            RememberClosed(tab);
+            if (tab.Session is RemoteSession { Requested: true }) _live.Send(new("close", tab.Id));
+        }
         _findBar.Forget(tab);
         _terminalSearch.Forget(tab.TerminalHwnd);
         _endpoint?.Commands.Forget(tab.Id);
@@ -1229,7 +1241,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     protected override void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
-        if (!e.Cancel && !ConfirmClose())
+        if (!e.Cancel && !_preserveHost && _handoff is null && !ConfirmClose())
         {
             e.Cancel = true;
         }
@@ -1244,7 +1256,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         // The session is written while the tabs are still alive, so their directories and
         // session ids are the real ones; "closed" tells the next start this was a clean end.
-        SaveSession(force: true, reason: SessionCloseReason.Closed);
+        if (_preserveHost && !_superseded) PublishLive();
+        if (!_superseded && _handoff is null) SaveSession(force: true, reason: _preserveHost ? null : SessionCloseReason.Closed);
 
         CloseFloats(returnFocus: false);
         CloseTearOffs();
@@ -1269,7 +1282,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             tab.Dispose();
         }
 
+        // Closed releases extension-owned files (notably the herd log) before the
+        // host removes a temporary instance's state directory.
         base.OnClosed(e);
+        _live.Finish(_preserveHost || _handoff is not null);
     }
 
     // --------------------------------------------------------------- chrome

@@ -44,8 +44,9 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
     private bool _disposed;
     private DispatcherTimer? _revealTimeout;
 
-    internal TerminalTab(TerminalProfile profile, ColorScheme scheme, Dispatcher dispatcher, AgentServices agents, string? userLabel = null, string? preamble = null, string? namingId = null, Core.Tabs.TabLifetime? lifetime = null, bool oneShot = false, string? processCommandLine = null)
+    internal TerminalTab(TerminalProfile profile, ColorScheme scheme, Dispatcher dispatcher, AgentServices agents, string? userLabel = null, string? preamble = null, string? namingId = null, Core.Tabs.TabLifetime? lifetime = null, bool oneShot = false, string? processCommandLine = null, Hosting.LiveTab? live = null)
     {
+        if (live is not null) Id = live.Id;
         Lifetime = lifetime ?? Core.Tabs.TabLifetime.Standard;
         IsOneShot = oneShot;
         Profile = profile;
@@ -59,7 +60,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         Background = TerminalThemeMapper.ToBrush(EffectiveScheme.Background);
         Foreground = TerminalThemeMapper.ToBrush(EffectiveScheme.Foreground);
 
-        var startingDirectory = ResolveStartingDirectory(profile);
+        var startingDirectory = live?.Saved.WorkingDirectory ?? ResolveStartingDirectory(profile);
 
         // Seed the directory so the status bar is useful before the shell emits OSC 7/9;9.
         _directory = new Core.Tabs.TabDirectory(startingDirectory);
@@ -74,22 +75,11 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
                 : new ShellLaunchPlan(commandLine, false, "the integration script could not be written")
             : new ShellLaunchPlan(commandLine, false, "off (detection.injectShellIntegration)");
 
-        // Integrations inside the child find their way back by these variables (§12.4).
-        var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        if (agents.EnvironmentFor?.Invoke(Id) is { } endpoint)
-        {
-            foreach (var (key, value) in endpoint)
-            {
-                environment[key] = value;
-            }
-        }
-
         var descriptor = new SessionDescriptor
         {
             CommandLine = ShellIntegration.CommandLine,
             WorkingDirectory = startingDirectory,
             ProfileId = profile.Id,
-            Environment = environment,
             ReloadEnvironment = agents.Compatibility.ReloadEnvironmentVariables,
             Preamble = preamble,
         };
@@ -97,9 +87,10 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         // Before the session exists: the stream's signals must have a listener from the first byte.
         InitializeAgent(agents, commandLine);
 
-        (Session, Surface) = TerminalFactory.Create(descriptor);
+        (Session, Surface) = TerminalFactory.Create(agents.Client, Id, descriptor, live is not null);
 
         Surface.ApplyTheme(EffectiveScheme, profile);
+        if (live?.FontSize is { } size) Surface.SetFontSize(size);
         Surface.View.Visibility = Visibility.Hidden;
 
         // Breathing room so glyphs never touch the window chrome. The host grid paints
@@ -477,7 +468,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
     {
         Interlocked.Increment(ref _outputVersion);
         _stream.Observe(chunk);
-        NoteOutput();
+        if (Session is not Hosting.RemoteSession { Replaying: true }) NoteOutput();
 
         string? title;
         string? cwd;

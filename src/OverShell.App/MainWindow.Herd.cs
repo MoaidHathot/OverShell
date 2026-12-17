@@ -108,16 +108,16 @@ public partial class MainWindow
 
         _agents = new AgentServices
         {
+            Client = _live,
             Rules = _rules,
             Detection = _settings.Detection,
             Compatibility = _settings.Compatibility,
-            EnvironmentFor = _endpoint is { } ep ? ep.EnvironmentFor : null,
             Commands = _endpoint?.Commands,
         };
 
         // overshell:// for this user, so a toast click finds its tab. HKCU only, rewritten only
         // when it points elsewhere (a moved build).
-        if (_settings.Protocol.Register && Environment.ProcessPath is { } exe)
+        if (OwnsDesktop && _settings.Protocol.Register && Environment.ProcessPath is { } exe)
         {
             try
             {
@@ -433,7 +433,8 @@ public partial class MainWindow
     {
         if (_tabsById.TryGetValue(report.TabId, out var tab))
         {
-            tab.ApplyReport(report);
+            if (tab.Session is Hosting.RemoteSession) _live.Send(new("report", report.TabId, Report: report));
+            else tab.ApplyReport(report);
         }
         else
         {

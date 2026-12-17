@@ -20,8 +20,7 @@ internal sealed class AgentServices
 
     public ScreenReader Screen { get; } = new();
 
-    /// <summary>Environment a tab's child process gets so integrations can find the endpoint; null when there is none.</summary>
-    public Func<string, IReadOnlyDictionary<string, string?>>? EnvironmentFor { get; init; }
+    public required Hosting.LiveClient Client { get; init; }
 
     /// <summary>The endpoint's command queue for the integrations (§12.17); null when the endpoint failed to start.</summary>
     public Core.Integrations.TabCommandQueue? Commands { get; init; }

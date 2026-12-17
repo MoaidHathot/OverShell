@@ -1,4 +1,4 @@
-using OverShell.App.Terminal.ConPty;
+using OverShell.App.Hosting;
 using OverShell.App.Terminal.WindowsTerminal;
 
 namespace OverShell.App.Terminal;
@@ -48,6 +48,6 @@ internal static class TerminalFactory
     /// <summary>The unfocused value a settings object asks for: a finite number clamped to 0..1, or null for "same as the body".</summary>
     public static double? UnfocusedFrom(double? setting) => setting is { } value && double.IsFinite(value) ? Math.Clamp(value, 0.0, 1.0) : null;
 
-    public static (ITerminalSession Session, ITerminalSurface Surface) Create(SessionDescriptor descriptor) =>
-        (new ConPtySession(descriptor), new WindowsTerminalSurface(Composition));
+    public static (ITerminalSession Session, ITerminalSurface Surface) Create(LiveClient client, string id, SessionDescriptor descriptor, bool attach) =>
+        (client.Session(id, descriptor, attach), new WindowsTerminalSurface(Composition));
 }

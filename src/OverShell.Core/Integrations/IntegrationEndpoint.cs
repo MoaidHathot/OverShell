@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -54,6 +55,12 @@ public sealed class IntegrationEndpoint : IDisposable
     /// was before, a place for reports and polls.
     /// </summary>
     public ShellControl? Control { get; set; }
+
+    /// <summary>For a hosted terminal, forward control requests to its current window only.
+    /// Reports and command polling always terminate here, even with no attached UI.</summary>
+    public EndpointInfo? AttachedWindow { get; set; }
+    private static readonly HttpClient Relay = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
+        { Timeout = TimeSpan.FromSeconds(125) };
 
     /// <summary>How long a poll with nothing waiting is held before an empty answer.</summary>
     public static readonly TimeSpan PollHold = TimeSpan.FromSeconds(25);
@@ -189,6 +196,7 @@ public sealed class IntegrationEndpoint : IDisposable
 
         if (request.HttpMethod == "GET" && onTabs && segments.Length == 2)
         {
+            if (AttachedWindow is { } window) return await ForwardAsync(window, request, response).ConfigureAwait(false);
             // The control's description when it is on (a superset), the summary otherwise.
             if (Control is { } control)
             {
@@ -234,6 +242,7 @@ public sealed class IntegrationEndpoint : IDisposable
             (segments.Length == 4 && leaf is "screen" or "wait" or "input" or "reply" or "alias" or "presentation" or "shortcut" or "lifetime"));
         if (controlRoute)
         {
+            if (AttachedWindow is { } window) return await ForwardAsync(window, request, response).ConfigureAwait(false);
             if (Control is not { } control)
             {
                 return await WriteAsync(response, 403, new JsonObject { ["error"] = "the control API is off (settings: endpoint.control)" }).ConfigureAwait(false);
@@ -410,6 +419,25 @@ public sealed class IntegrationEndpoint : IDisposable
         ControlStatus.BadRequest => WriteAsync(response, 400, new JsonObject { ["error"] = result.Message ?? "bad request" }),
         _ => WriteAsync(response, 409, new JsonObject { ["error"] = result.Message ?? "refused" }),
     };
+
+    private static async Task<int> ForwardAsync(EndpointInfo window, HttpListenerRequest request, HttpListenerResponse response)
+    {
+        if (!Uri.TryCreate(window.Url, UriKind.Absolute, out var target) || target.Scheme != "http" || target.Host != "127.0.0.1")
+            throw new InvalidOperationException("Expected a local UI endpoint");
+        var query = request.QueryString;
+        var fields = string.Join('&', query.AllKeys.OfType<string>().Where(k => !k.Equals("token", StringComparison.OrdinalIgnoreCase))
+            .Select(k => Uri.EscapeDataString(k) + "=" + Uri.EscapeDataString(query[k] ?? "")));
+        var url = new UriBuilder(target) { Path = request.Url!.AbsolutePath, Query = fields };
+        using var message = new HttpRequestMessage(new HttpMethod(request.HttpMethod), url.Uri);
+        message.Headers.Authorization = new("Bearer", window.Token);
+        if (request.HasEntityBody && await ReadBodyAsync(request).ConfigureAwait(false) is { } body)
+            message.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        using var result = await Relay.SendAsync(message).ConfigureAwait(false);
+        response.StatusCode = (int)result.StatusCode;
+        response.ContentType = "application/json";
+        await result.Content.CopyToAsync(response.OutputStream).ConfigureAwait(false);
+        return response.StatusCode;
+    }
 
     private bool Authorized(HttpListenerRequest request)
     {

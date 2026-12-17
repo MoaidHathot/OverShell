@@ -79,13 +79,16 @@ public partial class MainWindow
 
     private void ApplyEndpointControl()
     {
+        if (_handoff is not null || _superseded) return;
         if (_endpoint is not { } endpoint || (endpoint.Control is not null) == _settings.Endpoint.Control) return;
         if (_settings.Endpoint.Control)
         {
             endpoint.Control = new OverShell.Core.Integrations.ShellControl(_shell);
+            var binding = OverShell.Core.Integrations.EndpointInfo.Current(endpoint.BaseUrl, endpoint.Token);
+            _live.Send(new("control", Control: binding));
             try
             {
-                File.WriteAllText(AppPaths.EndpointFile, OverShell.Core.Integrations.EndpointInfo.Current(endpoint.BaseUrl, endpoint.Token).ToJson().ToJsonString());
+                File.WriteAllText(AppPaths.EndpointFile, binding.ToJson().ToJsonString());
                 _trace.Write($"endpoint: control API on; {AppPaths.EndpointFile} written");
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -96,6 +99,7 @@ public partial class MainWindow
         else
         {
             endpoint.Control = null;
+            _live.Send(new("control"));
             ForgetEndpointFile();
             _trace.Write("endpoint: control API off (endpoint.control)");
         }

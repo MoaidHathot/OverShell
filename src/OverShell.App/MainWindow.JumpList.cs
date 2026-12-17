@@ -21,6 +21,7 @@ public partial class MainWindow
     /// <summary>Rebuilds the jump list from the current history and workspaces.</summary>
     internal void UpdateJumpList()
     {
+        if (!OwnsDesktop) return;
         var exe = Environment.ProcessPath;
         if (exe is null)
         {

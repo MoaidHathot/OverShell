@@ -473,7 +473,13 @@ public sealed partial class TerminalTab
     private static readonly TimeSpan ListeningWindow = TimeSpan.FromSeconds(40);
 
     /// <summary>Whether the harness's integration is polling for commands right now - the exact channel.</summary>
-    public bool IntegrationListening => _agents.Commands?.IsListening(Id, ListeningWindow) == true;
+    public bool IntegrationListening => Session is Hosting.RemoteSession { Listening: true } || _agents.Commands?.IsListening(Id, ListeningWindow) == true;
+
+    private void SendReply(string kind, string? request, string response)
+    {
+        if (Session is Hosting.RemoteSession { Listening: true } remote) remote.Reply(kind, request, response);
+        else _agents.Commands?.Enqueue(Id, kind, request, response);
+    }
 
     public ReplyChannel ReplyChannel
     {
@@ -505,17 +511,17 @@ public sealed partial class TerminalTab
             return false;
         }
 
-        if (IntegrationListening && _agents.Commands is { } queue)
+        if (IntegrationListening)
         {
             var kind = OpenRequest?.Kind == "question" ? "question" : "permission";
             if (kind == "question")
             {
                 // A question has no yes/no; the harness decides what an empty or "no" answer means.
-                queue.Enqueue(Id, "question", OpenRequest?.Id, approve ? "yes" : "no");
+                SendReply("question", OpenRequest?.Id, approve ? "yes" : "no");
             }
             else
             {
-                queue.Enqueue(Id, "permission", OpenRequest?.Id, approve ? "approve" : "deny");
+                SendReply("permission", OpenRequest?.Id, approve ? "approve" : "deny");
             }
 
             _agents.Trace.Write($"[{Id}] reply via integration: {(approve ? "approve" : "deny")} {OpenRequest?.Kind ?? "permission"} {OpenRequest?.Id}");
@@ -536,10 +542,10 @@ public sealed partial class TerminalTab
     /// <summary>Free text as the reply (12.17): a question's answer or a prompt through the integration when it listens, else typed with Enter.</summary>
     public void Reply(string text)
     {
-        if (IntegrationListening && _agents.Commands is { } queue)
+        if (IntegrationListening)
         {
             var kind = OpenRequest?.Kind == "question" ? "question" : "prompt";
-            queue.Enqueue(Id, kind, kind == "question" ? OpenRequest?.Id : null, text);
+            SendReply(kind, kind == "question" ? OpenRequest?.Id : null, text);
             _agents.Trace.Write($"[{Id}] reply via integration ({kind}): {text.ReplaceLineEndings(" ")}");
             return;
         }
@@ -910,6 +916,7 @@ public sealed partial class TerminalTab
     /// <summary>I/O thread: a bell, notification, progress or prompt mark.</summary>
     private void OnSignal(TerminalSignal signal)
     {
+        if (Session is Hosting.RemoteSession { Replaying: true }) return;
         _signals.Enqueue(signal);
         ScheduleDrain();
     }

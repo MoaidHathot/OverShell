@@ -90,7 +90,8 @@ public partial class MainWindow
             _trace.Write("session: main window activated");
         };
 
-        _previousSession = SessionSnapshot.Load(AppPaths.SessionFile, out var error);
+        string? error = null;
+        _previousSession = Reconnecting ? _live.Welcome.Layout : SessionSnapshot.Load(AppPaths.SessionFile, out error);
         if (error is not null)
         {
             _trace.Write($"session: {error}");
@@ -108,7 +109,7 @@ public partial class MainWindow
 
             // A session the last run never got to archive (it was killed) is archived now,
             // before this run's first save overwrites the only copy.
-            if (_previousSession.Interrupted)
+            if (_previousSession.Interrupted && !Reconnecting)
             {
                 var archived = SessionHistory.Archive(AppPaths.StateRoot, _previousSession, out var archiveError);
                 _trace.Write($"session: interrupted session {(archived is null ? $"not archived ({archiveError ?? "nothing new"})" : $"archived to {archived}")}");
@@ -557,7 +558,7 @@ public partial class MainWindow
     /// </summary>
     internal void SaveSession(bool force = false, SessionCloseReason? reason = null)
     {
-        if (_sessionClosed)
+        if (_sessionClosed || _handoff is not null || _superseded || _staged.Count > 0)
         {
             return;
         }
@@ -588,6 +589,7 @@ public partial class MainWindow
     /// <summary>Heartbeat step: the periodic save.</summary>
     private void TickSession(DateTimeOffset now)
     {
+        if (_handoff is not null || _superseded || _staged.Count > 0) return;
         if (now - _lastSessionSave >= SessionSaveInterval)
         {
             _lastSessionSave = now;
@@ -1349,6 +1351,19 @@ public partial class MainWindow
 /// </summary>
 internal sealed class SingleInstance : IDisposable
 {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool WaitNamedPipe(string name, uint timeout);
+
+    // Probe only. A pre-host build can still be writing main's session.json for days.
+    internal static bool LegacyRunning
+    {
+        get
+        {
+            using var legacy = new SingleInstance();
+            return WaitNamedPipe(@"\\.\pipe\" + legacy._pipeName, 1) || Marshal.GetLastWin32Error() is 121 or 231;
+        }
+    }
+
     private readonly string _pipeName;
     private readonly CancellationTokenSource _stop = new();
     private Task? _loop;

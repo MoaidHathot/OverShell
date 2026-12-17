@@ -30,9 +30,17 @@ public sealed record ResolvedRoot(string Path, PathSource Source, string Variabl
 /// </summary>
 public static class AppPaths
 {
-    public static ResolvedRoot Config { get; } = ResolveConfigRoot(Environment.GetEnvironmentVariable);
+    public static ResolvedRoot Config { get; private set; } = ResolveConfigRoot(Environment.GetEnvironmentVariable);
 
-    public static ResolvedRoot State { get; } = ResolveStateRoot(Environment.GetEnvironmentVariable);
+    public static ResolvedRoot State { get; private set; } = ResolveStateRoot(Environment.GetEnvironmentVariable);
+
+    /// <summary>Selected once before loading the UI. Do not set environment overrides: a tool
+    /// launched from a tab must discover the original pool, not nest state directories.</summary>
+    public static void SelectInstance(string stateRoot, string configRoot)
+    {
+        if (StateRoot != stateRoot) State = new(Path.GetFullPath(stateRoot), PathSource.Override, "instance");
+        if (ConfigRoot != configRoot) Config = new(Path.GetFullPath(configRoot), PathSource.Override, "isolated instance");
+    }
 
     public static string ConfigRoot => Config.Path;
 

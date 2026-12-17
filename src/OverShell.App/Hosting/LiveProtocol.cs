@@ -56,7 +56,7 @@ internal sealed record Packet(string Kind, string? Id = null, string? Text = nul
     int? Protocol = null, string? Version = null, int? Pid = null, InstanceLaunch? Launch = null,
     SessionDescriptor? Descriptor = null, LiveTab? Tab = null, LiveTab[]? Tabs = null, string[]? Ids = null,
     SessionSnapshot? Layout = null, InstanceInfo[]? Instances = null, IntegrationReport? Report = null,
-    TabCommand? Command = null, bool? Flag = null, string? Ticket = null, string? Error = null);
+    TabCommand? Command = null, bool? Flag = null, string? Ticket = null, string? Error = null, EndpointInfo? Control = null);
 
 /// <summary>One ordered writer per pipe. A stalled UI loses its connection, never the terminal.</summary>
 internal sealed class Outbox(Stream pipe)
