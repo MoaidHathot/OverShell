@@ -49,10 +49,10 @@ executable path, runtime, renderer, preview mode, and configuration/state locati
 The details are selectable, and **Copy details** copies them together. **Esc** or
 **Close** returns to the terminal.
 
-`dnx OverShell -- version` reports the package DNX selects. A new launch hands off to
-an existing OverShell window, so close the running instance before starting an update.
-For an exact local-feed version, use `dnx OverShell@0.8.0`; see the
-[upgrade instructions](RELEASE-0.8.0.md#upgrade).
+`dnx OverShell -- version` reports the package DNX selects. A plain launch opens
+another instance. [Live UI replacement](#live-instances-and-upgrades) lets you try a
+new build first, then switch a running instance to it. Pin a build with
+`dnx OverShell@<version>` when testing two versions.
 If DNX still selects an older cached package, use
 `dnx OverShell --no-http-cache -- version` to refresh and inspect the resolution.
 
@@ -968,10 +968,11 @@ up after 90 s and the status bar says so.
 
 ### The control API and `OverShell mcp`
 
-Everything above is also available *to a program*, on the same loopback endpoint the
-integrations use (`OVERSHELL_ENDPOINT`, bearer `OVERSHELL_TOKEN`, both in every tab's
-environment; also in `%LOCALAPPDATA%\OverShell\endpoint.json` while the window runs). A tab
-is its runtime id, an exact alias (`alias:build` is explicit), or a unique label:
+Everything above is also available *to a program*. Each terminal has its own stable
+loopback endpoint (`OVERSHELL_ENDPOINT`, bearer `OVERSHELL_TOKEN`) that forwards
+control requests to its current window. Outside a tab, use the window's separate
+`endpoint.json` in its state directory, or `OverShell mcp --instance NAME`.
+A tab is its runtime id, an exact alias (`alias:build` is explicit), or a unique label:
 
 | Call | Does |
 |---|---|
@@ -1178,6 +1179,77 @@ together, and walking forward out of history restores the draft you were editing
 
 ## 11. Sessions: restore, resume and history
 
+### Live instances and upgrades
+
+The first launch uses `main` and the existing session file. Additional launches
+create independent `window-…` instances. A name is case-insensitive, 1–64 ASCII
+letters, digits, hyphens or underscores, starting with a letter or digit. Find
+names, versions, tab IDs and process IDs with `OverShell --instances` or the
+**Instances: Switch or reconnect…** command. With DNX, put `--` before the options.
+
+```powershell
+dnx OverShell                               # same as --new-instance
+dnx OverShell -- --reuse                     # focus the most recent, or launch
+dnx OverShell -- --instance work             # open, focus or reconnect work
+dnx OverShell -- --new-tab --instance work
+dnx OverShell -- --new-window --instance work # a new terminal in its own tear-off
+dnx OverShell -- --instance dev --isolated   # seed a private settings copy
+dnx OverShell -- --temporary --clone-layout work
+dnx OverShell -- --disconnect --instance work
+dnx OverShell -- --upgrade --instance work
+```
+
+**Disconnect** closes the UI while keeping the actual terminals and jobs running.
+Use it from the command palette, from the close question when agents are busy, or
+from another shell. Closing a tab or normally closing the window ends its processes.
+After an unexpected UI exit use `--instance NAME` to reconnect. Disk restore is
+for a cold start when the host no longer has the processes.
+
+**Try and upgrade.** The incoming executable supplies the UI version. A named
+launch reuses an already attached UI, even when DNX selected a newer version.
+Use `--upgrade --instance NAME` or, from the new UI, **Upgrade: Replace an instance
+UI with this build…**. The host stages read-only connections, retaining the old
+controller until every new terminal surface is ready. An incompatible or failed
+handoff leaves the previous controller in place. The same command from a compatible
+older build can switch the UI back. Pre-host releases cannot export existing live
+processes; leave those windows running and start new work in the new build.
+
+**Move work.** Search **Instances** for Move tab, Move project or Merge. Both
+windows must be open on the same host. A project means the same Git root, or the
+same working directory outside Git. Duplicate destination aliases cancel the
+batch. Moving the final tab closes the empty source window. CLI equivalents:
+
+```powershell
+OverShell --instances
+OverShell --instance work --move-tab 0123abcd --to dev
+OverShell --instance work --move-project 0123abcd --to dev
+OverShell --instance work --merge-into dev
+```
+
+**Storage and isolation.** Named state goes under `instances/id-NAME` in the state
+root. Settings are shared by default. `--isolated` seeds a private copy on first
+use; `--temporary` allocates a new private copy and discards its files on normal
+close. These are not Windows sandboxes. `--clone-layout NAME` opens fresh PowerShell
+shells with the source labels, groups and directories, without executing the
+source commands or resuming its agents. Main owns the global hotkey and jump list.
+
+**Host lifetime.** The first UI starts a background `OverShell.exe --session-host`.
+Compatible builds share it; it exits after the last workspace ends. For a separate
+host build use `--host lab` consistently, including with `--instances`. This pool
+has independent state under `hosts/pool-lab`. Moving running processes across pools
+is unsupported. Host loss or a reboot still needs session restore; a UI upgrade
+does not hot-patch the running host. Help → About reports both versions.
+
+The host keeps the latest 4 Mi UTF-16 code units of terminal output per tab in
+memory, including output while disconnected. Replaying this stream rebuilds the
+terminal's visible content and scrollback within that bound. It isn't a pixel
+snapshot: changes in grid size, clipped older output and full-screen applications
+can affect the redraw. Agent reporting, command polling and stream/process tracking
+continue in the host. Screen-based heuristics, UI notifications and interactive
+control require an attached UI. See [architecture and test evidence](LIVE-SESSIONS.md).
+
+### Cold restore and history
+
 OverShell keeps `session.json` in the state root current while it runs — every two
 seconds, whenever something changed: the open tabs (profile, directory, label, group),
 the active tab, the view and layout overrides, where the main window and every tear-off
@@ -1206,8 +1278,8 @@ a tab whose program Windows ended (exit code `0x40010004`, or any exit while Win
 out) is saved as it was just before — directory, label, agent and session id — so it comes
 back and its agent resumes. A shell you ended yourself (`exit`) still does not come back.
 
-**Closing with agents working** asks first: *Close anyway — N agents working* or *Keep
-OverShell open*. A Windows sign-out does not ask. `"session": { "confirmCloseWithAgents":
+**Closing with agents working** offers *Disconnect and keep running*, *Keep
+OverShell open* or *Close anyway*. A Windows sign-out does not ask. `"session": { "confirmCloseWithAgents":
 false }` turns the question off.
 
 **Agents come back too.** A tab whose agent was running gets it resumed:
@@ -1287,8 +1359,8 @@ or `"restoreWindows": false` turn each part off.
 
 At start OverShell registers `overshell://` for your user (HKCU, no elevation; `"protocol":
 { "register": false }` to opt out, `OverShell protocol status|register|unregister` by
-hand). Only one OverShell runs per user: a second `OverShell.exe` hands its arguments
-to the first and exits. So:
+hand). The session host routes tab-specific URLs to the owning instance, including
+after a move. Other URLs target the most recently active instance. So:
 
 - `overshell://focus/<tabId>` brings the running window up on that tab — this is what the
   Palantir recipe's `--launch` and the native `toast` sink put on their toasts;
@@ -1532,7 +1604,9 @@ with a rendering mode the official control does not have; DESIGN.md §12.20 has 
 ## 14. Command line
 
 ```
-OverShell                                   # the window (a second start hands over and exits)
+OverShell                                   # a new instance (see §11 for live sessions)
+OverShell --reuse                           # focus an existing instance or launch
+OverShell --instances                       # list live instances and terminals
 OverShell --fresh                           # the window without the last session (kept in the history)
 OverShell overshell://focus/<tabId>         # same, with a request for the running window
 OverShell settings path|init|open
@@ -1544,7 +1618,7 @@ OverShell integrations install   <opencode|copilot|claude|codex|shell|all>
 OverShell integrations uninstall <opencode|copilot|claude|codex|shell|all>
 OverShell integrations show      <claude|codex>
 OverShell protocol status|register|unregister
-OverShell mcp                               # MCP server over stdio for an agent host (§7); tools act on the running window
+OverShell mcp [--instance NAME]             # MCP for the selected instance, calling terminal's UI or main
 OverShell version                           # also --version, -v: version, commit, path
 OverShell help                              # also --help, -h, -?
 ```

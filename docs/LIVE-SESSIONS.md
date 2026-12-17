@@ -101,3 +101,30 @@ The Release .NET suite passed 666 tests. Live run `live-3e84cb550a064d74af727294
 passed all 29 checks. The private-desktop resilience, two-process sign-out, environment
 and triage runs passed. The sign-out harness stops its own host as well as its UI to
 exercise actual cold recovery rather than accidentally testing live reconnect.
+
+### Final review and reproduction
+
+The final Release suite passed 669 tests with warnings as errors. The host tests
+also exercise a candidate that drops its connection *after* receiving history but
+before committing. A local tool package, `0.9.0-live-test.3`, resolved with DNX's
+`--source` option and returned the expected executable path and protocol 1 host
+version (`version` and `--instances`). This is a local test package, not a release.
+
+The private-desktop test `live-9155c021745a443f86a78ee562cc47a7` passed all 35
+checks, including launching beside an actual pre-host binary, a child asking a
+question with no UI, and a reply addressed to the original request ID after
+reconnect, UI crash, UI replacement, two moves and a merge. The worker PID
+was 34188. This uses a deterministic local PowerShell integration fixture, not
+a paid model or a claim of testing every harness. Output: `checks.log` in the
+run-specific folder under `artifacts/selftest/live-instances/`.
+
+```powershell
+dotnet test OverShell.slnx -c Release -p:Platform=x64 -warnaserror
+dotnet publish src\OverShell.App\OverShell.App.csproj -c Release -p:Platform=x64 -p:Version=0.9.0-live-test.3 -o artifacts\live-package
+tools\Invoke-LiveSessionTests.ps1 -Exe artifacts\bin\OverShell.App\release_win-x64\OverShell.exe -UpgradeExe artifacts\live-package\OverShell.exe
+```
+
+Pass `-LegacyExe <pre-host OverShell.exe>` for the three additional coexistence
+checks. Use separate build roots or publish directories for binaries that will be
+running concurrently. A running host owns its files until its last session ends.
+For actual use, see [the guide](GUIDE.md#live-instances-and-upgrades).

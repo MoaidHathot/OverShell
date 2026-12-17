@@ -44,8 +44,7 @@ forces and session autosaves, [0.7.5](docs/RELEASE-0.7.5.md) for views and layou
 for the terminal engine update and the other changes since 0.6.0.
 
 For a package launched through DNX, `dnx OverShell -- version` prints the selected
-package's version and path. An already-running window keeps its current build until
-you close it and launch the updated package. To see the window's version, click the app
+package's version and path. To see the running window and session host versions, click the app
 icon at the top left → **Help: About OverShell**, or search **About** in the command palette.
 
 ## Build & run
@@ -305,8 +304,28 @@ moves; nothing restarts) and `Ctrl+Shift+A`, or that window's close button, brin
 Shift+Enter down; the match is the terminal's selection, the others on screen are tinted.
 
 `overshell://focus/<tab>` is registered for your user at start; a clicked toast (the
-Palantir recipe sets `--launch`) opens the running window on that tab. A second
-`OverShell.exe` hands its arguments to the first and exits — one window per user.
+Palantir recipe sets `--launch`) targets the instance that owns the tab.
+
+### Try a new build without interrupting agents
+
+Each plain launch opens an independent instance. The first uses `main`. Use
+`--reuse` to focus the most recent instance, or `--instance work` for a stable name.
+
+```powershell
+dnx OverShell -- --instance dev --isolated   # test with a private settings copy
+dnx OverShell -- --instances                 # see live names, tabs, versions and PIDs
+dnx OverShell -- --upgrade --instance main   # switch main to the selected UI build
+dnx OverShell -- --disconnect --instance main # leave the processes running
+dnx OverShell -- --instance main             # reconnect
+```
+
+Or press `Ctrl+Shift+P` and search **Instances** or **Upgrade**. Normal close ends
+the terminals. Live replacement requires a compatible session host: windows started
+by pre-host versions can run alongside a new build, but cannot transfer their processes.
+See [live sessions](docs/GUIDE.md#live-instances-and-upgrades) for migration and limits.
+
+### Appearance
+
 The look is `settings.style` (`modern`, the default, or `classic`, the look before styles) plus
 `settings.palette`: twelve built in (Rosé and Porcelain are the dark and light defaults), or
 your own `palettes\<name>.jsonc` (three colours make one; **Palette: Customize current…** writes
