@@ -89,6 +89,8 @@ internal static partial class HerdSelfTest
 
             Settings("""{"extensions":{"tabs.hints":{"display":"onDemand"}}}""");
             Check(window.Tabs.All(t => t.Badge is null), "on-demand display hides idle hints live");
+            Check(window.Commands.TryExecute("tab.hints.activate") && extension.Picking, "Activate tab by hint without a shortcut argument opens the picker");
+            Press(Key.Escape);
             Pick();
             Check(window.Tabs.All(t => t.Badge?.Emphasized == true), "on-demand hints appear and emphasize only during selection");
             Press(Key.Escape);
@@ -154,6 +156,47 @@ internal static partial class HerdSelfTest
             for (var i = window.Tabs.Count; i < 35; i++) Add();
             await Task.Delay(350);
             Check(extension.Hints.Count == 35 && extension.Hints[^1].Text.Length > 1, "crowded strips receive unambiguous multi-key overflow hints");
+
+            var order = window.DisplayOrder;
+            var tenth = order[9];
+            tenth.UserLabel = "Backend API";
+            Settings("""{"extensions":{"tabs.hints":{"directModifiers":"alt"}}}""");
+            Check(Press(Key.P, ModifierKeys.Control | ModifierKeys.Shift) && window.Palette is not null, "Ctrl+Shift+P opens the command palette");
+            var palette = window.Palette!;
+            var input = ProfileInput(palette);
+            foreach (var (hint, index, keys) in new[] { ("1", 0, "Alt+1"), ("9", 8, "Alt+9"), ("A", 9, "Alt+A"), ("B", 10, "Alt+B"), ("01", 33, "Alt+0 1") })
+            {
+                input.Text = ">" + hint;
+                var rows = ProfileRows(palette);
+                var title = $"Switch to tab {hint}";
+                Check(rows.FirstOrDefault()?.Title == $"{title} — {order[index].DisplayLabel}" && rows[0].Hint == keys &&
+                    rows.Count(r => r.Title.StartsWith(title, StringComparison.Ordinal)) == 1,
+                    $"'{hint}' puts the named tab and {keys} first, without a duplicate positional command");
+            }
+            input.Text = ">0";
+            Check(!ProfileRows(palette).Any(r => r.Title.StartsWith("Switch to tab 0", StringComparison.Ordinal)), "a partial overflow hint never selects a tab");
+            input.Text = ">about";
+            Check(ProfileRows(palette).FirstOrDefault()?.Title == "Help: About OverShell", "continuing past 'a' restores ordinary command ranking");
+            input.Text = ">a";
+            Check(ProfileRows(palette).FirstOrDefault()?.Title == "Switch to tab A — Backend API" && ProfileRows(palette).Count > 1,
+                "lowercase 'a' selects the uppercase hint and keeps fuzzy command results available");
+            ProfileKey(palette, Key.Return);
+            // The selected action is dispatched after the palette has closed.
+            window.Tabs.Move(window.Tabs.IndexOf(tenth), 0);
+            Check(tenth.Badge?.Text != "A" && await TransferUntilAsync(() => window.ActiveTab == tenth),
+                "Enter activates the tab shown in the result even if its hint changes before dispatch");
+
+            Settings("""{"extensions":{"tabs.hints":{"display":"onDemand"}}}""");
+            window.Commands.TryExecute("palette.commands");
+            palette = window.Palette!;
+            ProfileInput(palette).Text = ">01";
+            var selected = window.DisplayOrder[33];
+            Check(selected.Badge is null && ProfileRows(palette).FirstOrDefault()?.Title == $"Switch to tab 01 — {selected.DisplayLabel}",
+                "on-demand hints work from the command palette even when the badges are hidden");
+            ProfileKey(palette, Key.Return);
+            Check(await TransferUntilAsync(() => window.ActiveTab == selected), "Enter distinguishes tab 01 from tab 1 even with duplicate names");
+            Settings("""{"extensions":{"tabs.hints":{"display":"always"}}}""");
+            window.ActiveTab = first;
             var overflow = extension.Hints[33];
             Pick();
             Press(Key.NumPad0);
@@ -193,6 +236,13 @@ internal static partial class HerdSelfTest
             window.Palette?.Close();
             Settings("""{"extensions":{"tabs.hints":{"enabled":false}}}""");
             Check(window.Tabs.All(t => t.Badge is null) && !window.Commands.TryExecute("tab.hints.pick") && window.HintFor("tab.hints.pick") is null, "disabling the extension live clears badges, mode and generated defaults");
+            window.Commands.TryExecute("palette.commands");
+            palette = window.Palette!;
+            ProfileInput(palette).Text = ">a";
+            Check(!ProfileRows(palette).Any(r => r.Title.StartsWith("Switch to tab A", StringComparison.Ordinal)), "disabled hints do not contribute palette results");
+            ProfileInput(palette).Text = ">1";
+            Check(ProfileRows(palette).Any(r => r.Title == "Switch to tab 1"), "the original numbered commands remain available with hints disabled");
+            ProfileKey(palette, Key.Escape);
             Settings("""{"extensions":{"tabs.hints":{"enabled":true}}}""");
             Check(Assigned() && window.Commands.TryExecute("tab.hints.pick"), "reenabling the loaded extension restores its current hints and commands");
             extension.Dispose();

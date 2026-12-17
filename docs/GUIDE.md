@@ -449,6 +449,12 @@ can resemble digits. The first 33 tabs use one key. Additional tabs use a leadin
 still match the existing `Alt+1`–`Alt+9` positions. Sidebar rows and dashboard cards
 show the same hints even when their visual sorting differs from the strip.
 
+In the command palette (`Ctrl+Shift+P`), type a complete hint and press `Enter`.
+For example, `a` or `A` puts **Switch to tab A — Backend API** first if the tenth
+tab is named Backend API. This works for digits and longer hints like `01` too.
+Keep typing a command like `about` to return to ordinary search. The palette uses
+the hints from when it opened, so reordering tabs cannot redirect your selection.
+
 Press **Ctrl+Shift+Q**, release Ctrl/Shift, then type the hint. Letters work with or
 without Shift; keypad digits and shifted number keys work too. There is no Enter step. A compact, scrollable
 bar lists hint/name pairs, including off-screen tabs and in Zen or detached windows.

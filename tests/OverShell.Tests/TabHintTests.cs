@@ -38,6 +38,23 @@ public class TabHintTests
         Assert.Equal("01", TabHints.Assign(ids[..34])[^1].Text);
     }
 
+    [Theory]
+    [InlineData(9, "a", null)]
+    [InlineData(10, "a", "tab-10")]
+    [InlineData(33, "i", null)]
+    [InlineData(33, "o", null)]
+    [InlineData(34, "0", null)]
+    [InlineData(34, "01", "tab-34")]
+    [InlineData(43, "0a", "tab-43")]
+    [InlineData(67, "01", null)]
+    [InlineData(67, "011", "tab-34")]
+    [InlineData(67, "about", null)]
+    public void Only_complete_assigned_hints_match_regardless_of_case(int count, string text, string? expectedId)
+    {
+        var hints = TabHints.Assign(Enumerable.Range(1, count).Select(n => $"tab-{n}").ToArray());
+        Assert.Equal(expectedId, TabHints.Match(hints, text)?.TabId);
+    }
+
     [Fact]
     public void Mode_captures_arguments_and_closes_before_dispatching_the_selected_command()
     {

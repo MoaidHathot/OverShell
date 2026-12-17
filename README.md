@@ -150,7 +150,7 @@ reload automatically. `OVERSHELL_WT_SETTINGS` has priority over these source set
 | Open the default profile | `Ctrl+Shift+T` | **+** or **… → New tab** |
 | Choose a profile | `Ctrl+Shift+N` | **⌄** for the profile list, or **… → New tab with profile…** for the searchable picker |
 | Switch to an open tab | `Ctrl+Shift+Space` | **… → Switch tab…** |
-| Pick a tab by its small hint | `Ctrl+Shift+Q`, then the hint | **Pick tab by hint** in the palette |
+| Pick a tab by its small hint | `Ctrl+Shift+Q`, then the hint, or `Ctrl+Shift+P`, hint, `Enter` | **Pick tab by hint** in the palette |
 
 **+** and **⌄** follow the last tab. When tabs overflow, they stay pinned at the right
 of the scrolling tabs, including at minimum window size. In side-list and rail layouts

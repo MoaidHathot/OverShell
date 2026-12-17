@@ -15,6 +15,7 @@ using OverShell.Core.Integrations;
 using OverShell.Core.Notifications;
 using OverShell.Core.Search;
 using OverShell.Core.Settings;
+using OverShell.Core.Tabs;
 
 namespace OverShell.App;
 
@@ -232,8 +233,10 @@ public partial class MainWindow
         var owner = CommandOwner();
         var target = TargetTab;
         var origin = Navigation.Capture();
-        var selectionOrder = DisplayOrder.ToArray();
-        _palette = PaletteWindow.Show(owner, initial, query => BuildPaletteItems(query, target, floating, origin, selectionOrder), _settings.Dashboard);
+        // Hold the same grouped order for hint and @number lookups until this palette closes.
+        var selectionOrder = DisplayOrder;
+        var hints = TabHints.Assign(selectionOrder.Select(t => t.Id).ToArray());
+        _palette = PaletteWindow.Show(owner, initial, query => BuildPaletteItems(query, target, floating, origin, selectionOrder, hints), _settings.Dashboard);
         var palette = _palette;
         void TabsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => palette.RefreshItems();
         Tabs.CollectionChanged += TabsChanged;
@@ -253,16 +256,34 @@ public partial class MainWindow
         };
     }
 
-    private IReadOnlyList<PaletteItem> BuildPaletteItems(PaletteQuery query, TerminalTab? target, bool floating = false, Core.Tabs.NavigationPoint? origin = null, IReadOnlyList<TerminalTab>? selectionOrder = null)
+    private IReadOnlyList<PaletteItem> BuildPaletteItems(PaletteQuery query, TerminalTab? target, bool floating, NavigationPoint origin,
+        IReadOnlyList<TerminalTab> selectionOrder, IReadOnlyList<TabHint> hints)
     {
         var scored = new List<(int Score, int Order, PaletteItem Item)>();
         var order = 0;
 
         if (query.CommandsMode)
         {
+            // Only a complete hint gets a row. Keep the registered 1–9 commands for normal
+            // searches, but never let one retarget a captured hint whose tab has closed.
+            var hint = _commands.Find(TabHints.ActivateCommand)?.IsEnabled == true ? TabHints.Match(hints, query.Text) : null;
+            var positional = hint?.PositionalCommand;
+            if (hint is not null && Tabs.FirstOrDefault(t => t.Id == hint.TabId) is { } tab)
+            {
+                var direct = _keybindings.Bindings.Values.FirstOrDefault(b => hint.Text.Equals(TabHints.BoundHint(b), StringComparison.OrdinalIgnoreCase));
+                scored.Add((int.MaxValue, order++, new PaletteItem
+                {
+                    Title = $"Switch to tab {hint.Text} — {tab.DisplayLabel}",
+                    Detail = tab.Detail,
+                    Hint = direct?.Keys.ToString() ?? (positional is null ? null : HintFor(positional)),
+                    Glyph = "\u203A",
+                    Invoke = () => ShowPresentationResult(Presentations.ShowNormally(hint.TabId)),
+                }));
+            }
+
             foreach (var command in _commands.All.OrderBy(c => c.Category).ThenBy(c => c.Title))
             {
-                if (!ForCommandTarget(target, () => command.IsEnabled))
+                if (command.Id == positional || !ForCommandTarget(target, () => command.IsEnabled))
                 {
                     continue;
                 }
@@ -278,7 +299,7 @@ public partial class MainWindow
                 {
                     Title = command.Title,
                     Detail = command.Description ?? command.Category,
-                    Hint = HintFor(command.Id),
+                    Hint = HintFor(command.Id == TabHints.ActivateCommand ? "tab.hints.pick" : command.Id),
                     Glyph = "\u203A",
                     Invoke = () => ForCommandTarget(target, () => _commands.TryExecute(captured.Id)),
                 }));
@@ -288,12 +309,11 @@ public partial class MainWindow
         {
             var aliasQuery = query.StateFilter?.StartsWith("alias:", StringComparison.OrdinalIgnoreCase) == true
                 ? query.StateFilter[6..] : query.StateFilter;
-            var aliasTarget = aliasQuery is null ? null : _addresses.Resolve(new Core.Tabs.TabSelector(Alias: aliasQuery)).TabId;
+            var aliasTarget = aliasQuery is null ? null : _addresses.Resolve(new TabSelector(Alias: aliasQuery)).TabId;
             var numbered = int.TryParse(query.StateFilter, out var number) && number > 0;
-            var tabOrder = selectionOrder ?? DisplayOrder;
-            for (var i = 0; i < tabOrder.Count; i++)
+            for (var i = 0; i < selectionOrder.Count; i++)
             {
-                var tab = tabOrder[i];
+                var tab = selectionOrder[i];
                 if (!Tabs.Contains(tab)) continue;
                 if (numbered ? i + 1 != number : aliasTarget is not null ? tab.Id != aliasTarget : query.StateFilter is { } state && !tab.StateText.StartsWith(state, StringComparison.OrdinalIgnoreCase) && !tab.State.ToString().StartsWith(state, StringComparison.OrdinalIgnoreCase))
                 {

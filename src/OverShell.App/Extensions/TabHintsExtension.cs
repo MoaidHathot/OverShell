@@ -37,14 +37,16 @@ public sealed class TabHintsExtension : IExtension
             "Type the small hint under a tab's status dot; Esc cancels");
         shell.Commands.Register("tab.hints.toggle", "Toggle tab hints", "Tabs", () => { _always = !_always; Render(); }, () => _enabled,
             "Toggle always-visible/on-demand hints for this run; the setting saves your preference");
-        shell.Commands.Register("tab.hints.activate", "Activate tab by hint", "Tabs", invocation =>
+        shell.Commands.Register(TabHints.ActivateCommand, "Activate tab by hint", "Tabs", invocation =>
         {
+            // Invoking the command by name in the palette supplies no shortcut argument.
+            if (!invocation.Arguments.ContainsKey("hint")) { Pick(); return true; }
             var hint = invocation.Arguments["hint"] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
-            var target = _hints.FirstOrDefault(h => string.Equals(h.Text, hint, StringComparison.OrdinalIgnoreCase));
+            var target = TabHints.Match(_hints, hint);
             if (target is null) shell.Ui.Status("No open tab has that hint");
             else Activate(target.TabId);
             return true;
-        }, () => _enabled, "A generated direct shortcut resolves the current display-order hint");
+        }, () => _enabled && shell.Tabs.Count > 0, "Pick a tab or activate the hint supplied by a direct shortcut");
         shell.TabOrderChanged += Update;
         shell.SettingsChanged += Reload;
         shell.Keys.MapChanged += Render;
@@ -82,7 +84,7 @@ public sealed class TabHintsExtension : IExtension
                     bindings.Add(new("ctrl+shift+q", "tab.hints.pick"));
                     if (modifiers is not null)
                         bindings.AddRange(_hints.Select(h => new Keybinding(
-                            modifiers + "+" + string.Join(' ', h.Text.ToCharArray()), "tab.hints.activate",
+                            modifiers + "+" + string.Join(' ', h.Text.ToCharArray()), TabHints.ActivateCommand,
                             Arguments: new JsonObject { ["hint"] = h.Text })).Where(Available));
                 }
                 _defaults!.Replace(bindings);
@@ -108,7 +110,7 @@ public sealed class TabHintsExtension : IExtension
         if (!KeySequence.TryParse(binding.Keys, out var keys)) return false;
         // Generated shortcuts fill gaps. Choosing Ctrl+Shift must not silently take
         // over views, close-tab, the herd leader or another extension's commands.
-        return !_shell.Keys.Map.Bindings.Values.Where(b => !string.Equals(b.Command, "tab.hints.activate", StringComparison.OrdinalIgnoreCase)).Any(b =>
+        return !_shell.Keys.Map.Bindings.Values.Where(b => !string.Equals(b.Command, TabHints.ActivateCommand, StringComparison.OrdinalIgnoreCase)).Any(b =>
             b.Keys.Equals(keys) || b.Keys.StartsWith(keys.Chords) || keys.StartsWith(b.Keys.Chords));
     }
 
@@ -162,7 +164,7 @@ public sealed class TabHintsExtension : IExtension
         var pickKeys = _shell.Keys.HintFor("tab.hints.pick");
         var directKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var binding in _shell.Keys.Map.Bindings.Values)
-            if (string.Equals(binding.Command, "tab.hints.activate", StringComparison.OrdinalIgnoreCase) && binding.Arguments?["hint"] is JsonValue value && value.TryGetValue<string>(out var text))
+            if (TabHints.BoundHint(binding) is { } text)
                 directKeys.TryAdd(text, binding.Keys.ToString());
         var rows = new List<(string Hint, string Label)>();
         if (_enabled && (_always || picking))
@@ -170,7 +172,7 @@ public sealed class TabHintsExtension : IExtension
             {
                 if (_shell.Find(hint.TabId) is not { } tab) continue;
                 var matches = picking && hint.Text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
-                var direct = directKeys.GetValueOrDefault(hint.Text) ?? (hint.Text.Length == 1 && char.IsAsciiDigit(hint.Text[0]) ? _shell.Keys.HintFor("tab.switchTo." + hint.Text) : null);
+                var direct = directKeys.GetValueOrDefault(hint.Text) ?? (hint.PositionalCommand is { } command ? _shell.Keys.HintFor(command) : null);
                 var help = $"Tab hint {hint.Text} · {(pickKeys is null ? "Pick tab by hint in the command palette" : pickKeys + ", then " + hint.Text)}" +
                     (direct is null ? string.Empty : $" · {direct}");
                 shown[hint.TabId] = new(hint.Text, help, matches);
@@ -190,7 +192,7 @@ public sealed class TabHintsExtension : IExtension
             _shell.TabOrderChanged -= Update;
             _shell.SettingsChanged -= Reload;
             _shell.Keys.MapChanged -= Render;
-            foreach (var command in new[] { "tab.hints.pick", "tab.hints.toggle", "tab.hints.activate" }) _shell.Commands.Remove(command);
+            foreach (var command in new[] { "tab.hints.pick", "tab.hints.toggle", TabHints.ActivateCommand }) _shell.Commands.Remove(command);
             if (_bar is not null) _shell.Ui.HideBar(_bar);
         }
         _defaults?.Dispose();
