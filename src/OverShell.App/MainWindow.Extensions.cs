@@ -80,7 +80,15 @@ public partial class MainWindow
     private void ApplyEndpointControl()
     {
         if (_handoff is not null || _superseded) return;
-        if (_endpoint is not { } endpoint || (endpoint.Control is not null) == _settings.Endpoint.Control) return;
+        if (_endpoint is not { } endpoint) return;
+        if (endpoint.Control is null && !_settings.Endpoint.Control)
+        {
+            // A crash may have left the previous UI's endpoint behind.
+            try { File.Delete(AppPaths.EndpointFile); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _trace.Write(e.Message); }
+            return;
+        }
+        if (endpoint.Control is not null && _settings.Endpoint.Control) return;
         if (_settings.Endpoint.Control)
         {
             endpoint.Control = new OverShell.Core.Integrations.ShellControl(_shell);

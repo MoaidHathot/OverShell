@@ -169,6 +169,8 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         _instances.TryGetValue(name, out var space);
         if (launch.Destination is { } to && (space?.Owner is null || !_instances.TryGetValue(to, out var target) || target.Owner is null))
             throw new InvalidOperationException("Both instances must have an attached window to move live tabs");
+        if (launch.SourceTab is { } tabId && space?.Terminals.All(t => t.Id != tabId) != false)
+            throw new InvalidOperationException("Unknown source tab. Use --instances to see live tab IDs.");
         if (space is not null && (launch.CloneLayout is not null || launch.Fresh || launch.Isolated && !space.Isolated))
             throw new InvalidOperationException("That instance already exists. Choose another name.");
         if (space?.Owner is { } owner && launch.Action != LaunchAction.Upgrade)

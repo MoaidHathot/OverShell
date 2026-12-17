@@ -9,6 +9,7 @@ Pass two different builds to exercise cross-version replacement and rollback.
 param(
     [Parameter(Mandatory)] [string] $Exe,
     [string] $UpgradeExe = $Exe,
+    [string] $LegacyExe,
     [string] $Output = (Join-Path $PSScriptRoot '..\artifacts\selftest\live-instances')
 )
 $ErrorActionPreference = 'Stop'
@@ -81,6 +82,18 @@ function WorkerProcesses {
 }
 Write-Host "Evidence: $root"
 try {
+    if ($LegacyExe) {
+        $oldState = [IO.Directory]::CreateDirectory((Join-Path $root 'legacy')).FullName
+        $envBlock.OVERSHELL_STATE_DIR = $oldState
+        $old = Start-Ui @() (Resolve-Path -LiteralPath $LegacyExe).Path
+        Wait-Check { (Endpoint $oldState).pid -eq $old.Id -and (Api '' $null $oldState).tabs.Count -gt 0 } 'legacy window is running'
+        $parallel = Start-Ui @()
+        Wait-Check { (Get-ChildItem "$oldState\instances\id-window-*\endpoint.json").Count -eq 1 } 'a pre-host window keeps ownership of main'
+        Check ((Endpoint $oldState).pid -eq $old.Id -and !$old.HasExited) 'new launch did not displace the legacy control endpoint'
+        Stop-Ui $parallel
+        Stop-Ui $old
+        $envBlock.OVERSHELL_STATE_DIR = $state
+    }
     $main = Start-Ui @()
     Wait-Check { (Endpoint).pid -eq $main.Id -and (Api '').tabs.Count -eq 1 } 'first launch owns the main workspace'
     $tab = (Api '').tabs[0].id
@@ -91,11 +104,19 @@ $done = $false
 while (!(Test-Path "$PSScriptRoot\stop")) {
     [IO.File]::AppendAllText("$PSScriptRoot\beats.txt", "$PID`n")
     if (!$done -and (Test-Path "$PSScriptRoot\report")) {
-        $body = @{tab=$env:OVERSHELL_TAB_ID;source='fixture';seq=1;state='blocked';harness='fixture';requestId='live-test'} | ConvertTo-Json
+        $body = @{tab=$env:OVERSHELL_TAB_ID;source='fixture';seq=1;state='blocked';harness='fixture';requestId='live-test';requestKind='question'} | ConvertTo-Json
         $headers = @{Authorization="Bearer $env:OVERSHELL_TOKEN"}
         Invoke-RestMethod -Method Post -Uri "$env:OVERSHELL_ENDPOINT/v1/report" -Headers $headers -ContentType 'application/json' -Body $body | Out-Null
         Write-Output 'printed-without-ui'
         $done = $true
+    }
+    if ($done -and !$answered) {
+        $poll = Invoke-RestMethod -Uri "$env:OVERSHELL_ENDPOINT/v1/tabs/$env:OVERSHELL_TAB_ID/commands?holdMs=0" -Headers $headers
+        if ($poll.commands.Count -gt 0) {
+            $first = $poll.commands[0]
+            [IO.File]::WriteAllText("$PSScriptRoot\answer.txt", $first.requestId + ':' + $first.response)
+            $answered = $true
+        }
     }
     Start-Sleep -Milliseconds 180
 }
@@ -113,6 +134,8 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     Wait-Check { (Endpoint $dev).pid -eq $work.Id -and (Test-Path "$dev\instance-config\settings.jsonc") } 'named instance has isolated settings and its own state'
     $reuse = Start-Ui @('--instance','DEV')
     Check ($reuse.WaitForExit(10000) -and $reuse.ExitCode -eq 0 -and (Endpoint $dev).pid -eq $work.Id) "named reuse keeps the existing process (exit $($reuse.ExitCode))"
+    $reuse = Start-Ui @('--reuse')
+    Check ($reuse.WaitForExit(10000) -and $reuse.ExitCode -eq 0 -and !$work.HasExited) 'reuse hands off and exits without launching a third UI'
     $new = Start-Ui @('--instance','dev','--new-tab')
     Wait-Check { $new.HasExited -and (Api '' $null $dev).tabs.Count -eq 2 } 'new-tab reaches the named window'
     $temporary = Start-Ui @('--temporary','--clone-layout','dev')
@@ -154,6 +177,9 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     $n = @(Heartbeat).Count
     Wait-Check { @(Heartbeat).Count -gt $n + 2 } 'job is still producing work after UI replacement'
     Check (@(Heartbeat | Select-Object -Unique).Count -eq 1) "same worker PID $jobId across disconnect, crash and upgrade"
+    Wait-Check { (Api "/$tab").replyChannel -eq 'Integration' } 'command polling remains attached to the moved tab'
+    [void](Api "/$tab/reply" @{text='migration-ok'})
+    Wait-Check { [IO.File]::ReadAllText("$root\answer.txt") -eq 'live-test:migration-ok' } 'the original child receives a reply for the same pending question'
     [IO.File]::WriteAllText("$root\stop",'')
     Wait-Check { !(Get-Process -Id $jobId -ErrorAction SilentlyContinue) } 'job exited normally'
     Send $tab '"shell-" + $PID + "-" + $liveValue'

@@ -66,7 +66,8 @@ public partial class App : Application
                 Shutdown(RunVersionCli());
                 return;
             case "mcp":
-                Shutdown(RunMcpCli());
+                try { Shutdown(RunMcpCli(e.Args[1..])); }
+                catch (ArgumentException ex) { LaunchError(ex.Message); }
                 return;
             case "help" or "--help" or "-h" or "-?" or "/?":
                 Shutdown(RunHelpCli());
@@ -81,7 +82,7 @@ public partial class App : Application
         // Started through a .NET tool wrapper (`overshell` shim, `dnx OverShell`): the wrapper
         // is a console process that waits for us, which would hold the user's terminal until
         // the window closes. Start a second copy that belongs to nobody and let the wrapper go.
-        if (launch.Action is not (LaunchAction.List or LaunchAction.Disconnect) && ToolLaunch.ShouldDetach(e.Args))
+        if (launch.Action is not (LaunchAction.List or LaunchAction.Disconnect) && launch.Destination is null && ToolLaunch.ShouldDetach(e.Args))
         {
             Shutdown(ToolLaunch.Detach(e.Args) ? 0 : 1);
             return;
@@ -583,8 +584,23 @@ public partial class App : Application
     /// host that spawned it with pipes. Every tool call goes to the running window through
     /// endpoint.json. Run from a console by hand - no pipes - it explains itself and leaves.
     /// </summary>
-    private static int RunMcpCli()
+    private static int RunMcpCli(string[] arguments)
     {
+        // A child retains its terminal's stable relay even when the terminal moves.
+        // Outside a tab, explicitly select a workspace or use the main endpoint file.
+        EndpointInfo? inherited = null;
+        if (arguments.Length > 0)
+        {
+            var target = InstanceLaunch.Parse(arguments);
+            if (target.Action != LaunchAction.Start || target.Isolated || target.Fresh || target.CloneLayout is not null)
+                throw new ArgumentException("MCP accepts --instance NAME and --host POOL");
+            var roots = new InstanceRoots(Core.AppPaths.StateRoot, target.Pool);
+            Core.AppPaths.SelectInstance(roots.For(target.Name ?? InstanceLaunch.Main), Core.AppPaths.ConfigRoot);
+        }
+        else if (Environment.GetEnvironmentVariable("OVERSHELL_TAB_ID") is { Length: > 0 } &&
+            Uri.TryCreate(Environment.GetEnvironmentVariable("OVERSHELL_ENDPOINT"), UriKind.Absolute, out var url) &&
+            url.Scheme == "http" && url.Host == "127.0.0.1" && Environment.GetEnvironmentVariable("OVERSHELL_TOKEN") is { Length: > 0 } token)
+            inherited = EndpointInfo.Current(url.GetLeftPart(UriPartial.Authority), token);
         var stdin = GetStdHandle(StdInputHandle);
         if (stdin == 0 || stdin == -1 || GetFileType(stdin) == FileTypeChar)
         {
@@ -596,7 +612,7 @@ public partial class App : Application
             return 2;
         }
 
-        var server = McpServer.OverHttp(() => EndpointInfo.Read(Core.AppPaths.EndpointFile), InformationalVersion);
+        var server = McpServer.OverHttp(() => inherited ?? EndpointInfo.Read(Core.AppPaths.EndpointFile), InformationalVersion);
         using var input = Console.OpenStandardInput();
         using var output = Console.OpenStandardOutput();
         return server.RunAsync(input, output, CancellationToken.None).GetAwaiter().GetResult();
@@ -608,7 +624,19 @@ public partial class App : Application
         out_.WriteLine();
         out_.WriteLine("OverShell - Overseer Shell. A Windows terminal that watches the AI coding agents in its tabs.");
         out_.WriteLine();
-        out_.WriteLine("  OverShell                                   open the window (a second start hands over to the first)");
+        out_.WriteLine("  OverShell [--new-instance]                  open a new instance (default); the first owns main");
+        out_.WriteLine("  OverShell --instance NAME                   open, focus or reconnect a named instance");
+        out_.WriteLine("  OverShell --reuse                           focus the most recent instance or launch one");
+        out_.WriteLine("  OverShell --new-tab | --new-window          new tab or separate terminal window in an existing UI");
+        out_.WriteLine("  OverShell --instances                       list live instances, host/UI versions, tab IDs and PIDs");
+        out_.WriteLine("  OverShell --disconnect [--instance NAME]    close the UI and keep all terminals running");
+        out_.WriteLine("  OverShell --upgrade [--instance NAME]       replace a compatible UI with this executable");
+        out_.WriteLine("  OverShell --instance SRC --move-tab ID --to DEST      move one running terminal");
+        out_.WriteLine("  OverShell --instance SRC --move-project ID --to DEST  move the project containing this tab");
+        out_.WriteLine("  OverShell --instance SRC --merge-into DEST            move all tabs to another open instance");
+        out_.WriteLine("  OverShell --temporary [--clone-layout SRC] disposable state and settings; optionally copy a layout");
+        out_.WriteLine("  OverShell --instance NAME --isolated        seed private settings on first use");
+        out_.WriteLine("  Add --host POOL for an independent host and state. DNX example: dnx OverShell -- --instance dev");
         out_.WriteLine("  OverShell --fresh                           open without restoring the last session (it stays in the history)");
         out_.WriteLine("  OverShell overshell://focus/<tabId>         focus a tab in the running window (also view/<id>, new?profile=&cwd=)");
         out_.WriteLine("  OverShell settings path|init|open           configuration and state roots; starter files from the defaults");
@@ -620,7 +648,7 @@ public partial class App : Application
         out_.WriteLine("  OverShell integrations uninstall <opencode|copilot|claude|codex|shell|all>");
         out_.WriteLine("  OverShell integrations show      <claude|codex>");
         out_.WriteLine("  OverShell protocol status|register|unregister");
-        out_.WriteLine("  OverShell mcp                               MCP server over stdio for an agent host; tools act on the running window");
+        out_.WriteLine("  OverShell mcp [--instance NAME]             MCP over stdio; defaults to the calling tab's window or main");
         out_.WriteLine("  OverShell version");
         out_.WriteLine();
         out_.WriteLine("  Tutorial: https://github.com/MoaidHathot/OverShell/blob/main/docs/TUTORIAL.md");

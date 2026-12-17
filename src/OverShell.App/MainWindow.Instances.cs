@@ -21,7 +21,7 @@ public partial class MainWindow
     private TaskCompletionSource<InstanceInfo[]>? _listRequest;
     private long _nextPublish;
     private string? _lastLiveState;
-    internal bool OwnsDesktop => _live.Name == InstanceLaunch.Main && _live.Launch.Pool is null && !_live.Launch.Isolated && _handoff is null && !_superseded;
+    internal bool OwnsDesktop => _live.Name == InstanceLaunch.Main && _live.Launch.Pool is null && !_live.Launch.Isolated && (_handoff is null || _incoming) && !_superseded;
     internal string InstanceDetail => $"Instance: {_live.Name}{(_live.Launch.Temporary ? " (temporary)" : _live.Launch.Isolated ? " (isolated)" : "")} · UI PID {Environment.ProcessId}\nSession host: {_live.Welcome.Version} (PID {_live.Welcome.Pid}, protocol {_live.Welcome.Protocol}, pool {_live.Launch.Pool ?? "default"})";
     private string WindowTitle(TerminalTab tab) => $"{tab.Label} — OverShell" + (OwnsDesktop ? "" : $" [{_live.Name} · {App.DisplayVersion}]");
     private bool Reconnecting => _live.Launch.CloneLayout is null && _live.Welcome.Tabs is { Length: > 0 };
@@ -196,8 +196,9 @@ public partial class MainWindow
             case "committed" when packet.Ticket == _handoff:
                 _handoff = null;
                 _commitSent = false;
+                if (ActiveTab is { } active) Title = WindowTitle(active);
                 foreach (var t in _staged) t.Session.Resize(t.Grid.Columns, t.Grid.Rows);
-                if (_incoming) ActiveTab = _staged.FirstOrDefault() ?? ActiveTab;
+                if (_incoming && _staged.FirstOrDefault() is { } movedTab) Presentations.ShowNormally(movedTab.Id);
                 else if (OwnsDesktop) TakeDesktop(packet.Pid);
                 _incoming = false;
                 _staged.Clear();

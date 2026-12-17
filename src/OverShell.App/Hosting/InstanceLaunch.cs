@@ -67,6 +67,7 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
         if (links.Count > 0) Select(LaunchAction.Reuse);
         if ((fresh || isolated || clone is not null) && action is not (null or LaunchAction.Start) || temporary && name is not null)
             throw new ArgumentException("--fresh, --isolated and --clone-layout need a new instance. --temporary needs an unnamed instance.");
+        if (isolated && name == Main) throw new ArgumentException("Choose a name other than main for an isolated instance.");
         if (action is LaunchAction.MoveTab or LaunchAction.MoveProject or LaunchAction.Merge)
         {
             if (name is null || destination is null || destination == name)
