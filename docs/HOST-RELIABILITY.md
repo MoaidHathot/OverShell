@@ -1,0 +1,53 @@
+# Host reliability, operations and endurance
+
+## Research and constraints
+
+Baseline `8612642`: window close presently calls `Finish(false)` unless an explicit
+disconnect is in progress. Only a window writes `session.json`. A pipe timeout can
+start a host even for a list operation. The per-tab journal retains up to 4 Mi UTF-16
+code units (8 MiB) without a shared allocation limit. The UI serializes two full
+snapshots every 1.5 seconds even when nothing changed. Native notifications and the
+inbox live inside the window. `IShell`, `SettingsCatalog`, `CommandRegistry` and
+replaceable keybindings are the existing configuration and extension boundaries.
+
+* Microsoft [ConPTY](https://learn.microsoft.com/windows/console/creating-a-pseudoconsole-session)
+  requires independent draining. [VT sequences](https://learn.microsoft.com/windows/console/console-virtual-terminal-sequences)
+  can split at arbitrary boundaries; the alternate buffer has no scrollback. Preserve
+  state across eviction and prevent replay from responding to old prompts.
+* [.NET pipe options](https://learn.microsoft.com/dotnet/api/system.io.pipes.pipeoptions)
+  and [backpressure](https://learn.microsoft.com/dotnet/standard/io/pipelines):
+  stay local, current-user only and bounded. [WPF threading](https://learn.microsoft.com/dotnet/desktop/wpf/advanced/threading-model):
+  keep discovery, compression, disk writes and update checks off the input dispatcher.
+* [Flush to disk](https://learn.microsoft.com/dotnet/api/system.io.filestream.flush)
+  before same-directory replacement. A recovery file is data, never a live lease.
+  [Brotli](https://learn.microsoft.com/dotnet/api/system.io.compression.brotlistream)
+  is for optional history, not the interactive data path.
+* [Windows notification area](https://learn.microsoft.com/windows/win32/shell/notification-area)
+  needs a window and message pump, and [Explorer restart](https://learn.microsoft.com/windows/win32/shell/taskbar)
+  requires re-registration. Reuse OverShell's toast infrastructure for notifications.
+* [NuGet registration](https://learn.microsoft.com/nuget/api/registration-base-url-resource)
+  has paged package metadata, unlisted versions and prereleases. Discovery should
+  not execute a package. A version pin is distinct from a live host's compatibility.
+
+## Work plan and review gates
+
+Commit each feature separately. At each gate compare the actual diff with the
+goal (preserving ongoing work), test the affected behavior and update this record.
+
+1. Configurable safe close, explicit end and restart commands; preserve temporary,
+   sign-out and test semantics.
+2. Strict live attach, passive diagnostics, health/reconnect and host-owned durable
+   recovery. Exercise dead pipes and distinguish live from cold restores.
+3. Bounded history with shared memory, opt-in compressed storage, replay checkpoints
+   and resource metrics. Test high output, Unicode, VT and cleanup.
+4. Development preset with separate host, state and preferences.
+5. Public instance directory, global dashboard, search, inbox, attention and floating.
+6. Qualified hint/name lookup in the command palette, by stable tab ID.
+7. Host background notification coordination, deduplication, persistent pending
+   requests, native toasts and tray.
+8. Instance and host manager: identity, preferences, runtime health, navigation and
+   lifecycle actions.
+9. Update discovery, release notes, UI pins, rollback, batch upgrade and retirement.
+10. Reproducible endurance and failure harness, measured baselines, docs and package.
+    Record actual duration separately from the 24–48 h endurance target. Keep all
+    test work on private desktops and dedicated roots; don't suspend the user's PC.
