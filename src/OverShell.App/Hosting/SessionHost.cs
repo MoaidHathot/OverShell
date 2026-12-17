@@ -1,0 +1,359 @@
+using System.IO;
+using System.IO.Pipes;
+using System.Text.Json;
+using OverShell.Core;
+using OverShell.Core.Agents;
+using OverShell.Core.Integrations;
+using OverShell.Core.Settings;
+
+namespace OverShell.App.Hosting;
+
+/// <summary>One local host per user/session/state pool. Only the control plane takes _gate;
+/// terminal reads, writes, integration reports and pipe writes have independent queues.</summary>
+internal sealed class SessionHost(InstanceRoots roots, bool legacyMain = false) : IDisposable
+{
+    private sealed class Peer(Outbox output)
+    {
+        public Outbox Output { get; } = output;
+        public string? Version;
+        public int? Pid;
+        public InstanceLaunch? Route;
+        public Workspace? Workspace;
+        public bool Send(Packet packet) => Output.Send(packet);
+    }
+
+    private sealed class Workspace(string name, bool isolated, bool temporary, FileStream lease)
+    {
+        public string Name { get; } = name;
+        public bool Isolated { get; } = isolated;
+        public bool Temporary { get; } = temporary;
+        public FileStream Lease { get; } = lease;
+        public Peer? Owner;
+        public Transfer? Transfer;
+        public long Focus;
+        public SessionSnapshot? Layout;
+        public List<LiveTerminal> Terminals { get; } = [];
+        public LiveTab[] Tabs => Terminals.Select(t => t.Describe()).ToArray();
+        public InstanceInfo Info => new(Name, Owner?.Version, Owner?.Pid, Tabs, Isolated, Temporary);
+    }
+
+    // For a replacement, From == To. A migration uses the same read-only staging
+    // and commit handshake, but transfers a subset of the source's terminals.
+    private sealed class Transfer(Workspace from, Workspace to, Peer candidate, LiveTerminal[] terminals)
+    {
+        public Workspace From { get; } = from;
+        public Workspace To { get; } = to;
+        public Peer Candidate { get; } = candidate;
+        public LiveTerminal[] Terminals { get; } = terminals;
+        public string Ticket { get; } = Guid.NewGuid().ToString("N");
+        public long Deadline { get; } = Environment.TickCount64 + 45000;
+        public HashSet<LiveTerminal> Attached { get; } = [];
+        public bool Replacement => From == To;
+    }
+
+    private readonly Lock _gate = new();
+    private readonly Dictionary<string, Workspace> _instances = new(StringComparer.OrdinalIgnoreCase);
+    private readonly AgentRules _rules = AgentRules.Load(AppPaths.AgentsDir);
+    private readonly CancellationTokenSource _stop = new();
+    private int _connections;
+    private long _clock;
+    private long _lastUse = Environment.TickCount64;
+    private bool _used;
+
+    public static int Run(InstanceRoots roots, bool legacyMain)
+    {
+        using var singleton = new Mutex(true, @"Local\" + roots.PipeName, out var created);
+        if (!created) return 0;
+        try
+        {
+            using var host = new SessionHost(roots, legacyMain);
+            Task.Run(host.RunAsync).GetAwaiter().GetResult();
+            return 0;
+        }
+        finally { singleton.ReleaseMutex(); }
+    }
+
+    public async Task RunAsync()
+    {
+        var pipeName = roots.PipeName;
+        using var timer = new Timer(_ => Tick(), null, 500, 500);
+        while (!_stop.IsCancellationRequested)
+        {
+            var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
+                PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
+            try { await server.WaitForConnectionAsync(_stop.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { server.Dispose(); break; }
+            catch (IOException) { server.Dispose(); continue; }
+            lock (_gate) { _connections++; _used = true; }
+            _ = Serve(server);
+        }
+    }
+
+    private void Tick()
+    {
+        lock (_gate)
+        {
+            var now = Environment.TickCount64;
+            foreach (var space in _instances.Values.ToArray())
+            {
+                if (space.Transfer is { } transfer && transfer.Deadline < now) Abort(transfer, "The destination did not become ready in time");
+                foreach (var tab in space.Terminals) tab.Tick();
+            }
+            if (_instances.Count == 0 && _connections == 0 && now - _lastUse > (_used ? 2500 : 15000)) _stop.Cancel();
+        }
+    }
+
+    private async Task Serve(NamedPipeServerStream pipe)
+    {
+        using var connection = pipe;
+        var peer = new Peer(new Outbox(pipe));
+        var writing = peer.Output.Pump();
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(10));
+            var hello = await LiveProtocol.Read(pipe, deadline.Token).ConfigureAwait(false);
+            lock (_gate)
+            {
+                if (hello.Kind != "hello" || hello.Protocol != LiveProtocol.Major || hello.Launch is null)
+                {
+                    peer.Send(new("error", Error: $"Incompatible session host (protocol {LiveProtocol.Major}). Use a compatible UI or a separate --host name."));
+                    return;
+                }
+                peer.Pid = hello.Pid;
+                peer.Version = hello.Version;
+                if (!Open(peer, hello.Launch)) return;
+            }
+            while (true)
+            {
+                var packet = await LiveProtocol.Read(pipe, _stop.Token).ConfigureAwait(false);
+                lock (_gate) { if (!Handle(peer, packet)) break; }
+            }
+        }
+        catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException or JsonException or InvalidDataException) { }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            peer.Send(new("error", Error: e.Message));
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                Leave(peer);
+                _connections--;
+                _lastUse = Environment.TickCount64;
+            }
+            peer.Output.Complete();
+            await Task.WhenAny(writing, Task.Delay(2000)).ConfigureAwait(false);
+        }
+    }
+
+    private IEnumerable<Workspace> Recent => _instances.Values.OrderByDescending(s => s.Focus);
+
+    private Packet List() => new("list", Instances: Recent.Select(s => s.Info).ToArray(), Version: App.InformationalVersion,
+        Pid: Environment.ProcessId, Protocol: LiveProtocol.Major);
+
+    private bool Open(Peer peer, InstanceLaunch launch)
+    {
+        if (launch.Temporary && (launch.Name is not null || !launch.Isolated || launch.Action != LaunchAction.Start))
+            throw new ArgumentException("Temporary instances are always newly allocated");
+        if (launch.Action == LaunchAction.List) { peer.Send(List()); return false; }
+        var name = launch.Resolve(Recent.Select(s => s.Name).ToArray(), legacyMain || _instances.ContainsKey(InstanceLaunch.Main));
+        if (launch.Links?.FirstOrDefault() is { } link && ProtocolRequest.Parse(link) is
+            { Action: ProtocolAction.Focus or ProtocolAction.Float or ProtocolAction.Reply, Target: { } id })
+            name = Recent.FirstOrDefault(s => s.Terminals.Any(t => t.Id == id))?.Name ?? name;
+        if (name == InstanceLaunch.Main && legacyMain) throw new InvalidOperationException("The main session belongs to a pre-host build. Choose --instance <name>.");
+        _instances.TryGetValue(name, out var space);
+        if (space is not null && (launch.CloneLayout is not null || launch.Fresh || launch.Isolated && !space.Isolated))
+            throw new InvalidOperationException("That instance already exists. Choose another name.");
+        if (space?.Owner is { } owner && launch.Action != LaunchAction.Upgrade)
+        {
+            peer.Send(new("route", name, Pid: owner.Pid));
+            peer.Workspace = space;
+            peer.Route = launch;
+            return true;
+        }
+        if (launch.Action == LaunchAction.Disconnect || (space is null && launch.Action == LaunchAction.Upgrade))
+            throw new InvalidOperationException("No matching live instance");
+        LiveTab[]? clone = null;
+        if (launch.CloneLayout is { } source)
+            clone = _instances.TryGetValue(source, out var from) ? from.Tabs : throw new InvalidOperationException("No such layout source");
+        if (space is null)
+        {
+            var path = roots.For(name);
+            if (launch.Temporary && Directory.Exists(path)) throw new InvalidOperationException("Temporary directory collision");
+            var folder = Directory.CreateDirectory(path);
+            FileStream lease;
+            try { lease = new FileStream(Path.Combine(folder.FullName, ".live.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException e) { throw new InvalidOperationException("Another host owns this state directory. Choose a different instance name.", e); }
+            space = new Workspace(name, launch.Isolated || Directory.Exists(Path.Combine(folder.FullName, "instance-config")), launch.Temporary, lease);
+            _instances.Add(name, space);
+        }
+        if (space.Transfer is not null) throw new InvalidOperationException("A transfer is in progress");
+        peer.Workspace = space;
+        if (space.Owner is not null)
+        {
+            if (space.Terminals.Count == 0) throw new InvalidOperationException("The previous UI is still starting");
+            space.Transfer = new Transfer(space, space, peer, space.Terminals.ToArray());
+        }
+        else
+        {
+            space.Owner = peer;
+            space.Focus = ++_clock;
+        }
+        peer.Send(new("welcome", name, Version: App.InformationalVersion, Pid: Environment.ProcessId, Protocol: LiveProtocol.Major,
+            Launch: launch with { Name = name, Isolated = space.Isolated, Temporary = space.Temporary },
+            Tabs: clone ?? space.Tabs, Layout: space.Layout, Ticket: space.Transfer?.Ticket));
+        return true;
+    }
+
+    private bool Handle(Peer peer, Packet packet)
+    {
+        var space = peer.Workspace!;
+        if (peer.Route is { } route)
+        {
+            if (packet.Kind == "deliver" && space.Owner?.Send(new("activate", Launch: route)) == true) peer.Send(new("ok"));
+            else peer.Send(new("error", Error: "Window has gone away"));
+            return false;
+        }
+        var owner = space.Owner == peer;
+        var transfer = space.Transfer;
+        var candidate = transfer?.Candidate == peer;
+        var terminal = space.Terminals.FirstOrDefault(t => t.Id == packet.Id);
+        if (packet.Kind == "attach")
+        {
+            var staged = candidate ? transfer!.Terminals.FirstOrDefault(t => t.Id == packet.Id) : null;
+            if (staged is not null) transfer!.Attached.Add(staged);
+            var attach = staged ?? (owner ? terminal : null);
+            if (attach is null) peer.Send(new("error", packet.Id, Error: "No longer available"));
+            else attach.Subscribe(peer.Output);
+            return true;
+        }
+        if (candidate && packet.Ticket == transfer!.Ticket)
+        {
+            if (packet.Kind == "commit") Commit(transfer);
+            if (packet.Kind == "abort") Abort(transfer, packet.Text ?? "Destination cancelled");
+            return true;
+        }
+        if (!owner) return packet.Kind is not ("end" or "detach");
+        switch (packet.Kind)
+        {
+            case "list": peer.Send(List()); break;
+            case "focus": space.Focus = ++_clock; break;
+            case "publish" when packet.Tabs is { } ordered:
+                space.Layout = packet.Layout;
+                var order = new List<LiveTerminal>();
+                foreach (var tab in ordered)
+                {
+                    var live = space.Terminals.FirstOrDefault(t => t.Id == tab.Id);
+                    if (live is null || order.Contains(live)) continue;
+                    live.Update(tab);
+                    order.Add(live);
+                }
+                order.AddRange(space.Terminals.Except(order));
+                space.Terminals.Clear();
+                space.Terminals.AddRange(order);
+                break;
+            case "create" when packet.Tab is { } info && packet.Descriptor is { } descriptor:
+                if (_instances.Values.Any(s => s.Terminals.Any(t => t.Id == info.Id))) throw new InvalidOperationException("Duplicate terminal ID");
+                if (transfer is { Replacement: true }) Abort(transfer, "The tab set changed during replacement");
+                var created = new LiveTerminal(info, descriptor, _rules);
+                space.Terminals.Add(created);
+                created.Subscribe(peer.Output);
+                created.Start(packet.X ?? 80, packet.Y ?? 24);
+                break;
+            case "input" or "resize" when terminal is not null:
+                if (packet.Kind == "resize" && (packet.X is not (> 0 and <= 32767) || packet.Y is not (> 0 and <= 32767))) break;
+                if (!terminal.Input(packet)) peer.Send(new("error", packet.Id, Error: "Terminal input queue is full"));
+                break;
+            case "reply" when packet.Command is { } command: terminal?.Reply(command); break;
+            case "report" when packet.Report is { } report: terminal?.Report(report); break;
+            case "close" when terminal is not null:
+                if (transfer?.Terminals.Contains(terminal) == true) Abort(transfer, "A selected tab was closed");
+                space.Terminals.Remove(terminal);
+                _ = Task.Run(terminal.Dispose);
+                break;
+            case "move": PrepareMove(space, packet); break;
+            case "end":
+                if (transfer is not null) Abort(transfer, "The window closed");
+                Remove(space);
+                peer.Send(new("ok"));
+                return false;
+            case "detach": peer.Send(new("ok")); return false;
+        }
+        return true;
+    }
+
+    private void PrepareMove(Workspace source, Packet packet)
+    {
+        var ids = packet.Ids ?? [];
+        var terminals = source.Terminals.Where(t => ids.Contains(t.Id)).ToArray();
+        if (packet.Id is null || !_instances.TryGetValue(packet.Id, out var destination) || destination == source ||
+            source.Transfer is not null || destination.Transfer is not null || destination.Owner is not { } target ||
+            terminals.Length == 0 || terminals.Length != ids.Length)
+        {
+            source.Owner?.Send(new("error", Error: "Destination unavailable, busy, or selection changed"));
+            return;
+        }
+        var transfer = new Transfer(source, destination, target, terminals);
+        source.Transfer = destination.Transfer = transfer;
+        target.Send(new("offer", source.Name, Ticket: transfer.Ticket, Tabs: terminals.Select(t => t.Describe()).ToArray()));
+    }
+
+    private void Commit(Transfer transfer)
+    {
+        if (transfer.Attached.Count != transfer.Terminals.Length) { Abort(transfer, "Not all terminals attached"); return; }
+        var source = transfer.From;
+        var target = transfer.To;
+        var previous = source.Owner;
+        source.Transfer = target.Transfer = null;
+        foreach (var terminal in transfer.Terminals)
+        {
+            if (previous is not null) terminal.Unsubscribe(previous.Output);
+            if (transfer.Replacement) continue;
+            source.Terminals.Remove(terminal);
+            target.Terminals.Add(terminal);
+        }
+        target.Owner = transfer.Candidate;
+        target.Focus = ++_clock;
+        target.Owner.Send(new("committed", source.Name, Ticket: transfer.Ticket));
+        previous?.Send(new(transfer.Replacement ? "replaced" : "moved", target.Name, Ids: transfer.Terminals.Select(t => t.Id).ToArray()));
+    }
+
+    private static void Abort(Transfer transfer, string error)
+    {
+        transfer.From.Transfer = transfer.To.Transfer = null;
+        foreach (var tab in transfer.Attached) tab.Unsubscribe(transfer.Candidate.Output);
+        transfer.Candidate.Send(new("aborted", Ticket: transfer.Ticket, Error: error));
+        transfer.From.Owner?.Send(new("error", Error: error));
+    }
+
+    private void Leave(Peer peer)
+    {
+        if (peer.Workspace is not { } space || peer.Route is not null) return;
+        if (space.Transfer is { } transfer && (transfer.Candidate == peer || space.Owner == peer)) Abort(transfer, "A window disconnected");
+        if (space.Owner != peer) return;
+        space.Owner = null;
+        foreach (var tab in space.Terminals) tab.Unsubscribe(peer.Output);
+        if (space.Terminals.Count == 0) Remove(space);
+    }
+
+    private void Remove(Workspace space)
+    {
+        _instances.Remove(space.Name);
+        space.Owner = null;
+        foreach (var t in space.Terminals) _ = Task.Run(t.Dispose);
+        space.Lease.Dispose();
+        if (space.Temporary)
+        {
+            try { Directory.Delete(roots.For(space.Name), recursive: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Diagnostics.TraceLog.Agents.Write($"Temporary state cleanup: {e.Message}"); }
+        }
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        lock (_gate) foreach (var space in _instances.Values.ToArray()) Remove(space);
+    }
+}

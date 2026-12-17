@@ -1,0 +1,178 @@
+using System.Text;
+using System.Threading.Channels;
+using OverShell.App.Hosting;
+using OverShell.App.Terminal;
+using OverShell.Config;
+using OverShell.Core.Agents;
+using OverShell.Core.Integrations;
+using OverShell.Core.Settings;
+using Xunit;
+
+namespace OverShell.Tests;
+
+public sealed class SessionHostTests : IAsyncLifetime
+{
+    private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory();
+    private readonly InstanceRoots _roots;
+    private readonly SessionHost _host;
+    private readonly Task _run;
+    private readonly List<LiveClient> _clients = [];
+    private readonly Dictionary<LiveClient, Channel<Packet>> _events = [];
+    private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(12);
+
+    public SessionHostTests()
+    {
+        _roots = new(_folder.FullName, null);
+        _host = new(_roots);
+        _run = _host.RunAsync();
+    }
+
+    public Task InitializeAsync() => Task.CompletedTask;
+    public async Task DisposeAsync()
+    {
+        foreach (var client in _clients) client.Dispose();
+        _host.Dispose();
+        await _run.WaitAsync(Deadline);
+        _folder.Delete(recursive: true);
+    }
+
+    private async Task<LiveClient> Open(string name, bool upgrade = false)
+    {
+        var client = await LiveClient.Open(_roots, new(upgrade ? LaunchAction.Upgrade : LaunchAction.Start, name), false, upgrade ? "next" : "old");
+        _clients.Add(client);
+        Assert.Equal("welcome", client.Welcome.Kind);
+        var events = _events[client] = Channel.CreateUnbounded<Packet>();
+        client.Received += p => events.Writer.TryWrite(p);
+        client.Listen();
+        return client;
+    }
+
+    private async Task<Packet> Wait(LiveClient client, string kind)
+    {
+        using var limit = new CancellationTokenSource(Deadline);
+        while (true)
+        {
+            var packet = await _events[client].Reader.ReadAsync(limit.Token);
+            Assert.True(packet.Error is null || kind == packet.Kind, packet.Error);
+            if (packet.Kind == kind) return packet;
+        }
+    }
+
+    private sealed class Shell
+    {
+        private readonly StringBuilder _text = new();
+        public string Text { get { lock (_text) return _text.ToString(); } }
+        public RemoteSession Session { get; }
+
+        public Shell(LiveClient client, string id, bool attach)
+        {
+            Session = client.Session(id, new SessionDescriptor { CommandLine = "cmd.exe /d /q", WorkingDirectory = Environment.SystemDirectory }, attach);
+            Session.Describe = () => new(new SavedTab { Id = id, Label = "build" }, new TerminalProfile { Id = "test", Name = "test" },
+                new ColorScheme { Name = "test", Foreground = "#ffffff", Background = "#000000", Palette = [] });
+            Session.OutputReceived += (_, s) => { lock (_text) _text.Append(s); };
+            Session.Start(180, 30);
+        }
+
+        public async Task Until(string marker)
+        {
+            var start = Environment.TickCount64;
+            while (!Text.Contains(marker, StringComparison.Ordinal) && Environment.TickCount64 - start < Deadline.TotalMilliseconds)
+                await Task.Delay(30);
+            Assert.Contains(marker, Text);
+        }
+    }
+
+    private static async Task<Shell> Start(LiveClient client, string id, bool attach = false)
+    {
+        var shell = new Shell(client, id, attach);
+        for (var i = 0; i < 300 && !shell.Session.HasStarted && shell.Session.ExitCode is null; i++) await Task.Delay(30);
+        Assert.True(shell.Session.IsRunning, shell.Text);
+        return shell;
+    }
+
+    [Fact]
+    public void Replay_keeps_the_tail_of_large_bursts_and_never_splits_a_unicode_scalar()
+    {
+        var history = new TerminalJournal(1024);
+        history.Append(new string('x', 8191) + "🙂scrollback\nend");
+        var replay = string.Concat(history.Replay());
+        Assert.True(replay.Length <= 1024);
+        Assert.EndsWith("🙂scrollback\nend", replay);
+        Assert.All(history.Replay(), block => Assert.Equal(block, Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(block))));
+    }
+
+    [Fact]
+    public async Task A_real_shell_keeps_its_pid_state_and_scrollback_when_no_UI_is_connected()
+    {
+        using var ui = await Open("main");
+        var a = await Start(ui, "first");
+        a.Session.WriteInput("set LIVE_VALUE=12345\recho journal-marker\r");
+        await a.Until("journal-marker");
+        ui.Send(new("report", "first", Report: new IntegrationReport("first", "client", 3, AgentState.Blocked, "opencode", null, null, "job", null, false, RequestId: "request-1")));
+        await Wait(ui, "report");
+        ui.Finish(keep: true);
+        using var other = await Open("main");
+        var b = await Start(other, "first", true);
+        Assert.Equal("request-1", (await Wait(other, "report")).Report?.RequestId);
+        Assert.Equal(a.Session.ProcessId, b.Session.ProcessId);
+        Assert.Contains("journal-marker", b.Text);
+        b.Session.WriteInput("echo preserved-%LIVE_VALUE%\r");
+        await b.Until("preserved-12345");
+        other.Finish(false);
+    }
+
+    [Fact]
+    public async Task Replacement_is_read_only_until_ready_and_failure_leaves_the_old_UI_in_control()
+    {
+        var owner = await Open("main");
+        var a = await Start(owner, "shell");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => LiveClient.Open(_roots, new(LaunchAction.Upgrade, "main"), false, protocol: 999));
+        using (var failed = await Open("main", true))
+        {
+            failed.Send(new("commit", Ticket: failed.Welcome.Ticket));
+            await Wait(failed, "aborted");
+            await Wait(owner, "error");
+        }
+        var candidate = await Open("main", true);
+        var b = await Start(candidate, "shell", true);
+        b.Session.WriteInput("echo wrong-owner\r");
+        a.Session.WriteInput("echo old-owner\r");
+        await b.Until("old-owner");
+        candidate.Send(new("commit", Ticket: candidate.Welcome.Ticket));
+        await Wait(candidate, "committed");
+        await Wait(owner, "replaced");
+        Assert.Equal(a.Session.ProcessId, b.Session.ProcessId);
+        Assert.DoesNotContain("wrong-owner", b.Text);
+        a.Session.WriteInput("echo stale-owner\r");
+        owner.Finish(false);
+        b.Session.WriteInput("echo new-owner\r");
+        await b.Until("new-owner");
+        Assert.DoesNotContain("stale-owner", b.Text);
+        candidate.Finish(false);
+    }
+
+    [Fact]
+    public async Task Moving_a_project_commits_all_selected_terminals_and_preserves_the_rest()
+    {
+        var source = await Open("work");
+        var target = await Open("personal");
+        var one = await Start(source, "one");
+        var two = await Start(source, "two");
+        var three = await Start(source, "three");
+        source.Send(new("move", "personal", Ids: ["one", "two"]));
+        var offer = await Wait(target, "offer");
+        var first = await Start(target, "one", true);
+        var second = await Start(target, "two", true);
+        target.Send(new("commit", Ticket: offer.Ticket));
+        await Wait(target, "committed");
+        await Wait(source, "moved");
+        Assert.Equal(one.Session.ProcessId, first.Session.ProcessId);
+        Assert.Equal(two.Session.ProcessId, second.Session.ProcessId);
+        three.Session.WriteInput("echo stayed-here\r");
+        await three.Until("stayed-here");
+        source.Finish(false);
+        first.Session.WriteInput("echo moved-here\r");
+        await first.Until("moved-here");
+        target.Finish(false);
+    }
+}

@@ -1,0 +1,195 @@
+using System.Threading.Channels;
+using OverShell.App.Terminal;
+using OverShell.App.Terminal.ConPty;
+using OverShell.Core.Agents;
+using OverShell.Core.Integrations;
+
+namespace OverShell.App.Hosting;
+
+/// <summary>Lives exclusively in the background process. A UI subscription owns no OS handles.</summary>
+internal sealed class LiveTerminal : IDisposable
+{
+    private readonly Lock _gate = new();
+    private readonly TerminalJournal _journal = new();
+    private readonly HashSet<Outbox> _views = [];
+    private readonly ConPtySession _session;
+    private readonly Channel<Packet> _input = Channel.CreateBounded<Packet>(4096);
+    private readonly IntegrationEndpoint _endpoint = new();
+    private readonly TerminalStreamState _stream = new();
+    private readonly AgentStateMachine _agent;
+    private readonly AgentRules _rules;
+    private IntegrationReport? _latest;
+    private bool _listening;
+    private bool _disposed;
+    private Packet? _started, _exited;
+    private LiveTab _tab;
+
+    public LiveTerminal(LiveTab tab, SessionDescriptor descriptor, AgentRules rules)
+    {
+        _tab = tab;
+        Id = tab.Id;
+        _rules = rules;
+        var rule = rules.Find(rules.DetectFromCommandline(descriptor.CommandLine));
+        _agent = new AgentStateMachine(rule ?? rules.Generic, rule is not null);
+        _agent.SetViewed(false, DateTimeOffset.Now);
+        _stream.Signal += Signal;
+
+        // A child keeps its original environment for life, even when moved to another instance.
+        // Scope its report / command endpoint to this terminal; UI control stays with the window.
+        _endpoint.ReportReceived += Report;
+        _endpoint.TabsProvider = () => [new TabSummary(Id, tab.Saved.Label ?? tab.Profile.Name, Describe().Saved.Harness, Describe().Status ?? "Unknown", tab.Saved.Project, null)];
+        _endpoint.Start();
+        _session = new ConPtySession(descriptor with { Environment = _endpoint.EnvironmentFor(Id) });
+        if (descriptor.Preamble is { } text) _journal.Append(text);
+        _session.Started += (_, _) =>
+        {
+            lock (_gate) Broadcast(_started = new("started", Id, _session.EnvironmentSource, Pid: _session.ProcessId));
+        };
+        _session.OutputReceived += (_, chunk) =>
+        {
+            lock (_gate)
+            {
+                if (_disposed) return;
+                _journal.Append(chunk);
+                Broadcast(new("output", Id, chunk));
+                _stream.Observe(chunk);
+                _agent.OnOutput(DateTimeOffset.Now);
+            }
+        };
+        _session.Exited += (_, _) =>
+        {
+            lock (_gate)
+            {
+                _agent.OnExit(_session.ExitCode, DateTimeOffset.Now);
+                Broadcast(_exited = new("exited", Id, X: _session.ExitCode));
+            }
+        };
+    }
+
+    public string Id { get; }
+    public bool Running => _session.IsRunning;
+    public void Start(int columns, int rows)
+    {
+        _session.Start(columns, rows);
+        _ = Task.Run(ConsumeInput);
+    }
+
+    // Never block the session manager or output draining on synchronous ConPTY writes.
+    private async Task ConsumeInput()
+    {
+        await foreach (var input in _input.Reader.ReadAllAsync().ConfigureAwait(false))
+        {
+            if (input.Kind == "resize") _session.Resize(input.X!.Value, input.Y!.Value);
+            else _session.WriteInput(input.Text);
+        }
+    }
+
+    public bool Input(Packet packet) => _input.Writer.TryWrite(packet);
+
+    public void Reply(TabCommand command) => _endpoint.Commands.Enqueue(Id, command.Kind, command.RequestId, command.Response);
+
+    public void Update(LiveTab tab)
+    {
+        lock (_gate)
+        {
+            if (_latest is null && tab.Saved.Harness != _tab.Saved.Harness)
+                _agent.SetRules(_rules.Find(tab.Saved.Harness) ?? _rules.Generic, tab.Saved.Harness is not null, DateTimeOffset.Now);
+            _tab = tab;
+        }
+    }
+
+    public LiveTab Describe()
+    {
+        lock (_gate) return _tab with
+        {
+            ProcessId = _session.ProcessId,
+            Status = _agent.Authority == AgentAuthority.Integration || _views.Count == 0 || _exited is not null ? _agent.State.ToString() : _tab.Status,
+        };
+    }
+
+    public void Tick()
+    {
+        lock (_gate)
+        {
+            _agent.Tick(DateTimeOffset.Now);
+            var listening = _endpoint.Commands.IsListening(Id, TimeSpan.FromSeconds(40));
+            if (listening != _listening) Broadcast(new("listening", Id, Flag: _listening = listening));
+        }
+    }
+
+    private void Signal(TerminalSignal signal)
+    {
+        switch (signal.Kind)
+        {
+            case TerminalSignalKind.Bell: _agent.OnBell(signal.At); break;
+            case TerminalSignalKind.Progress: _agent.OnProgress(signal.State, signal.Percent, signal.At); break;
+            case TerminalSignalKind.PromptMark: _agent.OnPromptMark(signal.Mark, signal.At); break;
+            case TerminalSignalKind.Notification: _agent.OnNotification(signal.Title, signal.Body ?? "", signal.At); break;
+        }
+    }
+
+    public void Report(IntegrationReport report)
+    {
+        if (!string.Equals(Id, report.TabId, StringComparison.OrdinalIgnoreCase)) return;
+        lock (_gate)
+        {
+            if (_disposed || !_agent.AcceptsReport(report.Source, report.Seq)) return;
+            var now = DateTimeOffset.Now;
+            if (report.Release)
+            {
+                if (_agent.AuthoritySource is { } owner && !owner.Equals(report.Source, StringComparison.OrdinalIgnoreCase)) return;
+                _agent.OnRelease(report.Source, now);
+                _latest = null;
+            }
+            else
+            {
+                if (report.Advisory && _agent.Authority == AgentAuthority.Integration) return;
+                if (report.Harness is { } harness && harness != _latest?.Harness)
+                    _agent.SetRules(_rules.Find(harness) ?? _rules.Generic, true, now);
+                if (report.Advisory) _agent.OnAdvisory(report.Source, report.State, report.Message, report.Summary, report.SessionId, now, report.SessionTitle, report.SessionKnown);
+                else _agent.OnReport(report.Source, report.Seq, report.State, report.Message, report.Summary, report.SessionId, now, report.SessionTitle, report.SessionKnown, report.MetadataOnly);
+                // Reconnect needs current evidence, not a replay of every historical notification.
+                var same = _latest?.Source == report.Source && _latest.SessionId == _agent.SessionId;
+                var previous = same ? _latest : null;
+                _latest = (report.MetadataOnly && previous is not null ? previous : report) with
+                {
+                    Seq = report.Seq, SessionId = _agent.SessionId, SessionTitle = _agent.SessionTitle,
+                    SessionKnown = report.SessionKnown || _agent.SessionId is not null,
+                    WorkingDirectory = report.WorkingDirectory ?? previous?.WorkingDirectory,
+                    ResumeCommand = report.ResumeCommand ?? previous?.ResumeCommand,
+                    Harness = report.Harness ?? previous?.Harness,
+                };
+            }
+            Broadcast(new("report", Id, Report: report));
+        }
+    }
+
+    public void Subscribe(Outbox view)
+    {
+        lock (_gate)
+        {
+            if (!_views.Add(view)) return;
+            foreach (var block in _journal.Replay()) view.Send(new("replay", Id, block));
+            if (_latest is not null) view.Send(new("report", Id, Report: _latest));
+            if (_listening) view.Send(new("listening", Id, Flag: true));
+            if (_started is not null) view.Send(_started);
+            if (_exited is not null) view.Send(_exited);
+        }
+    }
+
+    public void Unsubscribe(Outbox view) { lock (_gate) _views.Remove(view); }
+    private void Broadcast(Packet packet) { foreach (var view in _views) view.Send(packet); }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _views.Clear();
+        }
+        _input.Writer.TryComplete();
+        _endpoint.Dispose();
+        _session.Dispose();
+    }
+}

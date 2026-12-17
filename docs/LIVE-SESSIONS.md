@@ -49,3 +49,14 @@ use non-device, single-component subdirectories for other names and an optional
 `--host` pool for parallel host builds. Review found that a shared config root is
 not an instance identity; the host namespace uses the *base state* root and private
 test identity, before choosing the per-window path. Isolated copies exclude state.
+
+### Gate 2 — live ownership
+
+`SessionHostTests`: four Release checks passed. Actual ConPTY `cmd.exe` sessions
+kept shell variables, terminal output and PIDs across disconnection, replacement
+and a two-tab move. The checks reject a mismatched protocol and an incomplete
+attachment, and exercise input from both a candidate and a superseded client.
+Review added a bound even for single large replay bursts, Unicode block boundaries,
+and refusal to reuse any existing directory for disposable state. This gate tests
+the host on a separate pipe within the test process; WPF and process death are
+separate gates below.

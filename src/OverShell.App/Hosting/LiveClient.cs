@@ -1,0 +1,182 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using OverShell.App.Terminal;
+using OverShell.Core.Integrations;
+
+namespace OverShell.App.Hosting;
+
+/// <summary>One duplex connection per UI. Losing it releases the input lease, not the child processes.</summary>
+internal sealed class LiveClient : IDisposable
+{
+    private readonly NamedPipeClientStream _pipe;
+    private readonly Outbox _outbox;
+    private readonly ConcurrentDictionary<string, RemoteSession> _sessions = new();
+    private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _closing;
+
+    private LiveClient(NamedPipeClientStream pipe, Packet welcome)
+    {
+        Welcome = welcome;
+        _pipe = pipe;
+        _outbox = new(pipe);
+        _ = _outbox.Pump();
+    }
+
+    public Packet Welcome { get; }
+    public InstanceLaunch Launch => Welcome.Launch!;
+    public string Name => Welcome.Id!;
+    public event Action<Packet>? Received;
+
+    [DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(int pid);
+
+    public static async Task<LiveClient> Open(InstanceRoots roots, InstanceLaunch launch, bool startHost = true,
+        string? version = null, int protocol = LiveProtocol.Major)
+    {
+        var pipe = new NamedPipeClientStream(".", roots.PipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
+        try
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            try { await pipe.ConnectAsync(startHost ? 100 : 3000, deadline.Token).ConfigureAwait(false); }
+            catch (TimeoutException) when (startHost)
+            {
+                var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };
+                start.ArgumentList.Add("--session-host");
+                if (roots.Pool is not null) start.ArgumentList.Add(roots.Pool);
+                using var process = Process.Start(start) ?? throw new InvalidOperationException("Cannot start the session host");
+                await pipe.ConnectAsync(10000, deadline.Token).ConfigureAwait(false);
+            }
+            await LiveProtocol.Write(pipe, new("hello", Launch: launch, Protocol: protocol,
+                Pid: Environment.ProcessId, Version: version ?? App.InformationalVersion), deadline.Token).ConfigureAwait(false);
+            var welcome = await LiveProtocol.Read(pipe, deadline.Token).ConfigureAwait(false);
+            if (welcome.Kind == "route")
+            {
+                if (welcome.Pid is { } pid) _ = AllowSetForegroundWindow(pid);
+                await LiveProtocol.Write(pipe, new("deliver"), deadline.Token).ConfigureAwait(false);
+                welcome = await LiveProtocol.Read(pipe, deadline.Token).ConfigureAwait(false);
+            }
+            if (welcome.Error is not null) throw new InvalidOperationException(welcome.Error);
+            if (welcome.Kind is not ("welcome" or "ok" or "list") || welcome.Kind != "ok" && welcome.Protocol != LiveProtocol.Major)
+                throw new InvalidDataException("Unexpected session host response");
+            return new LiveClient(pipe, welcome);
+        }
+        catch { pipe.Dispose(); throw; }
+    }
+
+    public void Listen() => _ = Task.Run(Receive);
+
+    private async Task Receive()
+    {
+        try
+        {
+            while (true)
+            {
+                var packet = await LiveProtocol.Read(_pipe).ConfigureAwait(false);
+                if (packet.Kind == "ok") break;
+                if (packet.Id is { } id && _sessions.TryGetValue(id, out var session) && session.Accept(packet)) continue;
+                if (packet.Kind is "output" or "replay" or "started" or "exited" or "listening") continue;
+                Received?.Invoke(packet);
+            }
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or OperationCanceledException or ObjectDisposedException or JsonException)
+        {
+            if (_closing == 0) Received?.Invoke(new("lost", Error: e.Message));
+        }
+        finally { _ended.TrySetResult(); }
+    }
+
+    public bool Send(Packet packet) => _closing == 0 && _outbox.Send(packet);
+    public RemoteSession Session(string id, SessionDescriptor descriptor, bool attach)
+    {
+        var proxy = new RemoteSession(this, id, descriptor, attach);
+        if (!_sessions.TryAdd(id, proxy)) throw new InvalidOperationException("This UI already presents the terminal");
+        return proxy;
+    }
+
+    internal void Forget(string id) => _sessions.TryRemove(id, out _);
+
+    public void Finish(bool keep)
+    {
+        if (Interlocked.Exchange(ref _closing, 1) != 0) return;
+        if (_outbox.Send(new(keep ? "detach" : "end"))) _ended.Task.Wait(TimeSpan.FromSeconds(3));
+        Dispose();
+    }
+
+    public void Dispose()
+    {
+        Interlocked.Exchange(ref _closing, 1);
+        _outbox.Complete();
+        _pipe.Dispose();
+    }
+}
+
+internal sealed class RemoteSession(LiveClient client, string id, SessionDescriptor descriptor, bool attach) : ITerminalSession
+{
+    private volatile bool _started, _exited, _closed, _requested;
+    public Func<LiveTab>? Describe { get; set; }
+    public SessionDescriptor Descriptor => descriptor;
+    public bool HasStarted => _started;
+    public bool IsRunning => _started && !_exited;
+    public bool Replaying => attach && !_started && !_exited;
+    public bool Requested => _requested;
+    public int? ExitCode { get; private set; }
+    public int? ProcessId { get; private set; }
+    public string EnvironmentSource { get; private set; } = "session host";
+    public bool Listening { get; private set; }
+    public event EventHandler? Started;
+    public event EventHandler? Exited;
+    public event EventHandler<string>? OutputReceived;
+
+    public void Start(int columns, int rows)
+    {
+        if (_requested || _closed) return;
+        _requested = true;
+        if (attach) client.Send(new("attach", id));
+        else client.Send(new("create", id, X: columns, Y: rows, Descriptor: descriptor, Tab: Describe!()));
+    }
+
+    internal bool Accept(Packet packet)
+    {
+        switch (packet.Kind)
+        {
+            case "replay" or "output": OutputReceived?.Invoke(this, packet.Text!); break;
+            case "started":
+                ProcessId = packet.Pid;
+                EnvironmentSource = packet.Text ?? "session host";
+                _started = true;
+                Started?.Invoke(this, EventArgs.Empty);
+                break;
+            case "exited": ExitCode = packet.X; _exited = true; Exited?.Invoke(this, EventArgs.Empty); break;
+            case "listening": Listening = packet.Flag == true; break;
+            default: return false;
+        }
+        return true;
+    }
+
+    public void WriteInput(ReadOnlySpan<char> text)
+    {
+        if (_closed || !IsRunning) return;
+        while (text.Length > 0)
+        {
+            var length = Math.Min(text.Length, 65536);
+            if (length < text.Length && char.IsHighSurrogate(text[length - 1])) length--;
+            client.Send(new("input", id, text[..length].ToString()));
+            text = text[length..];
+        }
+    }
+
+    public void Resize(int columns, int rows)
+    {
+        if (!_closed && IsRunning) client.Send(new("resize", id, X: columns, Y: rows));
+    }
+
+    public void Reply(string kind, string? request, string text) => client.Send(new("reply", id,
+        Command: new TabCommand(0, kind, request, text, DateTimeOffset.Now)));
+
+    public void CloseInput() => _closed = true;
+    public void Dispose() { CloseInput(); client.Forget(id); }
+}
