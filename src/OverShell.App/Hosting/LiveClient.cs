@@ -15,6 +15,7 @@ internal sealed class LiveClient : IDisposable
     private readonly NamedPipeClientStream _pipe;
     private readonly Outbox _outbox;
     private readonly ConcurrentDictionary<string, RemoteSession> _sessions = new();
+    private readonly Queue<string> _replays = [];
     private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _closing;
 
@@ -77,7 +78,12 @@ internal sealed class LiveClient : IDisposable
             {
                 var packet = await LiveProtocol.Read(_pipe).ConfigureAwait(false);
                 if (packet.Kind == "ok") break;
-                if (packet.Id is { } id && _sessions.TryGetValue(id, out var session) && session.Accept(packet)) continue;
+                if (packet.Id is { } id)
+                {
+                    var accepted = _sessions.TryGetValue(id, out var session) && session.Accept(packet);
+                    if (packet.Kind is "started" or "exited" or "error") NextReplay(id);
+                    if (accepted) continue;
+                }
                 if (packet.Kind is "output" or "replay" or "started" or "exited" or "listening") continue;
                 Received?.Invoke(packet);
             }
@@ -98,6 +104,31 @@ internal sealed class LiveClient : IDisposable
     }
 
     internal void Forget(string id) => _sessions.TryRemove(id, out _);
+
+    // Read one history at a time. With dozens of long-running tabs, enqueuing every
+    // journal at once would overflow even a fast UI's bounded outbound pipe queue.
+    internal void Attach(string id)
+    {
+        lock (_replays)
+        {
+            _replays.Enqueue(id);
+            if (_replays.Count == 1) Send(new("attach", id));
+        }
+    }
+
+    private void NextReplay(string completed)
+    {
+        lock (_replays)
+        {
+            if (!_replays.TryPeek(out var first) || first != completed) return;
+            _replays.Dequeue();
+            while (_replays.TryPeek(out var next))
+            {
+                if (_sessions.ContainsKey(next)) { Send(new("attach", next)); break; }
+                _replays.Dequeue();
+            }
+        }
+    }
 
     public void Finish(bool keep)
     {
@@ -126,7 +157,8 @@ internal sealed class RemoteSession(LiveClient client, string id, SessionDescrip
     public int? ExitCode { get; private set; }
     public int? ProcessId { get; private set; }
     public string EnvironmentSource { get; private set; } = "session host";
-    public bool Listening { get; private set; }
+    private volatile bool _listening;
+    public bool Listening => _listening;
     public event EventHandler? Started;
     public event EventHandler? Exited;
     public event EventHandler<string>? OutputReceived;
@@ -135,7 +167,7 @@ internal sealed class RemoteSession(LiveClient client, string id, SessionDescrip
     {
         if (_requested || _closed) return;
         _requested = true;
-        if (attach) client.Send(new("attach", id));
+        if (attach) client.Attach(id);
         else client.Send(new("create", id, X: columns, Y: rows, Descriptor: descriptor, Tab: Describe!()));
     }
 
@@ -151,7 +183,7 @@ internal sealed class RemoteSession(LiveClient client, string id, SessionDescrip
                 Started?.Invoke(this, EventArgs.Empty);
                 break;
             case "exited": ExitCode = packet.X; _exited = true; Exited?.Invoke(this, EventArgs.Empty); break;
-            case "listening": Listening = packet.Flag == true; break;
+            case "listening": _listening = packet.Flag == true; break;
             default: return false;
         }
         return true;

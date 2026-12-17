@@ -26,6 +26,9 @@ public partial class MainWindow
     private string WindowTitle(TerminalTab tab) => $"{tab.Label} — OverShell" + (OwnsDesktop ? "" : $" [{_live.Name} · {App.DisplayVersion}]");
     private bool Reconnecting => _live.Launch.CloneLayout is null && _live.Welcome.Tabs is { Length: > 0 };
 
+    private string ApplyRestart() => ApplicationRestart.Apply(_settings.Session.RestartWithWindows && !_live.Launch.Temporary,
+        (_live.Name == InstanceLaunch.Main ? "" : $" --instance {_live.Name}") + (_live.Launch.Pool is { } pool ? $" --host {pool}" : ""));
+
     private void InitializeInstances()
     {
         _live.Received += packet => Dispatcher.BeginInvoke(() => ReceiveLive(packet));
@@ -68,7 +71,7 @@ public partial class MainWindow
         var state = layout.ComparableJson() + Jsonc.Serialize(tabs);
         if (_lastLiveState == state) return;
         _lastLiveState = state;
-        _live.Send(new("publish", Tabs: tabs, Layout: layout, Id: ActiveTab?.Id));
+        _live.Send(new("publish", Tabs: tabs, Layout: layout, Id: (FocusedTab() ?? ActiveTab)?.Id));
     }
 
     private void TickLive()
@@ -93,12 +96,13 @@ public partial class MainWindow
         if (_live.Launch.CloneLayout is not null)
         {
             // Templates may themselves launch agents. Always use a plain, non-profile shell.
-            if (_catalog.DefaultProfile is not { } shell) return null;
+            if (_catalog.DefaultProfile is not { } shell) throw new InvalidOperationException("No profile available for the layout copy");
             foreach (var info in tabs)
             {
                 var saved = info.Saved;
                 var profile = shell with { CommandLine = "powershell.exe -NoLogo -NoProfile", StartingDirectory = Directory.Exists(saved.WorkingDirectory) ? saved.WorkingDirectory : null };
-                AddTab(profile, false, userLabel: saved.Label ?? saved.SessionTitle ?? saved.TerminalTitle, initialize: t => t.Group = saved.Group);
+                var copy = AddTab(profile, false, userLabel: saved.Label ?? saved.SessionTitle ?? saved.TerminalTitle, initialize: t => t.Group = saved.Group);
+                if (saved.Detached) _pendingDetach.Add((copy, saved.Window));
             }
         }
         else
@@ -109,12 +113,10 @@ public partial class MainWindow
                 if (_handoff is not null) _staged.Add(tab);
                 if (info.Saved.Detached) _pendingDetach.Add((tab, info.Saved.Window));
             }
-            if (_live.Welcome.Layout is { } layout)
-            {
-                foreach (var entry in layout.LayoutOverrides) _layoutOverrides[entry.Key] = entry.Value;
-            }
         }
-        ActiveTab = Tabs.FirstOrDefault(t => t.Id == _live.Welcome.Text) ?? Tabs[0];
+        if (_live.Welcome.Layout is { } layout)
+            foreach (var entry in layout.LayoutOverrides) _layoutOverrides[entry.Key] = entry.Value;
+        ActiveTab = Tabs[Math.Max(0, Array.FindIndex(tabs, t => t.Id == _live.Welcome.Text))];
         return _live.Welcome.Layout?.View ?? _settings.View;
     }
 
@@ -286,8 +288,9 @@ public partial class MainWindow
         }
         else if (move)
         {
-            if (action == LaunchAction.MoveTab || await _shell.Ui.AskAsync($"Move {Selection(action, tab).Length} live tabs to {instance.Name}?", ["Cancel", "Move tabs"]) == 1)
-                MoveTo(action, instance.Name, tab);
+            var selected = Selection(action, tab);
+            if (action == LaunchAction.MoveTab || await _shell.Ui.AskAsync($"Move {selected.Length} live tabs to {instance.Name}?", ["Cancel", "Move tabs"]) == 1)
+                MoveTo(instance.Name, selected);
         }
         else if (instance.Name == _live.Name) BringToFront();
         else StartWindow("--instance", instance.Name);
@@ -303,10 +306,11 @@ public partial class MainWindow
         return project is null ? [] : DisplayOrder.Where(t => project.Equals(Root(t), StringComparison.OrdinalIgnoreCase)).Select(t => t.Id).ToArray();
     }
 
-    private void MoveTo(LaunchAction action, string destination, TerminalTab? tab)
+    private void MoveTo(LaunchAction action, string destination, TerminalTab? tab) => MoveTo(destination, Selection(action, tab));
+
+    private void MoveTo(string destination, string[] ids)
     {
-        var ids = Selection(action, tab);
-        if (ids.Length == 0) { ShowStatusMessage("The selected tab is no longer available"); return; }
+        if (ids.Length == 0 || ids.Any(id => !_tabsById.ContainsKey(id))) { ShowStatusMessage("The selected tab is no longer available"); return; }
         PublishLive();
         _live.Send(new("move", destination, Ids: ids));
     }

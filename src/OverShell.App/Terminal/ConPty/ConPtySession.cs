@@ -394,6 +394,11 @@ public sealed unsafe class ConPtySession : ITerminalSession
 
             EnvironmentSource = $"registry ({regenerated.Count} variables)";
         }
+        else if (Descriptor.InheritedEnvironment is { } inherited)
+        {
+            foreach (var (key, value) in inherited) variables[key] = value;
+            EnvironmentSource = "inherited (compatibility.reloadEnvironmentVariables is off)";
+        }
         else
         {
             foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())

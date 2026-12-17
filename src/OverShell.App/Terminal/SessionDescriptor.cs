@@ -37,6 +37,10 @@ public sealed record SessionDescriptor
     /// </summary>
     public bool ReloadEnvironment { get; init; } = true;
 
+    /// <summary>When environment regeneration is off, inherit from the launching window,
+    /// not from whichever application happened to start the shared host first.</summary>
+    public IReadOnlyDictionary<string, string>? InheritedEnvironment { get; init; }
+
     /// <summary>VT text the surface paints before the child's first output - a restored tab's previous screen (§12.14). Null for none.</summary>
     public string? Preamble { get; init; }
 

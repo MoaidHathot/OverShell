@@ -98,8 +98,15 @@ internal sealed record InstanceRoots(string BaseState, string? Pool)
         return "overshell-live-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(scope)))[..32];
     }
 
-    public string PipeName => Pipe($"{Environment.UserDomainName}\\{Environment.UserName}", System.Diagnostics.Process.GetCurrentProcess().SessionId,
-        Environment.GetEnvironmentVariable("OVERSHELL_SELFTEST_INSTANCE"));
+    public string PipeName
+    {
+        get
+        {
+            using var process = System.Diagnostics.Process.GetCurrentProcess();
+            return Pipe($"{Environment.UserDomainName}\\{Environment.UserName}", process.SessionId,
+                Environment.GetEnvironmentVariable("OVERSHELL_SELFTEST_INSTANCE"));
+        }
+    }
 
     // Seed only editable data files. No history, live endpoint, macros from a saved workspace or links to another root.
     public string Configuration(string name, string shared, bool isolate)

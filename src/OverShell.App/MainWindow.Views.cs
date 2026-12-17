@@ -676,7 +676,7 @@ public partial class MainWindow
                 _gitStatus = null;
             }
 
-            _trace.Write($"session: restart with Windows - {ApplicationRestart.Apply(_settings.Session.RestartWithWindows)}");
+            _trace.Write($"session: restart with Windows - {ApplyRestart()}");
 
             if (TakeSettingChangeNote() is { } changed)
             {

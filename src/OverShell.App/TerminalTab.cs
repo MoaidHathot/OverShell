@@ -69,7 +69,8 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
 
         // A plain PowerShell launch takes the shell integration along (12.15); the detector
         // keeps looking at the profile's own command line, not at what was added to it.
-        ShellIntegration = oneShot ? new ShellLaunchPlan(commandLine, false, "explicit process launch") : agents.Detection.InjectShellIntegration
+        ShellIntegration = live is not null ? new ShellLaunchPlan(commandLine, false, "reconnected to a running terminal")
+            : oneShot ? new ShellLaunchPlan(commandLine, false, "explicit process launch") : agents.Detection.InjectShellIntegration
             ? InjectedScript.Value is { } script
                 ? ShellLaunch.Inject(commandLine, script)
                 : new ShellLaunchPlan(commandLine, false, "the integration script could not be written")
@@ -81,6 +82,10 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
             WorkingDirectory = startingDirectory,
             ProfileId = profile.Id,
             ReloadEnvironment = agents.Compatibility.ReloadEnvironmentVariables,
+            InheritedEnvironment = !agents.Compatibility.ReloadEnvironmentVariables && live is null
+                ? Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>()
+                    .ToDictionary(e => (string)e.Key, e => e.Value?.ToString() ?? "", StringComparer.OrdinalIgnoreCase)
+                : null,
             Preamble = preamble,
         };
 

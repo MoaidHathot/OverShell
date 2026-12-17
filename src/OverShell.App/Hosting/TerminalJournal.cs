@@ -1,15 +1,39 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace OverShell.App.Hosting;
 
 /// <summary>In-memory VT history, in stream order. The session lock also serializes replay/live cutover.</summary>
-internal sealed class TerminalJournal(int capacity = 4 * 1024 * 1024)
+internal sealed partial class TerminalJournal(int capacity = 4 * 1024 * 1024)
 {
     private const int Block = 16384;
     private readonly Queue<string> _blocks = new();
     private readonly StringBuilder _tail = new();
     private int _length;
     private bool _trimmed;
+    private readonly Dictionary<int, char> _modes = new();
+    private string _carry = "";
+
+    [GeneratedRegex("\u001b(?:c|\\[\\?([0-9;]{1,96})([hl]))", RegexOptions.NonBacktracking)]
+    private static partial Regex ModeChanges { get; }
+
+    private void Retire(string block)
+    {
+        // Long-lived TUIs turn on alternate screen, paste, focus or mouse reporting
+        // only once. Remember the modes at the retained boundary, not at the live end.
+        var text = _carry + block;
+        foreach (Match match in ModeChanges.Matches(text))
+        {
+            if (match.Index + match.Length <= _carry.Length) continue;
+            if (match.Value == "\u001bc") { _modes.Clear(); continue; }
+            foreach (var parameter in match.Groups[1].Value.Split(';'))
+                if (int.TryParse(parameter, out var mode) && mode is 1 or 6 or 7 or 12 or 25 or 47 or 1000 or 1002 or 1003 or 1004 or 1006 or 1047 or 1049 or 2004)
+                    _modes[mode] = match.Groups[2].Value[0];
+        }
+        _carry = text[^Math.Min(104, text.Length)..];
+        _length -= block.Length;
+        _trimmed = true;
+    }
 
     public void Append(string text)
     {
@@ -30,13 +54,13 @@ internal sealed class TerminalJournal(int capacity = 4 * 1024 * 1024)
         }
         while (_length > capacity && _blocks.Count > 1)
         {
-            _length -= _blocks.Dequeue().Length;
-            _trimmed = true;
+            Retire(_blocks.Dequeue());
         }
     }
 
     public IEnumerable<string> Replay()
     {
+        if (_modes.Count > 0) yield return string.Concat(_modes.Select(p => $"\u001b[?{p.Key}{p.Value}"));
         var first = true;
         foreach (var block in _blocks)
         {

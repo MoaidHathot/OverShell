@@ -86,3 +86,18 @@ hand over its handles. An additional 132 application checks (profiles, labels,
 quick navigation, aliases) and 665 .NET tests passed. Review kept foreground
 grant and routing separate from target selection, and project identity uses the
 repository path or directory rather than possibly duplicated project names.
+
+### Gate 5 — lifecycle review
+
+Review found that sending all journals at once could fill a shared UI queue.
+Reattachment now streams them serially, with timeout progress per tab. Eviction
+retains important private modes including alternate screen and paste. Inherited
+environments come from the launching UI. A disconnected host continues observing
+processes, stream signals and integration reports. The close question offers a
+non-destructive disconnect first. The old unconditional handoff server was removed;
+the incoming host probes its legacy name before allocating `main`.
+
+The Release .NET suite passed 666 tests. Live run `live-3e84cb550a064d74af727294f98ac245`
+passed all 29 checks. The private-desktop resilience, two-process sign-out, environment
+and triage runs passed. The sign-out harness stops its own host as well as its UI to
+exercise actual cold recovery rather than accidentally testing live reconnect.

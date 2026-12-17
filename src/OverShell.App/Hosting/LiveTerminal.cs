@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using OverShell.App.Agents;
 using OverShell.App.Terminal;
 using OverShell.App.Terminal.ConPty;
 using OverShell.Core.Agents;
@@ -21,6 +22,9 @@ internal sealed class LiveTerminal : IDisposable
     private IntegrationReport? _latest;
     private bool _listening;
     private bool _disposed;
+    private int _absentProbes;
+    private bool _probing;
+    private long _nextProbe;
     private Packet? _started, _exited;
     private LiveTab _tab;
 
@@ -115,7 +119,36 @@ internal sealed class LiveTerminal : IDisposable
             _agent.Tick(DateTimeOffset.Now);
             var listening = _endpoint.Commands.IsListening(Id, TimeSpan.FromSeconds(40));
             if (listening != _listening) Broadcast(new("listening", Id, Flag: _listening = listening));
+            if (_views.Count == 0 && !_probing && Environment.TickCount64 >= _nextProbe && _session.IsRunning && _session.ProcessId is { } pid)
+            {
+                _nextProbe = Environment.TickCount64 + 2500;
+                _probing = true;
+                _ = Task.Run(() => ProbeWhileDetached(pid));
+            }
         }
+    }
+
+    private void ProbeWhileDetached(int pid)
+    {
+        try
+        {
+            var images = ProcessTree.Descendants(pid);
+            var processRule = images.Select(_rules.DetectFromProcess).FirstOrDefault(id => id is not null)
+                ?? _rules.DetectFromCommandline(_session.Descriptor.CommandLine);
+            lock (_gate)
+            {
+                if (_disposed || _views.Count != 0 || !_session.IsRunning) return;
+                if (_latest is { } latest && _rules.Find(latest.Harness) is { Detect.Process.Length: > 0 } rule &&
+                    latest.Harness != processRule && !images.Intersect(rule.Detect.Process, StringComparer.OrdinalIgnoreCase).Any())
+                {
+                    if (++_absentProbes >= 2) Report(latest with { Seq = null, Release = true, State = AgentState.Exited });
+                }
+                else _absentProbes = 0;
+                if (_latest is null && processRule != (_agent.IsAgent ? _agent.Rules.Id : null))
+                    _agent.SetRules(_rules.Find(processRule) ?? _rules.Generic, processRule is not null, DateTimeOffset.Now);
+            }
+        }
+        finally { lock (_gate) _probing = false; }
     }
 
     private void Signal(TerminalSignal signal)
@@ -135,6 +168,7 @@ internal sealed class LiveTerminal : IDisposable
         lock (_gate)
         {
             if (_disposed || !_agent.AcceptsReport(report.Source, report.Seq)) return;
+            _absentProbes = 0;
             var now = DateTimeOffset.Now;
             if (report.Release)
             {

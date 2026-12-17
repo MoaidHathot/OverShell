@@ -10,7 +10,7 @@ namespace OverShell.App.Hosting;
 
 /// <summary>One local host per user/session/state pool. Only the control plane takes _gate;
 /// terminal reads, writes, integration reports and pipe writes have independent queues.</summary>
-internal sealed class SessionHost(InstanceRoots roots, bool legacyMain = false) : IDisposable
+internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false) : IDisposable
 {
     private sealed class Peer(Outbox output)
     {
@@ -48,7 +48,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool legacyMain = false) 
         public Peer Candidate { get; } = candidate;
         public LiveTerminal[] Terminals { get; } = terminals;
         public string Ticket { get; } = Guid.NewGuid().ToString("N");
-        public long Deadline { get; } = Environment.TickCount64 + 45000;
+        public long Deadline { get; set; } = Environment.TickCount64 + 45000;
         public HashSet<LiveTerminal> Attached { get; } = [];
         public bool Replacement => From == To;
     }
@@ -62,13 +62,13 @@ internal sealed class SessionHost(InstanceRoots roots, bool legacyMain = false) 
     private long _lastUse = Environment.TickCount64;
     private bool _used;
 
-    public static int Run(InstanceRoots roots, bool legacyMain)
+    public static int Run(InstanceRoots roots)
     {
         using var singleton = new Mutex(true, @"Local\" + roots.PipeName, out var created);
         if (!created) return 0;
         try
         {
-            using var host = new SessionHost(roots, legacyMain);
+            using var host = new SessionHost(roots, roots.Pool is null);
             Task.Run(host.RunAsync).GetAwaiter().GetResult();
             return 0;
         }
@@ -160,6 +160,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool legacyMain = false) 
         if (launch.Temporary && (launch.Name is not null || !launch.Isolated || launch.Action != LaunchAction.Start))
             throw new ArgumentException("Temporary instances are always newly allocated");
         if (launch.Action == LaunchAction.List) { peer.Send(List()); return false; }
+        var legacyMain = probeLegacy && !_instances.ContainsKey(InstanceLaunch.Main) && SingleInstance.LegacyRunning;
         var name = launch.Resolve(Recent.Select(s => s.Name).ToArray(), legacyMain || _instances.ContainsKey(InstanceLaunch.Main));
         if (launch.Links?.FirstOrDefault() is { } link && ProtocolRequest.Parse(link) is
             { Action: ProtocolAction.Focus or ProtocolAction.Float or ProtocolAction.Reply, Target: { } id })
@@ -179,9 +180,13 @@ internal sealed class SessionHost(InstanceRoots roots, bool legacyMain = false) 
         }
         if (launch.Action == LaunchAction.Disconnect || (space is null && launch.Action == LaunchAction.Upgrade))
             throw new InvalidOperationException("No matching live instance");
-        LiveTab[]? clone = null;
+        Workspace? clone = null;
         if (launch.CloneLayout is { } source)
-            clone = _instances.TryGetValue(source, out var from) ? from.Tabs : throw new InvalidOperationException("No such layout source");
+        {
+            if (!_instances.TryGetValue(source, out clone) || clone.Terminals.Count == 0) throw new InvalidOperationException("No such layout source");
+            if (name == InstanceLaunch.Main || File.Exists(Path.Combine(roots.For(name), "session.json")))
+                throw new InvalidOperationException("Clone into a new name or use --temporary to protect the saved session");
+        }
         if (space is null)
         {
             var path = roots.For(name);
@@ -205,9 +210,9 @@ internal sealed class SessionHost(InstanceRoots roots, bool legacyMain = false) 
             space.Owner = peer;
             space.Focus = ++_clock;
         }
-        peer.Send(new("welcome", name, space.ActiveId, Version: App.InformationalVersion, Pid: Environment.ProcessId, Protocol: LiveProtocol.Major,
+        peer.Send(new("welcome", name, clone?.ActiveId ?? space.ActiveId, Version: App.InformationalVersion, Pid: Environment.ProcessId, Protocol: LiveProtocol.Major,
             Launch: launch with { Name = name, Isolated = space.Isolated, Temporary = space.Temporary },
-            Tabs: clone ?? space.Tabs, Layout: space.Layout, Ticket: space.Transfer?.Ticket));
+            Tabs: clone?.Tabs ?? space.Tabs, Layout: clone?.Layout ?? space.Layout, Ticket: space.Transfer?.Ticket));
         return true;
     }
 
@@ -227,7 +232,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool legacyMain = false) 
         if (packet.Kind == "attach")
         {
             var staged = candidate ? transfer!.Terminals.FirstOrDefault(t => t.Id == packet.Id) : null;
-            if (staged is not null) transfer!.Attached.Add(staged);
+            if (staged is not null && transfer!.Attached.Add(staged)) transfer.Deadline = Environment.TickCount64 + 45000;
             var attach = staged ?? (owner ? terminal : null);
             if (attach is null) peer.Send(new("error", packet.Id, Error: "No longer available"));
             else attach.Subscribe(peer.Output);

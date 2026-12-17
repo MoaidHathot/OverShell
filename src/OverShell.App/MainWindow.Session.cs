@@ -1,5 +1,4 @@
 using System.IO;
-using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
@@ -129,7 +128,7 @@ public partial class MainWindow
             ApplyPlacement(this, _previousSession?.Window, "main window");
         }
 
-        _trace.Write($"session: restart with Windows - {ApplicationRestart.Apply(_settings.Session.RestartWithWindows)}");
+        _trace.Write($"session: restart with Windows - {ApplyRestart()}");
 
         Loaded += (_, _) =>
         {
@@ -189,6 +188,7 @@ public partial class MainWindow
     /// <summary>The status-bar note about how the previous run ended, when that is worth a word.</summary>
     private void AnnounceRestore()
     {
+        if (Reconnecting) return;
         if (_restoreHeld)
         {
             ShowStatusMessage("OverShell closed unexpectedly twice right after starting; the session was not restored - Session history brings it back");
@@ -796,10 +796,10 @@ public partial class MainWindow
         [
             new PaletteItem
             {
-                Title = $"Close anyway - {what}",
-                Detail = "They resume at the next start: " + string.Join(", ", busy.Select(t => t.Label)),
-                Glyph = "\uE8BB",
-                Invoke = CloseWithoutAsking,
+                Title = $"Disconnect and keep running - {what}",
+                Detail = $"Leave the processes running. Reconnect with --instance {_live.Name}",
+                Glyph = "\uE8A7",
+                Invoke = Disconnect,
             },
             new PaletteItem
             {
@@ -807,6 +807,13 @@ public partial class MainWindow
                 Detail = "Esc does the same",
                 Glyph = "\uE72E",
                 Invoke = () => { },
+            },
+            new PaletteItem
+            {
+                Title = $"Close anyway - {what}",
+                Detail = "End the running terminals: " + string.Join(", ", busy.Select(t => t.Label)),
+                Glyph = "\uE8BB",
+                Invoke = CloseWithoutAsking,
             },
         ]);
         _palette.Closed += (_, _) => { _palette = null; ActiveTab?.Surface.Focus(); };
@@ -1345,11 +1352,9 @@ public partial class MainWindow
 }
 
 /// <summary>
-/// One OverShell per user: the first instance listens on a named pipe; a later one hands
-/// its arguments over and exits, so a toast click (<c>overshell://focus/…</c>) reaches
-/// the window that owns the tab instead of opening a second window.
+/// Detect a pre-host release so a side-by-side start doesn't restore or write its main session.
 /// </summary>
-internal sealed class SingleInstance : IDisposable
+internal static class SingleInstance
 {
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool WaitNamedPipe(string name, uint timeout);
@@ -1359,21 +1364,11 @@ internal sealed class SingleInstance : IDisposable
     {
         get
         {
-            using var legacy = new SingleInstance();
-            return WaitNamedPipe(@"\\.\pipe\" + legacy._pipeName, 1) || Marshal.GetLastWin32Error() is 121 or 231;
+            using var process = System.Diagnostics.Process.GetCurrentProcess();
+            var name = PipeNameFor($"{Environment.UserDomainName}\\{Environment.UserName}", process.SessionId,
+                Environment.GetEnvironmentVariable("OVERSHELL_SELFTEST_INSTANCE"));
+            return WaitNamedPipe(@"\\.\pipe\" + name, 1) || Marshal.GetLastWin32Error() is 121 or 231;
         }
-    }
-
-    private readonly string _pipeName;
-    private readonly CancellationTokenSource _stop = new();
-    private Task? _loop;
-
-    public SingleInstance()
-    {
-        // Per user, per session: two users on one machine, or an RDP session, each get their own.
-        _pipeName = PipeNameFor($"{Environment.UserDomainName}\\{Environment.UserName}",
-            System.Diagnostics.Process.GetCurrentProcess().SessionId,
-            Environment.GetEnvironmentVariable("OVERSHELL_SELFTEST_INSTANCE"));
     }
 
     internal static string PipeNameFor(string user, int session, string? testInstance)
@@ -1385,102 +1380,6 @@ internal sealed class SingleInstance : IDisposable
         return string.IsNullOrEmpty(testInstance) ? name : name + "-test-" + Hash(testInstance);
     }
 
-    /// <summary>Raised on a background thread with the handed-over arguments.</summary>
-    public event Action<IReadOnlyList<string>>? ArgumentsReceived;
-
-    public event Action<string>? Trace;
-
-    /// <summary>
-    /// Tries to hand <paramref name="args"/> to a running instance. True when one answered
-    /// (this process should exit); false when we are the first and should run.
-    /// </summary>
-    public bool TryHandOver(IReadOnlyList<string> args)
-    {
-        try
-        {
-            using var client = new NamedPipeClientStream(".", _pipeName, PipeDirection.InOut);
-            client.Connect(400);
-
-            using var reader = new StreamReader(client, Encoding.UTF8, false, 1024, leaveOpen: true);
-            using var writer = new StreamWriter(client, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
-
-            // The server says who it is, so this process can let it come to the foreground.
-            var greeting = reader.ReadLine();
-            if (int.TryParse(greeting, out var pid))
-            {
-                _ = AllowSetForegroundWindow(pid);
-            }
-
-            writer.WriteLine(Jsonc.Serialize(args.ToArray()).ReplaceLineEndings(" "));
-            _ = reader.ReadLine(); // acknowledgement; the wait keeps the message from being cut off
-            return true;
-        }
-        catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
-    }
-
-    public void Start()
-    {
-        _loop = Task.Run(LoopAsync);
-    }
-
-    private async Task LoopAsync()
-    {
-        while (!_stop.IsCancellationRequested)
-        {
-            NamedPipeServerStream server;
-            try
-            {
-                server = new NamedPipeServerStream(_pipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-                await server.WaitForConnectionAsync(_stop.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (IOException e)
-            {
-                Trace?.Invoke($"single-instance pipe: {e.Message}");
-                await Task.Delay(500).ConfigureAwait(false);
-                continue;
-            }
-
-            try
-            {
-                using var reader = new StreamReader(server, Encoding.UTF8, false, 1024, leaveOpen: true);
-                using var writer = new StreamWriter(server, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
-                await writer.WriteLineAsync(Environment.ProcessId.ToString()).ConfigureAwait(false);
-
-                var line = await reader.ReadLineAsync(_stop.Token).ConfigureAwait(false);
-                if (line is not null && Jsonc.To<string[]>(Jsonc.Parse(line, out _), out _) is { } args)
-                {
-                    ArgumentsReceived?.Invoke(args);
-                }
-
-                await writer.WriteLineAsync("ok").ConfigureAwait(false);
-            }
-            catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException)
-            {
-                // The client went away; the next connection gets a fresh server.
-            }
-            finally
-            {
-                server.Dispose();
-            }
-        }
-    }
-
-    public void Dispose()
-    {
-        _stop.Cancel();
-        _stop.Dispose();
-    }
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool AllowSetForegroundWindow(int processId);
 }
 
 /// <summary>

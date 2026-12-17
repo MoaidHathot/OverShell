@@ -3871,8 +3871,10 @@ internal static partial class HerdSelfTest
         var items = picker?.FindName("List") is System.Windows.Controls.ListBox list ? list.Items.Cast<Chrome.PaletteItem>().ToList() : [];
         Log($"  close with {window.Tabs.Count(t => t.IsAgent && t.State == AgentState.Working)} working: window alive={window.IsLoaded} picker={picker?.IsVisible} items=[{string.Join(" | ", items.Select(i => i.Title))}]");
         Check(window.IsLoaded, "Close() with a working agent did not close the window");
-        Check(picker is { IsVisible: true } && items.Count == 2 && items[0].Title.StartsWith("Close anyway - 1 agent working", StringComparison.Ordinal), "a question with 'Close anyway - 1 agent working' and 'Keep OverShell open' is on screen");
-        if (picker is not null && items.Count == 2)
+        Check(picker is { IsVisible: true } && items.Count == 3 && items[0].Title.StartsWith("Disconnect and keep running", StringComparison.Ordinal) &&
+            items[1].Title == "Keep OverShell open" && items[2].Title.StartsWith("Close anyway - 1 agent working", StringComparison.Ordinal),
+            "the close question offers disconnect, keep open and explicit termination");
+        if (picker is not null && items.Count == 3)
         {
             if (picker.Content is System.Windows.FrameworkElement root)
             {
@@ -3888,11 +3890,11 @@ internal static partial class HerdSelfTest
             window.Close();
             await Task.Delay(700);
             var again = window.Palette?.FindName("List") is System.Windows.Controls.ListBox list2 ? list2.Items.Cast<Chrome.PaletteItem>().ToList() : [];
-            Check(again.Count == 2, "asking again shows the question again");
-            Log($"=== selftest (resilience) result: {(pass && again.Count == 2 ? "ALL PASS" : "FAILED")} (closing through 'Close anyway') ===");
-            if (again.Count == 2)
+            Check(again.Count == 3, "asking again shows the question again");
+            Log($"=== selftest (resilience) result: {(pass && again.Count == 3 ? "ALL PASS" : "FAILED")} (closing through 'Close anyway') ===");
+            if (again.Count == 3)
             {
-                again[0].Invoke();
+                again[2].Invoke();
             }
 
             return;

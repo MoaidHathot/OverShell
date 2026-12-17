@@ -48,7 +48,7 @@ public partial class App : Application
         {
             case "--session-host":
                 var pool = e.Args.Length == 2 ? InstanceLaunch.CheckedName(e.Args[1]) : null;
-                Shutdown(SessionHost.Run(new InstanceRoots(Core.AppPaths.StateRoot, pool), pool is null && SingleInstance.LegacyRunning));
+                Shutdown(SessionHost.Run(new InstanceRoots(Core.AppPaths.StateRoot, pool)));
                 return;
             case "integrations":
                 Shutdown(RunIntegrationsCli(e.Args.Skip(1).ToArray()));

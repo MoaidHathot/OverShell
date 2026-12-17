@@ -21,12 +21,12 @@ internal static class ApplicationRestart
     private const int RestartNoPatch = 4;
 
     /// <summary>Registers or unregisters to match <paramref name="enabled"/>. Returns what happened, for the trace.</summary>
-    public static string Apply(bool enabled)
+    public static string Apply(bool enabled, string instanceArgs = "")
     {
         var registered = Registered();
         if (enabled && registered is null)
         {
-            var hr = RegisterApplicationRestart(Marker, RestartNoCrash | RestartNoHang | RestartNoPatch);
+            var hr = RegisterApplicationRestart(Marker + instanceArgs, RestartNoCrash | RestartNoHang | RestartNoPatch);
             return hr == 0 ? $"registered ({Registered() ?? "?"})" : $"RegisterApplicationRestart failed: 0x{hr:X8}";
         }
 

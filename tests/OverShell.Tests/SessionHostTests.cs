@@ -102,6 +102,19 @@ public sealed class SessionHostTests : IAsyncLifetime
     }
 
     [Fact]
+    public void Active_input_and_screen_modes_survive_scrollback_eviction()
+    {
+        var journal = new TerminalJournal(128);
+        journal.Append(new string('x', 30) + "\u001b[?1049h\u001b[?2004;1004h\u001b[?1004l");
+        journal.Append(new string('a', 600) + "current screen");
+        var text = string.Concat(journal.Replay());
+        Assert.Contains("\u001b[?1049h", text);
+        Assert.Contains("\u001b[?2004h", text);
+        Assert.DoesNotContain("\u001b[?1004h", text);
+        Assert.EndsWith("current screen", text);
+    }
+
+    [Fact]
     public async Task A_real_shell_keeps_its_pid_state_and_scrollback_when_no_UI_is_connected()
     {
         using var ui = await Open("main");
@@ -133,6 +146,14 @@ public sealed class SessionHostTests : IAsyncLifetime
             await Wait(failed, "aborted");
             await Wait(owner, "error");
         }
+        using (var crashed = await Open("main", true))
+        {
+            var standby = await Start(crashed, "shell", true);
+            Assert.Equal(a.Session.ProcessId, standby.Session.ProcessId);
+        }
+        await Wait(owner, "error");
+        a.Session.WriteInput("echo after-candidate-crash\r");
+        await a.Until("after-candidate-crash");
         var candidate = await Open("main", true);
         var b = await Start(candidate, "shell", true);
         b.Session.WriteInput("echo wrong-owner\r");
