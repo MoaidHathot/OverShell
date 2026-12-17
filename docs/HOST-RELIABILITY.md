@@ -58,3 +58,12 @@ goal (preserving ongoing work), test the affected behavior and update this recor
 disconnect; explicit tab close, sign-out and temporary lifetime retain their own
 semantics. The ordinary live fixture now opts into termination for cleanup. The
 resilience fixture continues exercising the busy-agent question.
+
+### 2. Recovery
+
+33 targeted tests passed including an actual ConPTY attach with the same PID,
+rejection of a stale generation, telemetry, and checkpoint/clean-close precedence.
+Host snapshots use their own file, rotate a backup and respect scratch retention.
+There is no implicit cold start on a lost transport. Listing and strict attach
+no longer start an empty host. A connection outage and a dead host are distinct:
+only the original live generation qualifies for automatic renderer replacement.

@@ -91,6 +91,8 @@ public partial class MainWindow
 
         string? error = null;
         _previousSession = Reconnecting ? _live.Welcome.Layout : SessionSnapshot.Load(AppPaths.SessionFile, out error);
+        if (!Reconnecting && !_live.Launch.Temporary && _live.Launch.CloneLayout is null)
+            _previousSession = HostCheckpoint.Latest(AppPaths.StateRoot, _previousSession);
         if (error is not null)
         {
             _trace.Write($"session: {error}");
@@ -209,7 +211,7 @@ public partial class MainWindow
         var count = $"{Tabs.Count} tab{(Tabs.Count == 1 ? string.Empty : "s")}";
         if (saved.Interrupted)
         {
-            ShowStatusMessage($"Restored {count} from an interrupted session (saved {saved.SavedAt.ToLocalTime():HH:mm})");
+            ShowStatusMessage($"Restored {count} from an interrupted session (saved {saved.SavedAt.ToLocalTime():HH:mm}) · new processes");
         }
         else if (saved.CloseReason == SessionCloseReason.SessionEnding)
         {

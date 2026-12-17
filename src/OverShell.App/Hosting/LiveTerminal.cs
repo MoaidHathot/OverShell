@@ -4,6 +4,7 @@ using OverShell.App.Terminal;
 using OverShell.App.Terminal.ConPty;
 using OverShell.Core.Agents;
 using OverShell.Core.Integrations;
+using OverShell.Core.Settings;
 
 namespace OverShell.App.Hosting;
 
@@ -27,6 +28,10 @@ internal sealed class LiveTerminal : IDisposable
     private long _nextProbe;
     private Packet? _started, _exited;
     private LiveTab _tab;
+    private bool _released;
+    public long JournalBytes => _journal.Bytes;
+    private int _changed = 1;
+    public bool TakeChange() => Interlocked.Exchange(ref _changed, 0) != 0;
 
     public LiveTerminal(LiveTab tab, SessionDescriptor descriptor, AgentRules rules)
     {
@@ -65,6 +70,7 @@ internal sealed class LiveTerminal : IDisposable
             {
                 _agent.OnExit(_session.ExitCode, DateTimeOffset.Now);
                 Broadcast(_exited = new("exited", Id, X: _session.ExitCode));
+                Interlocked.Exchange(ref _changed, 1);
             }
         };
     }
@@ -110,6 +116,23 @@ internal sealed class LiveTerminal : IDisposable
             ProcessId = _session.ProcessId,
             Status = _agent.Authority == AgentAuthority.Integration || _views.Count == 0 || _exited is not null ? _agent.State.ToString() : _tab.Status,
         };
+    }
+
+    public SavedTab? Checkpoint()
+    {
+        lock (_gate)
+        {
+            var saved = _tab.Saved;
+            if (SessionSavePolicy.For(new(saved.Lifetime?.Restore ?? true, _started is not null, Running, _tab.OneShot, _session.ExitCode, null), false) == TabSave.Skip) return null;
+            if (_latest is not { } report) return _released ? saved with { AgentRunning = false, ResumeCommand = null } : saved;
+            return saved with
+            {
+                AgentRunning = !_tab.OneShot, Harness = report.Harness ?? saved.Harness,
+                WorkingDirectory = report.WorkingDirectory ?? saved.WorkingDirectory,
+                SessionId = report.SessionId, SessionTitle = report.SessionTitle,
+                ResumeCommand = report.ResumeCommand ?? (saved.SessionId == report.SessionId ? saved.ResumeCommand : null),
+            };
+        }
     }
 
     public void Tick()
@@ -175,6 +198,7 @@ internal sealed class LiveTerminal : IDisposable
                 if (_agent.AuthoritySource is { } owner && !owner.Equals(report.Source, StringComparison.OrdinalIgnoreCase)) return;
                 _agent.OnRelease(report.Source, now);
                 _latest = null;
+                _released = true;
             }
             else
             {
@@ -196,6 +220,7 @@ internal sealed class LiveTerminal : IDisposable
                 };
             }
             Broadcast(new("report", Id, Report: report));
+            Interlocked.Exchange(ref _changed, 1);
         }
     }
 

@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using System.Threading.Channels;
 using OverShell.App.Terminal;
 using OverShell.Config;
+using OverShell.Core.Extensibility;
 using OverShell.Core.Integrations;
 using OverShell.Core.Settings;
 
@@ -50,19 +51,21 @@ internal sealed record LiveTab(SavedTab Saved, TerminalProfile Profile, ColorSch
     [JsonIgnore] public string Id => Saved.Id ?? throw new InvalidDataException("Missing live terminal ID");
 }
 
-internal sealed record InstanceInfo(string Name, string? Version, int? UiPid, LiveTab[] Tabs, bool Isolated, bool Temporary);
+internal sealed record InstanceInfo(string Name, string? Version, int? UiPid, LiveTab[] Tabs, bool Isolated, bool Temporary, string? Generation = null);
 
 internal sealed record Packet(string Kind, string? Id = null, string? Text = null, int? X = null, int? Y = null,
     int? Protocol = null, string? Version = null, int? Pid = null, InstanceLaunch? Launch = null,
     SessionDescriptor? Descriptor = null, LiveTab? Tab = null, LiveTab[]? Tabs = null, string[]? Ids = null,
     SessionSnapshot? Layout = null, InstanceInfo[]? Instances = null, IntegrationReport? Report = null,
-    TabCommand? Command = null, bool? Flag = null, string? Ticket = null, string? Error = null, EndpointInfo? Control = null);
+    TabCommand? Command = null, bool? Flag = null, string? Ticket = null, string? Error = null, EndpointInfo? Control = null,
+    string? Generation = null, HostHealth? Health = null);
 
 /// <summary>One ordered writer per pipe. A stalled UI loses its connection, never the terminal.</summary>
 internal sealed class Outbox(Stream pipe)
 {
     private readonly Channel<Packet> _queue = Channel.CreateBounded<Packet>(new BoundedChannelOptions(32768) { SingleReader = true });
     private long _pending;
+    public long PendingBytes => Interlocked.Read(ref _pending);
     private int _closed;
 
     public bool Send(Packet packet)

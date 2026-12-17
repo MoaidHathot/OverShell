@@ -101,6 +101,19 @@ public partial class App : Application
             launch = _client.Launch;
             Core.AppPaths.SelectInstance(roots.For(_client.Name), roots.Configuration(_client.Name, Core.AppPaths.ConfigRoot, launch.Isolated));
         }
+        catch (TimeoutException) when (launch.Action == LaunchAction.List)
+        {
+            var output = OpenCliOutput();
+            output.WriteLine("No running session host in this pool.");
+            output.Flush();
+            Shutdown(0);
+            return;
+        }
+        catch (TimeoutException) when (launch.Action == LaunchAction.Attach)
+        {
+            LaunchError("No running host. --attach only reconnects to live terminals.");
+            return;
+        }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             LaunchError(ex.Message);
@@ -179,6 +192,8 @@ public partial class App : Application
     {
         var writer = OpenCliOutput();
         writer.WriteLine($"Session host {packet.Version} (PID {packet.Pid}, protocol {packet.Protocol})");
+        if (packet.Health is { } h)
+            writer.WriteLine($"{h.Executable} · up {DateTimeOffset.Now - h.Started:dd\\.hh\\:mm\\:ss} · {h.Windows} windows · {h.Terminals} terminals · {h.WorkingSetBytes / 1048576} MiB resident · {h.JournalBytes / 1024} KiB history · {h.PendingBytes} bytes queued{(h.CheckpointError is null ? "" : " · checkpoint: " + h.CheckpointError)}");
         foreach (var instance in packet.Instances ?? [])
         {
             var owner = instance.UiPid is { } pid ? $"UI {instance.Version} (PID {pid})" : "disconnected";
@@ -626,6 +641,7 @@ public partial class App : Application
         out_.WriteLine();
         out_.WriteLine("  OverShell [--new-instance]                  open a new instance (default); the first owns main");
         out_.WriteLine("  OverShell --instance NAME                   open, focus or reconnect a named instance");
+        out_.WriteLine("  OverShell --attach NAME                     reconnect only if live; never launch or restore shells");
         out_.WriteLine("  OverShell --reuse                           focus the most recent instance or launch one");
         out_.WriteLine("  OverShell --new-tab | --new-window          new tab or separate terminal window in an existing UI");
         out_.WriteLine("  OverShell --instances                       list live instances, host/UI versions, tab IDs and PIDs");

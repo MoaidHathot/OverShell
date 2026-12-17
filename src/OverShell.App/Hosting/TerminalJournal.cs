@@ -10,6 +10,7 @@ internal sealed partial class TerminalJournal(int capacity = 4 * 1024 * 1024)
     private readonly Queue<string> _blocks = new();
     private readonly StringBuilder _tail = new();
     private int _length;
+    public long Bytes => (long)Volatile.Read(ref _length) * sizeof(char);
     private bool _trimmed;
     private readonly Dictionary<int, char> _modes = new();
     private string _carry = "";

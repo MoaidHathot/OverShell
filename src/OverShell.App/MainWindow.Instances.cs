@@ -20,6 +20,8 @@ public partial class MainWindow
     private bool _incoming;
     private TaskCompletionSource<InstanceInfo[]>? _listRequest;
     private long _nextPublish;
+    private long _nextHeartbeat;
+    private bool _healthWarning;
     private string? _lastLiveState;
     internal bool OwnsDesktop => _live.Name == InstanceLaunch.Main && _live.Launch.Pool is null && !_live.Launch.Isolated && (_handoff is null || _incoming) && !_superseded;
     internal string InstanceDetail => $"Instance: {_live.Name}{(_live.Launch.Temporary ? " (temporary)" : _live.Launch.Isolated ? " (isolated)" : "")} · UI PID {Environment.ProcessId}\nSession host: {_live.Welcome.Version} (PID {_live.Welcome.Pid}, protocol {_live.Welcome.Protocol}, pool {_live.Launch.Pool ?? "default"})";
@@ -33,6 +35,7 @@ public partial class MainWindow
     {
         _live.Received += packet => Dispatcher.BeginInvoke(() => ReceiveLive(packet));
         _live.Listen();
+        _shell.SettingsChanged += () => { if (OwnsDesktop) _live.Send(new("reload")); };
         Activated += (_, _) => _live.Send(new("focus"));
         _commands.Register("instance.disconnect", "Instances: Disconnect and keep running", "Instances", Disconnect,
             () => _handoff is null, $"Leave {_live.Name} running in the background. Reconnect with --instance {_live.Name}");
@@ -79,6 +82,18 @@ public partial class MainWindow
 
     private void TickLive()
     {
+        if (_superseded) return;
+        if (Environment.TickCount64 >= _nextHeartbeat && _handoff is null)
+        {
+            var interval = Math.Clamp(_settings.SessionHost.HeartbeatSeconds, 2, 60) * 1000L;
+            _nextHeartbeat = Environment.TickCount64 + interval;
+            if (_live.QuietMilliseconds > interval * 3 && !_healthWarning)
+            {
+                ShowStatusMessage("Session host is not responding. Waiting for the original connection…");
+                _healthWarning = true;
+            }
+            _live.Send(new("ping"));
+        }
         if (_handoff is not null && !_commitSent)
         {
             var ready = _staged.Count > 0 && _staged.All(t => Tabs.Contains(t) && t.Session.HasStarted && t.TerminalHwnd != 0 && t.Grid is { Columns: > 0, Rows: > 0 });
@@ -151,6 +166,10 @@ public partial class MainWindow
         if (_superseded) return;
         switch (packet.Kind)
         {
+            case "pong":
+                if (_healthWarning) ShowStatusMessage("Session host is responding again");
+                _healthWarning = false;
+                break;
             case "activate" when packet.Launch is { } launch:
                 if (launch.Destination is not null)
                 {
@@ -237,10 +256,43 @@ public partial class MainWindow
                 _trace.Write($"session host disconnected: {packet.Error}");
                 _superseded = true;
                 _preserveHost = true;
-                ShowStatusMessage($"Connection lost. Reopen --instance {_live.Name} to reconnect or restore.");
+                ForgetEndpointFile();
+                ShowStatusMessage($"Connection lost to {_live.Name}. Input paused.");
+                if (_settings.SessionHost.Reconnect && _live.Welcome.Generation is { } generation) RecoverConnection(generation);
+                else ShowRecovery();
                 break;
             case "error": ShowStatusMessage(packet.Error ?? "Session host error"); break;
         }
+    }
+
+    private void ShowRecovery() => ShowStatusMessage($"No live connection. Use --attach {_live.Name} to retry, or --instance {_live.Name} for disk recovery.");
+
+    private async void RecoverConnection(string generation)
+    {
+        // Use a fresh renderer instead of duplicating history in the damaged one.
+        // A different host generation must never spawn replacement shells automatically.
+        var until = Environment.TickCount64 + 1000L * Math.Clamp(_settings.SessionHost.ReconnectSeconds, 5, 300);
+        var roots = new InstanceRoots(AppPaths.ResolveStateRoot(Environment.GetEnvironmentVariable).Path, _live.Launch.Pool);
+        var started = false;
+        while (IsVisible && Environment.TickCount64 < until)
+        {
+            await Task.Delay(500);
+            if (!IsVisible) return;
+            try
+            {
+                using var probe = await LiveClient.Open(roots, new(LaunchAction.List));
+                var match = probe.Welcome.Instances?.FirstOrDefault(i => i.Generation == generation);
+                if (match is null || !IsVisible) break;
+                if (match.UiPid is { } pid && pid != Environment.ProcessId && match.Tabs.Length > 0) { Disconnect(); return; }
+                if (!started && match.UiPid is null)
+                {
+                    StartWindow("--attach", match.Name, "--expect", generation);
+                    started = true;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or TimeoutException or InvalidOperationException or OperationCanceledException or UnauthorizedAccessException) { }
+        }
+        if (IsVisible) ShowRecovery();
     }
 
     private async void TakeDesktop(int? previous)

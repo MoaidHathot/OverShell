@@ -18,6 +18,8 @@ internal sealed class LiveClient : IDisposable
     private readonly Queue<string> _replays = [];
     private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _closing;
+    private long _lastRead = Environment.TickCount64;
+    public long QuietMilliseconds => Environment.TickCount64 - Interlocked.Read(ref _lastRead);
 
     private LiveClient(NamedPipeClientStream pipe, Packet welcome)
     {
@@ -38,12 +40,13 @@ internal sealed class LiveClient : IDisposable
     public static async Task<LiveClient> Open(InstanceRoots roots, InstanceLaunch launch, bool startHost = true,
         string? version = null, int protocol = LiveProtocol.Major)
     {
+        var passive = launch.Action is LaunchAction.Attach or LaunchAction.List or LaunchAction.Disconnect or LaunchAction.Upgrade || launch.Destination is not null;
         var pipe = new NamedPipeClientStream(".", roots.PipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
         try
         {
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-            try { await pipe.ConnectAsync(startHost ? 100 : 3000, deadline.Token).ConfigureAwait(false); }
-            catch (TimeoutException) when (startHost)
+            try { await pipe.ConnectAsync(startHost ? (passive ? 350 : 100) : 3000, deadline.Token).ConfigureAwait(false); }
+            catch (TimeoutException) when (startHost && !passive)
             {
                 var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };
                 start.ArgumentList.Add("--session-host");
@@ -77,6 +80,7 @@ internal sealed class LiveClient : IDisposable
             while (true)
             {
                 var packet = await LiveProtocol.Read(_pipe).ConfigureAwait(false);
+                Interlocked.Exchange(ref _lastRead, Environment.TickCount64);
                 if (packet.Kind == "ok") break;
                 if (packet.Id is { } id)
                 {

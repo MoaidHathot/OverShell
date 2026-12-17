@@ -3,6 +3,7 @@ using System.IO.Pipes;
 using System.Text.Json;
 using OverShell.Core;
 using OverShell.Core.Agents;
+using OverShell.Core.Extensibility;
 using OverShell.Core.Integrations;
 using OverShell.Core.Settings;
 
@@ -28,6 +29,10 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         public bool Isolated { get; } = isolated;
         public bool Temporary { get; } = temporary;
         public FileStream Lease { get; } = lease;
+        public string Generation { get; } = Guid.NewGuid().ToString("N");
+        public HostCheckpoint Checkpoint { get; } = new(Path.GetDirectoryName(lease.Name)!);
+        public bool Dirty;
+        public long NextCheckpoint;
         public Peer? Owner;
         public Transfer? Transfer;
         public long Focus;
@@ -36,7 +41,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         public string? ActiveId;
         public List<LiveTerminal> Terminals { get; } = [];
         public LiveTab[] Tabs => Terminals.Select(t => t.Describe()).ToArray();
-        public InstanceInfo Info => new(Name, Owner?.Version, Owner?.Pid, Tabs, Isolated, Temporary);
+        public InstanceInfo Info => new(Name, Owner?.Version, Owner?.Pid, Tabs, Isolated, Temporary, Generation);
     }
 
     // For a replacement, From == To. A migration uses the same read-only staging
@@ -61,6 +66,10 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
     private long _clock;
     private long _lastUse = Environment.TickCount64;
     private bool _used;
+    private readonly DateTimeOffset _started = DateTimeOffset.Now;
+    private volatile string? _storageError;
+    private volatile SessionHostSettings _policy = LoadPolicy();
+    private static SessionHostSettings LoadPolicy() => AppSettings.Load(File.Exists(AppPaths.SettingsFile) ? AppPaths.SettingsFile : null).SessionHost;
 
     public static int Run(InstanceRoots roots)
     {
@@ -100,6 +109,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             {
                 if (space.Transfer is { } transfer && transfer.Deadline < now) Abort(transfer, "The destination did not become ready in time");
                 foreach (var tab in space.Terminals) tab.Tick();
+                if (space.NextCheckpoint <= now) Checkpoint(space);
             }
             if (_instances.Count == 0 && _connections == 0 && now - _lastUse > (_used ? 2500 : 15000)) _stop.Cancel();
         }
@@ -152,8 +162,35 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
 
     private IEnumerable<Workspace> Recent => _instances.Values.OrderByDescending(s => s.Focus);
 
+    private void Checkpoint(Workspace space)
+    {
+        space.NextCheckpoint = Environment.TickCount64 + 1000L * Math.Clamp(_policy.CheckpointSeconds, 1, 300);
+        if (space.Temporary) return;
+        foreach (var t in space.Terminals) space.Dirty |= t.TakeChange();
+        if (!space.Dirty) return;
+        space.Dirty = false;
+        var layout = space.Layout;
+        var tabs = space.Terminals.Select(t => t.Checkpoint()).OfType<SavedTab>().ToList();
+        var snapshot = new SessionSnapshot
+        {
+            StartedAt = layout?.StartedAt ?? _started, SavedAt = DateTimeOffset.Now, View = layout?.View ?? "terminal",
+            Window = layout?.Window, LayoutOverrides = layout?.LayoutOverrides ?? new(), RecentlyClosed = layout?.RecentlyClosed ?? [],
+            ActiveIndex = Math.Max(0, tabs.FindIndex(t => t.Id == space.ActiveId)), Tabs = tabs,
+        };
+        _ = space.Checkpoint.WriteAsync(snapshot, error => { _storageError = error; Volatile.Write(ref space.Dirty, true); });
+    }
+
+    private HostHealth Health()
+    {
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        var spaces = _instances.Values;
+        return new(Environment.ProcessId, App.InformationalVersion, LiveProtocol.Major, Environment.ProcessPath ?? "", _started,
+            process.WorkingSet64, process.PrivateMemorySize64, spaces.Count(s => s.Owner is not null), spaces.Sum(s => s.Terminals.Count),
+            spaces.Sum(s => s.Terminals.Sum(t => t.JournalBytes)), spaces.Sum(s => s.Owner?.Output.PendingBytes ?? 0), _storageError);
+    }
+
     private Packet List() => new("list", Instances: Recent.Select(s => s.Info).ToArray(), Version: App.InformationalVersion,
-        Pid: Environment.ProcessId, Protocol: LiveProtocol.Major);
+        Pid: Environment.ProcessId, Protocol: LiveProtocol.Major, Health: Health());
 
     private bool Open(Peer peer, InstanceLaunch launch)
     {
@@ -167,6 +204,9 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             name = Recent.FirstOrDefault(s => s.Terminals.Any(t => t.Id == id))?.Name ?? name;
         if (name == InstanceLaunch.Main && legacyMain) throw new InvalidOperationException("The main session belongs to a pre-host build. Choose --instance <name>.");
         _instances.TryGetValue(name, out var space);
+        if (launch.Action == LaunchAction.Attach && (space is null || space.Terminals.Count == 0 ||
+            launch.Expected is not null && space.Generation != launch.Expected))
+            throw new InvalidOperationException($"No matching live instance '{name}'. No session was restored.");
         if (launch.Destination is { } to && (space?.Owner is null || !_instances.TryGetValue(to, out var target) || target.Owner is null))
             throw new InvalidOperationException("Both instances must have an attached window to move live tabs");
         if (launch.SourceTab is { } tabId && space?.Terminals.All(t => t.Id != tabId) != false)
@@ -214,7 +254,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         }
         peer.Send(new("welcome", name, clone?.ActiveId ?? space.ActiveId, Version: App.InformationalVersion, Pid: Environment.ProcessId, Protocol: LiveProtocol.Major,
             Launch: launch with { Name = name, Isolated = space.Isolated, Temporary = space.Temporary },
-            Tabs: clone?.Tabs ?? space.Tabs, Layout: clone?.Layout ?? space.Layout, Ticket: space.Transfer?.Ticket));
+            Tabs: clone?.Tabs ?? space.Tabs, Layout: clone?.Layout ?? space.Layout, Ticket: space.Transfer?.Ticket, Generation: space.Generation));
         return true;
     }
 
@@ -254,9 +294,14 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 foreach (var t in space.Terminals) t.Control = space.Control;
                 break;
             case "list": peer.Send(List()); break;
+            case "ping": peer.Send(new("pong", Health: Health())); break;
+            case "reload" when space.Name == InstanceLaunch.Main && !space.Isolated:
+                _ = Task.Run(() => _policy = LoadPolicy());
+                break;
             case "focus": space.Focus = ++_clock; break;
             case "publish" when packet.Tabs is { } ordered:
                 space.Layout = packet.Layout;
+                space.Dirty = true;
                 space.ActiveId = packet.Id;
                 var order = new List<LiveTerminal>();
                 foreach (var tab in ordered)
@@ -288,6 +333,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             case "close" when terminal is not null:
                 if (transfer?.Terminals.Contains(terminal) == true) Abort(transfer, "A selected tab was closed");
                 space.Terminals.Remove(terminal);
+                space.Dirty = true;
                 _ = Task.Run(terminal.Dispose);
                 break;
             case "move": PrepareMove(space, packet); break;
@@ -343,6 +389,12 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             target.Terminals.Add(terminal);
         }
         target.Owner = transfer.Candidate;
+        if (!transfer.Replacement)
+        {
+            target.Dirty = source.Dirty = true;
+            Checkpoint(source);
+            Checkpoint(target);
+        }
         target.Focus = ++_clock;
         target.Owner.Send(new("committed", source.Name, Ticket: transfer.Ticket, Pid: previous?.Pid));
         previous?.Send(new(transfer.Replacement ? "replaced" : "moved", target.Name, Ids: transfer.Terminals.Select(t => t.Id).ToArray()));
@@ -363,6 +415,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         if (space.Owner != peer) return;
         space.Owner = null;
         space.Control = null;
+        Checkpoint(space);
         foreach (var tab in space.Terminals) { tab.Unsubscribe(peer.Output); tab.Control = null; }
         if (space.Terminals.Count == 0) Remove(space);
     }
@@ -372,6 +425,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         _instances.Remove(space.Name);
         space.Owner = null;
         foreach (var t in space.Terminals) _ = Task.Run(t.Dispose);
+        space.Checkpoint.Dispose();
         space.Lease.Dispose();
         if (space.Temporary)
         {

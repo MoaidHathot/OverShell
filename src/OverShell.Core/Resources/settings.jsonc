@@ -77,6 +77,12 @@
   // under sessions\autosaves\ in the state root; Session autosaves opens one again.
   // autosaveDays is how long they stay: every one of the last hour, one an hour for a day,
   // one a day after that.
+  "sessionHost": {
+    "checkpointSeconds": 5,
+    "heartbeatSeconds": 5,
+    "reconnect": true,
+    "reconnectSeconds": 30
+  },
   "session": {
     // Closing a persistent window leaves live terminals running. Temporary windows
     // normally terminate. "ask" always offers a choice; "terminate" ends processes.

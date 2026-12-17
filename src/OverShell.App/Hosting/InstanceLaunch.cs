@@ -5,12 +5,12 @@ using OverShell.Core.Integrations;
 
 namespace OverShell.App.Hosting;
 
-internal enum LaunchAction { Start, Reuse, NewTab, NewWindow, Upgrade, List, Disconnect, MoveTab, MoveProject, Merge }
+internal enum LaunchAction { Start, Reuse, NewTab, NewWindow, Upgrade, List, Disconnect, MoveTab, MoveProject, Merge, Attach }
 
 /// <summary>Names are stable addresses, never paths. Only an unnamed Start allocates a second workspace.</summary>
 internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, string? Name = null, string? Pool = null,
     bool Fresh = false, bool Isolated = false, bool Temporary = false, string? CloneLayout = null, string[]? Links = null,
-    string? Destination = null, string? SourceTab = null)
+    string? Destination = null, string? SourceTab = null, string? Expected = null)
 {
     public const string Main = "main";
 
@@ -25,7 +25,7 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
     public static InstanceLaunch Parse(IReadOnlyList<string> args)
     {
         LaunchAction? action = null;
-        string? name = null, pool = null, clone = null, destination = null, sourceTab = null;
+        string? name = null, pool = null, clone = null, destination = null, sourceTab = null, expected = null;
         bool fresh = false, isolated = false, temporary = false;
         var links = new List<string>();
         void Select(LaunchAction value)
@@ -41,6 +41,8 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
             switch (arg.ToLowerInvariant())
             {
                 case "--instance": name = NameAfter(name); break;
+                case "--attach": Select(LaunchAction.Attach); name = NameAfter(name); break;
+                case "--expect": expected = NameAfter(expected); break;
                 case "--host": pool = NameAfter(pool); break;
                 case "--clone-layout": clone = NameAfter(clone); break;
                 case "--fresh": fresh = true; break;
@@ -64,7 +66,8 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
                     break;
             }
         }
-        if (links.Count > 0) Select(LaunchAction.Reuse);
+        if (links.Count > 0 && action != LaunchAction.Attach) Select(LaunchAction.Reuse);
+        if (expected is not null && action != LaunchAction.Attach) throw new ArgumentException("--expect requires --attach NAME");
         if ((fresh || isolated || clone is not null) && action is not (null or LaunchAction.Start) || temporary && name is not null)
             throw new ArgumentException("--fresh, --isolated and --clone-layout need a new instance. --temporary needs an unnamed instance.");
         if (isolated && name == Main) throw new ArgumentException("Choose a name other than main for an isolated instance.");
@@ -74,7 +77,7 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
                 throw new ArgumentException("Moving tabs needs --instance SOURCE and a different destination (--to NAME or --merge-into NAME).");
         }
         else if (destination is not null) throw new ArgumentException("Use --to with --move-tab or --move-project.");
-        return new(action ?? LaunchAction.Start, name, pool, fresh, isolated, temporary, clone, links.ToArray(), destination, sourceTab);
+        return new(action ?? LaunchAction.Start, name, pool, fresh, isolated, temporary, clone, links.ToArray(), destination, sourceTab, expected);
     }
 
     /// <summary>The host calls this under its instance lock. The most recently focused name is first.</summary>

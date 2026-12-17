@@ -115,6 +115,43 @@ public sealed class SessionHostTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Strict_attach_never_restores_a_missing_or_replaced_instance()
+    {
+        var request = new InstanceLaunch(LaunchAction.Attach, "work");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => LiveClient.Open(_roots, request, false));
+        Assert.False(Directory.Exists(_roots.For("work")));
+        var original = await Open("work");
+        var session = await Start(original, "active");
+        original.Send(new("ping"));
+        Assert.Equal(1, (await Wait(original, "pong")).Health!.Terminals);
+        original.Finish(true);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => LiveClient.Open(_roots, request with { Expected = "stale" }, false));
+        using var reattached = await LiveClient.Open(_roots, request with { Expected = original.Welcome.Generation }, false);
+        reattached.Listen();
+        Assert.Equal(session.Session.ProcessId, (await Start(reattached, "active", true)).Session.ProcessId);
+        reattached.Finish(false);
+    }
+
+    [Fact]
+    public async Task A_host_checkpoint_keeps_agent_identity_but_never_replaces_a_clean_shutdown()
+    {
+        var ui = await Open("main");
+        await Start(ui, "first");
+        ui.Send(new("report", "first", Report: new IntegrationReport("first", "bridge", 1, AgentState.Working, "opencode", null, null, "restore-this", null, false)));
+        await Wait(ui, "report");
+        ui.Finish(true);
+        SessionSnapshot? snapshot = null;
+        for (var i = 0; i < 80 && snapshot?.Tabs.FirstOrDefault()?.SessionId != "restore-this"; i++)
+        {
+            await Task.Delay(30);
+            snapshot = HostCheckpoint.Latest(_folder.FullName, null);
+        }
+        Assert.Equal("restore-this", Assert.Single(snapshot!.Tabs).SessionId);
+        var closed = new SessionSnapshot { StartedAt = snapshot.StartedAt, CloseReason = SessionCloseReason.Closed };
+        Assert.Same(closed, HostCheckpoint.Latest(_folder.FullName, closed));
+    }
+
+    [Fact]
     public async Task A_real_shell_keeps_its_pid_state_and_scrollback_when_no_UI_is_connected()
     {
         using var ui = await Open("main");
