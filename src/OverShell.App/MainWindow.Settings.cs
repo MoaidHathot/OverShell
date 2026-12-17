@@ -100,7 +100,7 @@ public partial class MainWindow
         }
         var owner = CommandOwner();
         var focus = Keyboard.FocusedElement;
-        var about = _about = new AboutWindow(owner, _settings.Dashboard.EffectiveMode);
+        var about = _about = new AboutWindow(owner, _settings.Dashboard.EffectiveMode, InstanceDetail);
         TrackInputWindow(about);
         about.Closed += (_, _) =>
         {

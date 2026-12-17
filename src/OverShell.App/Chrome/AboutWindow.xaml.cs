@@ -12,13 +12,15 @@ namespace OverShell.App.Chrome;
 /// <summary>Persistent, selectable details for the running process, including its exact build and executable.</summary>
 public partial class AboutWindow : Window
 {
-    public AboutWindow(Window owner, string previewMode)
+    public AboutWindow(Window owner, string previewMode, string? instance = null)
     {
         InitializeComponent();
         Owner = owner;
         TxtVersion.Text = $"Version {App.DisplayVersion}";
         TxtDetails.Text = $"""
             Build: {App.InformationalVersion}
+
+            {instance}
 
             Executable: {Environment.ProcessPath}
 

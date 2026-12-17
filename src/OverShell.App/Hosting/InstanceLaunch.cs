@@ -5,11 +5,12 @@ using OverShell.Core.Integrations;
 
 namespace OverShell.App.Hosting;
 
-internal enum LaunchAction { Start, Reuse, NewTab, NewWindow, Upgrade, List, Disconnect }
+internal enum LaunchAction { Start, Reuse, NewTab, NewWindow, Upgrade, List, Disconnect, MoveTab, MoveProject, Merge }
 
 /// <summary>Names are stable addresses, never paths. Only an unnamed Start allocates a second workspace.</summary>
 internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, string? Name = null, string? Pool = null,
-    bool Fresh = false, bool Isolated = false, bool Temporary = false, string? CloneLayout = null, string[]? Links = null)
+    bool Fresh = false, bool Isolated = false, bool Temporary = false, string? CloneLayout = null, string[]? Links = null,
+    string? Destination = null, string? SourceTab = null)
 {
     public const string Main = "main";
 
@@ -24,7 +25,7 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
     public static InstanceLaunch Parse(IReadOnlyList<string> args)
     {
         LaunchAction? action = null;
-        string? name = null, pool = null, clone = null;
+        string? name = null, pool = null, clone = null, destination = null, sourceTab = null;
         bool fresh = false, isolated = false, temporary = false;
         var links = new List<string>();
         void Select(LaunchAction value)
@@ -52,6 +53,10 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
                 case "--upgrade": Select(LaunchAction.Upgrade); break;
                 case "--instances": Select(LaunchAction.List); break;
                 case "--disconnect": Select(LaunchAction.Disconnect); break;
+                case "--move-tab": Select(LaunchAction.MoveTab); sourceTab = NameAfter(sourceTab); break;
+                case "--move-project": Select(LaunchAction.MoveProject); sourceTab = NameAfter(sourceTab); break;
+                case "--merge-into": Select(LaunchAction.Merge); destination = NameAfter(destination); break;
+                case "--to": destination = NameAfter(destination); break;
                 case ApplicationRestart.Marker: break;
                 default:
                     if (ProtocolRequest.Parse(arg) is null) throw new ArgumentException($"Unknown option: {arg}. See OverShell help.");
@@ -62,7 +67,13 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
         if (links.Count > 0) Select(LaunchAction.Reuse);
         if ((fresh || isolated || clone is not null) && action is not (null or LaunchAction.Start) || temporary && name is not null)
             throw new ArgumentException("--fresh, --isolated and --clone-layout need a new instance. --temporary needs an unnamed instance.");
-        return new(action ?? LaunchAction.Start, name, pool, fresh, isolated, temporary, clone, links.ToArray());
+        if (action is LaunchAction.MoveTab or LaunchAction.MoveProject or LaunchAction.Merge)
+        {
+            if (name is null || destination is null || destination == name)
+                throw new ArgumentException("Moving tabs needs --instance SOURCE and a different destination (--to NAME or --merge-into NAME).");
+        }
+        else if (destination is not null) throw new ArgumentException("Use --to with --move-tab or --move-project.");
+        return new(action ?? LaunchAction.Start, name, pool, fresh, isolated, temporary, clone, links.ToArray(), destination, sourceTab);
     }
 
     /// <summary>The host calls this under its instance lock. The most recently focused name is first.</summary>

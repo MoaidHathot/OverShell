@@ -203,7 +203,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_activeTab is not null)
             {
                 _activeTab.IsActive = true;
-                Title = $"{_activeTab.Label} — OverShell";
+                Title = WindowTitle(_activeTab);
                 _tabStrip.EnsureVisible(_activeTab);
             }
 
@@ -248,7 +248,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (e.PropertyName == nameof(TerminalTab.Group)) _shell?.RaiseTabOrderChanged();
             if (e.PropertyName == nameof(TerminalTab.Label) && ReferenceEquals(tab, ActiveTab))
             {
-                Title = $"{tab.Label} — OverShell";
+                Title = WindowTitle(tab);
             }
         };
         tab.AttentionRequested += OnAttention;

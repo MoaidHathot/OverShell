@@ -65,6 +65,8 @@ public sealed class SummonExtension : IExtension
         };
     }
 
+    internal void RetryRegistration() { if (_handle is null) Register(); }
+
     private void Register()
     {
         RegistrationError = null;

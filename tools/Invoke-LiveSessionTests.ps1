@@ -108,7 +108,7 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     $other = Start-Ui @()
     Wait-Check { (Get-ChildItem "$state\instances\id-window-*\endpoint.json").Count -eq 1 } 'a second plain launch opens independently'
     Stop-Ui $other
-    $work = Start-Ui @('--instance','dev','--isolated')
+    $work = Start-Ui @('--instance','dev','--isolated') $UpgradeExe
     $dev = "$state\instances\id-dev"
     Wait-Check { (Endpoint $dev).pid -eq $work.Id -and (Test-Path "$dev\instance-config\settings.jsonc") } 'named instance has isolated settings and its own state'
     $reuse = Start-Ui @('--instance','DEV')
@@ -121,6 +121,8 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     Wait-Check { (Api '' $null $temp).tabs.Count -eq 2 } 'clone starts independent shells with the same layout'
     Stop-Ui $temporary
     Wait-Check { !(Test-Path $temp) } 'temporary configuration and state are discarded'
+    $tear = Start-Ui @('--instance','dev','--new-window')
+    Wait-Check { $tear.HasExited -and ((Api '' $null $dev).tabs | Where-Object detached).Count -eq 1 } 'new-window creates a top-level terminal in the requested UI process'
     $disconnect = Start-Ui @('--disconnect','--instance','main')
     Check ($main.WaitForExit(12000) -and $disconnect.WaitForExit(5000)) 'a requested disconnect closes only the UI'
     $n = @(Heartbeat).Count
@@ -135,6 +137,20 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     Wait-Check { (Endpoint).pid -eq $main.Id -and (Text $tab) -match 'printed-without-ui' } 'abrupt UI death does not lose the terminal'
     $replacement = Start-Ui @('--upgrade','--instance','main') $UpgradeExe
     Wait-Check { $main.HasExited -and (Endpoint).pid -eq $replacement.Id -and (Text $tab) -match 'printed-without-ui' } 'ready replacement owns input and the previous UI exits'
+    $workerImage = @(WorkerProcesses)[0].ExecutablePath
+    Check ($replacement.Path -eq $UpgradeExe -and $workerImage -eq $Exe) "running UI $((Get-Item $replacement.Path).VersionInfo.ProductVersion) on original host $((Get-Item $workerImage).VersionInfo.ProductVersion)"
+    $cwd = (Api "/$tab").cwd
+    [void](Api '' @{label='Project companion';cwd=$cwd;group='Group A';alias='companion'})
+    [void](Api '' @{label='Different project';cwd=$root;alias='other'})
+    Wait-Check { (Api '').tabs.Count -eq 3 -and (Api '/alias:companion').cwd -eq $cwd -and (Api '/alias:other').cwd -ne $cwd } 'project selection has two matching tabs and an unrelated project'
+    $companion = (Api '/alias:companion').id
+    $move = Start-Ui @('--instance','main','--move-project',$tab,'--to','dev')
+    Wait-Check { $move.HasExited -and (Api '').tabs.Count -eq 1 -and (Api '' $null $dev).tabs.Count -eq 5 } 'move a live project without stopping the running agent or moving unrelated tabs'
+    Check ((Api '/alias:companion' $null $dev).group -eq 'Group A' -and (Api "/$tab" $null $dev).state -eq 'Blocked') 'group, alias and agent request survive the move'
+    $move = Start-Ui @('--instance','dev','--move-tab',$tab,'--to','main')
+    Wait-Check { $move.HasExited -and (Api '').tabs.Count -eq 2 -and (Text $tab) -match 'printed-without-ui' } 'move just the working terminal back'
+    $merge = Start-Ui @('--instance','dev','--merge-into','main')
+    Wait-Check { $merge.HasExited -and $work.HasExited -and (Api '').tabs.Count -eq 6 -and (Api '/alias:companion').id -eq $companion } 'merge transfers the remaining live set and retires the empty window'
     $n = @(Heartbeat).Count
     Wait-Check { @(Heartbeat).Count -gt $n + 2 } 'job is still producing work after UI replacement'
     Check (@(Heartbeat | Select-Object -Unique).Count -eq 1) "same worker PID $jobId across disconnect, crash and upgrade"
@@ -142,6 +158,8 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     Wait-Check { !(Get-Process -Id $jobId -ErrorAction SilentlyContinue) } 'job exited normally'
     Send $tab '"shell-" + $PID + "-" + $liveValue'
     Wait-Check { (Text $tab) -match "shell-$terminalPid-retained" } 'same PowerShell PID, variables and working terminal input'
+    Send $tab '"current-total-" + (Invoke-RestMethod "$env:OVERSHELL_ENDPOINT/v1/tabs" -Headers @{Authorization="Bearer $env:OVERSHELL_TOKEN"}).tabs.Count'
+    Wait-Check { (Text $tab) -match 'current-total-6' } 'the original child integration endpoint follows its current UI after moves'
     Stop-Ui $work
     Stop-Ui $replacement
     Wait-Check { !(WorkerProcesses) } 'clean shutdown releases the session host'

@@ -74,3 +74,15 @@ per-terminal integration endpoint relays UI control to the current window;
 reporting and polling survive detachment. Control is not re-enabled by reconnecting
 when disabled in settings. `--new-window` uses the running UI's native tear-off
 path and therefore shares its process, session and tab list.
+
+### Gate 4 — replacement and movement
+
+`tools/Invoke-LiveSessionTests.ps1` run `live-6fefc8849042446abd387a0e38e6f6cb`
+passed 29 checks, including terminal input after a live project move, individual
+return, and merge. Worker PID 19928 survived all three. The two binaries are
+**test builds** of the same protocol implementation with two product versions
+(`0.8.0` and `0.9.0-live-test.2`), not a claim that a published pre-host process can
+hand over its handles. An additional 132 application checks (profiles, labels,
+quick navigation, aliases) and 665 .NET tests passed. Review kept foreground
+grant and routing separate from target selection, and project identity uses the
+repository path or directory rather than possibly duplicated project names.

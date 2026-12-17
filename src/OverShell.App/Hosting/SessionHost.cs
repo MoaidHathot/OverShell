@@ -166,6 +166,8 @@ internal sealed class SessionHost(InstanceRoots roots, bool legacyMain = false) 
             name = Recent.FirstOrDefault(s => s.Terminals.Any(t => t.Id == id))?.Name ?? name;
         if (name == InstanceLaunch.Main && legacyMain) throw new InvalidOperationException("The main session belongs to a pre-host build. Choose --instance <name>.");
         _instances.TryGetValue(name, out var space);
+        if (launch.Destination is { } to && (space?.Owner is null || !_instances.TryGetValue(to, out var target) || target.Owner is null))
+            throw new InvalidOperationException("Both instances must have an attached window to move live tabs");
         if (space is not null && (launch.CloneLayout is not null || launch.Fresh || launch.Isolated && !space.Isolated))
             throw new InvalidOperationException("That instance already exists. Choose another name.");
         if (space?.Owner is { } owner && launch.Action != LaunchAction.Upgrade)
@@ -335,7 +337,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool legacyMain = false) 
         }
         target.Owner = transfer.Candidate;
         target.Focus = ++_clock;
-        target.Owner.Send(new("committed", source.Name, Ticket: transfer.Ticket));
+        target.Owner.Send(new("committed", source.Name, Ticket: transfer.Ticket, Pid: previous?.Pid));
         previous?.Send(new(transfer.Replacement ? "replaced" : "moved", target.Name, Ids: transfer.Terminals.Select(t => t.Id).ToArray()));
     }
 
