@@ -40,3 +40,12 @@ loss (including machine restart), never a way to simulate a live migration.
 5. Review compatibility and cleanup. Document actual commands, limits and measured
    results, run Release builds and the relevant regression suites. Retain no test
    processes. Record evidence and adjustments at each gate.
+
+### Gate 1 — launch policy
+
+Nine Release tests passed (`InstanceLaunchTests`). A named address is distinct
+from the binary launching it. Keep main at the original path for cold restore,
+use non-device, single-component subdirectories for other names and an optional
+`--host` pool for parallel host builds. Review found that a shared config root is
+not an instance identity; the host namespace uses the *base state* root and private
+test identity, before choosing the per-window path. Isolated copies exclude state.

@@ -1,0 +1,122 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using OverShell.Core.Integrations;
+
+namespace OverShell.App.Hosting;
+
+internal enum LaunchAction { Start, Reuse, NewTab, NewWindow, Upgrade, List, Disconnect }
+
+/// <summary>Names are stable addresses, never paths. Only an unnamed Start allocates a second workspace.</summary>
+internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, string? Name = null, string? Pool = null,
+    bool Fresh = false, bool Isolated = false, bool Temporary = false, string? CloneLayout = null, string[]? Links = null)
+{
+    public const string Main = "main";
+
+    public static string CheckedName(string value)
+    {
+        if (value.Length is < 1 or > 64 || !char.IsAsciiLetterOrDigit(value[0]) ||
+            value.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_')))
+            throw new ArgumentException("Use a name with 1–64 letters, digits, - or _, starting with a letter or digit.");
+        return value.ToLowerInvariant();
+    }
+
+    public static InstanceLaunch Parse(IReadOnlyList<string> args)
+    {
+        LaunchAction? action = null;
+        string? name = null, pool = null, clone = null;
+        bool fresh = false, isolated = false, temporary = false;
+        var links = new List<string>();
+        void Select(LaunchAction value)
+        {
+            if (action is not null) throw new ArgumentException("Choose just one launch action. See OverShell help.");
+            action = value;
+        }
+        for (var i = 0; i < args.Count; i++)
+        {
+            var arg = args[i];
+            string NameAfter(string? prior) => prior is null && ++i < args.Count ? CheckedName(args[i])
+                : throw new ArgumentException($"{arg} needs a single name.");
+            switch (arg.ToLowerInvariant())
+            {
+                case "--instance": name = NameAfter(name); break;
+                case "--host": pool = NameAfter(pool); break;
+                case "--clone-layout": clone = NameAfter(clone); break;
+                case "--fresh": fresh = true; break;
+                case "--isolated": isolated = true; break;
+                case "--temporary": temporary = true; isolated = true; break;
+                case "--new-instance": Select(LaunchAction.Start); break;
+                case "--reuse": Select(LaunchAction.Reuse); break;
+                case "--new-tab": Select(LaunchAction.NewTab); break;
+                case "--new-window": Select(LaunchAction.NewWindow); break;
+                case "--upgrade": Select(LaunchAction.Upgrade); break;
+                case "--instances": Select(LaunchAction.List); break;
+                case "--disconnect": Select(LaunchAction.Disconnect); break;
+                case ApplicationRestart.Marker: break;
+                default:
+                    if (ProtocolRequest.Parse(arg) is null) throw new ArgumentException($"Unknown option: {arg}. See OverShell help.");
+                    links.Add(arg);
+                    break;
+            }
+        }
+        if (links.Count > 0) Select(LaunchAction.Reuse);
+        if ((fresh || isolated || clone is not null) && action is not (null or LaunchAction.Start) || temporary && name is not null)
+            throw new ArgumentException("--fresh, --isolated and --clone-layout need a new instance. --temporary needs an unnamed instance.");
+        return new(action ?? LaunchAction.Start, name, pool, fresh, isolated, temporary, clone, links.ToArray());
+    }
+
+    /// <summary>The host calls this under its instance lock. The most recently focused name is first.</summary>
+    public string Resolve(IReadOnlyList<string> byRecency, bool mainBusy)
+    {
+        if (Name is not null) return CheckedName(Name);
+        if (Action != LaunchAction.Start && byRecency.Count > 0) return byRecency[0];
+        if (!mainBusy && !Temporary && !Isolated && CloneLayout is null) return Main;
+        return (Temporary ? "temp-" : "window-") + Guid.NewGuid().ToString("N")[..12];
+    }
+}
+
+internal sealed record InstanceRoots(string BaseState, string? Pool)
+{
+    public string Root => Pool is null ? BaseState : Path.Combine(BaseState, "hosts", "pool-" + InstanceLaunch.CheckedName(Pool));
+    public string For(string name) => InstanceLaunch.CheckedName(name) == InstanceLaunch.Main
+        ? Root : Path.Combine(Root, "instances", "id-" + InstanceLaunch.CheckedName(name));
+
+    public string Pipe(string user, int session, string? testId)
+    {
+        var scope = $"{user.ToLowerInvariant()}\0{session}\0{Path.TrimEndingDirectorySeparator(Path.GetFullPath(Root)).ToUpperInvariant()}\0{testId}";
+        return "overshell-live-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(scope)))[..32];
+    }
+
+    public string PipeName => Pipe($"{Environment.UserDomainName}\\{Environment.UserName}", System.Diagnostics.Process.GetCurrentProcess().SessionId,
+        Environment.GetEnvironmentVariable("OVERSHELL_SELFTEST_INSTANCE"));
+
+    // Seed only editable data files. No history, live endpoint, macros from a saved workspace or links to another root.
+    public string Configuration(string name, string shared, bool isolate)
+    {
+        var local = Path.Combine(For(name), "instance-config");
+        if (Directory.Exists(local)) return local;
+        if (!isolate) return shared;
+        var stage = local + "." + Guid.NewGuid().ToString("N");
+        Directory.CreateDirectory(stage);
+        try
+        {
+            foreach (var file in new[] { "settings.jsonc", "keybindings.jsonc", "snippets.jsonc" })
+            {
+                var from = Path.Combine(shared, file);
+                if (File.Exists(from)) File.Copy(from, Path.Combine(stage, file));
+            }
+            foreach (var section in new[] { "agents", "layouts", "palettes", "skins", "workspaces" })
+            {
+                var from = Path.Combine(shared, section);
+                if (!Directory.Exists(from)) continue;
+                var to = Directory.CreateDirectory(Path.Combine(stage, section));
+                foreach (var file in Directory.EnumerateFiles(from))
+                    if (Path.GetExtension(file).ToLowerInvariant() is ".json" or ".jsonc" or ".xaml")
+                        File.Copy(file, Path.Combine(to.FullName, Path.GetFileName(file)));
+            }
+            Directory.Move(stage, local);
+            return local;
+        }
+        finally { if (Directory.Exists(stage)) Directory.Delete(stage, recursive: true); }
+    }
+}

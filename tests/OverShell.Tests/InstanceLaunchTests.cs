@@ -1,0 +1,58 @@
+using OverShell.App.Hosting;
+using Xunit;
+
+namespace OverShell.Tests;
+
+public class InstanceLaunchTests
+{
+    [Fact]
+    public void Default_launch_never_steals_a_live_workspace_and_reuse_picks_the_last_focused_one()
+    {
+        string[] live = ["work", "main"];
+        Assert.Equal("main", InstanceLaunch.Parse([]).Resolve([], false));
+        Assert.DoesNotContain(InstanceLaunch.Parse([]).Resolve(live, true), live);
+        Assert.DoesNotContain(InstanceLaunch.Parse(["--new-instance"]).Resolve(live, true), live);
+        Assert.Equal("work", InstanceLaunch.Parse(["--reuse"]).Resolve(live, true));
+        Assert.Equal("work", InstanceLaunch.Parse(["overshell://new"]).Resolve(live, true));
+        Assert.Equal("work", InstanceLaunch.Parse(["--new-tab"]).Resolve(live, true));
+        Assert.Equal("main", InstanceLaunch.Parse(["--upgrade", "--instance", "Main"]).Resolve(live, true));
+        Assert.NotEqual("main", InstanceLaunch.Parse(["--temporary"]).Resolve([], false));
+    }
+
+    [Theory]
+    [InlineData("--instance")]
+    [InlineData("--instance ../foo")]
+    [InlineData("--host c:/windows")]
+    [InlineData("--instance work --temporary")]
+    [InlineData("--new-instance --reuse")]
+    [InlineData("--upgrade --fresh")]
+    [InlineData("--new-tab --new-window")]
+    public void Rejects_unsafe_or_ambiguous_arguments(string text) =>
+        Assert.Throws<ArgumentException>(() => InstanceLaunch.Parse(text.Split(' ')));
+
+    [Fact]
+    public void State_and_pipes_have_stable_but_separate_ownership()
+    {
+        var path = Directory.CreateTempSubdirectory();
+        try
+        {
+            var roots = new InstanceRoots(path.FullName, null);
+            Assert.Equal(path.FullName, roots.For("main"));
+            Assert.Equal(roots.For("Work"), roots.For("work"));
+            var pipe = roots.Pipe("User", 1, null);
+            Assert.Equal(pipe, roots.Pipe("USER", 1, ""));
+            Assert.NotEqual(pipe, roots.Pipe("user", 2, null));
+            Assert.NotEqual(pipe, roots.Pipe("user", 1, "private"));
+            Assert.NotEqual(pipe, (roots with { Pool = "dev" }).Pipe("user", 1, null));
+            var shared = path.CreateSubdirectory("shared").FullName;
+            File.WriteAllText(Path.Combine(shared, "settings.jsonc"), "original");
+            File.WriteAllText(Path.Combine(shared, "session.json"), "not config");
+            var isolated = roots.Configuration("dev", shared, true);
+            Assert.False(File.Exists(Path.Combine(isolated, "session.json")));
+            File.WriteAllText(Path.Combine(isolated, "settings.jsonc"), "test");
+            Assert.Equal(isolated, roots.Configuration("DEV", shared, false));
+            Assert.Equal("original", File.ReadAllText(Path.Combine(shared, "settings.jsonc")));
+        }
+        finally { path.Delete(recursive: true); }
+    }
+}
