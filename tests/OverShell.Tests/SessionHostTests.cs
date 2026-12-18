@@ -103,6 +103,28 @@ public sealed class SessionHostTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_burst_of_tiny_frames_keeps_order_without_disconnect_or_cross_tab_coalescing()
+    {
+        using var buffer = new MemoryStream();
+        var sender = new Outbox(buffer);
+        for (var i = 0; i < 40000; i++) Assert.True(sender.Send(new("output", "a", "x")));
+        Assert.True(sender.Send(new("output", "b", "marker")));
+        Assert.True(sender.Send(new("output", "a", "after")));
+        sender.Complete();
+        await sender.Pump();
+        Assert.Equal(0, sender.PendingBytes);
+        buffer.Position = 0;
+        var text = new StringBuilder();
+        while (buffer.Position < buffer.Length)
+        {
+            var packet = await LiveProtocol.Read(buffer);
+            if (packet.Id == "b") { Assert.Equal(40000, text.Length); Assert.Equal("marker", packet.Text); }
+            text.Append(packet.Text);
+        }
+        Assert.Equal(new string('x', 40000) + "markerafter", text.ToString());
+    }
+
+    [Fact]
     public async Task Bounded_overflow_round_trips_unicode_and_never_replays_future_output()
     {
         var directory = _folder.CreateSubdirectory("archive");

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Channels;
@@ -36,12 +37,20 @@ internal static class LiveProtocol
 
     public static async ValueTask Write(Stream pipe, Packet packet, CancellationToken cancellation = default)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(packet, Json);
-        if (bytes.Length > MaxFrame) throw new InvalidDataException("Session frame too large");
-        var header = new byte[4];
-        BinaryPrimitives.WriteInt32LittleEndian(header, bytes.Length);
-        await pipe.WriteAsync(header, cancellation).ConfigureAwait(false);
-        await pipe.WriteAsync(bytes, cancellation).ConfigureAwait(false);
+        var bytes = new System.Buffers.ArrayBufferWriter<byte>(512);
+        bytes.AdvanceAfterHeader();
+        using (var json = new Utf8JsonWriter(bytes)) JsonSerializer.Serialize(json, packet, Json);
+        var length = bytes.WrittenCount - 4;
+        if (length > MaxFrame) throw new InvalidDataException("Session frame too large");
+        if (!System.Runtime.InteropServices.MemoryMarshal.TryGetArray(bytes.WrittenMemory, out var buffer)) throw new InvalidDataException("Missing frame buffer");
+        BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(), length);
+        await pipe.WriteAsync(bytes.WrittenMemory, cancellation).ConfigureAwait(false);
+    }
+
+    private static void AdvanceAfterHeader(this System.Buffers.ArrayBufferWriter<byte> bytes)
+    {
+        bytes.GetSpan(4).Slice(0, 4).Clear();
+        bytes.Advance(4);
     }
 }
 
@@ -68,7 +77,14 @@ internal sealed record Packet(string Kind, string? Id = null, string? Text = nul
 /// <summary>One ordered writer per pipe. A stalled UI loses its connection, never the terminal.</summary>
 internal sealed class Outbox(Stream pipe)
 {
-    private readonly Channel<Packet> _queue = Channel.CreateBounded<Packet>(new BoundedChannelOptions(32768) { SingleReader = true });
+    private sealed class Frame(Packet first)
+    {
+        public readonly Packet First = first;
+        public StringBuilder? Combined;
+    }
+    private readonly Lock _gate = new();
+    private Frame? _tail;
+    private readonly Channel<Frame> _queue = Channel.CreateBounded<Frame>(new BoundedChannelOptions(32768) { SingleReader = true });
     private long _pending;
     public long PendingBytes => Interlocked.Read(ref _pending);
     private int _closed;
@@ -76,7 +92,19 @@ internal sealed class Outbox(Stream pipe)
     public bool Send(Packet packet)
     {
         if (Volatile.Read(ref _closed) != 0) return false;
-        if (Interlocked.Add(ref _pending, Cost(packet)) < 128 * 1024 * 1024 && _queue.Writer.TryWrite(packet)) return true;
+        lock (_gate)
+        {
+            // Never wait to fill a batch. Only join bytes still queued behind the
+            // writer, never across a different terminal, status change or input.
+            if (packet is { Kind: "output", Text: { } text } && _tail is { First.Kind: "output" } last && last.First.Id == packet.Id &&
+                (last.Combined?.Length ?? last.First.Text!.Length) + text.Length <= 32768)
+            {
+                (last.Combined ??= new StringBuilder(last.First.Text)).Append(text);
+                if (Interlocked.Add(ref _pending, 2L * text.Length) < 128 * 1024 * 1024) return true;
+            }
+            else if (Interlocked.Add(ref _pending, Cost(packet)) < 128 * 1024 * 1024 && _queue.Writer.TryWrite(_tail = new Frame(packet))) return true;
+        }
+        Diagnostics.TraceLog.Agents.Write($"Live output queue saturated ({PendingBytes} bytes); disconnecting the stalled reader");
         Complete();
         pipe.Dispose();
         return false;
@@ -96,8 +124,10 @@ internal sealed class Outbox(Stream pipe)
     {
         try
         {
-            await foreach (var packet in _queue.Reader.ReadAllAsync().ConfigureAwait(false))
+            await foreach (var frame in _queue.Reader.ReadAllAsync().ConfigureAwait(false))
             {
+                lock (_gate) if (ReferenceEquals(_tail, frame)) _tail = null;
+                var packet = frame.Combined is null ? frame.First : frame.First with { Text = frame.Combined.ToString() };
                 if (packet.Overflow is { } overflow)
                 {
                     var restored = false;
