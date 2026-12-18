@@ -203,6 +203,43 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     Stop-Ui $work
     Stop-Ui $replacement
     Wait-Check { !(WorkerProcesses) } 'clean shutdown releases the session host'
+
+    # Deliberately exercise host loss in a separate pool. No UI is writing the
+    # checkpoint at the time the new request arrives. No agent commands are run.
+    [IO.File]::WriteAllText((Join-Path $config 'settings.jsonc'), '{"protocol":{"register":false},"sessionHost":{"checkpointSeconds":1},"session":{"resumeAgents":false},"extensions":{"summon":{"enabled":false}}}')
+    $probe = Start-Ui @('--attach','missing')
+    Check ($probe.WaitForExit(5000) -and $probe.ExitCode -ne 0 -and !(WorkerProcesses)) 'strict attach never allocates a host when absent'
+    $test = Start-Ui @('--dev')
+    $lab = "$state\hosts\pool-development\instances\id-dev"
+    Wait-Check { (Endpoint $lab).pid -eq $test.Id -and (Api '' $null $lab).tabs[0].isRunning } 'development preset has separate host and storage'
+    $liveId = (Api '' $null $lab).tabs[0].id
+    $script = Join-Path $root 'request-after-close.ps1'
+    [IO.File]::WriteAllText($script, @'
+[IO.File]::WriteAllText("$PSScriptRoot\request-ready", "$PID")
+while (!(Test-Path "$PSScriptRoot\submit")) { Start-Sleep -Milliseconds 100 }
+$body = @{tab=$env:OVERSHELL_TAB_ID;source='fixture';seq=1;state='blocked';harness='fixture';requestId='lost';requestKind='question';message='recovery-marker';session=@{id='checkpoint-id'}} | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "$env:OVERSHELL_ENDPOINT/v1/report" -Headers @{Authorization="Bearer $env:OVERSHELL_TOKEN"} -ContentType 'application/json' -Body $body | Out-Null
+'@)
+    [void](Api "/$liveId/input" @{text="& '$script'";enter=$true} $lab)
+    Wait-Check { Test-Path "$root\request-ready" } 'real shell ready before closing the UI'
+    Stop-Ui $test
+    $labHost = @(WorkerProcesses)[0]
+    Check ($null -ne $labHost) 'normal window close keeps a persistent instance alive'
+    [IO.File]::WriteAllText("$root\submit",'')
+    Wait-Check {
+        $checkpoint = [IO.File]::ReadAllText("$lab\host-checkpoint.json") | ConvertFrom-Json
+        $checkpoint.tabs[0].sessionId -eq 'checkpoint-id' -and $checkpoint.tabs[0].pending.title -eq 'recovery-marker'
+    } 'a disconnected host durably checkpoints a new request and session ID'
+    $labProcess = [Diagnostics.Process]::GetProcessById($labHost.ProcessId)
+    $labProcess.Kill()
+    [void]$labProcess.WaitForExit(10000)
+    $missing = Start-Ui @('--host','development','--attach','dev')
+    Check ($missing.WaitForExit(5000) -and $missing.ExitCode -ne 0 -and !(WorkerProcesses)) 'strict attach refuses disk recovery after host loss'
+    $recovery = Start-Ui @('--dev')
+    Wait-Check { (Endpoint $lab).pid -eq $recovery.Id -and (Api '' $null $lab).tabs[0].isRunning } 'an explicit cold launch recovers after host loss'
+    $restored = (Api '' $null $lab).tabs[0]
+    Check ($restored.id -ne $liveId -and $restored.sessionId -eq 'checkpoint-id' -and !$restored.request) 'cold recovery preserves metadata without resurrecting an actionable request'
+    Stop-Ui $recovery
 }
 finally {
     [IO.File]::WriteAllText("$root\stop",'')
