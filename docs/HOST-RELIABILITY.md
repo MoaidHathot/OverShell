@@ -78,3 +78,9 @@ includes modes at the boundary and skips obsolete output after a full terminal
 reset. The native viewport cannot export complete emulator state, so no bitmap
 is passed off as an interactive checkpoint. Tests exercise live budget changes,
 split reset, Unicode, cutoff, cleanup and modes surviving eviction.
+
+### 4. Development preset
+
+`--dev` uses `instances.developmentHost` and `instances.developmentName` from
+the shared settings before selecting isolated roots. Explicit pool conflicts
+are rejected. Inspection resolves the same pool without creating a workspace.

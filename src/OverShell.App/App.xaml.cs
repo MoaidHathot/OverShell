@@ -76,7 +76,12 @@ public partial class App : Application
 
         var args = ToolLaunch.Strip(e.Args);
         InstanceLaunch launch;
-        try { launch = InstanceLaunch.Parse(args); }
+        try
+        {
+            var config = args.Contains("--dev", StringComparer.OrdinalIgnoreCase) && File.Exists(Core.AppPaths.SettingsFile)
+                ? Core.Settings.AppSettings.Load(Core.AppPaths.SettingsFile).Instances : null;
+            launch = InstanceLaunch.Parse(args, config);
+        }
         catch (ArgumentException ex) { LaunchError(ex.Message); return; }
 
         // Started through a .NET tool wrapper (`overshell` shim, `dnx OverShell`): the wrapper
@@ -642,6 +647,7 @@ public partial class App : Application
         out_.WriteLine("  OverShell [--new-instance]                  open a new instance (default); the first owns main");
         out_.WriteLine("  OverShell --instance NAME                   open, focus or reconnect a named instance");
         out_.WriteLine("  OverShell --attach NAME                     reconnect only if live; never launch or restore shells");
+        out_.WriteLine("  OverShell --dev                             development pool, named instance and isolated config");
         out_.WriteLine("  OverShell --reuse                           focus the most recent instance or launch one");
         out_.WriteLine("  OverShell --new-tab | --new-window          new tab or separate terminal window in an existing UI");
         out_.WriteLine("  OverShell --instances                       list live instances, host/UI versions, tab IDs and PIDs");

@@ -7,6 +7,20 @@ namespace OverShell.Tests;
 public class InstanceLaunchTests
 {
     [Fact]
+    public void Development_preset_is_scoped_for_both_launch_and_inspection()
+    {
+        var config = new InstanceSettings { DevelopmentName = "Sandbox", DevelopmentHost = "lab" };
+        var dev = InstanceLaunch.Parse(["--dev"], config);
+        Assert.True(dev.Isolated);
+        Assert.Equal("lab", dev.Pool);
+        Assert.Equal("sandbox", dev.Name);
+        var inspect = InstanceLaunch.Parse(["--dev", "--instances"], config);
+        Assert.Equal(dev.Pool, inspect.Pool);
+        Assert.Equal(LaunchAction.List, inspect.Action);
+        Assert.Throws<ArgumentException>(() => InstanceLaunch.Parse(["--dev", "--host", "live"]));
+    }
+
+    [Fact]
     public void Closing_a_window_does_not_depend_on_detecting_a_long_running_job()
     {
         var defaults = AppSettings.LoadDefaults().Session;

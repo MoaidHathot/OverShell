@@ -44,6 +44,7 @@ public partial class MainWindow
         _commands.Register("instance.restart", "Instances: Restart UI", "Instances", () => StartWindow("--instance", _live.Name, "--upgrade"),
             () => _handoff is null && !_superseded, "Reconnect this build to the same processes");
         _commands.Register("instance.new", "Instances: New named instance…", "Instances", NewInstance);
+        _commands.Register("instance.dev", "Instances: Open development environment", "Instances", () => StartWindow("--dev"));
         _commands.Register("instance.temporary", "Instances: New temporary instance", "Instances", () => StartWindow("--temporary"));
         _commands.Register("instance.clone", "Instances: Try this layout in a temporary instance", "Instances", () =>
         {
@@ -382,7 +383,7 @@ public partial class MainWindow
     {
         var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
         start.ArgumentList.Add("--no-detach");
-        if (_live.Launch.Pool is { } pool) { start.ArgumentList.Add("--host"); start.ArgumentList.Add(pool); }
+        if (_live.Launch.Pool is { } pool && !arguments.Contains("--dev")) { start.ArgumentList.Add("--host"); start.ArgumentList.Add(pool); }
         foreach (var arg in arguments) start.ArgumentList.Add(arg);
         try { using var child = Process.Start(start); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { ShowStatusMessage(e.Message); }

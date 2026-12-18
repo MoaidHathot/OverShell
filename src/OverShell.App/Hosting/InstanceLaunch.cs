@@ -2,6 +2,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using OverShell.Core.Integrations;
+using OverShell.Core.Settings;
 
 namespace OverShell.App.Hosting;
 
@@ -22,11 +23,11 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
         return value.ToLowerInvariant();
     }
 
-    public static InstanceLaunch Parse(IReadOnlyList<string> args)
+    public static InstanceLaunch Parse(IReadOnlyList<string> args, InstanceSettings? settings = null)
     {
         LaunchAction? action = null;
         string? name = null, pool = null, clone = null, destination = null, sourceTab = null, expected = null;
-        bool fresh = false, isolated = false, temporary = false;
+        bool fresh = false, isolated = false, temporary = false, dev = false;
         var links = new List<string>();
         void Select(LaunchAction value)
         {
@@ -44,6 +45,7 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
                 case "--attach": Select(LaunchAction.Attach); name = NameAfter(name); break;
                 case "--expect": expected = NameAfter(expected); break;
                 case "--host": pool = NameAfter(pool); break;
+                case "--dev": dev = true; break;
                 case "--clone-layout": clone = NameAfter(clone); break;
                 case "--fresh": fresh = true; break;
                 case "--isolated": isolated = true; break;
@@ -67,6 +69,14 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
             }
         }
         if (links.Count > 0 && action != LaunchAction.Attach) Select(LaunchAction.Reuse);
+        if (dev)
+        {
+            if (pool is not null) throw new ArgumentException("Use either --dev or --host.");
+            settings ??= new InstanceSettings();
+            pool = CheckedName(settings.DevelopmentHost ?? "");
+            if (!temporary && action != LaunchAction.List) name ??= CheckedName(settings.DevelopmentName ?? "");
+            if (action is null or LaunchAction.Start) isolated = true;
+        }
         if (expected is not null && action != LaunchAction.Attach) throw new ArgumentException("--expect requires --attach NAME");
         if ((fresh || isolated || clone is not null) && action is not (null or LaunchAction.Start) || temporary && name is not null)
             throw new ArgumentException("--fresh, --isolated and --clone-layout need a new instance. --temporary needs an unnamed instance.");

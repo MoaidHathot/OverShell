@@ -94,6 +94,12 @@ public sealed class GitSettings
     public int StatusIntervalMs { get; init; } = 10_000;
 }
 
+public sealed class InstanceSettings
+{
+    public string DevelopmentHost { get; init; } = "development";
+    public string DevelopmentName { get; init; } = "dev";
+}
+
 public enum WindowCloseAction { Disconnect, Ask, Terminate }
 
 /// <summary>What comes back after a restart.</summary>
@@ -326,6 +332,7 @@ public sealed class AppSettings
 
     public SessionSettings Session { get; init; } = new();
     public SessionHostSettings SessionHost { get; init; } = new();
+    public InstanceSettings Instances { get; init; } = new();
 
     public ProtocolSettings Protocol { get; init; } = new();
 

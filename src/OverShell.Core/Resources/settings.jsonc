@@ -77,6 +77,10 @@
   // under sessions\autosaves\ in the state root; Session autosaves opens one again.
   // autosaveDays is how long they stay: every one of the last hour, one an hour for a day,
   // one a day after that.
+  "instances": {
+    "developmentHost": "development",
+    "developmentName": "dev"
+  },
   "sessionHost": {
     // Per terminal and shared retained-text limits. Optional disk overflow is
     // compressed, encrypted and deleted with the terminal (0 disables it).
