@@ -87,6 +87,7 @@ public partial class PaletteWindow : Window
 
     /// <summary>Optional live context, recomputed when the source or query refreshes.</summary>
     public Func<string?>? ContextSource { get; set; }
+    internal Action? EmptyEnter { get; set; }
 
     internal bool CanInvokeAlternate => List.SelectedItem is PaletteItem { AlternateInvoke: not null };
     internal bool InvokeAlternate()
@@ -303,6 +304,7 @@ public partial class PaletteWindow : Window
                 {
                     CloseOnce(item.Invoke);
                 }
+                else EmptyEnter?.Invoke();
 
                 break;
 

@@ -19,7 +19,8 @@ public sealed record UiRelease(string Version, string Notes, string? Source = nu
 /// <summary>Discovery reads metadata only. The caller decides whether to launch a pinned DNX tool.</summary>
 public static partial class UpdateCatalog
 {
-    private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(12), MaxResponseContentBufferSize = 8 * 1024 * 1024 };
+    private static readonly HttpClient Client = new(new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.All })
+        { Timeout = TimeSpan.FromSeconds(12), MaxResponseContentBufferSize = 8 * 1024 * 1024 };
     [GeneratedRegex(@"^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*)?\z", RegexOptions.CultureInvariant)]
     private static partial Regex VersionPattern { get; }
 

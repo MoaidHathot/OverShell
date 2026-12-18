@@ -14,6 +14,8 @@ public partial class MainWindow
         _commands.Register("updates.check", "Upgrade: Check for updates and release notes…", "Instances", CheckUpdates,
             () => !_checkingVersions, "Browse available UI versions, try a build, pin it or upgrade this host's windows");
         _commands.Register("updates.rollback", "Upgrade: Roll back this window…", "Instances", Rollback);
+        _commands.Register("updates.preferred", "Upgrade: Apply pinned version to this UI…", "Instances", ApplyPreferred,
+            () => UpdateCatalog.Valid(_settings.Updates.PreferredVersion) && !_checkingVersions);
         _commands.Register("updates.all", "Upgrade: Replace all attached UIs on this host…", "Instances", UpgradeAll);
     }
 
@@ -53,6 +55,22 @@ public partial class MainWindow
         }
         catch (Exception e) when (e is not OutOfMemoryException) { ShowStatusMessage($"Update check: {e.Message}"); }
         finally { _checkingVersions = false; }
+    }
+
+    private async void ApplyPreferred()
+    {
+        var policy = _settings.Updates;
+        if (policy.PreferredVersion is not { } pin || !UpdateCatalog.Valid(pin)) return;
+        if (await _shell.Ui.AskAsync($"Apply pinned UI {pin} to {_live.Name}?", ["Cancel", "Apply version"]) != 1) return;
+        try
+        {
+            var source = string.IsNullOrWhiteSpace(policy.LocalFeed) ? null : System.IO.Path.GetFullPath(Environment.ExpandEnvironmentVariables(policy.LocalFeed), Core.AppPaths.ConfigRoot);
+            var start = UiUpdates.Package(new(pin, "", source), _live.Launch.Pool, _live.Name, _live.Welcome.Generation, false);
+            using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start DNX");
+            await process.WaitForExitAsync();
+            if (process.ExitCode != 0 && IsVisible) ShowStatusMessage($"DNX exited with code {process.ExitCode}. Current UI retained.");
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { ShowStatusMessage(e.Message); }
     }
 
     private async void UpgradeAll()

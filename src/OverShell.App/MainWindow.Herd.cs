@@ -259,8 +259,15 @@ public partial class MainWindow
         _palette = PaletteWindow.Show(owner, initial, Items, _settings.Dashboard);
         var palette = _palette;
         var requested = false;
+        string? pendingEnter = null;
+        palette.EmptyEnter = () =>
+        {
+            if (requested && directory is null && PaletteQuery.Parse(palette.Input.Text) is { CommandsMode: true } q && FleetSearch.IsAddress(q.Text))
+                pendingEnter = palette.Input.Text;
+        };
         void SearchChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
         {
+            pendingEnter = null;
             if (requested || !_settings.Instances.GlobalAddresses || !palette.Input.Text.Contains(':')) return;
             requested = true;
             LoadDirectory();
@@ -273,7 +280,10 @@ public partial class MainWindow
                 if (_liveDirty) PublishLive();
                 directory = await InspectAsync(_settings.Instances.AllPools, closing.Token);
                 if (!closing.IsCancellationRequested && PaletteQuery.Parse(palette.Input.Text) is { CommandsMode: true } q && FleetSearch.IsAddress(q.Text))
+                {
                     palette.RefreshItems();
+                    if (pendingEnter == palette.Input.Text && FleetSearch.Find(directory, q.Text, _live.Launch.Pool).Any()) palette.InvokeSelected();
+                }
             }
             catch (OperationCanceledException) { }
         }
