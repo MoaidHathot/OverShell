@@ -175,6 +175,11 @@ internal static partial class HerdSelfTest
             Check(Press(Key.P, ModifierKeys.Control | ModifierKeys.Shift) && window.Palette is not null, "Ctrl+Shift+P opens the command palette");
             var palette = window.Palette!;
             var input = ProfileInput(palette);
+            input.Text = ">main:a";
+            Check(await TransferUntilAsync(() => ProfileRows(palette).FirstOrDefault()?.Title == "Switch to main:A — Backend API"),
+                "instance-qualified hints resolve case-insensitively and beat title matches");
+            input.Text = ">*:backend";
+            Check(ProfileRows(palette).FirstOrDefault()?.Title == "Switch to main:A — Backend API", "wildcard addressing searches titles");
             foreach (var (hint, index, keys) in new[] { ("1", 0, "Alt+1"), ("9", 8, "Alt+9"), ("A", 9, "Alt+A"), ("B", 10, "Alt+B"), ("01", 33, "Alt+0 1") })
             {
                 input.Text = ">" + hint;

@@ -97,6 +97,7 @@ public sealed class GitSettings
 public sealed class InstanceSettings
 {
     public bool AllPools { get; init; } = true;
+    public bool GlobalAddresses { get; init; } = true;
     public int RefreshMs { get; init; } = 2000;
     public string DevelopmentHost { get; init; } = "development";
     public string DevelopmentName { get; init; } = "dev";

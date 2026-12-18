@@ -93,3 +93,10 @@ is asynchronous, non-overlapping and limited to visible views. The dashboard,
 search, float, inbox and next-waiting commands share this API. A disconnected
 instance is addressed using its live generation; stale actions cannot create
 new processes as a side effect of looking for a tab.
+
+### 6. Qualified addressing
+
+`work:a`, `pool/work:backend` and `*:backend` use one asynchronous lookup per
+palette. Plain hints retain local behavior. Exact hints outrank fuzzy labels,
+and a row captures pool, instance generation and terminal ID. The preceding gate
+passed nine session-host checks and 66 WPF checks with 35 terminals.

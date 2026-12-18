@@ -1,4 +1,5 @@
 using OverShell.App.Hosting;
+using OverShell.Core.Extensibility;
 using OverShell.Core.Settings;
 using Xunit;
 
@@ -6,6 +7,20 @@ namespace OverShell.Tests;
 
 public class InstanceLaunchTests
 {
+    [Fact]
+    public void Global_search_scopes_by_workspace_and_prefers_the_exact_hint()
+    {
+        DirectoryTab Tab(string name, string hint, string label) => new(new(null, name, "gen", name + hint), hint, label, null, null, null, null, "Idle", false, null, null, null);
+        var health = new HostHealth(1, "test", 1, "", DateTimeOffset.Now, 0, 0, 2, 3, 0, 0, null);
+        DirectoryHost[] hosts = [new(null, health, [
+            new("work", "gen", 2, null, false, false, [Tab("work", "1", "Authentication"), Tab("work", "A", "Backend")]),
+            new("dev", "dev-gen", null, null, false, false, [Tab("dev", "A", "Backend")])])];
+        Assert.Equal("workA", FleetSearch.Find(hosts, "WORK:a", null).First().Address.Id);
+        Assert.Equal(2, FleetSearch.Find(hosts, "*:backend", null).Count());
+        Assert.Equal("devA", Assert.Single(FleetSearch.Find(hosts, "default/dev:backend", null)).Address.Id);
+        Assert.False(FleetSearch.IsAddress("Help: About"));
+    }
+
     [Fact]
     public void Development_preset_is_scoped_for_both_launch_and_inspection()
     {

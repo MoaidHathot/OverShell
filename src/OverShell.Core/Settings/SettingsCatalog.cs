@@ -302,6 +302,7 @@ public static class SettingsCatalog
                 new("\"always\"", "always"),
                 new("\"never\"", "never"),
             ]),
+        new("instances.globalAddresses", "Global tab addressing", "Search instance:hint, instance:name or *:name in the command palette.", SettingKind.Toggle, [On, Off]),
         new("instances.allPools", "Include other session hosts", "Show other pools in global search, dashboard and inbox.", SettingKind.Toggle, [On, Off]),
         new("instances.refreshMs", "Instance dashboard refresh", "Refresh interval while the global view is visible, in milliseconds.", SettingKind.Number,
             [new("1000", "1 second"), new("2000", "2 seconds"), new("5000", "5 seconds")]) { Min = 500, Max = 60000 },

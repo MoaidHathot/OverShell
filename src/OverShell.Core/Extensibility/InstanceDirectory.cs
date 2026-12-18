@@ -26,6 +26,27 @@ public interface IInstanceDirectory
 
 public static class FleetSearch
 {
+    public static bool IsAddress(string query)
+    {
+        var separator = query.IndexOf(':');
+        return separator > 0 && separator + 1 < query.Length && !char.IsWhiteSpace(query[separator + 1]) &&
+            query[..separator].All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '/' or '*');
+    }
+
+    public static IEnumerable<DirectoryTab> Find(IEnumerable<DirectoryHost> hosts, string query, string? localPool)
+    {
+        if (!IsAddress(query)) return [];
+        var split = query.IndexOf(':');
+        var name = query[..split];
+        var text = query[(split + 1)..];
+        bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        return hosts.Tabs().Where(t => name == "*" || Same(name, t.Address.Instance) ||
+                Same(name, $"{t.Address.Pool ?? "default"}/{t.Address.Instance}"))
+            .Select(t => (Tab: t, Score: Same(t.Hint, text) ? int.MaxValue : Same(t.Alias, text) ? int.MaxValue - 1 : t.Score(text)))
+            .Where(x => x.Score.HasValue).OrderByDescending(x => x.Score).ThenByDescending(x => Same(x.Tab.Address.Pool, localPool))
+            .Select(x => x.Tab);
+    }
+
     public static IEnumerable<DirectoryTab> Tabs(this IEnumerable<DirectoryHost> hosts) =>
         hosts.SelectMany(h => h.Instances).SelectMany(i => i.Tabs);
 

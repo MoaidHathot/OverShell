@@ -10,6 +10,7 @@ using OverShell.Core;
 using OverShell.Core.Agents;
 using OverShell.Core.Herd;
 using OverShell.Core.Commands;
+using OverShell.Core.Extensibility;
 using OverShell.Core.Input;
 using OverShell.Core.Integrations;
 using OverShell.Core.Notifications;
@@ -236,8 +237,39 @@ public partial class MainWindow
         // Hold the same grouped order for hint and @number lookups until this palette closes.
         var selectionOrder = DisplayOrder;
         var hints = TabHints.Assign(selectionOrder.Select(t => t.Id).ToArray());
-        _palette = PaletteWindow.Show(owner, initial, query => BuildPaletteItems(query, target, floating, origin, selectionOrder, hints), _settings.Dashboard);
+        IReadOnlyList<DirectoryHost>? directory = null;
+        var closing = new CancellationTokenSource();
+        IReadOnlyList<PaletteItem> Items(PaletteQuery query)
+        {
+            if (query.CommandsMode && _settings.Instances.GlobalAddresses && FleetSearch.IsAddress(query.Text))
+            {
+                if (directory is null) return [];
+                var global = FleetSearch.Find(directory, query.Text, _live.Launch.Pool).Select(t => new PaletteItem
+                {
+                    Title = $"Switch to {t.Address.Instance}:{t.Hint} — {t.Label}",
+                    Detail = $"{t.Address.Pool ?? "default"} · {t.State} · {t.Directory}",
+                    Glyph = "\u203A", Hint = t.Harness,
+                    Invoke = () => Present(t.Address), AlternateInvoke = () => Present(t.Address, true),
+                }).ToList();
+                if (global.Count != 0 || query.Text.StartsWith("*:", StringComparison.Ordinal) ||
+                    directory.Any(h => h.Instances.Any(i => query.Text.StartsWith(i.Name + ":", StringComparison.OrdinalIgnoreCase)))) return global;
+            }
+            return BuildPaletteItems(query, target, floating, origin, selectionOrder, hints);
+        }
+        _palette = PaletteWindow.Show(owner, initial, Items, _settings.Dashboard);
         var palette = _palette;
+        if (_settings.Instances.GlobalAddresses) LoadDirectory();
+        async void LoadDirectory()
+        {
+            try
+            {
+                PublishLive();
+                directory = await InspectAsync(_settings.Instances.AllPools, closing.Token);
+                if (!closing.IsCancellationRequested && PaletteQuery.Parse(palette.Input.Text) is { CommandsMode: true } q && FleetSearch.IsAddress(q.Text))
+                    palette.RefreshItems();
+            }
+            catch (OperationCanceledException) { }
+        }
         void TabsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => palette.RefreshItems();
         Tabs.CollectionChanged += TabsChanged;
         TrackInputWindow(_palette);
@@ -246,6 +278,8 @@ public partial class MainWindow
         _palette.Closed += (_, _) =>
         {
             Tabs.CollectionChanged -= TabsChanged;
+            closing.Cancel();
+            closing.Dispose();
             if (ReferenceEquals(_palette, palette)) _palette = null;
             var dashboard = _settings.ViewFor(_viewId).Content == ViewContent.Dashboard;
 

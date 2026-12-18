@@ -79,6 +79,7 @@
   // one a day after that.
   "instances": {
     "allPools": true,
+    "globalAddresses": true,
     "refreshMs": 2000,
     "developmentHost": "development",
     "developmentName": "dev"
