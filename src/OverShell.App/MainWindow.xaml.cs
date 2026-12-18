@@ -245,6 +245,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         tab.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName is nameof(TerminalTab.Label) or nameof(TerminalTab.Group) or nameof(TerminalTab.SessionId) or
+                nameof(TerminalTab.WorkingDirectory) or nameof(TerminalTab.Alias) or nameof(TerminalTab.State) or nameof(TerminalTab.IsFocused) or
+                nameof(TerminalTab.Detached) or nameof(TerminalTab.FontSize) or nameof(TerminalTab.Lifetime) or nameof(TerminalTab.Unread)) _liveDirty = true;
             if (e.PropertyName == nameof(TerminalTab.Group)) _shell?.RaiseTabOrderChanged();
             if (e.PropertyName == nameof(TerminalTab.Label) && ReferenceEquals(tab, ActiveTab))
             {

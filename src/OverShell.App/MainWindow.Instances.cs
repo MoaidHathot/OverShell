@@ -21,6 +21,8 @@ public partial class MainWindow
     private bool _replayingReport;
     private TaskCompletionSource<InstanceInfo[]>? _listRequest;
     private long _nextPublish;
+    private bool _liveDirty = true;
+    private long _nextFullPublish;
     private long _nextHeartbeat;
     private bool _healthWarning;
     private string? _lastLiveState;
@@ -36,6 +38,10 @@ public partial class MainWindow
     {
         _live.Received += packet => Dispatcher.BeginInvoke(() => ReceiveLive(packet));
         _live.Listen();
+        _shell.TabOrderChanged += () => _liveDirty = true;
+        _shell.ActiveTabChanged += _ => _liveDirty = true;
+        LocationChanged += (_, _) => _liveDirty = true;
+        SizeChanged += (_, _) => _liveDirty = true;
         RegisterFleetCommands();
         RegisterUpdateCommands();
         _shell.SettingsChanged += () => { if (OwnsDesktop) _live.Send(new("reload")); };
@@ -76,6 +82,8 @@ public partial class MainWindow
     private void PublishLive()
     {
         if (_handoff is not null || _superseded || _staged.Count != 0) return;
+        _liveDirty = false;
+        _nextFullPublish = Environment.TickCount64 + 30000;
         var layout = BuildSessionSnapshot(null);
         var tabs = Tabs.Select(DescribeLive).ToArray();
         // Include scratch, one-shot and exited tabs in a live handoff even when disk restore omits them.
@@ -110,7 +118,7 @@ public partial class MainWindow
         }
         if (Environment.TickCount64 < _nextPublish) return;
         _nextPublish = Environment.TickCount64 + 1500;
-        PublishLive();
+        if (_liveDirty || Environment.TickCount64 >= _nextFullPublish) PublishLive();
     }
 
     private string? RestoreLive()

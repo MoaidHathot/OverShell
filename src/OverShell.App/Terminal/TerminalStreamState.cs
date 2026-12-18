@@ -95,6 +95,9 @@ internal sealed partial class TerminalStreamState
 
         lock (_gate)
         {
+            // Every recognized sequence starts with ESC or BEL. Plain build logs
+            // need neither the 2 KiB carry concatenation nor three regex scans.
+            if (_carry.Length == 0 && chunk.AsSpan().IndexOfAny('\u001b', '\u0007') < 0) return;
             var text = _carry.Length == 0 ? chunk : _carry + chunk;
             var newFrom = _carry.Length;
 
@@ -179,7 +182,9 @@ internal sealed partial class TerminalStreamState
                 }
             }
 
-            _carry = text.Length <= CarryLength ? text : text[^CarryLength..];
+            var suffix = Math.Max(0, text.Length - CarryLength);
+            var firstEscape = text.IndexOf('\u001b', suffix);
+            _carry = firstEscape < 0 ? string.Empty : text[firstEscape..];
         }
 
         if (signals is not null && Signal is { } handler)

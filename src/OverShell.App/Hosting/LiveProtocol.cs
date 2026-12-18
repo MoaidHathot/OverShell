@@ -130,13 +130,10 @@ internal sealed class Outbox(Stream pipe)
                 var packet = frame.Combined is null ? frame.First : frame.First with { Text = frame.Combined.ToString() };
                 if (packet.Overflow is { } overflow)
                 {
-                    var restored = false;
                     foreach (var chunk in overflow())
                     {
-                        restored = true;
                         await LiveProtocol.Write(pipe, new("replay", packet.Id, chunk)).ConfigureAwait(false);
                     }
-                    if (!restored && packet.Text is { Length: > 0 }) await LiveProtocol.Write(pipe, packet).ConfigureAwait(false);
                 }
                 else await LiveProtocol.Write(pipe, packet).ConfigureAwait(false);
                 Interlocked.Add(ref _pending, -Cost(packet));

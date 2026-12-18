@@ -13,7 +13,15 @@ internal sealed partial class TerminalJournal(int capacity = 4 * 1024 * 1024) : 
     private int _capacity = capacity;
     private HistoryArchive? _disk;
     public long DiskBytes => _disk?.Size ?? 0;
-    public Func<IEnumerable<string>>? ArchiveSnapshot() => _disk?.Snapshot();
+    public Func<IEnumerable<string>>? Snapshot()
+    {
+        if (_length == 0) return null;
+        var archive = _disk?.Snapshot();
+        var boundary = Modes();
+        var retained = Replay(archive is not null).ToArray();
+        if (archive is null) return () => retained;
+        return () => archive().DefaultIfEmpty(boundary).Where(text => text.Length != 0).Concat(retained);
+    }
 
     public void Configure(int units, int diskMiB, string directory)
     {
@@ -97,7 +105,6 @@ internal sealed partial class TerminalJournal(int capacity = 4 * 1024 * 1024) : 
         }
     }
 
-    public string ModeCheckpoint => Modes();
     private string Modes() => string.Concat(_modes.Select(p => $"\u001b[?{p.Key}{p.Value}"));
 
     public IEnumerable<string> Replay(bool hasArchive = false)

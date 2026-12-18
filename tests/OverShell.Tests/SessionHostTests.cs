@@ -150,9 +150,11 @@ public sealed class SessionHostTests : IAsyncLifetime
         journal.Configure(settings.HistoryCapacity(40), 0, _folder.FullName);
         Assert.True(40 * journal.Bytes <= 8 * 1024 * 1024);
         Assert.EndsWith("latest", string.Concat(journal.Replay()));
+        var atAttach = journal.Snapshot()!;
         journal.Append("\u001b");
         journal.Append("cnew screen");
         Assert.Equal("\u001bcnew screen", string.Concat(journal.Replay()));
+        Assert.EndsWith("latest", string.Concat(atAttach()));
         Assert.Empty(_folder.GetFiles());
     }
 

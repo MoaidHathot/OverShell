@@ -258,12 +258,19 @@ public partial class MainWindow
         }
         _palette = PaletteWindow.Show(owner, initial, Items, _settings.Dashboard);
         var palette = _palette;
-        if (_settings.Instances.GlobalAddresses) LoadDirectory();
+        var requested = false;
+        void SearchChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+        {
+            if (requested || !_settings.Instances.GlobalAddresses || !palette.Input.Text.Contains(':')) return;
+            requested = true;
+            LoadDirectory();
+        }
+        palette.Input.TextChanged += SearchChanged;
         async void LoadDirectory()
         {
             try
             {
-                PublishLive();
+                if (_liveDirty) PublishLive();
                 directory = await InspectAsync(_settings.Instances.AllPools, closing.Token);
                 if (!closing.IsCancellationRequested && PaletteQuery.Parse(palette.Input.Text) is { CommandsMode: true } q && FleetSearch.IsAddress(q.Text))
                     palette.RefreshItems();
@@ -278,6 +285,7 @@ public partial class MainWindow
         _palette.Closed += (_, _) =>
         {
             Tabs.CollectionChanged -= TabsChanged;
+            palette.Input.TextChanged -= SearchChanged;
             closing.Cancel();
             closing.Dispose();
             if (ReferenceEquals(_palette, palette)) _palette = null;

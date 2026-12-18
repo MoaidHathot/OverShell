@@ -155,7 +155,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 }
                 peer.Pid = hello.Pid;
                 peer.Version = hello.Version;
-                peer.Executable = ClientExecutable(pipe, hello.Pid);
+                if (hello.Launch.Action != LaunchAction.List) peer.Executable = ClientExecutable(pipe, hello.Pid);
                 if (hello.Management is { } request && hello.Launch.Action == LaunchAction.List)
                 {
                     Manage(request);
