@@ -198,7 +198,9 @@ init` gives you the full default file, commented, as a starting point.
     "resumeWithoutId": true,         // ...else the tool's "most recent session" form (opencode --continue)
     "restoreWindows": true,          // main window and tear-offs back where they were
     "showPreviousScreen": "interrupted", // after a crash, the last screen as a dim preamble: interrupted | always | never
-    "confirmCloseWithAgents": true,  // ask before closing while agents are working
+    "onWindowClose": "disconnect",  // disconnect | ask | terminate
+    "confirmTerminate": true,        // explicit end-instance command
+    "confirmCloseWithAgents": true,  // when closing would terminate working agents
     "restartWithWindows": false      // ask Windows to start OverShell again after a restart or sign-out
   },
 
@@ -454,6 +456,11 @@ For example, `a` or `A` puts **Switch to tab A — Backend API** first if the te
 tab is named Backend API. This works for digits and longer hints like `01` too.
 Keep typing a command like `about` to return to ordinary search. The palette uses
 the hints from when it opened, so reordering tabs cannot redirect your selection.
+
+Address other instances with `work:a`, `work:backend`, `*:backend` or
+`development/dev:3` (pool/name:hint). Shift+Enter floats the terminal in its
+owning UI. Addresses do not transfer ownership or open a fresh shell when stale.
+`instances.globalAddresses` controls this syntax. Unqualified hints stay local.
 
 Press **Ctrl+Shift+Q**, release Ctrl/Shift, then type the hint. Letters work with or
 without Shift; keypad digits and shifted number keys work too. There is no Enter step. A compact, scrollable
@@ -1188,22 +1195,42 @@ names, versions, tab IDs and process IDs with `OverShell --instances` or the
 **Instances: Switch or reconnect…** command. With DNX, put `--` before the options.
 
 ```powershell
-dnx OverShell                               # same as --new-instance
+dnx OverShell                               # independent unless a default is configured
+dnx OverShell -- --new-instance              # override a configured default
 dnx OverShell -- --reuse                     # focus the most recent, or launch
 dnx OverShell -- --instance work             # open, focus or reconnect work
 dnx OverShell -- --new-tab --instance work
 dnx OverShell -- --new-window --instance work # a new terminal in its own tear-off
 dnx OverShell -- --instance dev --isolated   # seed a private settings copy
+dnx OverShell -- --dev                       # isolated dev on the development host
+dnx OverShell -- --dev --instances           # inspect only; no host created
 dnx OverShell -- --temporary --clone-layout work
 dnx OverShell -- --disconnect --instance work
+dnx OverShell -- --attach work               # reconnect only if still live
 dnx OverShell -- --upgrade --instance work
+dnx OverShell -- --rollback work             # previous executable for this live instance
+dnx OverShell -- --upgrade-all               # replace connected windows in this pool
 ```
 
-**Disconnect** closes the UI while keeping the actual terminals and jobs running.
-Use it from the command palette, from the close question when agents are busy, or
-from another shell. Closing a tab or normally closing the window ends its processes.
-After an unexpected UI exit use `--instance NAME` to reconnect. Disk restore is
-for a cold start when the host no longer has the processes.
+**Disconnect** is the default when closing a persistent window. Terminals, jobs
+and the host stay running. `session.onWindowClose` accepts `disconnect`, `ask` or
+`terminate`. Temporary windows normally terminate. Closing an individual tab still
+ends its process. Use **Instances: Terminate instance and all terminals** to end a
+workspace explicitly, or **Instances: Restart UI** to replace just the renderer.
+`--attach NAME` refuses to start new processes when no session exists, whereas
+`--instance NAME` can restore from disk. A transport interruption triggers a bounded
+reconnect to exactly the original live generation. Host loss requires a cold launch.
+
+**Supervise work.** In `Ctrl+Shift+P`, search **Dashboard: All instances**,
+**Inbox: All instances**, **Jump to next waiting agent globally**, or **Show
+floating terminal from any instance**. Search the dashboard by project, label,
+alias or state. Enter opens the selection, Shift+Enter floats it. Disconnected
+workspaces reconnect. Set `instances.allPools` to `false` to restrict global
+search and the dashboard to this pool. **Instances: Manage hosts and windows**
+shows paths, versions, compatibility, memory, queues, PIDs and uptime. F5 refreshes.
+Use it to pin, color, set an icon, choose a default, rename or terminate an instance.
+Renaming retains its original state directory. `main` and temporary names are reserved.
+Retiring a host rejects new instances while allowing existing work to finish.
 
 **Try and upgrade.** The incoming executable supplies the UI version. A named
 launch reuses an already attached UI, even when DNX selected a newer version.
@@ -1213,6 +1240,14 @@ controller until every new terminal surface is ready. An incompatible or failed
 handoff leaves the previous controller in place. The same command from a compatible
 older build can switch the UI back. Pre-host releases cannot export existing live
 processes; leave those windows running and start new work in the new build.
+
+**Upgrade: Check for updates and release notes** reads NuGet metadata on demand.
+Choose a version to see its notes, try a temporary host, apply the version or pin
+it for **Upgrade: Apply pinned version**. To use a local feed, set `updates.localFeed`
+to the folder containing your tool packages and `updates.prerelease` to `true` for
+preview packages. An update pin doesn't override versions chosen externally by DNX.
+The previous UI executable must still exist for rollback. Batch upgrades commit
+individually, so one failing window doesn't stop the others from running.
 
 **Move work.** Search **Instances** for Move tab, Move project or Merge. Both
 windows must be open on the same host. A project means the same Git root, or the
@@ -1240,13 +1275,42 @@ has independent state under `hosts/pool-lab`. Moving running processes across po
 is unsupported. Host loss or a reboot still needs session restore; a UI upgrade
 does not hot-patch the running host. Help → About reports both versions.
 
-The host keeps the latest 4 Mi UTF-16 code units of terminal output per tab in
-memory, including output while disconnected. Replaying this stream rebuilds the
+The host retains up to 8 MiB of terminal text per tab, sharing a 128 MiB history
+budget by default. These settings limit journal text, not total process memory.
+Optional encrypted compressed disk overflow is local to a running terminal and
+never used to send commands or replay historical questions. Disk overflow is off
+for temporary instances. Replaying this stream rebuilds the
 terminal's visible content and scrollback within that bound. It isn't a pixel
 snapshot: changes in grid size, clipped older output and full-screen applications
 can affect the redraw. Agent reporting, command polling and stream/process tracking
-continue in the host. Screen-based heuristics, UI notifications and interactive
-control require an attached UI. See [architecture and test evidence](LIVE-SESSIONS.md).
+continue in the host. Screen-based heuristics and interactive control require
+an attached UI. Opt in to `notifications.backgroundToast` for native notifications
+while disconnected (respects mute and `notifications.sinks.toast.when`), and
+`notifications.trayIcon` for one reconnect icon per pool. A click reconnects to a
+waiting tab, or the last active instance. Native toast activation requires the
+`overshell://` handler. The host uses shared settings; UI preferences may be isolated.
+
+```jsonc
+{
+  "sessionHost": {
+    "memoryMiB": 128, "historyMiB": 8, "diskMiB": 0,
+    "checkpointSeconds": 5, "heartbeatSeconds": 5,
+    "reconnect": true, "reconnectSeconds": 30
+  },
+  "instances": {
+    "defaultInstance": null, "developmentHost": "development", "developmentName": "dev",
+    "refreshMs": 2000, "allPools": true, "globalAddresses": true,
+    "profiles": { "default/work": { "pinned": true, "color": "#76B5FA", "icon": "W" } }
+  },
+  "updates": { "localFeed": null, "prerelease": false, "preferredVersion": null },
+  "notifications": { "backgroundToast": false, "trayIcon": false }
+}
+```
+
+The host's `host-checkpoint.json` and its backup supplement the UI's `session.json`.
+They track changes during disconnect, including pending requests. Recovered
+questions are informational until an integration supplies a live request. See
+[the architecture](LIVE-SESSIONS.md) and [reliability evidence](HOST-RELIABILITY.md).
 
 ### Cold restore and history
 
@@ -1278,8 +1342,9 @@ a tab whose program Windows ended (exit code `0x40010004`, or any exit while Win
 out) is saved as it was just before — directory, label, agent and session id — so it comes
 back and its agent resumes. A shell you ended yourself (`exit`) still does not come back.
 
-**Closing with agents working** offers *Disconnect and keep running*, *Keep
-OverShell open* or *Close anyway*. A Windows sign-out does not ask. `"session": { "confirmCloseWithAgents":
+**When closing would terminate working agents**, the question offers *Disconnect
+and keep running*, *Keep OverShell open* or *Close anyway*. A Windows sign-out
+does not ask. `"session": { "confirmCloseWithAgents":
 false }` turns the question off.
 
 **Agents come back too.** A tab whose agent was running gets it resumed:

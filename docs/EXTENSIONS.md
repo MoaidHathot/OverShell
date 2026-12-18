@@ -174,6 +174,29 @@ and host UI. `Initialize` and ordinary host events run on the UI thread. Keep I/
 asynchronous and use `IShell.Post` to return to the host thread. `Dispose` must
 unsubscribe events and remove owned commands, key layers, and other contributions.
 
+### Live host API
+
+`IShell.Instances` is the optional `IInstanceDirectory`. Its inventory contains
+health, display metadata and immutable terminal addresses, not the shell environment
+or endpoint credentials. A terminal ID and generation are required for navigation.
+Don't retain a tab hint and look it up later; the tab order may change.
+
+```csharp
+if (shell.Instances is { } directory)
+{
+    var hosts = await directory.InspectAsync(allPools: true, cancellation: cancellation);
+    var next = hosts.Tabs().Inbox().FirstOrDefault(t => t.Waiting);
+    if (next is not null) directory.Present(next.Address, floating: true);
+}
+```
+
+`FleetSearch.Find(hosts, "work:a", directory.CurrentPool)` implements the shared
+qualified matcher. `ManageAsync(InstanceRequest, cancellation)` uses the same live
+generation check for rename, disconnect, explicit termination and retirement. The
+result is null when accepted, otherwise the host's explanation. Confirm termination
+with the user first. `HostHealth` reports bytes, process uptime origin, UI/terminal
+counts, the host path and protocol. Use a bounded refresh only while visible.
+
 Each DLL has its own load context and dependency resolver; the two public API
 assemblies are shared with the host. Adjacent dependencies and a `.deps.json` are
 supported. Disabling/removing an entry disposes it; changing its assembly definition

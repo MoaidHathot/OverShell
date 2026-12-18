@@ -312,15 +312,19 @@ Each plain launch opens an independent instance. The first uses `main`. Use
 `--reuse` to focus the most recent instance, or `--instance work` for a stable name.
 
 ```powershell
-dnx OverShell -- --instance dev --isolated   # test with a private settings copy
+dnx OverShell -- --dev                       # separate host, workspace and settings
 dnx OverShell -- --instances                 # see live names, tabs, versions and PIDs
 dnx OverShell -- --upgrade --instance main   # switch main to the selected UI build
 dnx OverShell -- --disconnect --instance main # leave the processes running
-dnx OverShell -- --instance main             # reconnect
+dnx OverShell -- --attach main               # live only; never restart a shell
 ```
 
-Or press `Ctrl+Shift+P` and search **Instances** or **Upgrade**. Normal close ends
-the terminals. Live replacement requires a compatible session host: windows started
+Closing a persistent window **disconnects** by default. Close a tab to end that
+terminal or use **Instances: Terminate instance and all terminals** to end the set.
+`Ctrl+Shift+P` → `work:a` targets a tab across instances; `*:backend` searches all
+terminals. Search **All instances**, **Manage hosts** or **Upgrade** to supervise
+jobs, reconnect or roll a window back. Live replacement requires a compatible
+session host: windows started
 by pre-host versions can run alongside a new build, but cannot transfer their processes.
 See [live sessions](docs/GUIDE.md#live-instances-and-upgrades) for migration and limits.
 

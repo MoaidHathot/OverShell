@@ -129,3 +129,46 @@ the previous path. Upgrade requests include the generation and a batch applies
 the same per-instance commit protocol. Public NuGet TLS negotiation failed in the
 development environment, so local package metadata and registration fixtures are
 tested separately from live two-binary replacement.
+
+### 10. Failure injection, throughput and endurance
+
+On the first six-terminal run the 40,000-line burst disconnected a UI. The
+host stayed alive and the automatic renderer replacement connected, but the
+fixture correctly rejected the unexpected change of UI PID. This reproduced a
+frame-count limit before the byte limit. `Outbox` now coalesces only adjacent
+queued writes to the *same* terminal, never introducing a batching timer. A
+40,000-frame regression test checks boundaries, ordering and pending-byte
+accounting. The original six-terminal run then passed. Review also removed
+unneeded regex scans on plain logs, streamed replay snapshots on the pipe
+writer, deferred global palette discovery until a colon, and avoided rebuilding
+unchanged UI metadata each heartbeat.
+
+| Private desktop workload | Observed result |
+|---|---|
+| 30 terminals, including Neovim, 100 reconnects, every tenth UI forcibly terminated | 485.56 s, median 3,472 ms, p95 3,684 ms, control API p95 6 ms, all terminal IDs/PIDs preserved |
+| 50 terminals on the optimized build, 10 reconnects, 1 forced UI exit | 54.60 s, median 2,716 ms, p95 2,871 ms, control API p95 5 ms. Also checked Neovim's alternate screen and changed its live buffer after reconnect. |
+| Two real OpenCode v2.3.0 standalone clients with scratch data, no model requests | 12 checks passed, including independent session identities, metadata changes and navigating sessions |
+| Cross-build lifecycle and failure checks | Legacy coexistence, mid-job detach/crash, rollback to previous executable, batch upgrade, move, merge, reply and host loss passed. Worker PID 61552 stayed constant until normal exit. A fresh isolated pool then recovered the pending request as non-actionable metadata. |
+| Release verification | 681 .NET tests passed, 0 failures/skips. Private-desktop dashboard/manager/hint checks 69, settings 26, triage 13, and resilience passed. Builds used warnings as errors. |
+
+For the 100-cycle workload the host's private memory was 55.90 MiB before
+reconnecting, peaked at 73.25 MiB and ended at 69.80 MiB. Handles were 833 at
+cycle 20 and 816 at cycle 100. These are sampled metrics, not a proof of no
+leaks. Latency is elapsed launch to all terminal processes reporting running;
+the control latency is an HTTP tab-list request, not a render-time measurement.
+The workloads had different tab counts and shared a workstation with other
+checks; they are not an A/B speedup claim.
+
+Local evidence under `artifacts/selftest/`: `endurance/soak-89db7b3fbc4849c7bc3e8faba20aec90`,
+`endurance/soak-035da702fe57446f9bbbe646ab51d682`, `ops/combined/live-79eaf200b41f4dbda7b8e047a14b191f`,
+`ops/real-agent`, `ops/optimized`, `ops/palette-final`.
+
+```powershell
+tools\Invoke-HostEndurance.ps1 -Exe artifacts\ops-release\OverShell.exe -Terminals 30 -Cycles 100 -InteractiveEditor
+# Extended gate: on a dedicated workstation, optionally sleep/resume during the run.
+tools\Invoke-HostEndurance.ps1 -Exe artifacts\ops-release\OverShell.exe -Terminals 50 -Cycles 100 -InteractiveEditor -Hours 24
+```
+
+The 24–48 h soak, physical Windows suspend/resume, user-facing Windows toast/tray
+delivery and public feed discovery remain manual verification gates. The tests
+use private desktops, no physical input and no changes to the machine's power state.
