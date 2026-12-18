@@ -67,3 +67,14 @@ Host snapshots use their own file, rotate a backup and respect scratch retention
 There is no implicit cold start on a lost transport. Listing and strict attach
 no longer start an empty host. A connection outage and a dead host are distinct:
 only the original live generation qualifies for automatic renderer replacement.
+
+### 3. History
+
+The host apportions retained UTF-16 text across all terminals. Budgeting is for
+journal contents, not the entire process. Only evicted blocks enter a bounded
+worker queue. Optional Brotli/AES-GCM overflow uses ephemeral keys and delete-on-close
+files; a slow/unavailable disk may shorten history, never block the child. Replay
+includes modes at the boundary and skips obsolete output after a full terminal
+reset. The native viewport cannot export complete emulator state, so no bitmap
+is passed off as an interactive checkpoint. Tests exercise live budget changes,
+split reset, Unicode, cutoff, cleanup and modes surviving eviction.

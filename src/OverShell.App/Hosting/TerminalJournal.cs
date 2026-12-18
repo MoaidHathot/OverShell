@@ -4,12 +4,29 @@ using System.Text.RegularExpressions;
 namespace OverShell.App.Hosting;
 
 /// <summary>In-memory VT history, in stream order. The session lock also serializes replay/live cutover.</summary>
-internal sealed partial class TerminalJournal(int capacity = 4 * 1024 * 1024)
+internal sealed partial class TerminalJournal(int capacity = 4 * 1024 * 1024) : IDisposable
 {
     private const int Block = 16384;
     private readonly Queue<string> _blocks = new();
     private readonly StringBuilder _tail = new();
     private int _length;
+    private int _capacity = capacity;
+    private HistoryArchive? _disk;
+    public long DiskBytes => _disk?.Size ?? 0;
+    public Func<IEnumerable<string>>? ArchiveSnapshot() => _disk?.Snapshot();
+
+    public void Configure(int units, int diskMiB, string directory)
+    {
+        if ((_disk?.LimitMiB ?? 0) != diskMiB)
+        {
+            _disk?.Dispose();
+            _disk = diskMiB > 0 ? new HistoryArchive(directory, diskMiB) : null;
+        }
+        _capacity = Math.Max(4, units);
+        while (_length > _capacity && _blocks.Count > 0) Retire(_blocks.Dequeue());
+    }
+
+    public void Dispose() => _disk?.Dispose();
     public long Bytes => (long)Volatile.Read(ref _length) * sizeof(char);
     private bool _trimmed;
     private readonly Dictionary<int, char> _modes = new();
@@ -20,6 +37,7 @@ internal sealed partial class TerminalJournal(int capacity = 4 * 1024 * 1024)
 
     private void Retire(string block)
     {
+        _disk?.Archive(Modes(), block);
         // Long-lived TUIs turn on alternate screen, paste, focus or mouse reporting
         // only once. Remember the modes at the retained boundary, not at the live end.
         var text = _carry + block;
@@ -38,7 +56,27 @@ internal sealed partial class TerminalJournal(int capacity = 4 * 1024 * 1024)
 
     public void Append(string text)
     {
-        var blockSize = Math.Clamp(capacity / 4, 4, Block);
+        // RIS is a complete terminal reset. Start a fresh checkpoint instead of
+        // replaying a pre-reset screen. A bare ESC can straddle two output reads.
+        var reset = text.LastIndexOf("\u001bc", StringComparison.Ordinal);
+        if (reset < 0 && text.StartsWith('c') && _tail.Length > 0 && _tail[^1] == '\u001b')
+        {
+            text = "\u001b" + text;
+            reset = 0;
+        }
+        if (reset >= 0)
+        {
+            _blocks.Clear();
+            _tail.Clear();
+            _length = 0;
+            _carry = "";
+            _modes.Clear();
+            _trimmed = false;
+            _disk?.Reset();
+            text = text[reset..];
+        }
+        var blockSize = Math.Clamp(_capacity / 4, 4, Block);
+        if (_tail.Length >= blockSize) { _blocks.Enqueue(_tail.ToString()); _tail.Clear(); }
         var remaining = text.AsSpan();
         while (!remaining.IsEmpty)
         {
@@ -53,20 +91,23 @@ internal sealed partial class TerminalJournal(int capacity = 4 * 1024 * 1024)
                 _tail.Clear();
             }
         }
-        while (_length > capacity && _blocks.Count > 1)
+        while (_length > _capacity && _blocks.Count > 1)
         {
             Retire(_blocks.Dequeue());
         }
     }
 
-    public IEnumerable<string> Replay()
+    public string ModeCheckpoint => Modes();
+    private string Modes() => string.Concat(_modes.Select(p => $"\u001b[?{p.Key}{p.Value}"));
+
+    public IEnumerable<string> Replay(bool hasArchive = false)
     {
-        if (_modes.Count > 0) yield return string.Concat(_modes.Select(p => $"\u001b[?{p.Key}{p.Value}"));
+        if (!hasArchive && _modes.Count > 0) yield return Modes();
         var first = true;
         foreach (var block in _blocks)
         {
             // On overflow, prefer the beginning of a line to the middle of an escape sequence.
-            var start = first && _trimmed ? block.IndexOf('\n') + 1 : 0;
+            var start = first && _trimmed && !hasArchive ? block.IndexOf('\n') + 1 : 0;
             if (start < block.Length) yield return block[start..];
             first = false;
         }

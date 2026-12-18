@@ -102,6 +102,38 @@ public sealed class SessionHostTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Bounded_overflow_round_trips_unicode_and_never_replays_future_output()
+    {
+        var directory = _folder.CreateSubdirectory("archive");
+        using var archive = new HistoryArchive(directory.FullName, 1);
+        archive.Archive("\u001b[?2004h", "retained 🗃");
+        var atAttach = archive.Snapshot();
+        archive.Archive("", "future");
+        for (var i = 0; i < 100 && archive.Stored != 2; i++) await Task.Delay(20);
+        Assert.Equal("\u001b[?2004hretained 🗃", string.Concat(atAttach()));
+        Assert.Equal("\u001b[?2004hretained 🗃future", string.Concat(archive.Snapshot()()));
+        Assert.InRange(archive.Size, 1, 1024 * 1024);
+        archive.Dispose();
+        for (var i = 0; i < 100 && directory.GetFiles().Length > 0; i++) await Task.Delay(20);
+        Assert.Empty(directory.GetFiles());
+    }
+
+    [Fact]
+    public void History_rebalances_at_runtime_and_keeps_the_newest_screen()
+    {
+        var settings = new SessionHostSettings { MemoryMiB = 8, HistoryMiB = 4 };
+        var journal = new TerminalJournal(settings.HistoryCapacity(1));
+        journal.Append(new string('x', 1048576) + "latest");
+        journal.Configure(settings.HistoryCapacity(40), 0, _folder.FullName);
+        Assert.True(40 * journal.Bytes <= 8 * 1024 * 1024);
+        Assert.EndsWith("latest", string.Concat(journal.Replay()));
+        journal.Append("\u001b");
+        journal.Append("cnew screen");
+        Assert.Equal("\u001bcnew screen", string.Concat(journal.Replay()));
+        Assert.Empty(_folder.GetFiles());
+    }
+
+    [Fact]
     public void Active_input_and_screen_modes_survive_scrollback_eviction()
     {
         var journal = new TerminalJournal(128);

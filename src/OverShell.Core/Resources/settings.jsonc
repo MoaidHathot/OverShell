@@ -78,6 +78,11 @@
   // autosaveDays is how long they stay: every one of the last hour, one an hour for a day,
   // one a day after that.
   "sessionHost": {
+    // Per terminal and shared retained-text limits. Optional disk overflow is
+    // compressed, encrypted and deleted with the terminal (0 disables it).
+    "historyMiB": 8,
+    "memoryMiB": 128,
+    "diskMiB": 0,
     "checkpointSeconds": 5,
     "heartbeatSeconds": 5,
     "reconnect": true,

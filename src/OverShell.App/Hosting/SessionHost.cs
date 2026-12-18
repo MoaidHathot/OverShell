@@ -162,6 +162,15 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
 
     private IEnumerable<Workspace> Recent => _instances.Values.OrderByDescending(s => s.Focus);
 
+    private void BudgetHistory()
+    {
+        var capacity = _policy.HistoryCapacity(_instances.Values.Sum(i => i.Terminals.Count));
+        var directory = Path.Combine(roots.Root, "live-history");
+        foreach (var space in _instances.Values)
+            foreach (var terminal in space.Terminals)
+                terminal.Budget(capacity, space.Temporary ? 0 : Math.Clamp(_policy.DiskMiB, 0, 128), directory);
+    }
+
     private void Checkpoint(Workspace space)
     {
         space.NextCheckpoint = Environment.TickCount64 + 1000L * Math.Clamp(_policy.CheckpointSeconds, 1, 300);
@@ -186,7 +195,8 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         var spaces = _instances.Values;
         return new(Environment.ProcessId, App.InformationalVersion, LiveProtocol.Major, Environment.ProcessPath ?? "", _started,
             process.WorkingSet64, process.PrivateMemorySize64, spaces.Count(s => s.Owner is not null), spaces.Sum(s => s.Terminals.Count),
-            spaces.Sum(s => s.Terminals.Sum(t => t.JournalBytes)), spaces.Sum(s => s.Owner?.Output.PendingBytes ?? 0), _storageError);
+            spaces.Sum(s => s.Terminals.Sum(t => t.JournalBytes)), spaces.Sum(s => s.Owner?.Output.PendingBytes ?? 0), _storageError,
+            DiskBytes: spaces.Sum(s => s.Terminals.Sum(t => t.DiskBytes)));
     }
 
     private Packet List() => new("list", Instances: Recent.Select(s => s.Info).ToArray(), Version: App.InformationalVersion,
@@ -296,7 +306,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             case "list": peer.Send(List()); break;
             case "ping": peer.Send(new("pong", Health: Health())); break;
             case "reload" when space.Name == InstanceLaunch.Main && !space.Isolated:
-                _ = Task.Run(() => _policy = LoadPolicy());
+                _ = Task.Run(() => { var policy = LoadPolicy(); lock (_gate) { _policy = policy; BudgetHistory(); } });
                 break;
             case "focus": space.Focus = ++_clock; break;
             case "publish" when packet.Tabs is { } ordered:
@@ -321,6 +331,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 var created = new LiveTerminal(info, descriptor, _rules) { Control = space.Control };
                 created.Summary = () => Summaries(created);
                 space.Terminals.Add(created);
+                BudgetHistory();
                 created.Subscribe(peer.Output);
                 created.Start(packet.X ?? 80, packet.Y ?? 24);
                 break;
@@ -333,6 +344,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             case "close" when terminal is not null:
                 if (transfer?.Terminals.Contains(terminal) == true) Abort(transfer, "A selected tab was closed");
                 space.Terminals.Remove(terminal);
+                BudgetHistory();
                 space.Dirty = true;
                 _ = Task.Run(terminal.Dispose);
                 break;
@@ -389,6 +401,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             target.Terminals.Add(terminal);
         }
         target.Owner = transfer.Candidate;
+        if (source.Temporary != target.Temporary) BudgetHistory();
         if (!transfer.Replacement)
         {
             target.Dirty = source.Dirty = true;
@@ -423,6 +436,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
     private void Remove(Workspace space)
     {
         _instances.Remove(space.Name);
+        BudgetHistory();
         space.Owner = null;
         foreach (var t in space.Terminals) _ = Task.Run(t.Dispose);
         space.Checkpoint.Dispose();

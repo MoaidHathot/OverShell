@@ -58,7 +58,10 @@ internal sealed record Packet(string Kind, string? Id = null, string? Text = nul
     SessionDescriptor? Descriptor = null, LiveTab? Tab = null, LiveTab[]? Tabs = null, string[]? Ids = null,
     SessionSnapshot? Layout = null, InstanceInfo[]? Instances = null, IntegrationReport? Report = null,
     TabCommand? Command = null, bool? Flag = null, string? Ticket = null, string? Error = null, EndpointInfo? Control = null,
-    string? Generation = null, HostHealth? Health = null);
+    string? Generation = null, HostHealth? Health = null)
+{
+    [JsonIgnore] public Func<IEnumerable<string>>? Overflow { get; init; }
+}
 
 /// <summary>One ordered writer per pipe. A stalled UI loses its connection, never the terminal.</summary>
 internal sealed class Outbox(Stream pipe)
@@ -93,7 +96,17 @@ internal sealed class Outbox(Stream pipe)
         {
             await foreach (var packet in _queue.Reader.ReadAllAsync().ConfigureAwait(false))
             {
-                await LiveProtocol.Write(pipe, packet).ConfigureAwait(false);
+                if (packet.Overflow is { } overflow)
+                {
+                    var restored = false;
+                    foreach (var chunk in overflow())
+                    {
+                        restored = true;
+                        await LiveProtocol.Write(pipe, new("replay", packet.Id, chunk)).ConfigureAwait(false);
+                    }
+                    if (!restored && packet.Text is { Length: > 0 }) await LiveProtocol.Write(pipe, packet).ConfigureAwait(false);
+                }
+                else await LiveProtocol.Write(pipe, packet).ConfigureAwait(false);
                 Interlocked.Add(ref _pending, -Cost(packet));
             }
         }

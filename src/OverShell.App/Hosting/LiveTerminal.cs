@@ -30,6 +30,8 @@ internal sealed class LiveTerminal : IDisposable
     private LiveTab _tab;
     private bool _released;
     public long JournalBytes => _journal.Bytes;
+    public long DiskBytes => _journal.DiskBytes;
+    public void Budget(int units, int diskMiB, string directory) { lock (_gate) _journal.Configure(units, diskMiB, directory); }
     private int _changed = 1;
     public bool TakeChange() => Interlocked.Exchange(ref _changed, 0) != 0;
 
@@ -229,7 +231,9 @@ internal sealed class LiveTerminal : IDisposable
         lock (_gate)
         {
             if (!_views.Add(view)) return;
-            foreach (var block in _journal.Replay()) view.Send(new("replay", Id, block));
+            var archive = _journal.ArchiveSnapshot();
+            if (archive is not null) view.Send(new Packet("replay", Id, _journal.ModeCheckpoint) { Overflow = archive });
+            foreach (var block in _journal.Replay(archive is not null)) view.Send(new("replay", Id, block));
             if (_latest is not null) view.Send(new("report", Id, Report: _latest));
             if (_listening) view.Send(new("listening", Id, Flag: true));
             if (_started is not null) view.Send(_started);
@@ -246,6 +250,7 @@ internal sealed class LiveTerminal : IDisposable
         {
             if (_disposed) return;
             _disposed = true;
+            _journal.Dispose();
             _views.Clear();
         }
         _input.Writer.TryComplete();
