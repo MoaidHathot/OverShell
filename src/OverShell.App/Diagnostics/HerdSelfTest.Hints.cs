@@ -157,6 +157,17 @@ internal static partial class HerdSelfTest
             await Task.Delay(350);
             Check(extension.Hints.Count == 35 && extension.Hints[^1].Text.Length > 1, "crowded strips receive unambiguous multi-key overflow hints");
 
+            window.Commands.TryExecute("instances.dashboard");
+            var fleet = Application.Current.Windows.OfType<Chrome.FleetWindow>().Single();
+            var liveRows = (ListBox)fleet.FindName("Rows");
+            Check(await TransferUntilAsync(() => liveRows.Items.Count == 35), "the global dashboard lists every terminal without loading previews");
+            var liveSearch = (TextBox)fleet.FindName("Search");
+            liveSearch.Text = "not-a-running-terminal-98765";
+            Check(liveRows.Items.Count == 0, "global terminal search clears stale results");
+            liveSearch.Clear();
+            fleet.Close();
+            await TransferUntilAsync(() => window.IsActive);
+
             var order = window.DisplayOrder;
             var tenth = order[9];
             tenth.UserLabel = "Backend API";

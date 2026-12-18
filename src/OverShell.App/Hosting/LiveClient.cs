@@ -38,13 +38,14 @@ internal sealed class LiveClient : IDisposable
     private static extern bool AllowSetForegroundWindow(int pid);
 
     public static async Task<LiveClient> Open(InstanceRoots roots, InstanceLaunch launch, bool startHost = true,
-        string? version = null, int protocol = LiveProtocol.Major)
+        string? version = null, int protocol = LiveProtocol.Major, bool inventory = false, CancellationToken cancellation = default)
     {
         var passive = launch.Action is LaunchAction.Attach or LaunchAction.List or LaunchAction.Disconnect or LaunchAction.Upgrade || launch.Destination is not null;
         var pipe = new NamedPipeClientStream(".", roots.PipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
         try
         {
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            deadline.CancelAfter(TimeSpan.FromSeconds(inventory ? 2 : 12));
             try { await pipe.ConnectAsync(startHost ? (passive ? 350 : 100) : 3000, deadline.Token).ConfigureAwait(false); }
             catch (TimeoutException) when (startHost && !passive)
             {
@@ -54,7 +55,7 @@ internal sealed class LiveClient : IDisposable
                 using var process = Process.Start(start) ?? throw new InvalidOperationException("Cannot start the session host");
                 await pipe.ConnectAsync(10000, deadline.Token).ConfigureAwait(false);
             }
-            await LiveProtocol.Write(pipe, new("hello", Launch: launch, Protocol: protocol,
+            await LiveProtocol.Write(pipe, new("hello", Text: Environment.ProcessPath, Flag: inventory, Launch: launch, Protocol: protocol,
                 Pid: Environment.ProcessId, Version: version ?? App.InformationalVersion), deadline.Token).ConfigureAwait(false);
             var welcome = await LiveProtocol.Read(pipe, deadline.Token).ConfigureAwait(false);
             if (welcome.Kind == "route")

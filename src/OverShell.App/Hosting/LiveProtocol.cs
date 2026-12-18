@@ -46,7 +46,8 @@ internal static class LiveProtocol
 }
 
 internal sealed record LiveTab(SavedTab Saved, TerminalProfile Profile, ColorScheme Scheme, bool OneShot = false,
-    string? Alias = null, double? FontSize = null, string? Status = null, int? ProcessId = null)
+    string? Alias = null, double? FontSize = null, string? Status = null, int? ProcessId = null,
+    bool Attention = false, DateTimeOffset? WaitingSince = null, string? Message = null, bool Viewed = false)
 {
     [JsonIgnore] public string Id => Saved.Id ?? throw new InvalidDataException("Missing live terminal ID");
 }
@@ -58,7 +59,7 @@ internal sealed record Packet(string Kind, string? Id = null, string? Text = nul
     SessionDescriptor? Descriptor = null, LiveTab? Tab = null, LiveTab[]? Tabs = null, string[]? Ids = null,
     SessionSnapshot? Layout = null, InstanceInfo[]? Instances = null, IntegrationReport? Report = null,
     TabCommand? Command = null, bool? Flag = null, string? Ticket = null, string? Error = null, EndpointInfo? Control = null,
-    string? Generation = null, HostHealth? Health = null)
+    string? Generation = null, HostHealth? Health = null, DirectoryHost? Directory = null)
 {
     [JsonIgnore] public Func<IEnumerable<string>>? Overflow { get; init; }
 }

@@ -107,6 +107,7 @@ internal sealed class LiveTerminal : IDisposable
         {
             if (_latest is null && tab.Saved.Harness != _tab.Saved.Harness)
                 _agent.SetRules(_rules.Find(tab.Saved.Harness) ?? _rules.Generic, tab.Saved.Harness is not null, DateTimeOffset.Now);
+            _agent.SetViewed(tab.Viewed, DateTimeOffset.Now);
             _tab = tab;
         }
     }
@@ -134,6 +135,19 @@ internal sealed class LiveTerminal : IDisposable
                 SessionId = report.SessionId, SessionTitle = report.SessionTitle,
                 ResumeCommand = report.ResumeCommand ?? (saved.SessionId == report.SessionId ? saved.ResumeCommand : null),
             };
+        }
+    }
+
+    public Core.Extensibility.DirectoryTab SummaryFor(Core.Extensibility.TerminalAddress address, string hint)
+    {
+        lock (_gate)
+        {
+            var saved = _tab.Saved;
+            var detached = _views.Count == 0;
+            return new(address, hint, saved.Label ?? _latest?.SessionTitle ?? saved.SessionTitle ?? saved.TerminalTitle ?? _tab.Profile.Name,
+                _tab.Alias, saved.Project, _latest?.WorkingDirectory ?? saved.WorkingDirectory, _latest?.Harness ?? saved.Harness,
+                Describe().Status ?? "Unknown", detached ? _agent.NeedsAttention : _tab.Attention || _agent.NeedsAttention,
+                _agent.AttentionSince ?? _tab.WaitingSince, _latest?.Message ?? _tab.Message, _session.ProcessId);
         }
     }
 
@@ -241,7 +255,10 @@ internal sealed class LiveTerminal : IDisposable
         }
     }
 
-    public void Unsubscribe(Outbox view) { lock (_gate) _views.Remove(view); }
+    public void Unsubscribe(Outbox view)
+    {
+        lock (_gate) if (_views.Remove(view) && _views.Count == 0) _agent.SetViewed(false, DateTimeOffset.Now);
+    }
     private void Broadcast(Packet packet) { foreach (var view in _views) view.Send(packet); }
 
     public void Dispose()

@@ -17,6 +17,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
     {
         public Outbox Output { get; } = output;
         public string? Version;
+        public string? Executable;
         public int? Pid;
         public InstanceLaunch? Route;
         public Workspace? Workspace;
@@ -134,6 +135,12 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 }
                 peer.Pid = hello.Pid;
                 peer.Version = hello.Version;
+                peer.Executable = hello.Text;
+                if (hello.Flag == true && hello.Launch.Action == LaunchAction.List)
+                {
+                    peer.Send(new("list", Protocol: LiveProtocol.Major, Directory: Inspect()));
+                    return;
+                }
                 if (!Open(peer, hello.Launch)) return;
             }
             while (true)
@@ -202,6 +209,15 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
     private Packet List() => new("list", Instances: Recent.Select(s => s.Info).ToArray(), Version: App.InformationalVersion,
         Pid: Environment.ProcessId, Protocol: LiveProtocol.Major, Health: Health());
 
+    private DirectoryHost Inspect() => new(roots.Pool, Health(), Recent.Select(space =>
+    {
+        var ordered = space.Terminals.GroupBy(t => t.Describe().Saved.Group ?? "", StringComparer.Ordinal).SelectMany(g => g).ToArray();
+        var hints = Core.Tabs.TabHints.Assign(ordered.Select(t => t.Id).ToArray());
+        var tabs = ordered.Select((t, i) => t.SummaryFor(new(roots.Pool, space.Name, space.Generation, t.Id), hints[i].Text)).ToArray();
+        return new DirectoryInstance(space.Name, space.Generation, space.Owner?.Pid, space.Owner?.Version,
+            space.Temporary, space.Isolated, tabs, space.Owner?.Executable);
+    }).ToArray());
+
     private bool Open(Peer peer, InstanceLaunch launch)
     {
         if (launch.Temporary && (launch.Name is not null || !launch.Isolated || launch.Action != LaunchAction.Start))
@@ -217,6 +233,9 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         if (launch.Action == LaunchAction.Attach && (space is null || space.Terminals.Count == 0 ||
             launch.Expected is not null && space.Generation != launch.Expected))
             throw new InvalidOperationException($"No matching live instance '{name}'. No session was restored.");
+        if (launch.Action == LaunchAction.Attach && launch.Links?.FirstOrDefault() is { } jump &&
+            ProtocolRequest.Parse(jump) is { Target: { } tab, Action: ProtocolAction.Focus or ProtocolAction.Float } &&
+            space!.Terminals.All(t => t.Id != tab)) throw new InvalidOperationException("That terminal has closed");
         if (launch.Destination is { } to && (space?.Owner is null || !_instances.TryGetValue(to, out var target) || target.Owner is null))
             throw new InvalidOperationException("Both instances must have an attached window to move live tabs");
         if (launch.SourceTab is { } tabId && space?.Terminals.All(t => t.Id != tabId) != false)

@@ -169,9 +169,16 @@ public sealed class SessionHostTests : IAsyncLifetime
     {
         var ui = await Open("main");
         await Start(ui, "first");
-        ui.Send(new("report", "first", Report: new IntegrationReport("first", "bridge", 1, AgentState.Working, "opencode", null, null, "restore-this", null, false)));
+        ui.Send(new("report", "first", Report: new IntegrationReport("first", "bridge", 1, AgentState.Blocked, "opencode", null, null, "restore-this", null, false)));
         await Wait(ui, "report");
         ui.Finish(true);
+        using var inventory = await LiveClient.Open(_roots, new(LaunchAction.List), false, inventory: true);
+        var instance = Assert.Single(inventory.Welcome.Directory!.Instances);
+        Assert.Null(instance.UiPid);
+        var waiting = Assert.Single(instance.Tabs);
+        Assert.True(waiting.Waiting);
+        Assert.Equal("1", waiting.Hint);
+        Assert.Equal("first", waiting.Address.Id);
         SessionSnapshot? snapshot = null;
         for (var i = 0; i < 80 && snapshot?.Tabs.FirstOrDefault()?.SessionId != "restore-this"; i++)
         {

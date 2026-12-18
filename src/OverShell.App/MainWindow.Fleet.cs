@@ -1,0 +1,93 @@
+using System.IO;
+using System.Windows;
+using OverShell.App.Chrome;
+using OverShell.App.Hosting;
+using OverShell.Core;
+using OverShell.Core.Extensibility;
+using OverShell.Core.Integrations;
+
+namespace OverShell.App;
+
+public partial class MainWindow : IInstanceDirectory
+{
+    private FleetWindow? _fleet;
+    private TerminalAddress? _lastWaiting;
+    string IInstanceDirectory.CurrentName => _live.Name;
+    string? IInstanceDirectory.CurrentPool => _live.Launch.Pool;
+
+    private void RegisterFleetCommands()
+    {
+        _commands.Register("instances.dashboard", "Dashboard: All instances", "Instances", () => ShowFleet(false));
+        _commands.Register("instances.inbox", "Inbox: All instances", "Instances", () => ShowFleet(true));
+        _commands.Register("instances.search", "Search all running terminals", "Instances", () => ShowFleet(false));
+        _commands.Register("instances.float", "Show floating terminal from any instance…", "Instances", () => ShowFleet(false, true));
+        _commands.Register("instances.nextWaiting", "Jump to next waiting agent globally", "Instances", NextWaiting);
+    }
+
+    private void ShowFleet(bool inbox, bool floating = false)
+    {
+        if (_fleet is null)
+        {
+            _fleet = new FleetWindow(this) { Owner = this };
+            _fleet.Closed += (_, _) => _fleet = null;
+        }
+        _fleet.Open(inbox, floating);
+    }
+
+    private async void NextWaiting()
+    {
+        var tabs = (await InspectAsync(_settings.Instances.AllPools)).Tabs().Inbox().Where(t => t.Waiting).ToList();
+        if (!IsVisible) return;
+        if (tabs.Count == 0) { ShowStatusMessage("No agent is waiting"); return; }
+        var index = tabs.FindIndex(t => t.Address == _lastWaiting);
+        _lastWaiting = tabs[(index + 1) % tabs.Count].Address;
+        Present(_lastWaiting);
+    }
+
+    public Task<IReadOnlyList<DirectoryHost>> InspectAsync(bool allPools = false, CancellationToken cancellation = default) =>
+        Task.Run<IReadOnlyList<DirectoryHost>>(async () =>
+        {
+            var root = AppPaths.ResolveStateRoot(Environment.GetEnvironmentVariable).Path;
+            var pools = new HashSet<string?>(StringComparer.OrdinalIgnoreCase) { _live.Launch.Pool };
+            if (allPools)
+            {
+                pools.Add(null);
+                var directory = Path.Combine(root, "hosts");
+                try
+                {
+                    if (Directory.Exists(directory))
+                        foreach (var path in Directory.EnumerateDirectories(directory, "pool-*"))
+                        {
+                            try { pools.Add(InstanceLaunch.CheckedName(Path.GetFileName(path)[5..])); }
+                            catch (ArgumentException) { }
+                        }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _trace.Write(ex.Message); }
+            }
+            var result = await Task.WhenAll(pools.Select(async pool =>
+            {
+                try
+                {
+                    using var client = await LiveClient.Open(new(root, pool), new(LaunchAction.List, Pool: pool), inventory: true, cancellation: cancellation);
+                    return client.Welcome.Directory;
+                }
+                catch (Exception ex) when (ex is TimeoutException or IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or OperationCanceledException or System.Text.Json.JsonException)
+                { return null; }
+            }));
+            cancellation.ThrowIfCancellationRequested();
+            return result.OfType<DirectoryHost>().ToArray();
+        }, cancellation);
+
+    public void Present(TerminalAddress address, bool floating = false)
+    {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => Present(address, floating)); return; }
+        if (address.Generation == _live.Welcome.Generation)
+        {
+            if (floating) FloatTabById(address.Id);
+            else ShowPresentationResult(Presentations.ShowNormally(address.Id));
+            return;
+        }
+        StartInPool(address.Pool, "--attach", address.Instance, "--expect", address.Generation,
+            floating ? ProtocolRequest.FloatUrl(address.Id) : ProtocolRequest.FocusUrl(address.Id));
+    }
+}

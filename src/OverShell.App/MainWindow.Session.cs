@@ -1214,6 +1214,7 @@ public partial class MainWindow
                 return;
 
             case ProtocolAction.Float when request.Target is { } floatTab:
+                BringToFront();
                 FloatTabById(floatTab);
                 return;
 

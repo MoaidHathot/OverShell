@@ -35,6 +35,7 @@ public partial class MainWindow
     {
         _live.Received += packet => Dispatcher.BeginInvoke(() => ReceiveLive(packet));
         _live.Listen();
+        RegisterFleetCommands();
         _shell.SettingsChanged += () => { if (OwnsDesktop) _live.Send(new("reload")); };
         Activated += (_, _) => _live.Send(new("focus"));
         _commands.Register("instance.disconnect", "Instances: Disconnect and keep running", "Instances", Disconnect,
@@ -67,7 +68,8 @@ public partial class MainWindow
     }
 
     private LiveTab DescribeLive(TerminalTab tab) => new(CaptureTab(tab), tab.Profile, tab.Scheme, tab.IsOneShot,
-        tab.Alias, tab.FontSize, tab.State.ToString(), tab.Session.ProcessId);
+        tab.Alias, tab.FontSize, tab.State.ToString(), tab.Session.ProcessId, tab.NeedsAttention, tab.AttentionSince,
+        tab.OpenRequest?.Title ?? tab.Summary, tab.IsFocused);
 
     private void PublishLive()
     {
@@ -379,11 +381,13 @@ public partial class MainWindow
         _live.Send(new("move", destination, Ids: ids));
     }
 
-    private void StartWindow(params string[] arguments)
+    private void StartWindow(params string[] arguments) => StartInPool(_live.Launch.Pool, arguments);
+
+    private void StartInPool(string? selectedPool, params string[] arguments)
     {
         var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
         start.ArgumentList.Add("--no-detach");
-        if (_live.Launch.Pool is { } pool && !arguments.Contains("--dev")) { start.ArgumentList.Add("--host"); start.ArgumentList.Add(pool); }
+        if (selectedPool is { } pool && !arguments.Contains("--dev")) { start.ArgumentList.Add("--host"); start.ArgumentList.Add(pool); }
         foreach (var arg in arguments) start.ArgumentList.Add(arg);
         try { using var child = Process.Start(start); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { ShowStatusMessage(e.Message); }

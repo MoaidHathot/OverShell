@@ -84,3 +84,12 @@ split reset, Unicode, cutoff, cleanup and modes surviving eviction.
 `--dev` uses `instances.developmentHost` and `instances.developmentName` from
 the shared settings before selecting isolated roots. Explicit pool conflicts
 are rejected. Inspection resolves the same pool without creating a workspace.
+
+### 5. Directory and global supervision
+
+`IShell.Instances` exposes read-only summaries and ID-bound presentation; it
+doesn't export the command environment or terminal launch descriptors. Refresh
+is asynchronous, non-overlapping and limited to visible views. The dashboard,
+search, float, inbox and next-waiting commands share this API. A disconnected
+instance is addressed using its live generation; stale actions cannot create
+new processes as a side effect of looking for a tab.
