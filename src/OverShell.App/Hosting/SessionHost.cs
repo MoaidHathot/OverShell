@@ -70,6 +70,9 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
     private readonly DateTimeOffset _started = DateTimeOffset.Now;
     private volatile string? _storageError;
     private volatile SessionHostSettings _policy = LoadPolicy();
+    private volatile NotificationSettings _notifications = LoadSettings().Notifications;
+    private BackgroundAlerts? _alerts;
+    private static AppSettings LoadSettings() => AppSettings.Load(File.Exists(AppPaths.SettingsFile) ? AppPaths.SettingsFile : null);
     private static SessionHostSettings LoadPolicy() => AppSettings.Load(File.Exists(AppPaths.SettingsFile) ? AppPaths.SettingsFile : null).SessionHost;
 
     public static int Run(InstanceRoots roots)
@@ -106,12 +109,27 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         lock (_gate)
         {
             var now = Environment.TickCount64;
+            var notifications = _notifications;
+            (Workspace Space, string? Tab)? tray = null;
             foreach (var space in _instances.Values.ToArray())
             {
                 if (space.Transfer is { } transfer && transfer.Deadline < now) Abort(transfer, "The destination did not become ready in time");
-                foreach (var tab in space.Terminals) tab.Tick();
+                foreach (var tab in space.Terminals)
+                {
+                    tab.Tick();
+                    if (notifications.TrayIcon && tray?.Tab is null && tab.Describe().Status is "Blocked" or "Error") tray = (space, tab.Id);
+                    if (tab.Notice() is { } notice && notifications.BackgroundToast && space.Owner is null &&
+                        notifications.Sinks.GetValueOrDefault("toast")?.When.Allows(notice, TimeOnly.FromDateTime(DateTime.Now)) != false)
+                        (_alerts ??= new(roots.Pool)).Notify(space.Name, space.Generation, notice);
+                }
                 if (space.NextCheckpoint <= now) Checkpoint(space);
             }
+            if (notifications.TrayIcon && Recent.FirstOrDefault() is { } last)
+            {
+                var target = tray?.Space ?? last;
+                (_alerts ??= new(roots.Pool)).Tray(target.Name, target.Generation, tray?.Tab);
+            }
+            else if (_alerts is not null) { _alerts.Dispose(); _alerts = null; }
             if (_instances.Count == 0 && _connections == 0 && now - _lastUse > (_used ? 2500 : 15000)) _stop.Cancel();
         }
     }
@@ -325,7 +343,12 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             case "list": peer.Send(List()); break;
             case "ping": peer.Send(new("pong", Health: Health())); break;
             case "reload" when space.Name == InstanceLaunch.Main && !space.Isolated:
-                _ = Task.Run(() => { var policy = LoadPolicy(); lock (_gate) { _policy = policy; BudgetHistory(); } });
+                _ = Task.Run(() =>
+                {
+                    var settings = LoadSettings();
+                    if (settings.HasLoadError) return;
+                    lock (_gate) { _notifications = settings.Notifications; _policy = settings.SessionHost; BudgetHistory(); }
+                });
                 break;
             case "focus": space.Focus = ++_clock; break;
             case "publish" when packet.Tabs is { } ordered:
@@ -483,6 +506,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
     public void Dispose()
     {
         _stop.Cancel();
+        _alerts?.Dispose();
         lock (_gate) foreach (var space in _instances.Values.ToArray()) Remove(space);
     }
 }

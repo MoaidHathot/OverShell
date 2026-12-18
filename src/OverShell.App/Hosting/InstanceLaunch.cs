@@ -68,6 +68,14 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
                     break;
             }
         }
+        if (links.Count == 1 && action is null && ProtocolRequest.Parse(links[0]) is { Action: ProtocolAction.Focus } focus &&
+            focus.Query.TryGetValue("live", out var live) && focus.Query.TryGetValue("instance", out var instance))
+        {
+            name = CheckedName(instance);
+            expected = CheckedName(live);
+            if (focus.Query.TryGetValue("pool", out var host)) pool = CheckedName(host);
+            Select(LaunchAction.Attach);
+        }
         if (links.Count > 0 && action != LaunchAction.Attach) Select(LaunchAction.Reuse);
         if (dev)
         {

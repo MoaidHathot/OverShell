@@ -100,3 +100,12 @@ new processes as a side effect of looking for a tab.
 palette. Plain hints retain local behavior. Exact hints outrank fuzzy labels,
 and a row captures pool, instance generation and terminal ID. The preceding gate
 passed nine session-host checks and 66 WPF checks with 35 terminals.
+
+### 7. Disconnected attention
+
+The host observes changes even when the desktop is detached. Only an unseen,
+unmuted event can generate a background toast. Destinations include pool, generation
+and terminal ID. Replayed reports don't fan out again; recovered prompts are
+informational until the integration supplies a live request. The optional tray is
+one dedicated STA per enabled pool, handles Explorer restart and reconnects to
+the first waiting terminal or the most recent workspace. Both sinks default off.

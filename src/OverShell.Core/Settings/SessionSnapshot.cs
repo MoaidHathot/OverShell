@@ -37,6 +37,7 @@ public sealed record SavedTab
     public string? NamingId { get; init; }
 
     public string? SessionTitle { get; init; }
+    public Notifications.PendingAttention? Pending { get; init; }
 
     public string? TerminalTitle { get; init; }
 

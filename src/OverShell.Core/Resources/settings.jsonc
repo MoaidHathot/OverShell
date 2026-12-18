@@ -234,6 +234,8 @@
   "skin": null,
 
   "notifications": {
+    "backgroundToast": false, // native alerts when disconnected; uses toast.when
+    "trayIcon": false, // one reconnect icon per host pool
     // Default notification activation: tab | floating | preview.
     "openMode": "tab",
     // Every enabled sink runs for every event its "when" allows. Kinds: blocked, done,

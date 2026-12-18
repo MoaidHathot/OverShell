@@ -478,7 +478,7 @@ public partial class MainWindow
 
     private void OnAttention(TerminalTab tab, AgentAttention attention)
     {
-        if (_notifications is null)
+        if (_notifications is null || _replayingReport || _staged.Contains(tab) || _superseded)
         {
             return;
         }

@@ -4,6 +4,7 @@ using OverShell.App.Terminal;
 using OverShell.App.Terminal.ConPty;
 using OverShell.Core.Agents;
 using OverShell.Core.Integrations;
+using OverShell.Core.Notifications;
 using OverShell.Core.Settings;
 
 namespace OverShell.App.Hosting;
@@ -19,6 +20,7 @@ internal sealed class LiveTerminal : IDisposable
     private readonly IntegrationEndpoint _endpoint = new();
     private readonly TerminalStreamState _stream = new();
     private readonly AgentStateMachine _agent;
+    private readonly AttentionLedger _notices = new();
     private readonly AgentRules _rules;
     private IntegrationReport? _latest;
     private bool _listening;
@@ -131,6 +133,7 @@ internal sealed class LiveTerminal : IDisposable
             return saved with
             {
                 AgentRunning = !_tab.OneShot, Harness = report.Harness ?? saved.Harness,
+                Pending = _agent.State == AgentState.Blocked ? new(report.Message, _agent.AttentionSince ?? DateTimeOffset.Now) : null,
                 WorkingDirectory = report.WorkingDirectory ?? saved.WorkingDirectory,
                 SessionId = report.SessionId, SessionTitle = report.SessionTitle,
                 ResumeCommand = report.ResumeCommand ?? (saved.SessionId == report.SessionId ? saved.ResumeCommand : null),
@@ -144,10 +147,23 @@ internal sealed class LiveTerminal : IDisposable
         {
             var saved = _tab.Saved;
             var detached = _views.Count == 0;
+            var previous = _latest is null ? saved.Pending : null;
             return new(address, hint, saved.Label ?? _latest?.SessionTitle ?? saved.SessionTitle ?? saved.TerminalTitle ?? _tab.Profile.Name,
                 _tab.Alias, saved.Project, _latest?.WorkingDirectory ?? saved.WorkingDirectory, _latest?.Harness ?? saved.Harness,
-                Describe().Status ?? "Unknown", detached ? _agent.NeedsAttention : _tab.Attention || _agent.NeedsAttention,
-                _agent.AttentionSince ?? _tab.WaitingSince, _latest?.Message ?? _tab.Message, _session.ProcessId);
+                Describe().Status ?? "Unknown", previous is not null || _agent.NeedsAttention || !detached && _tab.Attention,
+                _agent.AttentionSince ?? previous?.Since ?? _tab.WaitingSince, previous is null ? _latest?.Message ?? _tab.Message : $"Before recovery: {previous.Title}", _session.ProcessId);
+        }
+    }
+
+    public NotificationEvent? Notice()
+    {
+        lock (_gate)
+        {
+            var saved = _tab.Saved;
+            if (!_notices.Observe(_agent.State, _latest?.RequestId, _views.Count != 0, saved.Extra?.GetValueOrDefault("triage.muted") == "true")) return null;
+            var title = _agent.State switch { AgentState.Blocked => "Needs your input", AgentState.Error => "Reported an error", _ => "Finished" };
+            return new(NotificationEvent.KindFor(_agent.State), Id, saved.Label ?? _latest?.SessionTitle ?? saved.TerminalTitle ?? _tab.Profile.Name,
+                _latest?.Harness ?? saved.Harness, null, saved.Project, null, title, null, DateTimeOffset.Now, false, false);
         }
     }
 
@@ -248,7 +264,7 @@ internal sealed class LiveTerminal : IDisposable
             var archive = _journal.ArchiveSnapshot();
             if (archive is not null) view.Send(new Packet("replay", Id, _journal.ModeCheckpoint) { Overflow = archive });
             foreach (var block in _journal.Replay(archive is not null)) view.Send(new("replay", Id, block));
-            if (_latest is not null) view.Send(new("report", Id, Report: _latest));
+            if (_latest is not null) view.Send(new("report", Id, Report: _latest, Flag: true));
             if (_listening) view.Send(new("listening", Id, Flag: true));
             if (_started is not null) view.Send(_started);
             if (_exited is not null) view.Send(_exited);

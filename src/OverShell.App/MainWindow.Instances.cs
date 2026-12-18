@@ -18,6 +18,7 @@ public partial class MainWindow
     private readonly List<TerminalTab> _staged = [];
     private bool _preserveHost, _superseded, _commitSent;
     private bool _incoming;
+    private bool _replayingReport;
     private TaskCompletionSource<InstanceInfo[]>? _listRequest;
     private long _nextPublish;
     private long _nextHeartbeat;
@@ -191,7 +192,9 @@ public partial class MainWindow
                 else BringToFront();
                 break;
             case "report" when packet.Report is { } report:
-                if (_tabsById.TryGetValue(report.TabId, out var tab)) tab.ApplyReport(report);
+                _replayingReport = packet.Flag == true;
+                try { if (_tabsById.TryGetValue(report.TabId, out var tab)) tab.ApplyReport(report); }
+                finally { _replayingReport = false; }
                 break;
             case "list": _listRequest?.TrySetResult(packet.Instances ?? []); break;
             case "offer" when packet.Ticket is { } ticket && packet.Tabs is { Length: > 0 } batch:

@@ -468,6 +468,7 @@ public sealed partial class TerminalTab
 
     /// <summary>The permission or question the integration says is open, with its id; null when none or unknown (12.17).</summary>
     public OpenRequest? OpenRequest { get; private set; }
+    internal Core.Notifications.PendingAttention? RecoveredAttention { get; set; }
 
     /// <summary>An integration that has polled the command queue within this long is listening.</summary>
     private static readonly TimeSpan ListeningWindow = TimeSpan.FromSeconds(40);
@@ -845,6 +846,7 @@ public sealed partial class TerminalTab
         // Stale reports must not change titles, resume targets, requests or harness rules.
         if (!report.Advisory && !Agent.AcceptsReport(report.Source, report.Seq)) return;
         if (report.Advisory && (Agent.State == AgentState.Exited || Agent.Authority == AgentAuthority.Integration)) return;
+        if (!report.MetadataOnly) RecoveredAttention = null;
 
         if (report.Release || report.State == AgentState.Exited && !report.MetadataOnly)
         {

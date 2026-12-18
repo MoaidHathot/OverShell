@@ -386,6 +386,7 @@ public partial class MainWindow
         var tab = AddTab(profile, activate, PreambleFor(savedTab), savedTab.Extra, savedTab.NamingId ?? savedTab.Id, savedTab.Label, lifetime: savedTab.Lifetime);
 
         tab.Group = savedTab.Group;
+        tab.RecoveredAttention = savedTab.Pending;
         tab.SeedResume(savedTab.SessionId, savedTab.ResumeCommand ?? (plan.Mode == ResumeMode.Typed ? plan.Command : null), savedTab.SessionTitle);
 
         if (plan.Mode == ResumeMode.Typed)
@@ -421,6 +422,7 @@ public partial class MainWindow
         WorkingDirectory = t.WorkingDirectory,
         Label = t.UserLabel,
         SessionTitle = t.IsAgent ? t.SessionTitle : null,
+        Pending = t.OpenRequest is { } request ? new(request.Title, request.At) : t.RecoveredAttention,
         TerminalTitle = t.Title,
         Project = t.Project,
         Group = t.Group,

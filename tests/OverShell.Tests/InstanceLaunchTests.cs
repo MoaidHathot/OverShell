@@ -1,5 +1,7 @@
 using OverShell.App.Hosting;
 using OverShell.Core.Extensibility;
+using OverShell.Core.Agents;
+using OverShell.Core.Notifications;
 using OverShell.Core.Settings;
 using Xunit;
 
@@ -7,6 +9,23 @@ namespace OverShell.Tests;
 
 public class InstanceLaunchTests
 {
+    [Fact]
+    public void Toast_activation_requires_the_exact_generation_and_a_request_alert_is_not_repeated()
+    {
+        var ledger = new AttentionLedger();
+        Assert.False(ledger.Observe(AgentState.Blocked, "q1", true, false));
+        Assert.False(ledger.Observe(AgentState.Blocked, "q1", false, false));
+        Assert.True(ledger.Observe(AgentState.Blocked, "q2", false, false));
+        Assert.False(ledger.Observe(AgentState.Blocked, "q2", false, false));
+        Assert.False(ledger.Observe(AgentState.Working, null, false, false));
+        Assert.True(ledger.Observe(AgentState.Done, null, false, false));
+        Assert.False(ledger.Observe(AgentState.Error, null, false, true));
+        var launch = InstanceLaunch.Parse(["overshell://focus/abc123?instance=work&live=original&pool=test"]);
+        Assert.Equal(LaunchAction.Attach, launch.Action);
+        Assert.Equal("original", launch.Expected);
+        Assert.Equal("test", launch.Pool);
+    }
+
     [Fact]
     public void Global_search_scopes_by_workspace_and_prefers_the_exact_hint()
     {
