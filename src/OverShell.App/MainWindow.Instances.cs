@@ -37,6 +37,7 @@ public partial class MainWindow
         _live.Received += packet => Dispatcher.BeginInvoke(() => ReceiveLive(packet));
         _live.Listen();
         RegisterFleetCommands();
+        RegisterUpdateCommands();
         _shell.SettingsChanged += () => { if (OwnsDesktop) _live.Send(new("reload")); };
         Activated += (_, _) => _live.Send(new("focus"));
         _commands.Register("instance.disconnect", "Instances: Disconnect and keep running", "Instances", Disconnect,
@@ -360,7 +361,7 @@ public partial class MainWindow
         if (action == LaunchAction.Upgrade)
         {
             if (await _shell.Ui.AskAsync($"Replace {instance.Name}'s UI with {App.DisplayVersion}? Its terminals keep running.", ["Cancel", "Replace UI"]) == 1)
-                StartWindow("--instance", instance.Name, "--upgrade");
+                StartWindow("--instance", instance.Name, "--upgrade", "--expect", instance.Generation!);
         }
         else if (move)
         {

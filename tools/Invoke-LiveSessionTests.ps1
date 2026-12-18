@@ -162,6 +162,20 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     Wait-Check { $main.HasExited -and (Endpoint).pid -eq $replacement.Id -and (Text $tab) -match 'printed-without-ui' } 'ready replacement owns input and the previous UI exits'
     $workerImage = @(WorkerProcesses)[0].ExecutablePath
     Check ($replacement.Path -eq $UpgradeExe -and $workerImage -eq $Exe) "running UI $((Get-Item $replacement.Path).VersionInfo.ProductVersion) on original host $((Get-Item $workerImage).VersionInfo.ProductVersion)"
+    if ($Exe -ne $UpgradeExe) {
+        $rollback = Start-Ui @('--rollback','main') $UpgradeExe
+        Wait-Check { $rollback.HasExited -and $replacement.HasExited -and (Endpoint).pid -ne $replacement.Id -and (Text $tab) -match 'printed-without-ui' } 'post-commit rollback attaches the previous executable'
+        $oldUi = [Diagnostics.Process]::GetProcessById((Endpoint).pid)
+        $processes.Add($oldUi)
+        Check ($oldUi.Path -eq $Exe) 'rollback used the original UI path'
+        $batch = Start-Ui @('--upgrade-all') $UpgradeExe
+        Wait-Check { $batch.HasExited -and $oldUi.HasExited -and $work.HasExited -and (Endpoint).pid -ne $oldUi.Id -and (Endpoint $dev).pid -ne $work.Id } 'batch replacement switches both connected windows'
+        $replacement = [Diagnostics.Process]::GetProcessById((Endpoint).pid)
+        $work = [Diagnostics.Process]::GetProcessById((Endpoint $dev).pid)
+        $processes.Add($replacement)
+        $processes.Add($work)
+        Check ($replacement.Path -eq $UpgradeExe -and $work.Path -eq $UpgradeExe) 'both UIs are on the requested build'
+    }
     $cwd = (Api "/$tab").cwd
     [void](Api '' @{label='Project companion';cwd=$cwd;group='Group A';alias='companion'})
     [void](Api '' @{label='Different project';cwd=$root;alias='other'})

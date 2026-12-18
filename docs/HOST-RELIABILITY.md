@@ -118,3 +118,14 @@ renames. Main and disposable names are reserved. The manager stores appearance,
 pin and default preferences through the normal JSONC editor. Explicit new launches
 still override a preferred default. Retirement blocks new instances until the
 host becomes idle; it does not terminate existing work.
+
+### 9. Update management
+
+Package discovery is user-initiated, using NuGet registration pages or metadata
+inside a local feed. Versions have an allowlisted syntax and launch arguments
+are passed separately. A rollback path is derived from Windows' actual named-pipe
+client process, not supplied by a remote manifest. Only successful handoffs replace
+the previous path. Upgrade requests include the generation and a batch applies
+the same per-instance commit protocol. Public NuGet TLS negotiation failed in the
+development environment, so local package metadata and registration fixtures are
+tested separately from live two-binary replacement.

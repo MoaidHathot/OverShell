@@ -343,6 +343,7 @@ public sealed class AppSettings
     public SessionSettings Session { get; init; } = new();
     public SessionHostSettings SessionHost { get; init; } = new();
     public InstanceSettings Instances { get; init; } = new();
+    public UpdateSettings Updates { get; init; } = new();
 
     public ProtocolSettings Protocol { get; init; } = new();
 
@@ -436,6 +437,8 @@ public sealed class AppSettings
         settings.Problems.AddRange(problems);
         settings.HasLoadError = hasLoadError;
         settings.SessionHost.Validate(settings.Problems);
+        if (settings.Updates.PreferredVersion is { } pin && !UpdateCatalog.Valid(pin))
+            settings.Problems.Add("updates.preferredVersion: expected a package version or null");
         if (!OverShell.Core.Tabs.TabLabels.TryMode(settings.Tabs.LabelMode, out _))
             settings.Problems.Add($"tabs.labelMode: unknown value '{settings.Tabs.LabelMode}'; using session");
         if (settings.Tabs.AliasDisplay?.ToLowerInvariant() is not ("badge" or "primary" or "hidden"))

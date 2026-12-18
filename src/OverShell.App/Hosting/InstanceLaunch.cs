@@ -7,7 +7,7 @@ using OverShell.Core;
 
 namespace OverShell.App.Hosting;
 
-internal enum LaunchAction { Start, Reuse, NewTab, NewWindow, Upgrade, List, Disconnect, MoveTab, MoveProject, Merge, Attach }
+internal enum LaunchAction { Start, Reuse, NewTab, NewWindow, Upgrade, List, Disconnect, MoveTab, MoveProject, Merge, Attach, Rollback, UpgradeAll }
 
 /// <summary>Names are stable addresses, never paths. Only an unnamed Start allocates a second workspace.</summary>
 internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, string? Name = null, string? Pool = null,
@@ -62,6 +62,8 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
                 case "--new-tab": Select(LaunchAction.NewTab); break;
                 case "--new-window": Select(LaunchAction.NewWindow); break;
                 case "--upgrade": Select(LaunchAction.Upgrade); break;
+                case "--upgrade-all": Select(LaunchAction.UpgradeAll); break;
+                case "--rollback": Select(LaunchAction.Rollback); name = NameAfter(name); break;
                 case "--instances": Select(LaunchAction.List); break;
                 case "--disconnect": Select(LaunchAction.Disconnect); break;
                 case "--move-tab": Select(LaunchAction.MoveTab); sourceTab = NameAfter(sourceTab); break;
@@ -92,7 +94,7 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
             if (!temporary && action != LaunchAction.List) name ??= CheckedName(settings.DevelopmentName ?? "");
             if (action is null or LaunchAction.Start) isolated = true;
         }
-        if (expected is not null && action != LaunchAction.Attach) throw new ArgumentException("--expect requires --attach NAME");
+        if (expected is not null && action is not (LaunchAction.Attach or LaunchAction.Upgrade)) throw new ArgumentException("--expect requires --attach or --upgrade");
         if ((fresh || isolated || clone is not null) && action is not (null or LaunchAction.Start) || temporary && name is not null)
             throw new ArgumentException("--fresh, --isolated and --clone-layout need a new instance. --temporary needs an unnamed instance.");
         if (isolated && name == Main) throw new ArgumentException("Choose a name other than main for an isolated instance.");

@@ -48,7 +48,7 @@ public partial class MainWindow : IInstanceDirectory
 
     internal void ConnectTo(DirectoryHost host, DirectoryInstance instance, bool upgrade)
     {
-        if (upgrade) StartInPool(host.Pool, "--upgrade", "--instance", instance.Name);
+        if (upgrade) ReplaceUI(host, instance, false);
         else StartInPool(host.Pool, "--attach", instance.Name, "--expect", instance.Generation);
     }
 

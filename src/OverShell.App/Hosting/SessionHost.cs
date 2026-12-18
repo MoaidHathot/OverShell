@@ -35,6 +35,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         public bool Dirty;
         public long NextCheckpoint;
         public Peer? Owner;
+        public string? PreviousExecutable;
         public Transfer? Transfer;
         public long Focus;
         public SessionSnapshot? Layout;
@@ -154,7 +155,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 }
                 peer.Pid = hello.Pid;
                 peer.Version = hello.Version;
-                peer.Executable = hello.Text;
+                peer.Executable = ClientExecutable(pipe, hello.Pid);
                 if (hello.Management is { } request && hello.Launch.Action == LaunchAction.List)
                 {
                     Manage(request);
@@ -190,6 +191,22 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             peer.Output.Complete();
             await Task.WhenAny(writing, Task.Delay(2000)).ConfigureAwait(false);
         }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern bool GetNamedPipeClientProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe, out int pid);
+
+    // Rollback may only point at a real UI that actually held the controller lease.
+    private static string? ClientExecutable(NamedPipeServerStream pipe, int? claimed)
+    {
+        if (!GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var pid) || pid != claimed) return null;
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(pid);
+            var path = process.MainModule?.FileName;
+            return string.Equals(Path.GetFileName(path), "OverShell.exe", StringComparison.OrdinalIgnoreCase) ? path : null;
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException) { return null; }
     }
 
     private IEnumerable<Workspace> Recent => _instances.Values.OrderByDescending(s => s.Focus);
@@ -240,7 +257,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         var hints = Core.Tabs.TabHints.Assign(ordered.Select(t => t.Id).ToArray());
         var tabs = ordered.Select((t, i) => t.SummaryFor(new(roots.Pool, space.Name, space.Generation, t.Id), hints[i].Text)).ToArray();
         return new DirectoryInstance(space.Name, space.Generation, space.Owner?.Pid, space.Owner?.Version,
-            space.Temporary, space.Isolated, tabs, space.Owner?.Executable);
+            space.Temporary, space.Isolated, tabs, space.Owner?.Executable, space.PreviousExecutable);
     }).ToArray());
 
     private void Manage(InstanceRequest request)
@@ -286,6 +303,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             name = Recent.FirstOrDefault(s => s.Terminals.Any(t => t.Id == id))?.Name ?? name;
         if (name == InstanceLaunch.Main && legacyMain) throw new InvalidOperationException("The main session belongs to a pre-host build. Choose --instance <name>.");
         _instances.TryGetValue(name, out var space);
+        if (launch.Expected is not null && launch.Expected != space?.Generation) throw new InvalidOperationException("The original instance is no longer live");
         if (launch.Action == LaunchAction.Attach && (space is null || space.Terminals.Count == 0 ||
             launch.Expected is not null && space.Generation != launch.Expected))
             throw new InvalidOperationException($"No matching live instance '{name}'. No session was restored.");
@@ -471,7 +489,11 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         var source = transfer.From;
         var target = transfer.To;
         var previous = source.Owner;
-        if (transfer.Replacement) target.Control = null;
+        if (transfer.Replacement)
+        {
+            target.Control = null;
+            if (previous?.Executable is { } old && !old.Equals(transfer.Candidate.Executable, StringComparison.OrdinalIgnoreCase)) target.PreviousExecutable = old;
+        }
         source.Transfer = target.Transfer = null;
         foreach (var terminal in transfer.Terminals)
         {

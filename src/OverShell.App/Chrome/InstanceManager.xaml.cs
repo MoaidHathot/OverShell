@@ -71,6 +71,7 @@ public partial class InstanceManager : Window
         NameInput.Text = instance.Name;
         NameInput.IsEnabled = RenameButton.IsEnabled = !instance.Temporary && instance.Name != "main";
         Retirement.Content = host.Retiring ? "Cancel retirement" : "Retire host when idle";
+        RollbackButton.IsEnabled = instance.UiPid is not null && instance.PreviousExecutable is not null;
         DefaultButton.IsEnabled = !instance.Temporary;
         DefaultButton.Content = _main.CurrentSettings.Instances.DefaultInstance == row.Key ? "Clear default" : "Make default";
         Pinned.IsChecked = row.Badge.Pinned;
@@ -111,6 +112,12 @@ public partial class InstanceManager : Window
             await Change(InstanceOperation.Terminate);
     }
     private void Upgrade(object sender, RoutedEventArgs e) => _main.ConnectTo(Current.Host, Current.Instance, true);
+    private void Rollback(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(this, $"Switch {Current.Key} to {Current.Instance.PreviousExecutable}?", "Roll back UI", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+            _main.ReplaceUI(Current.Host, Current.Instance, true);
+    }
+    private void Versions(object sender, RoutedEventArgs e) { Close(); _main.CheckUpdates(); }
     private void Connect(object sender, RoutedEventArgs e) => _main.ConnectTo(Current.Host, Current.Instance, false);
     private async void RefreshClick(object sender, RoutedEventArgs e) => await Refresh();
     private async void KeyPressed(object sender, KeyEventArgs e)

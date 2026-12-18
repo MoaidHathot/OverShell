@@ -96,6 +96,16 @@ public partial class App : Application
         try
         {
             var roots = new InstanceRoots(Core.AppPaths.StateRoot, launch.Pool);
+            if (launch.Action is LaunchAction.UpgradeAll or LaunchAction.Rollback)
+            {
+                using var snapshot = LiveClient.Open(roots, new(LaunchAction.List), inventory: true).GetAwaiter().GetResult();
+                var host = snapshot.Welcome.Directory ?? throw new InvalidOperationException("This host does not support UI replacement history.");
+                var targets = host.Instances.Where(i => i.UiPid is not null && (launch.Name is null || i.Name == launch.Name)).ToArray();
+                if (targets.Length == 0) throw new InvalidOperationException("No matching attached windows");
+                foreach (var target in targets) UiUpdates.Replace(host, target, launch.Action == LaunchAction.Rollback);
+                Shutdown(0);
+                return;
+            }
             _client = LiveClient.Open(roots, launch).GetAwaiter().GetResult();
             if (_client.Welcome.Kind != "welcome")
             {
@@ -653,6 +663,8 @@ public partial class App : Application
         out_.WriteLine("  OverShell --instances                       list live instances, host/UI versions, tab IDs and PIDs");
         out_.WriteLine("  OverShell --disconnect [--instance NAME]    close the UI and keep all terminals running");
         out_.WriteLine("  OverShell --upgrade [--instance NAME]       replace a compatible UI with this executable");
+        out_.WriteLine("  OverShell --upgrade-all                     replace every attached UI on the selected host");
+        out_.WriteLine("  OverShell --rollback NAME                   return to the previous live UI executable");
         out_.WriteLine("  OverShell --instance SRC --move-tab ID --to DEST      move one running terminal");
         out_.WriteLine("  OverShell --instance SRC --move-project ID --to DEST  move the project containing this tab");
         out_.WriteLine("  OverShell --instance SRC --merge-into DEST            move all tabs to another open instance");

@@ -77,6 +77,8 @@
   // under sessions\autosaves\ in the state root; Session autosaves opens one again.
   // autosaveDays is how long they stay: every one of the last hour, one an hour for a day,
   // one a day after that.
+  // Only used by explicit update commands. localFeed is a folder of .nupkg files.
+  "updates": { "preferredVersion": null, "prerelease": false, "localFeed": null },
   "instances": {
     "defaultInstance": null, // bare launches prefer this workspace; --new-instance always allocates
     "profiles": {}, // e.g. "default/work": { "pinned": true, "icon": "W", "color": "#76B5FA" }

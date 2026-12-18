@@ -50,6 +50,8 @@
                         <Button Content="Connect" Style="{DynamicResource ChromeAccentButton}" Click="Connect" Margin="0,0,6,6"/>
                         <Button Content="Disconnect" Click="Disconnect"/>
                         <Button Content="Upgrade UI" Click="Upgrade"/>
+                        <Button x:Name="RollbackButton" Content="Roll back…" Click="Rollback"/>
+                        <Button Content="Versions…" Click="Versions"/>
                         <Button Content="Terminate…" Click="Terminate"/>
                         <Button x:Name="Retirement" Click="Retire"/>
                     </WrapPanel>

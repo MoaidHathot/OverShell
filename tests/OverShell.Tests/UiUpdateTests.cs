@@ -1,0 +1,48 @@
+using System.IO.Compression;
+using System.Text.Json;
+using OverShell.App.Hosting;
+using OverShell.Core.Settings;
+using Xunit;
+
+namespace OverShell.Tests;
+
+public class UiUpdateTests
+{
+    [Fact]
+    public async Task An_offline_feed_is_inspected_without_installing_and_a_preferred_prerelease_can_be_pinned()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            foreach (var version in new[] { "1.2.0", "1.10.0", "1.11.0-beta.2", "1.11.0-beta.10" })
+            {
+                using var zip = ZipFile.Open(Path.Combine(dir.FullName, $"OverShell.{version}.nupkg"), ZipArchiveMode.Create);
+                using var writer = new StreamWriter(zip.CreateEntry("OverShell.nuspec").Open());
+                writer.Write($"<package><metadata><id>OverShell</id><version>{version}</version><releaseNotes>Faster reconnect</releaseNotes></metadata></package>");
+            }
+            var stable = await UpdateCatalog.DiscoverAsync(new() { LocalFeed = dir.FullName });
+            Assert.Equal(["1.10.0", "1.2.0"], stable.Select(r => r.Version));
+            var all = await UpdateCatalog.DiscoverAsync(new() { LocalFeed = dir.FullName, Prerelease = true });
+            Assert.Equal("1.11.0-beta.10", all.First().Version);
+            var pinned = await UpdateCatalog.DiscoverAsync(new() { LocalFeed = dir.FullName, PreferredVersion = "1.11.0-beta.2" });
+            Assert.Equal("1.11.0-beta.2", pinned.First().Version);
+            Assert.Equal("Faster reconnect", pinned.First().Notes);
+            var info = UiUpdates.Package(pinned.First(), "lab", "dev", "generation", false);
+            Assert.Contains("OverShell@1.11.0-beta.2", info.ArgumentList);
+            Assert.Contains("generation", info.ArgumentList);
+            Assert.Contains(dir.FullName, info.ArgumentList);
+            Assert.False(info.UseShellExecute);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void Registration_ignores_unlisted_packages_and_does_not_launch_arbitrary_version_text()
+    {
+        using var page = JsonDocument.Parse("""[{"catalogEntry":{"version":"0.9.0","listed":false}},{"catalogEntry":{"version":"0.8.0","listed":true}}]""");
+        var items = new List<UiRelease>();
+        UpdateCatalog.ReadPage(page.RootElement, items);
+        Assert.Equal("0.8.0", Assert.Single(items).Version);
+        Assert.Throws<ArgumentException>(() => UiUpdates.Package(new("0.9.0 --extra", ""), null, null, null, false));
+    }
+}
