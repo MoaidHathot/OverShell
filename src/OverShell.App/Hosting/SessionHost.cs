@@ -20,6 +20,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         public string? Executable;
         public int? Pid;
         public InstanceLaunch? Route;
+        public string? DestinationGeneration;
         public Workspace? Workspace;
         public bool Send(Packet packet) => Output.Send(packet);
     }
@@ -310,8 +311,12 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         if (launch.Action == LaunchAction.Attach && launch.Links?.FirstOrDefault() is { } jump &&
             ProtocolRequest.Parse(jump) is { Target: { } tab, Action: ProtocolAction.Focus or ProtocolAction.Float } &&
             space!.Terminals.All(t => t.Id != tab)) throw new InvalidOperationException("That terminal has closed");
-        if (launch.Destination is { } to && (space?.Owner is null || !_instances.TryGetValue(to, out var target) || target.Owner is null))
-            throw new InvalidOperationException("Both instances must have an attached window to move live tabs");
+        if (launch.Destination is { } to)
+        {
+            if (space?.Owner is null || !_instances.TryGetValue(to, out var target) || target.Owner is null)
+                throw new InvalidOperationException("Both instances must have an attached window to move live tabs");
+            peer.DestinationGeneration = target.Generation;
+        }
         if (launch.SourceTab is { } tabId && space?.Terminals.All(t => t.Id != tabId) != false)
             throw new InvalidOperationException("Unknown source tab. Use --instances to see live tab IDs.");
         if (space is not null && (launch.CloneLayout is not null || launch.Fresh || launch.Isolated && !space.Isolated))
@@ -367,7 +372,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         var space = peer.Workspace!;
         if (peer.Route is { } route)
         {
-            if (packet.Kind == "deliver" && space.Owner?.Send(new("activate", Launch: route)) == true) peer.Send(new("ok"));
+            if (packet.Kind == "deliver" && space.Owner?.Send(new("activate", Launch: route, Generation: peer.DestinationGeneration)) == true) peer.Send(new("ok"));
             else peer.Send(new("error", Error: "Window has gone away"));
             return false;
         }
@@ -453,7 +458,12 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 Remove(space);
                 peer.Send(new("ok"));
                 return false;
-            case "detach": peer.Send(new("ok")); return false;
+            case "detach":
+                // A caller may immediately reattach after reading the acknowledgement.
+                Leave(peer);
+                peer.Workspace = null;
+                peer.Send(new("ok"));
+                return false;
         }
         return true;
     }
@@ -472,6 +482,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         var ids = packet.Ids ?? [];
         var terminals = source.Terminals.Where(t => ids.Contains(t.Id)).ToArray();
         if (packet.Id is null || !_instances.TryGetValue(packet.Id, out var destination) || destination == source ||
+            packet.Generation is not null && destination.Generation != packet.Generation ||
             source.Transfer is not null || destination.Transfer is not null || destination.Owner is not { } target ||
             terminals.Length == 0 || terminals.Length != ids.Length)
         {
@@ -480,7 +491,8 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         }
         var transfer = new Transfer(source, destination, target, terminals);
         source.Transfer = destination.Transfer = transfer;
-        target.Send(new("offer", source.Name, Ticket: transfer.Ticket, Tabs: terminals.Select(t => t.Describe()).ToArray()));
+        if (!target.Send(new("offer", source.Name, Ticket: transfer.Ticket, Tabs: terminals.Select(t => t.Describe()).ToArray())))
+            Abort(transfer, "Destination disconnected before staging");
     }
 
     private void Commit(Transfer transfer)
@@ -489,6 +501,13 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         var source = transfer.From;
         var target = transfer.To;
         var previous = source.Owner;
+        // All ownership checks take _gate. Reserve the acknowledgement before
+        // retiring the old controller; no subsequent input can pass us here.
+        if (!transfer.Candidate.Send(new("committed", source.Name, Ticket: transfer.Ticket, Pid: previous?.Pid)))
+        {
+            Abort(transfer, "Destination disconnected before commit");
+            return;
+        }
         if (transfer.Replacement)
         {
             target.Control = null;
@@ -512,7 +531,6 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             Checkpoint(target);
         }
         target.Focus = ++_clock;
-        target.Owner.Send(new("committed", source.Name, Ticket: transfer.Ticket, Pid: previous?.Pid));
         previous?.Send(new(transfer.Replacement ? "replaced" : "moved", target.Name, Ids: transfer.Terminals.Select(t => t.Id).ToArray()));
     }
 
@@ -546,8 +564,15 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         space.Lease.Dispose();
         if (space.Temporary)
         {
-            // A shell or log writer may still hold a handle during shutdown.
-            var directory = roots.For(space.Name);
+            // Never retry recursive deletion against a reusable workspace name.
+            var original = Path.GetDirectoryName(space.Lease.Name)!;
+            var directory = original + ".retired-" + space.Generation;
+            try { Directory.Move(original, directory); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Diagnostics.TraceLog.Agents.Write($"Could not retire temporary directory: {e.Message}");
+                return;
+            }
             _ = Task.Run(async () =>
             {
                 for (var i = 0; i < 10; i++)

@@ -14,10 +14,14 @@ public sealed class HostCheckpoint(string directory) : IDisposable
     public static SessionSnapshot? Latest(string directory, SessionSnapshot? ui)
     {
         var path = Path.Combine(directory, FileName);
-        if (!File.Exists(path)) return ui;
-        var saved = SessionSnapshot.Load(path, out _) ?? SessionSnapshot.Load(path + ".bak", out _);
-        if (saved is null || saved.Version != SessionSnapshot.CurrentVersion || saved.Tabs is null ||
-            saved.Tabs.Any(t => t is null) || saved.LayoutOverrides is null || saved.RecentlyClosed is null) return ui;
+        static SessionSnapshot? Read(string file)
+        {
+            if (!File.Exists(file)) return null;
+            var point = SessionSnapshot.Load(file, out _);
+            return point is { Version: SessionSnapshot.CurrentVersion } && point.SavedAt != default ? point : null;
+        }
+        var saved = Read(path) ?? Read(path + ".bak");
+        if (saved is null) return ui;
         if (ui is not null && (ui.SavedAt >= saved.SavedAt || ui.CloseReason is not null && ui.StartedAt == saved.StartedAt)) return ui;
         return saved;
     }

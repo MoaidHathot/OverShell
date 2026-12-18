@@ -603,7 +603,13 @@ public partial class MainWindow
 
         if (all || settings)
         {
-            _settings = AppSettings.Load(File.Exists(AppPaths.SettingsFile) ? AppPaths.SettingsFile : null);
+            var next = AppSettings.Load(File.Exists(AppPaths.SettingsFile) ? AppPaths.SettingsFile : null);
+            if (next.HasLoadError)
+            {
+                ShowStatusMessage($"Settings not reloaded; keeping previous values. {next.Problems.FirstOrDefault()}");
+                return;
+            }
+            _settings = next;
             ApplyEndpointControl();
             foreach (var floating in FloatingPanels)
             {

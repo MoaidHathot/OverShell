@@ -98,8 +98,12 @@ internal sealed class LiveClient : IDisposable
                 Received?.Invoke(packet);
             }
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or OperationCanceledException or ObjectDisposedException or JsonException)
+        catch (Exception e) when (e is not OutOfMemoryException)
         {
+            // A renderer callback can fail too. Release the pipe before asking the
+            // recovery path to reconnect, or it will find its own zombie lease.
+            _outbox.Complete();
+            _pipe.Dispose();
             if (_closing == 0) Received?.Invoke(new("lost", Error: e.Message));
         }
         finally { _ended.TrySetResult(); }

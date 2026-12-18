@@ -32,11 +32,19 @@ internal sealed partial class TerminalJournal(int capacity = 4 * 1024 * 1024) : 
         }
         _capacity = Math.Max(4, units);
         while (_length > _capacity && _blocks.Count > 0) Retire(_blocks.Dequeue());
+        if (_length > _capacity)
+        {
+            var count = _length - _capacity;
+            if (char.IsLowSurrogate(_tail[count])) count++;
+            Retire(_tail.ToString(0, count));
+            _tail.Remove(0, count);
+        }
     }
 
     public void Dispose() => _disk?.Dispose();
     public long Bytes => (long)Volatile.Read(ref _length) * sizeof(char);
     private bool _trimmed;
+    private bool _endsWithEscape;
     private readonly Dictionary<int, char> _modes = new();
     private string _carry = "";
 
@@ -67,11 +75,12 @@ internal sealed partial class TerminalJournal(int capacity = 4 * 1024 * 1024) : 
         // RIS is a complete terminal reset. Start a fresh checkpoint instead of
         // replaying a pre-reset screen. A bare ESC can straddle two output reads.
         var reset = text.LastIndexOf("\u001bc", StringComparison.Ordinal);
-        if (reset < 0 && text.StartsWith('c') && _tail.Length > 0 && _tail[^1] == '\u001b')
+        if (reset < 0 && text.StartsWith('c') && _endsWithEscape)
         {
             text = "\u001b" + text;
             reset = 0;
         }
+        if (text.Length != 0) _endsWithEscape = text[^1] == '\u001b';
         if (reset >= 0)
         {
             _blocks.Clear();

@@ -193,7 +193,7 @@ public partial class MainWindow
             case "activate" when packet.Launch is { } launch:
                 if (launch.Destination is not null)
                 {
-                    MoveTo(launch.Action, launch.Destination, _tabsById.GetValueOrDefault(launch.SourceTab ?? ""));
+                    MoveTo(launch.Destination, Selection(launch.Action, _tabsById.GetValueOrDefault(launch.SourceTab ?? "")), packet.Generation);
                     break;
                 }
                 if (launch.Action == LaunchAction.Disconnect) { Disconnect(); break; }
@@ -378,9 +378,10 @@ public partial class MainWindow
         {
             var selected = Selection(action, tab);
             if (action == LaunchAction.MoveTab || await _shell.Ui.AskAsync($"Move {selected.Length} live tabs to {instance.Name}?", ["Cancel", "Move tabs"]) == 1)
-                MoveTo(instance.Name, selected);
+                MoveTo(instance.Name, selected, instance.Generation);
         }
         else if (instance.Name == _live.Name) BringToFront();
+        else if (instance.Generation is { } expected) StartWindow("--attach", instance.Name, "--expect", expected);
         else StartWindow("--instance", instance.Name);
     }
 
@@ -394,13 +395,11 @@ public partial class MainWindow
         return project is null ? [] : DisplayOrder.Where(t => project.Equals(Root(t), StringComparison.OrdinalIgnoreCase)).Select(t => t.Id).ToArray();
     }
 
-    private void MoveTo(LaunchAction action, string destination, TerminalTab? tab) => MoveTo(destination, Selection(action, tab));
-
-    private void MoveTo(string destination, string[] ids)
+    private void MoveTo(string destination, string[] ids, string? generation)
     {
         if (ids.Length == 0 || ids.Any(id => !_tabsById.ContainsKey(id))) { ShowStatusMessage("The selected tab is no longer available"); return; }
         PublishLive();
-        _live.Send(new("move", destination, Ids: ids));
+        _live.Send(new("move", destination, Ids: ids, Generation: generation));
     }
 
     private void StartWindow(params string[] arguments) => StartInPool(_live.Launch.Pool, arguments);

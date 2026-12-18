@@ -129,7 +129,7 @@ internal sealed class LiveTerminal : IDisposable
         {
             var saved = _tab.Saved;
             if (SessionSavePolicy.For(new(saved.Lifetime?.Restore ?? true, _started is not null, Running, _tab.OneShot, _session.ExitCode, null), false) == TabSave.Skip) return null;
-            if (_latest is not { } report) return _released ? saved with { AgentRunning = false, ResumeCommand = null } : saved;
+            if (_latest is not { } report) return _released ? saved with { AgentRunning = false, ResumeCommand = null, Pending = null } : saved;
             return saved with
             {
                 AgentRunning = !_tab.OneShot, Harness = report.Harness ?? saved.Harness,
@@ -147,7 +147,7 @@ internal sealed class LiveTerminal : IDisposable
         {
             var saved = _tab.Saved;
             var detached = _views.Count == 0;
-            var previous = _latest is null ? saved.Pending : null;
+            var previous = _latest is null && !_released ? saved.Pending : null;
             return new(address, hint, saved.Label ?? _latest?.SessionTitle ?? saved.SessionTitle ?? saved.TerminalTitle ?? _tab.Profile.Name,
                 _tab.Alias, saved.Project, _latest?.WorkingDirectory ?? saved.WorkingDirectory, _latest?.Harness ?? saved.Harness,
                 Describe().Status ?? "Unknown", previous is not null || _agent.NeedsAttention || !detached && _tab.Attention,

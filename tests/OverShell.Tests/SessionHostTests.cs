@@ -294,6 +294,105 @@ public sealed class SessionHostTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_failed_renderer_releases_the_connection_and_an_immediate_attach_keeps_the_process()
+    {
+        var old = await Open("work");
+        var shell = await Start(old, "test");
+        shell.Session.OutputReceived += (_, _) => throw new InvalidOperationException("renderer stopped");
+        shell.Session.WriteInput("echo caused-callback\r");
+        var lost = await _events[old].Reader.ReadAsync().AsTask().WaitAsync(Deadline);
+        Assert.Equal("lost", lost.Kind);
+        using var check = await LiveClient.Open(_roots, new(LaunchAction.List), false, inventory: true);
+        Assert.Null(Assert.Single(check.Welcome.Directory!.Instances).UiPid);
+        var restored = await Open("work");
+        Assert.Equal(shell.Session.ProcessId, (await Start(restored, "test", true)).Session.ProcessId);
+        restored.Finish(false);
+    }
+
+    [Fact]
+    public async Task Failed_move_during_staging_returns_the_entire_batch_to_the_source()
+    {
+        var source = await Open("work");
+        var destination = await Open("target");
+        var a = await Start(source, "a");
+        var b = await Start(source, "b");
+        await Start(destination, "existing");
+        source.Send(new("move", "target", Ids: ["a", "b"], Generation: destination.Welcome.Generation));
+        await Wait(destination, "offer");
+        await Start(destination, "a", true);
+        destination.Dispose();
+        await Wait(source, "error");
+        a.Session.WriteInput("echo retained-a\r");
+        b.Session.WriteInput("echo retained-b\r");
+        await Task.WhenAll(a.Until("retained-a"), b.Until("retained-b"));
+        using var view = await LiveClient.Open(_roots, new(LaunchAction.List), false, inventory: true);
+        var inventory = view.Welcome.Directory!.Instances;
+        Assert.Equal(2, inventory.Single(i => i.Name == "work").Tabs.Count);
+        Assert.Equal("existing", Assert.Single(inventory.Single(i => i.Name == "target").Tabs).Address.Id);
+        source.Finish(false);
+    }
+
+    [Fact]
+    public async Task Simultaneous_preference_edits_preserve_other_windows_values_and_comments()
+    {
+        var file = Path.Combine(_folder.FullName, "settings.jsonc");
+        File.WriteAllText(file, "{\n  // keep me\n  \"tabs\": {}\n}\n");
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(i => Task.Run(() =>
+        {
+            Assert.True(SettingsFiles.SetAt(file, ["tabs", $"edit{i}"], "true", "test", out var reason), reason);
+        })));
+        var settings = Core.Jsonc.ReadFile(file, out _);
+        Assert.Equal(8, settings!["tabs"]!.AsObject().Count);
+        Assert.Contains("// keep me", File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void Recovery_uses_a_valid_backup_when_primary_is_missing_or_incomplete()
+    {
+        var backup = new SessionSnapshot { SavedAt = DateTimeOffset.Now, Tabs = [new SavedTab { Label = "saved" }] };
+        var path = Path.Combine(_folder.FullName, HostCheckpoint.FileName);
+        Assert.True(backup.Save(path + ".bak", out _));
+        Assert.Equal("saved", HostCheckpoint.Latest(_folder.FullName, null)?.Tabs.Single().Label);
+        File.WriteAllText(path, """{"tabs":null}""");
+        Assert.Equal("saved", HostCheckpoint.Latest(_folder.FullName, null)?.Tabs.Single().Label);
+        var newer = new SessionSnapshot { SavedAt = backup.SavedAt.AddSeconds(1) };
+        Assert.Same(newer, HostCheckpoint.Latest(_folder.FullName, newer));
+    }
+
+    [Fact]
+    public void Exact_block_reset_and_tail_rebudgeting_do_not_resurrect_old_output()
+    {
+        using var journal = new TerminalJournal(128);
+        journal.Append(new string('x', 31) + "\u001b");
+        journal.Append("cnew");
+        Assert.Equal("\u001bcnew", string.Concat(journal.Replay()));
+        journal.Append(new string('a', 20) + "🙂last");
+        journal.Configure(7, 0, _folder.FullName);
+        Assert.True(journal.Bytes <= 14);
+        Assert.EndsWith("🙂last", string.Concat(journal.Replay()));
+    }
+
+    [Fact]
+    public async Task A_recycled_destination_name_cannot_take_an_in_flight_project()
+    {
+        var source = await Open("source");
+        var shell = await Start(source, "one");
+        var target = await Open("dest");
+        var generation = target.Welcome.Generation;
+        target.Finish(false);
+        var replacement = await Open("dest");
+        Assert.NotEqual(generation, replacement.Welcome.Generation);
+        source.Send(new("move", "dest", Ids: ["one"], Generation: generation));
+        source.Send(new("ping"));
+        var next = await _events[source].Reader.ReadAsync().AsTask().WaitAsync(Deadline);
+        Assert.Equal("error", next.Kind);
+        shell.Session.WriteInput("echo still-mine\r");
+        await shell.Until("still-mine");
+        source.Finish(false);
+        replacement.Finish(false);
+    }
+
+    [Fact]
     public async Task Moving_a_project_commits_all_selected_terminals_and_preserves_the_rest()
     {
         var source = await Open("work");

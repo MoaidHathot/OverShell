@@ -61,9 +61,22 @@ public static class SettingsFiles
     /// <paramref name="error"/> when nothing was written.
     /// </summary>
     public static bool Set(IReadOnlyList<string> path, string json, string writtenBy, out string? error)
+        => SetAt(AppPaths.SettingsFile, path, json, writtenBy, out error);
+
+    internal static bool SetAt(string file, IReadOnlyList<string> path, string json, string writtenBy, out string? error)
     {
         error = null;
-        var file = AppPaths.SettingsFile;
+        // All instances editing a shared root must lock the entire read/modify/write,
+        // not just the final rename. Fail promptly rather than blocking the dispatcher.
+        var fullName = Path.GetFullPath(file).ToUpperInvariant();
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(fullName));
+        using var editor = new Mutex(false, @"Local\OverShell-settings-" + Convert.ToHexString(hash));
+        try
+        {
+            if (!editor.WaitOne(75)) { error = "Another window is saving settings. Retry the change."; return false; }
+        }
+        catch (AbandonedMutexException) { /* This caller now owns the mutex. */ }
+        var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             WriteDefault(file, "settings.jsonc", writtenBy);
@@ -77,7 +90,6 @@ public static class SettingsFiles
                 return false;
             }
 
-            var temp = file + ".tmp";
             File.WriteAllText(temp, edited, encoding);
             File.Move(temp, file, overwrite: true);
             return true;
@@ -86,6 +98,11 @@ public static class SettingsFiles
         {
             error = e.Message;
             return false;
+        }
+        finally
+        {
+            editor.ReleaseMutex();
+            try { File.Delete(temp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
 

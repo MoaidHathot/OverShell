@@ -60,3 +60,24 @@ Measurement and I/O contracts checked against Microsoft Learn:
 [bounded channels](https://learn.microsoft.com/dotnet/core/extensions/channels), and
 [file sharing](https://learn.microsoft.com/dotnet/api/system.io.fileshare). Rendering
 is after WPF layout, not a guarantee that the display or native renderer presented pixels.
+
+## 2. Reliability gate
+
+Three baseline regression tests failed: stale destination accepted (`pong` instead
+of rejection), missing recovery backup (`null`), and old text replayed before a
+split reset. All three now pass. Moves from the picker and the CLI carry the
+resolved destination generation. An incomplete handoff or a failed confirmation
+enqueue leaves the original controller in place. Detach releases ownership before
+its acknowledgement. A renderer callback failure closes its transport; a lost
+candidate after one tab of a batch leaves all source programs reachable. Cleanup
+renames the temporary directory before any delayed deletion. Other checks cover
+concurrent JSONC edits and checkpoint precedence. Settings writes serialize other
+OverShell writers; a third-party editor isn't a participant in this lock.
+
+Release with warnings as errors: 687 .NET tests passed. Private-desktop lifecycle
+run `live-fa9adc23addd4e60b510a67856a3f74c` passed including PID 67276 continuing
+through UI death, moves, agent reply and merge. Settings (26) and resilience
+passed. Scope limit: a crash after ownership transfer still requires reattaching
+to the new owner, and a simultaneous host failure can lose changes since the
+last independent checkpoint. The live transfer does not guarantee atomic crash
+recovery of multiple files.

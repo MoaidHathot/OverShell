@@ -851,6 +851,7 @@ public sealed partial class TerminalTab
         if (report.Release || report.State == AgentState.Exited && !report.MetadataOnly)
         {
             if (Agent.AuthoritySource is { } owner && !string.Equals(owner, report.Source, StringComparison.OrdinalIgnoreCase)) return;
+            OpenRequest = null;
             Agent.OnRelease(report.Source, now);
             ReleaseDirectory(report.Source);
             if (report.State == AgentState.Exited && _harnessFromIntegration is not null)
@@ -1097,6 +1098,7 @@ public sealed partial class TerminalTab
         if (Agent.Authority == AgentAuthority.Integration && Agent.AuthoritySource is { } source)
         {
             Agent.OnRelease(source, now);
+            OpenRequest = null;
             _agents.Trace.Write($"[{Id}] released {source}: no {rules.Id} process below the shell");
         }
 

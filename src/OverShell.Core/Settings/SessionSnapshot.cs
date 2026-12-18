@@ -144,6 +144,12 @@ public sealed class SessionSnapshot
         }
 
         var snapshot = Jsonc.To<SessionSnapshot>(node, out var shapeError);
+        if (snapshot is not null && (snapshot.Tabs is null || snapshot.Tabs.Any(t => t is null) ||
+            snapshot.LayoutOverrides is null || snapshot.RecentlyClosed is null || snapshot.RecentlyClosed.Any(t => t is null)))
+        {
+            error = "Invalid tab list or layout in session snapshot";
+            return null;
+        }
         if (snapshot is null)
         {
             error = shapeError ?? "not a session file";
