@@ -4,6 +4,7 @@ using OverShell.App.Hosting;
 using OverShell.App.Terminal;
 using OverShell.Config;
 using OverShell.Core.Agents;
+using OverShell.Core.Extensibility;
 using OverShell.Core.Integrations;
 using OverShell.Core.Settings;
 using Xunit;
@@ -144,6 +145,26 @@ public sealed class SessionHostTests : IAsyncLifetime
         Assert.Contains("\u001b[?2004h", text);
         Assert.DoesNotContain("\u001b[?1004h", text);
         Assert.EndsWith("current screen", text);
+    }
+
+    [Fact]
+    public async Task A_live_rename_keeps_its_lease_and_cannot_overwrite_saved_work()
+    {
+        var source = await Open("work");
+        var original = await Start(source, "one");
+        var oldPath = _roots.For("work");
+        var request = new InstanceRequest(null, source.Welcome.Generation!, InstanceOperation.Rename, "renamed");
+        Directory.CreateDirectory(_roots.For("existing"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => LiveClient.Open(_roots, new(LaunchAction.List), false, management: request with { Name = "existing" }));
+        using var renamed = await LiveClient.Open(_roots, new(LaunchAction.List), false, management: request);
+        await Wait(source, "renamed");
+        Assert.Equal("renamed", source.Name);
+        Assert.Equal(oldPath, _roots.For("renamed"));
+        Assert.NotEqual(oldPath, _roots.For("work"));
+        source.Finish(true);
+        var destination = await Open("renamed");
+        Assert.Equal(original.Session.ProcessId, (await Start(destination, "one", true)).Session.ProcessId);
+        destination.Finish(false);
     }
 
     [Fact]

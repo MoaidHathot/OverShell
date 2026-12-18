@@ -11,17 +11,45 @@ namespace OverShell.App;
 public partial class MainWindow : IInstanceDirectory
 {
     private FleetWindow? _fleet;
+    private InstanceManager? _manager;
     private TerminalAddress? _lastWaiting;
     string IInstanceDirectory.CurrentName => _live.Name;
     string? IInstanceDirectory.CurrentPool => _live.Launch.Pool;
 
     private void RegisterFleetCommands()
     {
+        _commands.Register("instances.manage", "Instances: Manage hosts and windows…", "Instances", ShowManager);
         _commands.Register("instances.dashboard", "Dashboard: All instances", "Instances", () => ShowFleet(false));
         _commands.Register("instances.inbox", "Inbox: All instances", "Instances", () => ShowFleet(true));
         _commands.Register("instances.search", "Search all running terminals", "Instances", () => ShowFleet(false));
         _commands.Register("instances.float", "Show floating terminal from any instance…", "Instances", () => ShowFleet(false, true));
         _commands.Register("instances.nextWaiting", "Jump to next waiting agent globally", "Instances", NextWaiting);
+    }
+
+    private void ShowManager()
+    {
+        if (_manager is not null) { _manager.Activate(); return; }
+        _manager = new InstanceManager(this) { Owner = this };
+        _manager.Closed += (_, _) => _manager = null;
+        _manager.Show();
+    }
+
+    public async Task<string?> ManageAsync(InstanceRequest request, CancellationToken cancellation = default)
+    {
+        try
+        {
+            var roots = new InstanceRoots(AppPaths.ResolveStateRoot(Environment.GetEnvironmentVariable).Path, request.Pool);
+            using var client = await LiveClient.Open(roots, new(LaunchAction.List), cancellation: cancellation, management: request);
+            return null;
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException or TimeoutException or UnauthorizedAccessException or ArgumentException)
+        { return e.Message; }
+    }
+
+    internal void ConnectTo(DirectoryHost host, DirectoryInstance instance, bool upgrade)
+    {
+        if (upgrade) StartInPool(host.Pool, "--upgrade", "--instance", instance.Name);
+        else StartInPool(host.Pool, "--attach", instance.Name, "--expect", instance.Generation);
     }
 
     private void ShowFleet(bool inbox, bool floating = false)

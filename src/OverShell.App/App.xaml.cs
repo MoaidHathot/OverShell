@@ -78,7 +78,7 @@ public partial class App : Application
         InstanceLaunch launch;
         try
         {
-            var config = args.Contains("--dev", StringComparer.OrdinalIgnoreCase) && File.Exists(Core.AppPaths.SettingsFile)
+            var config = (args.Length == 0 || args.Contains("--dev", StringComparer.OrdinalIgnoreCase)) && File.Exists(Core.AppPaths.SettingsFile)
                 ? Core.Settings.AppSettings.Load(Core.AppPaths.SettingsFile).Instances : null;
             launch = InstanceLaunch.Parse(args, config);
         }

@@ -170,6 +170,13 @@ public partial class MainWindow
         if (_superseded) return;
         switch (packet.Kind)
         {
+            case "terminate": CloseWithoutAsking(); break;
+            case "renamed":
+                if (ActiveTab is { } renamed) Title = WindowTitle(renamed);
+                ApplicationRestart.Apply(false);
+                ApplyRestart();
+                ShowStatusMessage($"Renamed instance to {_live.Name}");
+                break;
             case "pong":
                 if (_healthWarning) ShowStatusMessage("Session host is responding again");
                 _healthWarning = false;

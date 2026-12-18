@@ -26,7 +26,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
 
     private sealed class Workspace(string name, bool isolated, bool temporary, FileStream lease)
     {
-        public string Name { get; } = name;
+        public string Name { get; set; } = name;
         public bool Isolated { get; } = isolated;
         public bool Temporary { get; } = temporary;
         public FileStream Lease { get; } = lease;
@@ -67,6 +67,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
     private long _clock;
     private long _lastUse = Environment.TickCount64;
     private bool _used;
+    private bool _retiring;
     private readonly DateTimeOffset _started = DateTimeOffset.Now;
     private volatile string? _storageError;
     private volatile SessionHostSettings _policy = LoadPolicy();
@@ -154,6 +155,12 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 peer.Pid = hello.Pid;
                 peer.Version = hello.Version;
                 peer.Executable = hello.Text;
+                if (hello.Management is { } request && hello.Launch.Action == LaunchAction.List)
+                {
+                    Manage(request);
+                    peer.Send(new("ok"));
+                    return;
+                }
                 if (hello.Flag == true && hello.Launch.Action == LaunchAction.List)
                 {
                     peer.Send(new("list", Protocol: LiveProtocol.Major, Directory: Inspect()));
@@ -221,7 +228,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         return new(Environment.ProcessId, App.InformationalVersion, LiveProtocol.Major, Environment.ProcessPath ?? "", _started,
             process.WorkingSet64, process.PrivateMemorySize64, spaces.Count(s => s.Owner is not null), spaces.Sum(s => s.Terminals.Count),
             spaces.Sum(s => s.Terminals.Sum(t => t.JournalBytes)), spaces.Sum(s => s.Owner?.Output.PendingBytes ?? 0), _storageError,
-            DiskBytes: spaces.Sum(s => s.Terminals.Sum(t => t.DiskBytes)));
+            Retiring: _retiring, DiskBytes: spaces.Sum(s => s.Terminals.Sum(t => t.DiskBytes)));
     }
 
     private Packet List() => new("list", Instances: Recent.Select(s => s.Info).ToArray(), Version: App.InformationalVersion,
@@ -235,6 +242,37 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         return new DirectoryInstance(space.Name, space.Generation, space.Owner?.Pid, space.Owner?.Version,
             space.Temporary, space.Isolated, tabs, space.Owner?.Executable);
     }).ToArray());
+
+    private void Manage(InstanceRequest request)
+    {
+        var space = _instances.Values.FirstOrDefault(s => s.Generation == request.Generation)
+            ?? throw new InvalidOperationException("The selected instance is no longer running");
+        if (space.Transfer is not null) throw new InvalidOperationException("Wait for the current transfer");
+        switch (request.Operation)
+        {
+            case InstanceOperation.Disconnect:
+                if (space.Owner?.Send(new("activate", Launch: new(LaunchAction.Disconnect))) != true)
+                    throw new InvalidOperationException("Already disconnected");
+                break;
+            case InstanceOperation.Terminate:
+                if (space.Owner is null) Remove(space);
+                else space.Owner.Send(new("terminate"));
+                break;
+            case InstanceOperation.Rename:
+                if (space.Temporary) throw new InvalidOperationException("Temporary instances cannot be renamed");
+                var name = InstanceLaunch.CheckedName(request.Name ?? "");
+                if (_instances.ContainsKey(name)) throw new InvalidOperationException("That instance already exists");
+                roots.Rename(space.Name, name);
+                _instances.Remove(space.Name);
+                _instances.Add(name, space);
+                space.Name = name;
+                space.Owner?.Send(new("renamed", Text: name));
+                break;
+            case InstanceOperation.Retire: _retiring = true; break;
+            case InstanceOperation.CancelRetirement: _retiring = false; break;
+            default: throw new ArgumentException("Unknown instance operation");
+        }
+    }
 
     private bool Open(Peer peer, InstanceLaunch launch)
     {
@@ -278,6 +316,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         }
         if (space is null)
         {
+            if (_retiring) throw new InvalidOperationException("This host is retiring. Use a different --host pool or cancel retirement.");
             var path = roots.For(name);
             if (launch.Temporary && Directory.Exists(path)) throw new InvalidOperationException("Temporary directory collision");
             var folder = Directory.CreateDirectory(path);

@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using OverShell.App.Terminal;
 using OverShell.Core.Integrations;
+using OverShell.Core.Extensibility;
 
 namespace OverShell.App.Hosting;
 
@@ -31,14 +32,16 @@ internal sealed class LiveClient : IDisposable
 
     public Packet Welcome { get; }
     public InstanceLaunch Launch => Welcome.Launch!;
-    public string Name => Welcome.Id!;
+    private string? _renamed;
+    public string Name => _renamed ?? Welcome.Id!;
     public event Action<Packet>? Received;
 
     [DllImport("user32.dll")]
     private static extern bool AllowSetForegroundWindow(int pid);
 
     public static async Task<LiveClient> Open(InstanceRoots roots, InstanceLaunch launch, bool startHost = true,
-        string? version = null, int protocol = LiveProtocol.Major, bool inventory = false, CancellationToken cancellation = default)
+        string? version = null, int protocol = LiveProtocol.Major, bool inventory = false, CancellationToken cancellation = default,
+        InstanceRequest? management = null)
     {
         var passive = launch.Action is LaunchAction.Attach or LaunchAction.List or LaunchAction.Disconnect or LaunchAction.Upgrade || launch.Destination is not null;
         var pipe = new NamedPipeClientStream(".", roots.PipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
@@ -55,7 +58,7 @@ internal sealed class LiveClient : IDisposable
                 using var process = Process.Start(start) ?? throw new InvalidOperationException("Cannot start the session host");
                 await pipe.ConnectAsync(10000, deadline.Token).ConfigureAwait(false);
             }
-            await LiveProtocol.Write(pipe, new("hello", Text: Environment.ProcessPath, Flag: inventory, Launch: launch, Protocol: protocol,
+            await LiveProtocol.Write(pipe, new("hello", Text: Environment.ProcessPath, Flag: inventory, Management: management, Launch: launch, Protocol: protocol,
                 Pid: Environment.ProcessId, Version: version ?? App.InformationalVersion), deadline.Token).ConfigureAwait(false);
             var welcome = await LiveProtocol.Read(pipe, deadline.Token).ConfigureAwait(false);
             if (welcome.Kind == "route")
@@ -65,6 +68,7 @@ internal sealed class LiveClient : IDisposable
                 welcome = await LiveProtocol.Read(pipe, deadline.Token).ConfigureAwait(false);
             }
             if (welcome.Error is not null) throw new InvalidOperationException(welcome.Error);
+            if (management is not null && welcome.Kind != "ok") throw new InvalidOperationException("This host does not support management");
             if (welcome.Kind is not ("welcome" or "ok" or "list") || welcome.Kind != "ok" && welcome.Protocol != LiveProtocol.Major)
                 throw new InvalidDataException("Unexpected session host response");
             return new LiveClient(pipe, welcome);
@@ -83,6 +87,7 @@ internal sealed class LiveClient : IDisposable
                 var packet = await LiveProtocol.Read(_pipe).ConfigureAwait(false);
                 Interlocked.Exchange(ref _lastRead, Environment.TickCount64);
                 if (packet.Kind == "ok") break;
+                if (packet.Kind == "renamed") _renamed = packet.Text;
                 if (packet.Id is { } id)
                 {
                     var accepted = _sessions.TryGetValue(id, out var session) && session.Accept(packet);

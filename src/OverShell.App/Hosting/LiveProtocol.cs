@@ -59,7 +59,8 @@ internal sealed record Packet(string Kind, string? Id = null, string? Text = nul
     SessionDescriptor? Descriptor = null, LiveTab? Tab = null, LiveTab[]? Tabs = null, string[]? Ids = null,
     SessionSnapshot? Layout = null, InstanceInfo[]? Instances = null, IntegrationReport? Report = null,
     TabCommand? Command = null, bool? Flag = null, string? Ticket = null, string? Error = null, EndpointInfo? Control = null,
-    string? Generation = null, HostHealth? Health = null, DirectoryHost? Directory = null)
+    string? Generation = null, HostHealth? Health = null, DirectoryHost? Directory = null,
+    InstanceRequest? Management = null)
 {
     [JsonIgnore] public Func<IEnumerable<string>>? Overflow { get; init; }
 }

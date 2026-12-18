@@ -14,6 +14,8 @@ public sealed record DirectoryTab(TerminalAddress Address, string Hint, string L
 public sealed record DirectoryInstance(string Name, string Generation, int? UiPid, string? Version, bool Temporary,
     bool Isolated, IReadOnlyList<DirectoryTab> Tabs, string? Executable = null, string? PreviousExecutable = null);
 public sealed record DirectoryHost(string? Pool, HostHealth Health, IReadOnlyList<DirectoryInstance> Instances);
+public enum InstanceOperation { Rename, Disconnect, Terminate, Retire, CancelRetirement }
+public sealed record InstanceRequest(string? Pool, string Generation, InstanceOperation Operation, string? Name = null);
 
 /// <summary>Read-only inventory and explicit, ID-bound presentation. No session descriptors or control credentials.</summary>
 public interface IInstanceDirectory
@@ -22,6 +24,7 @@ public interface IInstanceDirectory
     string? CurrentPool { get; }
     Task<IReadOnlyList<DirectoryHost>> InspectAsync(bool allPools = false, CancellationToken cancellation = default);
     void Present(TerminalAddress address, bool floating = false);
+    Task<string?> ManageAsync(InstanceRequest request, CancellationToken cancellation = default);
 }
 
 public static class FleetSearch

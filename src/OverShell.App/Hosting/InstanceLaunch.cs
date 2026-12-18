@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using OverShell.Core.Integrations;
 using OverShell.Core.Settings;
+using OverShell.Core;
 
 namespace OverShell.App.Hosting;
 
@@ -25,6 +26,12 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
 
     public static InstanceLaunch Parse(IReadOnlyList<string> args, InstanceSettings? settings = null)
     {
+        if (args.Count == 0 && settings?.DefaultInstance is { Length: > 0 } preferred)
+        {
+            var pair = preferred.Split('/', 2);
+            var poolName = pair.Length == 1 || pair[0] == "default" ? null : CheckedName(pair[0]);
+            return new(Name: CheckedName(pair[^1]), Pool: poolName);
+        }
         LaunchAction? action = null;
         string? name = null, pool = null, clone = null, destination = null, sourceTab = null, expected = null;
         bool fresh = false, isolated = false, temporary = false, dev = false;
@@ -111,8 +118,35 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
 internal sealed record InstanceRoots(string BaseState, string? Pool)
 {
     public string Root => Pool is null ? BaseState : Path.Combine(BaseState, "hosts", "pool-" + InstanceLaunch.CheckedName(Pool));
-    public string For(string name) => InstanceLaunch.CheckedName(name) == InstanceLaunch.Main
-        ? Root : Path.Combine(Root, "instances", "id-" + InstanceLaunch.CheckedName(name));
+    private string NamesFile => Path.Combine(Root, "instance-names.json");
+    private Dictionary<string, string> Names()
+    {
+        if (!File.Exists(NamesFile)) return new(StringComparer.OrdinalIgnoreCase);
+        var names = Jsonc.To<Dictionary<string, string>>(Jsonc.ReadFile(NamesFile, out _), out _);
+        return names ?? throw new InvalidOperationException("Cannot read instance names. Repair instance-names.json before opening work.");
+    }
+
+    public string For(string name)
+    {
+        name = InstanceLaunch.CheckedName(name);
+        return name == InstanceLaunch.Main ? Root : Path.Combine(Root, "instances", "id-" + InstanceLaunch.CheckedName(Names().GetValueOrDefault(name) ?? name));
+    }
+
+    // Never move open files: the public address changes but the live lease, logs,
+    // config and checkpoints retain their physical directory. Release the old name.
+    public void Rename(string original, string next)
+    {
+        original = InstanceLaunch.CheckedName(original);
+        next = InstanceLaunch.CheckedName(next);
+        if (original == InstanceLaunch.Main || next == InstanceLaunch.Main) throw new InvalidOperationException("main is reserved");
+        if (Directory.Exists(For(next))) throw new InvalidOperationException("That name already has saved work");
+        var names = Names();
+        names[next] = names.GetValueOrDefault(original) ?? original;
+        names[original] = Guid.NewGuid().ToString("N");
+        var temp = NamesFile + ".tmp";
+        File.WriteAllText(temp, Jsonc.Serialize(names) + "\n");
+        File.Move(temp, NamesFile, true);
+    }
 
     public string Pipe(string user, int session, string? testId)
     {

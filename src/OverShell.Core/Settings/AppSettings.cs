@@ -96,8 +96,13 @@ public sealed class GitSettings
     public int StatusIntervalMs { get; init; } = 10_000;
 }
 
+public sealed record InstanceBadge(bool Pinned = false, string? Icon = null, string? Color = null);
+
 public sealed class InstanceSettings
 {
+    public string? DefaultInstance { get; init; }
+    public Dictionary<string, InstanceBadge> Profiles { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public InstanceBadge Badge(string? pool, string name) => Profiles.GetValueOrDefault($"{pool ?? "default"}/{name}") ?? new();
     public bool AllPools { get; init; } = true;
     public bool GlobalAddresses { get; init; } = true;
     public int RefreshMs { get; init; } = 2000;

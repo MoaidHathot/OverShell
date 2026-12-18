@@ -109,3 +109,12 @@ and terminal ID. Replayed reports don't fan out again; recovered prompts are
 informational until the integration supplies a live request. The optional tray is
 one dedicated STA per enabled pool, handles Explorer restart and reconnects to
 the first waiting terminal or the most recent workspace. Both sinks default off.
+
+### 8. Host and instance manager
+
+Management operations target the selected generation, not a mutable name. A
+durable address-to-directory mapping keeps log and session leases open across
+renames. Main and disposable names are reserved. The manager stores appearance,
+pin and default preferences through the normal JSONC editor. Explicit new launches
+still override a preferred default. Retirement blocks new instances until the
+host becomes idle; it does not terminate existing work.

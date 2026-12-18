@@ -78,6 +78,8 @@
   // autosaveDays is how long they stay: every one of the last hour, one an hour for a day,
   // one a day after that.
   "instances": {
+    "defaultInstance": null, // bare launches prefer this workspace; --new-instance always allocates
+    "profiles": {}, // e.g. "default/work": { "pinned": true, "icon": "W", "color": "#76B5FA" }
     "allPools": true,
     "globalAddresses": true,
     "refreshMs": 2000,

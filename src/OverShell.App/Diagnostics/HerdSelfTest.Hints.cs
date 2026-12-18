@@ -167,6 +167,12 @@ internal static partial class HerdSelfTest
             liveSearch.Clear();
             fleet.Close();
             await TransferUntilAsync(() => window.IsActive);
+            window.Commands.TryExecute("instances.manage");
+            var manager = Application.Current.Windows.OfType<Chrome.InstanceManager>().Single();
+            Check(await TransferUntilAsync(() => ((TextBox)manager.FindName("Terminals")).Text.Contains(second.Id, StringComparison.Ordinal)),
+                "the instance manager renders live process and terminal details");
+            manager.Close();
+            await TransferUntilAsync(() => window.IsActive);
 
             var order = window.DisplayOrder;
             var tenth = order[9];
