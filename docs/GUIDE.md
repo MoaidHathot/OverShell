@@ -38,9 +38,15 @@ Pick one:
 | **.NET tool** | `dotnet tool install -g OverShell`, then `overshell`. Or without installing: `dnx OverShell`. Update with `dotnet tool update -g OverShell`. |
 | **Zip** | From the [releases page](https://github.com/MoaidHathot/OverShell/releases): `OverShell-<version>-win-x64.zip` needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0); `OverShell-<version>-win-x64-selfcontained.zip` needs nothing. Unzip anywhere, run `OverShell.exe`. `SHA256SUMS.txt` lists every asset. |
 
-Started from a tool wrapper (`overshell`, `dnx`) the window detaches so your prompt
-comes back at once; `overshell --no-detach` keeps it attached. `overshell version`
+Started from a tool wrapper (`overshell`, `dnx`), the prompt returns once the window
+loads, the session host accepts a route to an existing window, or a replacement UI
+takes ownership. `overshell --no-detach` keeps it attached. `overshell version`
 prints the version and the path it runs from — useful when more than one copy is around.
+
+For scripts use **`dotnet dnx`**: `dotnet dnx OverShell -- --attach work` prints a
+diagnostic and exits with code 2 if `work` isn't live. Some Windows SDK `dnx.cmd`
+wrappers display the same error but return 0. If startup can't be confirmed within
+60 seconds, check `--instances` before retrying; a slow window may still be starting.
 
 **Which version is this window running?** Click the app icon at the top left →
 **Help: About OverShell**, or press `Ctrl+Shift+P` and search **About**. The app menu
@@ -1254,6 +1260,12 @@ controller until every new terminal surface is ready. An incompatible or failed
 handoff leaves the previous controller in place. The same command from a compatible
 older build can switch the UI back. Pre-host releases cannot export existing live
 processes; leave those windows running and start new work in the new build.
+
+`--upgrade-all` waits for the results of all attached windows. Each window commits
+independently; a failure in one does not undo another's successful replacement.
+`--rollback NAME` checks that the previous executable took ownership of that same
+live instance. If either command reports a failure, inspect `--instances` for the
+current UI version and PID of each workspace.
 
 **Upgrade: Check for updates and release notes** reads NuGet metadata on demand.
 Choose a version to see its notes, try a temporary host, apply the version or pin

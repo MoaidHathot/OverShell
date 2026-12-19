@@ -14,6 +14,9 @@ public partial class App : Application
 
     private bool _errorShown;
     private LiveClient? _client;
+    private Guid? _launchReply;
+    private Task _receipt = Task.CompletedTask;
+    private bool _startingWindow, _launchFailed;
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -74,7 +77,7 @@ public partial class App : Application
                 return;
         }
 
-        var args = ToolLaunch.Strip(e.Args);
+        var args = ToolLaunch.Strip(e.Args, out _launchReply);
         InstanceLaunch launch;
         try
         {
@@ -84,12 +87,13 @@ public partial class App : Application
         }
         catch (ArgumentException ex) { LaunchError(ex.Message); return; }
 
-        // Started through a .NET tool wrapper (`overshell` shim, `dnx OverShell`): the wrapper
-        // is a console process that waits for us, which would hold the user's terminal until
-        // the window closes. Start a second copy that belongs to nobody and let the wrapper go.
-        if (launch.Action is not (LaunchAction.List or LaunchAction.Disconnect) && launch.Destination is null && ToolLaunch.ShouldDetach(e.Args))
+        // Only a potential long-lived window needs a twin. Management and batch
+        // commands already have short-lived processes and keep their own stdout.
+        if (_launchReply is null && launch.Action is not (LaunchAction.List or LaunchAction.Disconnect or LaunchAction.UpgradeAll or LaunchAction.Rollback)
+            && launch.Destination is null && ToolLaunch.ShouldDetach(e.Args))
         {
-            Shutdown(ToolLaunch.Detach(e.Args) ? 0 : 1);
+            try { ToolLaunch.DetachAsync(args).GetAwaiter().GetResult(); Shutdown(0); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { LaunchError(ex.Message); }
             return;
         }
 
@@ -102,7 +106,7 @@ public partial class App : Application
                 var host = snapshot.Welcome.Directory ?? throw new InvalidOperationException("This host does not support UI replacement history.");
                 var targets = host.Instances.Where(i => i.UiPid is not null && (launch.Name is null || i.Name == launch.Name)).ToArray();
                 if (targets.Length == 0) throw new InvalidOperationException("No matching attached windows");
-                foreach (var target in targets) UiUpdates.Replace(host, target, launch.Action == LaunchAction.Rollback);
+                Task.WhenAll(targets.Select(target => UiUpdates.ReplaceAsync(host, target, launch.Action == LaunchAction.Rollback))).GetAwaiter().GetResult();
                 Shutdown(0);
                 return;
             }
@@ -110,6 +114,7 @@ public partial class App : Application
             if (_client.Welcome.Kind != "welcome")
             {
                 if (_client.Welcome.Kind == "list") PrintInstances(_client.Welcome);
+                CompleteStartup(null); // The host acknowledged routing to the existing window.
                 Shutdown(0);
                 return;
             }
@@ -129,12 +134,24 @@ public partial class App : Application
             LaunchError("No running host. --attach only reconnects to live terminals.");
             return;
         }
+        catch (TimeoutException)
+        {
+            LaunchError("No running host responded in this pool. Check --instances and the --host name.");
+            return;
+        }
+        catch (OperationCanceledException)
+        {
+            LaunchError("Session host did not finish the request in time. Check --instances before retrying.");
+            return;
+        }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             LaunchError(ex.Message);
             return;
         }
 
+        _startingWindow = true;
+        if (_client.Welcome.Ticket is not null) Diagnostics.TraceLog.Agents.Write($"launch: staging UI replacement for {_client.Name}");
         // `--fresh`: start with the default profile and leave the saved session in the
         // history, for when a restore keeps bringing back something unwanted.
         OverShell.App.MainWindow.StartFresh = launch.Fresh || launch.Temporary || launch.CloneLayout is not null;
@@ -185,23 +202,47 @@ public partial class App : Application
             window.SaveSession(force: true, reason: Core.Settings.SessionCloseReason.SessionEnding);
         };
 
-        window.Loaded += (_, _) => window.HandleArguments(launch.Links ?? []);
+        if (_client.Welcome.Ticket is not null) window.ReplacementFinished += CompleteStartup;
+        window.Loaded += (_, _) =>
+        {
+            window.HandleArguments(launch.Links ?? []);
+            if (_startingWindow && _client.Welcome.Ticket is null)
+                CompleteStartup(window.HostConnected ? null : "Session host disconnected during startup");
+        };
         window.Show();
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        if (_startingWindow) CompleteStartup("Window closed before startup finished");
+        if (_launchFailed) e.ApplicationExitCode = 2;
         _client?.Dispose();
+        _receipt.GetAwaiter().GetResult(); // a short-lived route/error must finish writing before exit
         base.OnExit(e);
     }
 
     private void LaunchError(string message)
     {
-        Diagnostics.TraceLog.Agents.Write("launch: " + message);
-        var writer = OpenCliOutput();
-        writer.WriteLine("OverShell: " + message);
-        writer.Flush();
+        CompleteStartup(message);
         Shutdown(2);
+    }
+
+    private void CompleteStartup(string? error)
+    {
+        _startingWindow = false;
+        _launchFailed = error is not null;
+        if (_launchReply is { } reply)
+        {
+            _launchReply = null;
+            _receipt = ToolLaunch.ReportAsync(reply, error);
+        }
+        else if (error is not null)
+        {
+            Diagnostics.TraceLog.Agents.Write("launch: " + error);
+            var writer = OpenCliOutput();
+            writer.WriteLine("OverShell: " + error);
+            writer.Flush();
+        }
     }
 
     private static void PrintInstances(Packet packet)
@@ -698,6 +739,15 @@ public partial class App : Application
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         Record("Dispatcher", e.Exception);
+        if (_launchReply is not null)
+        {
+            // Do not leave the launcher waiting on a modal dialog or terminate
+            // existing sessions if initialization failed partway through.
+            e.Handled = true;
+            _client?.Dispose();
+            LaunchError($"Window startup failed: {e.Exception.Message}");
+            return;
+        }
 
         // Keep running: one bad tab shouldn't take the whole shell down.
         e.Handled = true;

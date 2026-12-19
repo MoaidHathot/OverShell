@@ -90,9 +90,14 @@ public partial class MainWindow
         if (await _shell.Ui.AskAsync($"Switch back to {previous}?", ["Cancel", "Roll back UI"]) == 1) ReplaceUI(host, item, true);
     }
 
-    internal void ReplaceUI(DirectoryHost host, DirectoryInstance instance, bool rollback)
+    internal async void ReplaceUI(DirectoryHost host, DirectoryInstance instance, bool rollback)
     {
-        try { UiUpdates.Replace(host, instance, rollback); }
-        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or System.IO.IOException) { ShowStatusMessage(e.Message); }
+        try
+        {
+            ShowStatusMessage($"Replacing {instance.Name} · waiting for live terminals…");
+            await UiUpdates.ReplaceAsync(host, instance, rollback);
+            if (IsVisible) ShowStatusMessage($"{instance.Name} · UI replaced");
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { if (IsVisible) ShowStatusMessage(e.Message); }
     }
 }

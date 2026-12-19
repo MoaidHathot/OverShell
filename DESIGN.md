@@ -320,7 +320,7 @@ OverShell help                              # also --help, -h, -?, /?
 A GUI process has no console; the parent's is attached — unless stdout is redirected,
 in which case the redirected handle is used as-is (`AttachConsole` would replace it).
 Started through a tool wrapper (`overshell` from `dotnet tool install`, `dnx OverShell`)
-the window detaches itself so the wrapper returns at once; `--no-detach` keeps it in the
+the window detaches and the wrapper returns after startup; `--no-detach` keeps it in the
 foreground (§13.2).
 
 ### Diagnostics
@@ -3341,9 +3341,12 @@ through the apphost, not `dotnet OverShell.dll`. Same idea as Palantir's
 (`overshell.cmd` → `%~dp0.store\overshell\<v>\...\OverShell.exe %*`), and a batch file
 waits for its child; `dnx` waits too. Right for `overshell version`, wrong for the
 window: the user's terminal would be held until OverShell closed. So `ToolLaunch`
-recognises a tool-store image path (`\.store\overshell\` or, under `dnx`,
-`\.nuget\packages\overshell\`), starts a twin of itself with `--detached` appended and
-exits; the twin strips the marker. `--no-detach` opts out. The twin is started through
+recognises the tool-store image path or `DotnetToolSettings.xml`, starts a twin with
+a private `--detached=<guid>` marker, and waits up to 60 seconds for a single reply
+on a current-user pipe. The twin strips the marker before instance/URL parsing. It
+reports a launch error, successful route, loaded window or committed replacement;
+the launcher handles console output and exit status. `--no-detach` opts out.
+The twin is started through
 **ShellExecute**, deliberately: a plain `CreateProcess` twin inherits the wrapper's
 stdout pipe, and anything capturing that output (`overshell | Out-Null`, a script) waits
 until the window closes - measured at 190 s for `dnx OverShell` before the cause was

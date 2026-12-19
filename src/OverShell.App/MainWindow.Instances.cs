@@ -14,6 +14,7 @@ namespace OverShell.App;
 public partial class MainWindow
 {
     private readonly LiveClient _live;
+    internal event Action<string?>? ReplacementFinished;
     internal bool HostConnected => !_superseded && _live.IsConnected;
     private string? _handoff;
     private readonly List<TerminalTab> _staged = [];
@@ -269,8 +270,9 @@ public partial class MainWindow
                 SaveSession(force: true);
                 BringToFront();
                 ShowStatusMessage($"{_live.Name} · connected to {Tabs.Count} terminals · UI {App.DisplayVersion}");
+                if (packet.Ticket == _live.Welcome.Ticket) ReplacementFinished?.Invoke(null);
                 break;
-            case "aborted":
+            case "aborted" when packet.Ticket == _handoff:
                 _trace.Write($"handoff: {packet.Error}");
                 if (_incoming)
                 {
@@ -282,11 +284,13 @@ public partial class MainWindow
                     ShowStatusMessage(packet.Error ?? "Move cancelled");
                     break;
                 }
+                ReplacementFinished?.Invoke(packet.Error ?? "UI replacement cancelled");
                 _superseded = true;
                 Disconnect();
                 break;
             case "lost":
                 _trace.Write($"session host disconnected: {packet.Error}");
+                if (_handoff is not null && !_incoming) ReplacementFinished?.Invoke("Session host disconnected during UI replacement");
                 _superseded = true;
                 _preserveHost = true;
                 _statusTimer.Stop();
@@ -441,13 +445,10 @@ public partial class MainWindow
 
     private void StartWindow(params string[] arguments) => StartInPool(_live.Launch.Pool, arguments);
 
-    private void StartInPool(string? selectedPool, params string[] arguments)
+    private async void StartInPool(string? selectedPool, params string[] arguments)
     {
-        var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
-        start.ArgumentList.Add("--no-detach");
-        if (selectedPool is { } pool && !arguments.Contains("--dev")) { start.ArgumentList.Add("--host"); start.ArgumentList.Add(pool); }
-        foreach (var arg in arguments) start.ArgumentList.Add(arg);
-        try { using var child = Process.Start(start); }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { ShowStatusMessage(e.Message); }
+        if (selectedPool is { } pool && !arguments.Contains("--dev")) arguments = ["--host", pool, .. arguments];
+        try { await ToolLaunch.DetachAsync(arguments); }
+        catch (Exception e) when (e is not OutOfMemoryException) { if (IsVisible) ShowStatusMessage(e.Message); }
     }
 }

@@ -184,11 +184,13 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     if ($Exe -ne $UpgradeExe) {
         $rollback = Start-Ui @('--rollback','main') $UpgradeExe
         Wait-Check { $rollback.HasExited -and $replacement.HasExited -and (Endpoint).pid -ne $replacement.Id -and (Text $tab) -match 'printed-without-ui' } 'post-commit rollback attaches the previous executable'
+        Check ($rollback.ExitCode -eq 0) 'rollback confirms the previous executable took ownership'
         $oldUi = [Diagnostics.Process]::GetProcessById((Endpoint).pid)
         $processes.Add($oldUi)
         Check ($oldUi.Path -eq $Exe) 'rollback used the original UI path'
         $batch = Start-Ui @('--upgrade-all') $UpgradeExe
         Wait-Check { $batch.HasExited -and $oldUi.HasExited -and $work.HasExited -and (Endpoint).pid -ne $oldUi.Id -and (Endpoint $dev).pid -ne $work.Id } 'batch replacement switches both connected windows'
+        Check ($batch.ExitCode -eq 0) 'batch launcher confirms both handoffs'
         $replacement = [Diagnostics.Process]::GetProcessById((Endpoint).pid)
         $work = [Diagnostics.Process]::GetProcessById((Endpoint $dev).pid)
         $processes.Add($replacement)
