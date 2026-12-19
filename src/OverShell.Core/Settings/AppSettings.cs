@@ -364,7 +364,7 @@ public sealed class AppSettings
     /// </summary>
     public Dictionary<string, System.Text.Json.Nodes.JsonNode?> Extensions { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public List<string> Problems { get; } = [];
+    public List<string> Problems { get; private set; } = [];
 
     /// <summary>A read/JSON/schema failure, as opposed to a recoverable individual setting warning.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -400,6 +400,18 @@ public sealed class AppSettings
     public ViewDefinition ViewFor(string id) => Views.GetValueOrDefault(id) ?? new ViewDefinition();
 
     public static AppSettings LoadDefaults() => Load(null);
+
+    /// <summary>Keep the last effective preferences during a failed live edit,
+    /// but expose the new diagnostic so consumers can suspend dependent reloads.</summary>
+    public AppSettings Reload(string? userFilePath)
+    {
+        var next = Load(userFilePath);
+        if (!next.HasLoadError) return next;
+        var retained = (AppSettings)MemberwiseClone();
+        retained.HasLoadError = true;
+        retained.Problems = next.Problems;
+        return retained;
+    }
 
     public static AppSettings Load(string? userFilePath)
     {

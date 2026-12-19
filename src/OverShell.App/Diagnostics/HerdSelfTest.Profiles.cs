@@ -234,10 +234,13 @@ internal static partial class HerdSelfTest
 
         good = window.Catalog;
         var settings = File.ReadAllText(AppPaths.SettingsFile);
+        var lastGood = window.CurrentSettings;
         File.WriteAllText(AppPaths.SettingsFile, "{ temporarily invalid");
-        check(await TransferUntilAsync(() => window.CurrentSettings.HasLoadError) && ReferenceEquals(window.Catalog, good), "malformed OverShell settings do not replace the loaded profile source");
+        check(await TransferUntilAsync(() => window.CurrentSettings.HasLoadError) && ReferenceEquals(window.Catalog, good) &&
+            ReferenceEquals(window.CurrentSettings.Profiles, lastGood.Profiles) && !lastGood.HasLoadError && window.CurrentSettings.Problems.Count > 0,
+            "malformed OverShell settings retain the last good preferences and profile source with a diagnostic");
         File.WriteAllText(AppPaths.SettingsFile, settings);
-        await TransferUntilAsync(() => !window.CurrentSettings.HasLoadError);
+        check(await TransferUntilAsync(() => !window.CurrentSettings.HasLoadError), "fixing settings clears the live reload error");
 
         var missing = Path.Combine(Path.GetDirectoryName(ProfileFixture)!, "created-later", "settings.json");
         window.ApplySetting(SettingsCatalog.Find("profiles.settingsPath")!, JsoncEdit.ToJson(missing));
