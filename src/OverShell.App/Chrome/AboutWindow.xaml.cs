@@ -25,6 +25,7 @@ public partial class AboutWindow : Window
             Executable: {Environment.ProcessPath}
 
             Runtime: {RuntimeInformation.FrameworkDescription} ({RuntimeInformation.ProcessArchitecture})
+            WPF rendering: {ChromeRendering.Description}
             Terminal renderer: {(TerminalFactory.Composition.Enabled ? "composed" : "opaque")}
             Preview mode: {previewMode}
             Native preview API: {(NativeTerminalPreview.Available ? "available" : "unavailable (text fallback)")}

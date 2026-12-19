@@ -2756,6 +2756,24 @@ internal static partial class HerdSelfTest
         await Task.Delay(1500);
         Check(Math.Abs(TerminalFactory.Composition.Opacity - 0.73) < 0.001, "a typed 0.73 applied");
 
+        var surface = first.TerminalHwnd;
+        var renderer = SettingsCatalog.Find("window.wpfRendering")!;
+        window.ApplySetting(renderer, "\"software\"");
+        Check(await TransferUntilAsync(() => window.CurrentSettings.Window.ChromeMode == ChromeRenderMode.Software &&
+            System.Windows.Media.RenderOptions.ProcessRenderMode == System.Windows.Interop.RenderMode.SoftwareOnly),
+            "the WPF software preference applies live");
+        window.Commands.TryExecute("palette.commands");
+        Check(await TransferUntilAsync(() => window.Palette is { } commands && ProfileInput(commands).IsKeyboardFocused),
+            "the palette takes focus after the live renderer change");
+        ProfileKey(window.Palette!, System.Windows.Input.Key.Escape);
+        Check(await TransferUntilAsync(() => ShortcutRouter.FocusedWindow() == surface && window.RoutedWindowCount == routedWindows),
+            "Escape restores the original native terminal after a renderer change");
+        window.ApplySetting(renderer, "\"system\"");
+        Check(await TransferUntilAsync(() => window.CurrentSettings.Window.ChromeMode == ChromeRenderMode.System &&
+            System.Windows.Media.RenderOptions.ProcessRenderMode == System.Windows.Interop.RenderMode.Default) &&
+            first.TerminalHwnd == surface && Math.Abs(first.Surface.BackgroundOpacity - 0.73) < 0.001,
+            "returning WPF to the system preference preserves the terminal HWND and opacity");
+
         // ---- the extension sections are keyed by their whole id ----
         window.ApplySetting(SettingsCatalog.Find("extensions.herd.mode.hints")!, "false");
         await Task.Delay(1200);
@@ -2907,9 +2925,21 @@ internal static partial class HerdSelfTest
             var h = new System.Windows.Interop.WindowInteropHelper(distractor).Handle;
             SetWindowLongPtr(h, -20, (nint)(GetWindowLongPtr(h, -20) | 0x80));
         };
+        // WPF's Activate uses SetForegroundWindow, which can be refused on
+        // a private desktop. Move thread-local activation AND keyboard focus,
+        // as a click into the intended window would, before checking opacity.
+        void ActivateTestWindow(System.Windows.Window target, TerminalTab? terminal = null)
+        {
+            target.Activate();
+            if (OnInputDesktop) return;
+            var handle = new System.Windows.Interop.WindowInteropHelper(target).Handle;
+            _ = SetTestActiveWindow(handle);
+            if (terminal is not null) terminal.Surface.Focus();
+            else _ = SetTestFocus(handle);
+        }
         distractor.Show();
         await Task.Delay(300);
-        distractor.Activate();
+        ActivateTestWindow(distractor);
         await Task.Delay(1200);
         GetWindowRect(new System.Windows.Interop.WindowInteropHelper(distractor).Handle, out var fr);
         bool Covered((int X, int Y) at) => at.X >= fr.Left && at.X < fr.Right && at.Y >= fr.Top && at.Y < fr.Bottom;
@@ -2938,7 +2968,7 @@ internal static partial class HerdSelfTest
         window.ApplySetting(knob, "1.0");
         await Task.Delay(1500);
         // The reload's status line and focus restore bring the main window forward; the other window takes the activation again.
-        distractor.Activate();
+        ActivateTestWindow(distractor);
         await Task.Delay(800);
         Log($"  override 1.0: UnfocusedOpacity={TerminalFactory.UnfocusedOpacity?.ToString("F2") ?? "null"}; window.IsActive={window.IsActive}; first={first.Surface.BackgroundOpacity:F2} late={late.Surface.BackgroundOpacity:F2} ring={window.TerminalBodyTintOpacity:F2}");
         Check(TerminalFactory.UnfocusedOpacity == 1.0 && !window.IsActive && Math.Abs(first.Surface.BackgroundOpacity - 1.0) < 0.001 && Math.Abs(late.Surface.BackgroundOpacity - 1.0) < 0.001 && Math.Abs((window.TerminalBodyTintOpacity ?? -1) - 1.0) < 0.001, "terminalOpacityUnfocused 1.0, applied live while the window is inactive: every surface and the ring go opaque");
@@ -2946,9 +2976,8 @@ internal static partial class HerdSelfTest
         var inactiveOpaque = ScreenPixel(body.Item1, body.Item2);
         CheckOnScreen(inFront && foreignInFront, Distance(inactiveOpaque, theme) <= 6, $"...and the body reads exactly the theme's background (#{inactiveOpaque.R:X2}{inactiveOpaque.G:X2}{inactiveOpaque.B:X2})");
 
-        // Back in front: translucent again. Activate() works within the thread on any desktop;
-        // the pixel read additionally wants the foreground, which only the input desktop grants.
-        window.Activate();
+        // Back in front: translucent again. Pixel reads require the input desktop.
+        ActivateTestWindow(window, window.ActiveTab);
         await Task.Delay(1000);
         var again = window.IsActive && (!OnInputDesktop || await BringToFrontAsync(window));
         Read("active again");
@@ -2964,11 +2993,11 @@ internal static partial class HerdSelfTest
         var tearOff = window.Detach(first);
         await Task.Delay(800);
         // Detach shows the tear-off without activating it; the user clicking into it is the case.
-        tearOff?.Activate();
+        if (tearOff is not null) ActivateTestWindow(tearOff, first);
         await Task.Delay(800);
         Log($"  torn off: tearOff.IsActive={tearOff?.IsActive} main.IsActive={window.IsActive} first.opacity={first.Surface.BackgroundOpacity:F2} keeper.opacity={keeper.Surface.BackgroundOpacity:F2}");
         Check(tearOff is { IsActive: true } && Math.Abs(first.Surface.BackgroundOpacity - configured) < 0.001 && Math.Abs(keeper.Surface.BackgroundOpacity - 1.0) < 0.001, "the active tear-off's tab is translucent; the now-inactive main window's tabs are at the inactive opacity");
-        window.Activate();
+        ActivateTestWindow(window, window.ActiveTab);
         await Task.Delay(600);
         Log($"  main active again: main.IsActive={window.IsActive} tearOff.IsActive={tearOff?.IsActive} first.opacity={first.Surface.BackgroundOpacity:F2} keeper.opacity={keeper.Surface.BackgroundOpacity:F2}");
         Check(window.IsActive && Math.Abs(first.Surface.BackgroundOpacity - 1.0) < 0.001 && Math.Abs(keeper.Surface.BackgroundOpacity - configured) < 0.001, "...and the other way round once the main window is active again");
@@ -2987,6 +3016,10 @@ internal static partial class HerdSelfTest
         backing.Close();
         Log($"=== selftest (unfocused) result: {(pass ? "ALL PASS" : "FAILED")} ===");
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetFocus")]
+    private static extern nint SetTestFocus(nint window);
+
     /// <summary>
     /// A translucent terminal body (§12.20) through the fork's control: with window.terminalOpacity
     /// below 1 the surface is composed, the frame extends over the whole window and the host behind

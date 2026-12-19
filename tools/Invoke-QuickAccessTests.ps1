@@ -14,7 +14,8 @@ param(
     [string] $Output = (Join-Path $PSScriptRoot '..\artifacts\selftest\quick-access\final'),
     [string] $TempRoot = (Join-Path ([IO.Path]::GetTempPath()) 'overshell-quick-access'),
     [string] $Tag = 'final',
-    [hashtable] $Env = @{}
+    [hashtable] $Env = @{},
+    [ValidateSet('adaptive','system','software')] [string] $WpfRendering = 'adaptive'
 )
 $ErrorActionPreference = 'Stop'
 $Output = [IO.Path]::GetFullPath($Output)
@@ -39,6 +40,7 @@ try {
         if (-not $keep) {
             $settings = @{ protocol = @{ register = $false }; session = @{ confirmCloseWithAgents = ($mode -eq 'resilience') }; extensions = @{ summon = @{ enabled = ($mode -eq 'summon') } }; notifications = @{ sinks = @{ sound = @{ enabled = $false }; toast = @{ enabled = $false }; palantir = @{ enabled = $false } } } }
             $settings.session.onWindowClose = 'terminate'
+            $settings.window = @{ wpfRendering = $WpfRendering }
             [IO.File]::WriteAllText((Join-Path $config 'settings.jsonc'), (ConvertTo-Json $settings -Depth 6).Replace("`r`n", "`n"))
         }
         $env:TEMP = $temp

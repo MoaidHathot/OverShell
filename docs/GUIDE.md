@@ -1314,6 +1314,22 @@ questions are informational until an integration supplies a live request. See
 
 ### Measuring responsiveness
 
+If the command palette or global dashboard pauses when opening, try **Setting:
+WPF rendering** in `Ctrl+Shift+P`. The `window.wpfRendering` choices apply live:
+
+* `adaptive` (default) starts with WPF's normal preference. If three of the last
+  four palette, picker or global dashboard `Show()` calls each take at least
+  100 ms within one minute, the UI switches to software rendering for the rest
+  of this run. This decision doesn't require enabling performance recording.
+* `system` always leaves the rendering choice to WPF.
+* `software` requests software rendering immediately. This can reduce synchronization
+  delays on some graphics stacks, but may use more CPU, especially at high DPI.
+
+**Help: About OverShell** shows the configured policy and current WPF preference.
+This affects WPF in the current UI process. The native terminal renderer has its
+own settings. To reset adaptive mode without restarting, select `system` then
+`adaptive`. The choice applies independently in each UI.
+
 In the command palette choose **Setting: Interaction timings** to opt in. Use
 **Performance: Export interaction timings** for a rolling numeric snapshot, or
 **Performance: Reset interaction timings** to start a fresh measurement window.

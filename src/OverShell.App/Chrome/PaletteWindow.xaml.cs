@@ -130,7 +130,7 @@ public partial class PaletteWindow : Window
         if (initial.Length == 0) window.Refresh();
         else window.Input.Text = initial; // TextChanged populates the list synchronously.
         window.Place();
-        window.Show();
+        ChromeRendering.Show(window);
         return window;
     }
 
@@ -146,7 +146,7 @@ public partial class PaletteWindow : Window
         window.SetContext(context);
         window.Refresh();
         window.Place();
-        window.Show();
+        ChromeRendering.Show(window);
         return window;
     }
 
@@ -165,7 +165,7 @@ public partial class PaletteWindow : Window
         window._fixedQuery = true;
         window.Refresh();
         window.Place();
-        window.Show();
+        ChromeRendering.Show(window);
         return window;
     }
 
@@ -203,7 +203,7 @@ public partial class PaletteWindow : Window
         // must be laid out first or the last line is clipped by its own margin.
         window.UpdateLayout();
         window.Place();
-        window.Show();
+        ChromeRendering.Show(window);
         window.Input.SelectAll();
         return window;
     }

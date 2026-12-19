@@ -16,16 +16,16 @@
         UseLayoutRounding="True"
         SnapsToDevicePixels="True">
 
-    <Border Background="{StaticResource Surface.Raised}"
-            BorderBrush="{StaticResource Surface.Border}"
-            BorderThickness="1"
-            CornerRadius="8"
-            Margin="12">
-        <Border.Effect>
-            <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.55" Color="Black" />
-        </Border.Effect>
-
-        <StackPanel>
+    <Grid Margin="12">
+        <!-- Blur only the silhouette. Typing and selecting rows shouldn't put
+             the entire changing list through a full-window effect. -->
+        <Border Background="{StaticResource Surface.Raised}" BorderBrush="{StaticResource Surface.Border}"
+                BorderThickness="1" CornerRadius="8">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.55" Color="Black" />
+            </Border.Effect>
+        </Border>
+        <StackPanel Margin="1">
             <Grid Margin="14,12,14,8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -196,5 +196,5 @@
                        MaxHeight="120"
                        Visibility="Collapsed" />
         </StackPanel>
-    </Border>
+    </Grid>
 </Window>

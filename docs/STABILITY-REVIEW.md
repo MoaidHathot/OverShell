@@ -168,3 +168,61 @@ on a visible desktop. For long runs, keep disk usage and CPU under observation.
 The existing `Invoke-HostEndurance.ps1` remains the separate fixed-count reconnect
 test; its connect timings exclude time spent deliberately disconnected, whereas
 the mixed runner's action durations include that time and controller startup.
+
+## Follow-up: palette opening and dispatcher stalls
+
+The slow path was synchronous WPF render synchronization during window lifecycle
+operations. A tier-2 private desktop reproduced the pauses with three or twelve
+tabs, with the terminal backdrop disabled, and with interaction timing turned off
+and 600 ms between palette invocations. In the latter trial four of ten opens
+exceeded 100 ms, as did three Escape dismissals. A slow phase trace measured
+3.4 ms from the palette request to `Show()` followed by 209 ms before the first
+owner activation message. Owner deactivation handlers took less than a millisecond
+in that sample. The dashboard's inventory lookup occurs after `Show()`.
+
+`dotnet-trace` sampled thread time on the test UI only. Of 7,478 UI-thread wall
+samples, 4,245 were in the message wait. 1,479 had `DUCE.Channel.SyncFlush` under
+`HwndTarget.UpdateWindowPos`, including 1,227 during `Window.CreateSourceWindow`
+and 252 during close. Other waits included `MediaContext.CompleteRender` (772)
+and `NotifyChannelMessage` → `SyncFlush` (350). These are sampled wall waits,
+not CPU percentages. See WPF's [HwndTarget](https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationCore/System/Windows/InterOp/HwndTarget.cs)
+and [MediaContext](https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationCore/System/Windows/Media/MediaContext.cs).
+The data identifies the synchronization point; it does not establish which driver,
+compositor or desktop condition causes a slow render thread on another machine.
+
+Changing only the owned HWNDs did not resolve the stalls. Setting the WPF
+[process render preference](https://learn.microsoft.com/dotnet/api/system.windows.media.renderoptions.processrendermode)
+helped both before and after window creation. Adaptive mode measures only the
+synchronous `Show()` of palette-family and fleet windows. Three calls >=100 ms
+among the last four within 60 s request software WPF at background priority, once
+per UI until explicitly changed. Unrelated config reloads preserve this decision.
+This is a heuristic, not a GPU diagnostic. The change does not replace the terminal
+processes, renderer or windows. The palette shadow now applies to the border
+instead of also reprocessing the changing list and text.
+
+### Matched measurements
+
+Separate runs of `tools\Invoke-InteractionBench.ps1 -Tabs 12 -Rounds 20 -WpfRendering MODE`
+in Release on the same private-desktop fixture. `interactions.json` records raw
+warm `paletteShowMs` and `dashboardShowMs`, WPF preference/tier and UI process CPU
+per round. The warm measurements include any fallback transition after the cold
+exercise. First-frame and dispatcher-delay columns are p95 in milliseconds.
+
+| Mode | Palette open | Filter | Fleet open | Dispatcher delay | Ticks >100 ms | UI CPU ms/round |
+|---|---:|---:|---:|---:|---:|---:|
+| system | 322.98 | 30.45 | 274.12 | 246.82 | 66/162 | 455.5 |
+| adaptive | 62.98 | 27.24 | 72.87 | 58.73 | 1/117 | 453.9 |
+| software | 65.95 | 29.22 | 94.03 | 54.64 | 0/120 | 446.9 |
+
+The adaptive maximum was 166.47 ms for opening and 139.57 ms for dispatcher
+delay. Its p95 targets passed; the strict zero-stall criterion did not. The
+forced software trial had 1.25% idle host CPU over five seconds (adaptive 0.31%,
+system 0.62%). CPU time is cumulative across UI process threads, not an idle
+usage guarantee. Before isolating the shadow, adaptive measured 552.3 ms of CPU
+per round vs 440.6 ms for system. Software can cost more at other resolutions;
+retain the `system` override. Repeat on a visible display before generalizing
+private-desktop timings or drawing conclusions about perceived input latency.
+
+Local traces: `artifacts/selftest/latency/` under `trace`, `probe`, `idle-*`,
+`cost-*` and `shadow-{system,adaptive,software}`. Only the isolated test recorded
+phase markers and sampled stacks. The normal app does not trace stacks or keys.

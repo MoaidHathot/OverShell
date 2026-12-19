@@ -156,6 +156,7 @@ public partial class App : Application
         Diagnostics.TraceLog.Agents.Write($"theme: {unfrozen} brush(es) made recolourable");
         Diagnostics.HerdSelfTest.SeedState();
         var settings = Core.Settings.AppSettings.Load(File.Exists(Core.AppPaths.SettingsFile) ? Core.AppPaths.SettingsFile : null);
+        Chrome.ChromeRendering.Configure(settings.Window);
 
         // Palettes, then the style: the style dictionary carries the templates the first window
         // instantiates, and its sizes are what that window's StaticResources resolve to.

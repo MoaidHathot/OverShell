@@ -32,7 +32,7 @@ public partial class FleetWindow : Window
         _floating = floating;
         Heading.Text = inbox ? "Global inbox" : "All terminals";
         Instructions.Text = (floating ? "Enter: float" : "Enter: open") + "   ·   Shift+Enter: float   ·   Esc: close";
-        if (!IsVisible) Show();
+        if (!IsVisible) ChromeRendering.Show(this);
         Activate();
         Search.Focus();
         RenderRows();

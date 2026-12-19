@@ -73,9 +73,24 @@ internal static partial class HerdSelfTest
         await Task.Delay(5000);
         var idlePercent = 100 * (host.TotalProcessorTime - cpu).TotalMilliseconds / watch.Elapsed.TotalMilliseconds;
         window.Timings.Reset();
-        for (var i = 0; i < rounds; i++) await Exercise();
+        var paletteShows = new List<double>();
+        var fleetShows = new List<double>();
+        void ShowMeasured(bool palette, double elapsed) => (palette ? paletteShows : fleetShows).Add(elapsed);
+        using var ui = Process.GetCurrentProcess();
+        var uiCpuStart = ui.TotalProcessorTime;
+        var measuredStart = Stopwatch.GetTimestamp();
+        ChromeRendering.ShowMeasured += ShowMeasured;
+        try { for (var i = 0; i < rounds; i++) await Exercise(); }
+        finally { ChromeRendering.ShowMeasured -= ShowMeasured; }
+        var uiCpuMsPerRound = (ui.TotalProcessorTime - uiCpuStart).TotalMilliseconds / rounds;
+        var elapsedMsPerRound = Stopwatch.GetElapsedTime(measuredStart).TotalMilliseconds / rounds;
         var warm = metrics.Snapshot();
-        var measurements = new { build = App.InformationalVersion, count, rounds, idlePercent, cold, warm };
+        var measurements = new
+        {
+            build = App.InformationalVersion, count, rounds, idlePercent, cold, warm,
+            rendering = ChromeRendering.Description, uiCpuMsPerRound, elapsedMsPerRound,
+            paletteShowMs = paletteShows, dashboardShowMs = fleetShows,
+        };
         await File.WriteAllTextAsync(Path.Combine(AppPaths.StateRoot, "interactions.json"), Jsonc.Serialize(measurements) + "\n");
         foreach (var item in warm)
         {

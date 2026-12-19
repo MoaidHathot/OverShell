@@ -9,17 +9,20 @@ param(
     [ValidateRange(3,50)] [int] $Tabs = 12,
     [ValidateRange(3,100)] [int] $Rounds = 20,
     [string] $Output = (Join-Path $PSScriptRoot '..\artifacts\selftest\interactions'),
-    [switch] $EnforceBudgets
+    [switch] $EnforceBudgets,
+    [ValidateSet('adaptive','system','software')] [string] $WpfRendering = 'adaptive'
 )
 $ErrorActionPreference = 'Stop'
 $tag = 'bench-' + [guid]::NewGuid().ToString('N')
 $root = [IO.Directory]::CreateDirectory((Join-Path $Output $tag)).FullName
 $temp = Join-Path $env:LOCALAPPDATA 'Temp\opencode\overshell-interactions'
-& "$PSScriptRoot\Invoke-QuickAccessTests.ps1" -Modes interactions -Exe $Exe -Tag $tag -TempRoot $temp -Output $root `
+& "$PSScriptRoot\Invoke-QuickAccessTests.ps1" -Modes interactions -Exe $Exe -Tag $tag -TempRoot $temp -Output $root -WpfRendering $WpfRendering `
     -Env @{ OVERSHELL_BENCH_TABS = "$Tabs"; OVERSHELL_BENCH_ROUNDS = "$Rounds" }
 if ($LASTEXITCODE -ne 0) { throw "Interaction fixture failed: $root" }
 $file = Join-Path $root 'interactions\state\interactions.json'
 $result = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json
+Write-Host "WPF rendering: $($result.rendering)"
+Write-Host ("Per round: {0:F1} ms elapsed, {1:F1} ms UI process CPU" -f $result.elapsedMsPerRound,$result.uiCpuMsPerRound)
 $table = foreach ($sample in $result.warm) {
     $latency = if ($sample.interaction -eq 'DispatcherDelay') { $sample.work } else { $sample.toFrame }
     [pscustomobject]@{

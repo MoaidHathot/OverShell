@@ -610,6 +610,7 @@ public partial class MainWindow
                 ShowStatusMessage($"Settings not reloaded; keeping previous values. {_settings.Problems.FirstOrDefault()}");
                 return;
             }
+            Chrome.ChromeRendering.Configure(_settings.Window);
             Timings.Configure(_settings.Performance);
             ApplyEndpointControl();
             foreach (var floating in FloatingPanels)

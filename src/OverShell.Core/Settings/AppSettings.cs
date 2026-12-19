@@ -217,6 +217,14 @@ public sealed class WindowSettings
     /// in the environment overrides it for one run.
     /// </summary>
     public string Backdrop { get; init; } = "acrylic";
+    public string WpfRendering { get; init; } = "adaptive";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ChromeRenderMode ChromeMode => WpfRendering?.ToLowerInvariant() switch
+    {
+        "software" => ChromeRenderMode.Software,
+        "system" => ChromeRenderMode.System,
+        _ => ChromeRenderMode.Adaptive,
+    };
 
     /// <summary>
     /// Opacity (0..1) of the terminal body's default background; 0.85 by default, so the backdrop
@@ -450,6 +458,8 @@ public sealed class AppSettings
         settings.Problems.AddRange(problems);
         settings.HasLoadError = hasLoadError;
         settings.SessionHost.Validate(settings.Problems);
+        if (settings.Window.WpfRendering?.ToLowerInvariant() is not ("adaptive" or "system" or "software"))
+            settings.Problems.Add("window.wpfRendering: expected adaptive, system or software; using adaptive");
         if (settings.Updates.PreferredVersion is { } pin && !UpdateCatalog.Valid(pin))
             settings.Problems.Add("updates.preferredVersion: expected a package version or null");
         if (!OverShell.Core.Tabs.TabLabels.TryMode(settings.Tabs.LabelMode, out _))

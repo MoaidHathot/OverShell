@@ -207,6 +207,9 @@
   // inactive body the theme's own background, opaque, so the inactive window shows as such; a number
   // below 1 is its own translucency.
   "window": {
+    // WPF chrome only. Adaptive starts with Windows' choice, then prefers software
+    // for this UI if 3 of the last 4 palette/dashboard shows stall within a minute.
+    "wpfRendering": "adaptive", // adaptive | system | software
     "backdrop": "acrylic",
     "terminalOpacity": 0.85,
     "terminalOpacityUnfocused": null
