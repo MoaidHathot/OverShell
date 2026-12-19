@@ -7,6 +7,7 @@ using System.Threading.Channels;
 using OverShell.App.Terminal;
 using OverShell.Config;
 using OverShell.Core.Extensibility;
+using OverShell.Core.Input;
 using OverShell.Core.Integrations;
 using OverShell.Core.Settings;
 
@@ -56,7 +57,8 @@ internal static class LiveProtocol
 
 internal sealed record LiveTab(SavedTab Saved, TerminalProfile Profile, ColorScheme Scheme, bool OneShot = false,
     string? Alias = null, double? FontSize = null, string? Status = null, int? ProcessId = null,
-    bool Attention = false, DateTimeOffset? WaitingSince = null, string? Message = null, bool Viewed = false)
+    bool Attention = false, DateTimeOffset? WaitingSince = null, string? Message = null, bool Viewed = false,
+    RuntimeBinding[]? Shortcuts = null)
 {
     [JsonIgnore] public string Id => Saved.Id ?? throw new InvalidDataException("Missing live terminal ID");
 }

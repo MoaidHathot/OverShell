@@ -11,6 +11,7 @@ public partial class MainWindow
     private TabAddressing _addresses = null!;
     private readonly RuntimeBindings _runtimeShortcuts = new();
     private readonly Dictionary<Guid, int> _runtimeHotKeys = [];
+    private readonly List<RuntimeBinding> _incomingShortcuts = [];
     internal ITabAddressing Addresses => _addresses;
     internal IReadOnlyList<RuntimeBinding> RuntimeShortcuts => _runtimeShortcuts.Items;
 
@@ -116,6 +117,7 @@ public partial class MainWindow
 
     internal RuntimeBindingResult AssignRuntimeShortcut(string tabId, Keybinding binding, bool global)
     {
+        if (!HostConnected || _handoff is not null) return new(null, "Wait for the terminal connection before assigning a shortcut");
         if (!_tabsById.ContainsKey(tabId)) return new(null, "The tab has closed");
         if (binding.Command is null || _commands.Find(binding.Command) is null) return new(null, "Unknown command");
         // The registration is owned by and addresses this ID even after aliases or labels change.
@@ -124,43 +126,103 @@ public partial class MainWindow
         binding = binding with { Arguments = args };
         var result = _runtimeShortcuts.Add(tabId, binding, _keybindings, global);
         if (result.Registration is not { } registration) return result;
-        if (global)
+        if (global && RegisterRuntimeHotKey(registration) is { } error)
         {
-            KeyChord.TryParse(binding.Keys, out var chord);
-            var hotkey = _shell.Ui.RegisterGlobalHotKey(chord, () =>
-            {
-                if (_tabsById.TryGetValue(tabId, out var target)) ExecuteForTab(binding.Command, target, binding.Arguments);
-            });
-            if (hotkey.Handle is not { } handle)
-            {
-                _runtimeShortcuts.Remove(registration.Id);
-                return new(null, hotkey.Error);
-            }
-            _runtimeHotKeys[registration.Id] = handle;
+            _runtimeShortcuts.Remove(registration.Id);
+            return new(null, error);
         }
         RefreshRuntimeShortcuts();
+        PublishLive();
         return result;
+    }
+
+    private string? RegisterRuntimeHotKey(RuntimeBinding item)
+    {
+        if (!KeyChord.TryParse(item.Binding.Keys, out var chord)) return "Invalid shortcut";
+        // Unlike the host-wide summon key, this registration belongs to the
+        // live terminal, which may now be in a different named window.
+        var (handle, error) = _shell.HotKeys.Register(chord, () =>
+        {
+            if (_tabsById.TryGetValue(item.TabId, out var target)) ExecuteForTab(item.Binding.Command!, target, item.Binding.Arguments);
+        });
+        if (handle is not { } id) return error ?? "Windows could not register the shortcut";
+        _runtimeHotKeys[item.Id] = id;
+        return null;
+    }
+
+    private string? ImportShortcuts()
+    {
+        if (_incomingShortcuts.Count == 0) return null;
+        // Reattaching the same workspace retains the normal runtime-over-file priority.
+        // A move into another workspace must not shadow its keys.
+        return _runtimeShortcuts.Restore(_incomingShortcuts, _incoming ? _keybindings : new KeybindingMap());
+    }
+
+    private void ActivateShortcuts()
+    {
+        if (_incomingShortcuts.Count == 0) return;
+        var globals = _incomingShortcuts.Where(i => i.Global).ToArray();
+        _incomingShortcuts.Clear();
+        RefreshRuntimeShortcuts();
+        foreach (var item in globals) RestoreHotKey(item);
+    }
+
+    private async void RestoreHotKey(RuntimeBinding item)
+    {
+        // The old HWND may still own the chord for a moment after the commit.
+        // Never bind a removed shortcut or a tab that has moved away again.
+        for (var retry = 0; retry <= 20; retry++)
+        {
+            if (!HostConnected || !IsLoaded || !RuntimeShortcuts.Any(r => r.Id == item.Id) || _runtimeHotKeys.ContainsKey(item.Id)) return;
+            if (RegisterRuntimeHotKey(item) is not { } error)
+            {
+                UpdateShortcutHints();
+                return;
+            }
+            if (retry == 20)
+            {
+                ShowStatusMessage($"Global shortcut {item.Binding.Keys} unavailable: {error}");
+                UpdateShortcutHints();
+                return;
+            }
+            await Task.Delay(150);
+        }
     }
 
     internal bool RemoveRuntimeShortcut(Guid id)
     {
+        if (_handoff is not null || !ReleaseShortcut(id)) return false;
+        RefreshRuntimeShortcuts();
+        PublishLive();
+        return true;
+    }
+
+    private bool ReleaseShortcut(Guid id)
+    {
         if (!_runtimeShortcuts.Remove(id)) return false;
         if (_runtimeHotKeys.Remove(id, out var handle)) _shell.Ui.UnregisterGlobalHotKey(handle);
-        RefreshRuntimeShortcuts();
         return true;
     }
 
     private void RefreshRuntimeShortcuts()
     {
         LoadKeybindings();
+        UpdateShortcutHints();
+    }
+
+    private void UpdateShortcutHints()
+    {
         foreach (var tab in Tabs)
-            tab.SetShortcutHint(string.Join(" · ", RuntimeShortcuts.Where(i => i.TabId == tab.Id).Select(i => i.Binding.Keys + (i.Global ? " (global)" : ""))));
+            tab.SetShortcutHint(string.Join(" · ", RuntimeShortcuts.Where(i => i.TabId == tab.Id).Select(i => i.Binding.Keys +
+                (i.Global ? _runtimeHotKeys.ContainsKey(i.Id) ? " (global)" : " (global unavailable)" : ""))));
     }
 
     private void ForgetQuickAccess(TerminalTab tab)
     {
         _floatingPrompts.Remove(tab.Id);
         _addresses.Forget(tab.Id);
-        foreach (var item in RuntimeShortcuts.Where(i => i.TabId == tab.Id).ToArray()) RemoveRuntimeShortcut(item.Id);
+        var removed = RuntimeShortcuts.Where(i => i.TabId == tab.Id).ToArray();
+        foreach (var item in removed) ReleaseShortcut(item.Id);
+        if (removed.Length > 0) RefreshRuntimeShortcuts();
     }
 }

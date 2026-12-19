@@ -69,6 +69,15 @@ function Api($route, $body = $null, $path = $state) {
 }
 function Text($tab) { (Api "/$tab/screen").rows -join ' ' }
 function Send($tab, $line) { [void](Api "/$tab/input" @{text=$line;enter=$true}) }
+function Check-Shortcuts($label, $path = $state) {
+    Wait-Check { (Api "/$tab" $null $path).shortcutHint -like '*(global)*' } "Windows global registration active after $label"
+    $endpoint = Endpoint $path
+    $options = @{ Headers=@{Authorization='Bearer '+$endpoint.token}; NoProxy=$true; Method='Post'; ContentType='application/json'; SkipHttpErrorCheck=$true; TimeoutSec=5 }
+    foreach ($keys in $shortcuts) {
+        $null = Invoke-RestMethod @options -Uri "$($endpoint.url)/v1/tabs/$tab/shortcut" -Body (@{keys=$keys} | ConvertTo-Json) -StatusCodeVariable code
+        Check ($code -eq 409) "$keys remains reserved after $label"
+    }
+}
 function Heartbeat {
     $stream = [IO.File]::Open((Join-Path $root 'beats.txt'), 'Open', 'Read', 'ReadWrite')
     $reader = [IO.StreamReader]::new($stream)
@@ -97,6 +106,12 @@ try {
     $main = Start-Ui @()
     Wait-Check { (Endpoint).pid -eq $main.Id -and (Api '').tabs.Count -eq 1 } 'first launch owns the main workspace'
     $tab = (Api '').tabs[0].id
+    # Keep the global chord distinct from the aliases fixture's F24.
+    $shortcuts = @('ctrl+alt+f11','ctrl+alt+f9 j','ctrl+alt+shift+f22')
+    foreach ($keys in $shortcuts) {
+        [void](Api "/$tab/shortcut" @{keys=$keys;global=($keys -eq $shortcuts[-1])})
+    }
+    Check-Shortcuts 'assignment'
     $worker = Join-Path $root 'worker.ps1'
     [IO.File]::WriteAllText($worker, @'
 $ErrorActionPreference = 'Stop'
@@ -153,13 +168,17 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     Wait-Check { @(Heartbeat).Count -gt $n + 5 } 'child process advances during disconnection'
     $main = Start-Ui @('--instance','main')
     Wait-Check { (Endpoint).pid -eq $main.Id -and (Api '').tabs[0].id -eq $tab } 'reconnect uses the same terminal ID'
+    Check-Shortcuts 'reattach'
+    Check (!([IO.File]::ReadAllText("$state\session.json").Contains($shortcuts[0]))) 'live shortcuts are never written to disk restore data'
     Wait-Check { (Text $tab) -match 'printed-without-ui' -and (Api "/$tab").state -eq 'Blocked' } 'output and integration reports received without a UI are restored'
     $main.Kill()
     [void]$main.WaitForExit(5000)
     $main = Start-Ui @('--instance','main')
     Wait-Check { (Endpoint).pid -eq $main.Id -and (Text $tab) -match 'printed-without-ui' } 'abrupt UI death does not lose the terminal'
+    Check-Shortcuts 'UI crash'
     $replacement = Start-Ui @('--upgrade','--instance','main') $UpgradeExe
     Wait-Check { $main.HasExited -and (Endpoint).pid -eq $replacement.Id -and (Text $tab) -match 'printed-without-ui' } 'ready replacement owns input and the previous UI exits'
+    Check-Shortcuts 'replacement'
     $workerImage = @(WorkerProcesses)[0].ExecutablePath
     Check ($replacement.Path -eq $UpgradeExe -and $workerImage -eq $Exe) "running UI $((Get-Item $replacement.Path).VersionInfo.ProductVersion) on original host $((Get-Item $workerImage).VersionInfo.ProductVersion)"
     if ($Exe -ne $UpgradeExe) {
@@ -184,10 +203,14 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     $move = Start-Ui @('--instance','main','--move-project',$tab,'--to','dev')
     Wait-Check { $move.HasExited -and (Api '').tabs.Count -eq 1 -and (Api '' $null $dev).tabs.Count -eq 5 } 'move a live project without stopping the running agent or moving unrelated tabs'
     Check ((Api '/alias:companion' $null $dev).group -eq 'Group A' -and (Api "/$tab" $null $dev).state -eq 'Blocked') 'group, alias and agent request survive the move'
+    Check-Shortcuts 'project migration' $dev
     $move = Start-Ui @('--instance','dev','--move-tab',$tab,'--to','main')
     Wait-Check { $move.HasExited -and (Api '').tabs.Count -eq 2 -and (Text $tab) -match 'printed-without-ui' } 'move just the working terminal back'
     $merge = Start-Ui @('--instance','dev','--merge-into','main')
     Wait-Check { $merge.HasExited -and $work.HasExited -and (Api '').tabs.Count -eq 6 -and (Api '/alias:companion').id -eq $companion } 'merge transfers the remaining live set and retires the empty window'
+    Check-Shortcuts 'return and merge'
+    [void](Api "/$tab/shortcut" @{remove=$true})
+    Check ((Api "/$companion/shortcut" @{keys=$shortcuts[0]}).tabId -eq $companion) 'explicit removal frees the original key after transfer'
     $n = @(Heartbeat).Count
     Wait-Check { @(Heartbeat).Count -gt $n + 2 } 'job is still producing work after UI replacement'
     Check (@(Heartbeat | Select-Object -Unique).Count -eq 1) "same worker PID $jobId across disconnect, crash and upgrade"

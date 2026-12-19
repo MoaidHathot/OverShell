@@ -80,6 +80,7 @@ public sealed class ShellControl
         ["id"] = t.Id,
         ["label"] = t.Label,
         ["alias"] = t.Alias,
+        ["shortcutHint"] = t.ShortcutHint,
         ["title"] = t.Title,
         ["harness"] = t.Harness,
         ["isAgent"] = t.IsAgent,

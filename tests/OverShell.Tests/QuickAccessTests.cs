@@ -54,6 +54,26 @@ public class QuickAccessTests
     }
 
     [Fact]
+    public void Moving_bindings_is_atomic_and_retains_ids_and_explicit_targets()
+    {
+        var original = new RuntimeBindings();
+        var target = new RuntimeBindings();
+        var map = new KeybindingMap();
+        var args = JsonNode.Parse("""{"target":{"id":"original"}}""")!.AsObject();
+        var first = original.Add("original", new("alt+f7", "tab.activate", Arguments: args), map).Registration!;
+        var second = original.Add("original", new("ctrl+alt+f9 k", "tab.float.toggle"), map).Registration!;
+        var other = target.Add("other", new("ctrl+alt+f9", "tab.activate"), map).Registration!;
+        Assert.NotNull(target.Restore(original.Items, map));
+        Assert.Equal(other.Id, Assert.Single(target.Items).Id);
+        target.Remove(other.Id);
+        Assert.Null(target.Restore(original.Items, map));
+        first.Binding.Arguments!["target"] = null;
+        Assert.Equal("original", target.Items[0].Binding.Arguments!["target"]!["id"]!.GetValue<string>());
+        Assert.True(target.Remove(first.Id));
+        Assert.Equal(second.Id, Assert.Single(target.Items).Id);
+    }
+
+    [Fact]
     public void Explicit_alias_prompt_address_never_falls_back_to_a_label_prefix()
     {
         Core.Herd.AddressableTab[] tabs = [new("a", 0, "build", null, "Idle", false, true), new("b", 1, "other", null, "Idle", false, true, "build")];

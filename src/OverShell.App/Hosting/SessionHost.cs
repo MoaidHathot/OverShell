@@ -437,6 +437,9 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 {
                     var live = space.Terminals.FirstOrDefault(t => t.Id == tab.Id);
                     if (live is null || order.Contains(live)) continue;
+                    if (space.Transfer is { } pending && pending.From == space && pending.Terminals.Contains(live) && tab.Shortcuts is { } bindings &&
+                        !(live.Describe().Shortcuts ?? []).Select(b => b.Id).SequenceEqual(bindings.Select(b => b.Id)))
+                        Abort(pending, "The source's shortcuts changed during handoff. Try again.");
                     live.Update(tab);
                     order.Add(live);
                 }

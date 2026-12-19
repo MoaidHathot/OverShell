@@ -674,13 +674,20 @@ Custom display names from **Rename tab** are independent and still restore norma
 | Hide/show, regroup, reorder, detach/attach, title/session changes, configuration reload | Retained |
 | Process exits while its tab remains open | Retained for inspecting output |
 | Tab closes | Released, including global hotkeys |
-| Duplicate, reopen, or application restart | New runtime identity, no inherited alias or temporary shortcut |
+| Live reconnect, UI replacement, moving a terminal | Same runtime ID and bindings. Conflicting moves are refused as a batch. |
+| Duplicate, reopen, or cold restart after host shutdown | New runtime identity, no inherited alias or temporary shortcut |
 
 **Assign shortcut…** chooses Activate or Toggle floating, then an OverShell-only chord/
 sequence or a global hotkey. Conflicting chords and sequence prefixes are reported.
 These registrations target the tab's ID, so changing its alias does not break them.
 They form a runtime layer above the file bindings. **Remove tab shortcuts** releases
 them and reveals the configured bindings underneath.
+
+The session host keeps these shortcuts in memory. The window releases global
+hotkeys while disconnected and registers them again when it reconnects. If another
+application has taken one, the tab reports it as unavailable. This requires a
+host and UI that support live shortcuts; switching only the UI cannot add this
+capability to an older host. `shortcutHint` in tab descriptions shows current bindings.
 
 A permanent binding can instead target whichever open tab currently owns an alias:
 

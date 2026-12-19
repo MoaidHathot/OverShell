@@ -69,6 +69,7 @@ public partial class MainWindow
         _commands.Register("instance.merge", "Instances: Merge into…", "Instances", () => ChooseInstance(LaunchAction.Merge));
         Loaded += (_, _) =>
         {
+            if (_handoff is null) ActivateShortcuts();
             PublishLive();
             if (_live.Launch.Action == LaunchAction.NewTab && Reconnecting) NewTab(_catalog.DefaultProfile);
             if (_handoff is not null) ShowStatusMessage($"Connecting to {_live.Name} · verifying live terminals…");
@@ -78,7 +79,7 @@ public partial class MainWindow
 
     private LiveTab DescribeLive(TerminalTab tab) => new(CaptureTab(tab), tab.Profile, tab.Scheme, tab.IsOneShot,
         tab.Alias, tab.FontSize, tab.State.ToString(), tab.Session.ProcessId, tab.NeedsAttention, tab.AttentionSince,
-        tab.OpenRequest?.Title ?? tab.Summary, tab.IsFocused);
+        tab.OpenRequest?.Title ?? tab.Summary, tab.IsFocused, RuntimeShortcuts.Where(r => r.TabId == tab.Id).ToArray());
 
     private void PublishLive()
     {
@@ -114,7 +115,8 @@ public partial class MainWindow
             if (ready && IsLoaded)
             {
                 _commitSent = true;
-                _live.Send(new("commit", Ticket: _handoff));
+                var error = ImportShortcuts();
+                _live.Send(error is null ? new("commit", Ticket: _handoff) : new("abort", Text: error, Ticket: _handoff));
             }
         }
         if (Environment.TickCount64 < _nextPublish) return;
@@ -145,6 +147,11 @@ public partial class MainWindow
                 if (_handoff is not null) _staged.Add(tab);
                 if (info.Saved.Detached) _pendingDetach.Add((tab, info.Saved.Window));
             }
+            if (_handoff is null && ImportShortcuts() is { } error)
+            {
+                _incomingShortcuts.Clear();
+                ShowStatusMessage(error);
+            }
         }
         if (_live.Welcome.Layout is { } layout)
             foreach (var entry in layout.LayoutOverrides) _layoutOverrides[entry.Key] = entry.Value;
@@ -159,6 +166,7 @@ public partial class MainWindow
             scheme: info.Scheme, lifetime: saved.Lifetime, oneShot: info.OneShot, live: info, initialize: t => t.Group = saved.Group);
         tab.SeedResume(saved.SessionId, saved.ResumeCommand, saved.SessionTitle);
         if (info.Alias is not null) _addresses.Assign(tab.Id, info.Alias);
+        if (info.Shortcuts is { Length: > 0 }) _incomingShortcuts.AddRange(info.Shortcuts.Where(s => s.TabId == tab.Id));
         return tab;
     }
 
@@ -254,6 +262,7 @@ public partial class MainWindow
                 else if (OwnsDesktop) TakeDesktop(packet.Pid);
                 _incoming = false;
                 _staged.Clear();
+                ActivateShortcuts();
                 ApplyEndpointControl();
                 UpdateJumpList();
                 PublishLive();
@@ -265,6 +274,7 @@ public partial class MainWindow
                 _trace.Write($"handoff: {packet.Error}");
                 if (_incoming)
                 {
+                    _incomingShortcuts.Clear();
                     foreach (var staged in _staged) CloseTab(staged, transferred: true);
                     _staged.Clear();
                     _handoff = null;

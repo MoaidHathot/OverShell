@@ -152,6 +152,7 @@ public interface ITab : INotifyPropertyChanged
     string Label { get; }
 
     string? Alias => null;
+    string ShortcutHint => string.Empty;
 
     TabBadge? Badge => null;
 

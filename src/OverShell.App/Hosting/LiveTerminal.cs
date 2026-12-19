@@ -110,7 +110,9 @@ internal sealed class LiveTerminal : IDisposable
             if (_latest is null && tab.Saved.Harness != _tab.Saved.Harness)
                 _agent.SetRules(_rules.Find(tab.Saved.Harness) ?? _rules.Generic, tab.Saved.Harness is not null, DateTimeOffset.Now);
             _agent.SetViewed(tab.Viewed, DateTimeOffset.Now);
-            _tab = tab;
+            // A pre-shortcut UI has no such field. Only an explicit empty array
+            // removes the live assignments. Nothing goes into SavedTab.
+            _tab = tab.Shortcuts is null ? tab with { Shortcuts = _tab.Shortcuts } : tab;
         }
     }
 
