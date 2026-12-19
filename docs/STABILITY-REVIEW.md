@@ -226,3 +226,69 @@ private-desktop timings or drawing conclusions about perceived input latency.
 Local traces: `artifacts/selftest/latency/` under `trace`, `probe`, `idle-*`,
 `cost-*` and `shadow-{system,adaptive,software}`. Only the isolated test recorded
 phase markers and sampled stacks. The normal app does not trace stacks or keys.
+
+## Follow-up: live ownership and launch outcomes
+
+Local candidate **`0.9.0-latency.3`** (`f8d81d0`), compared with the original
+`0.9.0-latency.1` review. All 12 files in the Release publish directory matched
+the corresponding package entries byte for byte. Local package SHA-256:
+`1DDD76F84C89904B1A5AE8A4AF1C5429CEFBDF56646023F92658BEEB43468846`.
+
+* **Transport loss:** the old remote session continued to report a running
+  terminal. After loss the renderer is read-only, drops global keys, removes
+  discovery, and rejects input/replies even from a cached endpoint (503).
+  A staging view has a live transport but no input lease (409). Neither state
+  implies the shell exited. The API exposes `isConnected` and `acceptsInput`.
+* **Live state:** reconnect previously freed assigned shortcuts and lost the
+  floating panel. Binding IDs, arguments, global-key status and live presentation
+  now follow the workspace. Native registration waits for ownership. Moves check
+  prefix conflicts before commit. Cold restart and layout cloning do not inherit
+  these registrations. A UI-only upgrade cannot add fields to an older host.
+* **Launch:** the previous tool returned 0 and no diagnostic for an absent host.
+  The launcher now waits for a route, loaded window or committed handoff, with
+  bounded failure for a missing receipt. Changing shortcuts during an upgrade
+  deliberately aborted the candidate: the original UI kept control, the reason
+  reached `dotnet dnx` with exit 2 and retry succeeded. The installed `dnx.cmd`
+  printed the same missing-host error but returned 0. Use `dotnet dnx` in scripts.
+  An older rollback target is checked by its actual controller PID and generation.
+* **Moves and storage:** a rejected project previously returned success. A
+  supporting source UI and host now confirm commit or return the rejection to
+  the caller; cancelling releases the staged set. Further failures reproduced
+  locked temporary state, checkpoint writes racing shutdown, competing preference
+  saves and a host ignoring policy edits without a connected main UI. The last
+  test replaced the shared checkpoint interval of 300 s with 1 s while the only
+  UI was disconnected. The new pending request was on disk before host loss.
+
+### Verification
+
+Release x64, warnings as errors: **699 .NET tests**, no failures or skips. Private
+desktop results under `artifacts/selftest/fix-final/`:
+
+| Run | Result |
+|---|---|
+| `dnx/launch-fc969710397c44dc9ddc5be592f17e4e` | 12 checks including real `dotnet dnx`, `dnx.cmd`, redirected pipe EOF, refusal, successful retry and batch replacement |
+| `lifecycle/live-e38192e1d1e84ee29305fc6da831456d` | 86 checks; PowerShell worker PID 89804 survived disconnect, UI death, replacement, rollback, project rejection, move and merge, then received the addressed reply |
+| `wpf/` | 246 checks over aliases, navigation, floats, two cold-restore phases, triage, settings, hints, resilience and MCP |
+| `workload/mixed-d1899d5796a24308b7c6fceb3cd1fbf7` | 50 terminals, 73.08 active seconds, 20 actions across two decks. All ID/PID pairs preserved, 189,865 lines and 170 fixture replies including setup. Two forced UI exits, two disconnects and two swaps to the `.1` UI and back. Sampled peak host private memory 96.60 MiB, handles 1,149. |
+
+The first `.2` WPF run exposed two fixture problems. A nested MCP child could
+inherit the launching tab's endpoint; its list/screen checks failed and the reply
+call returned an error. The harness now removes the inherited channel. The MCP
+test also checks the isolated endpoint and exact tab ID before follow-up calls.
+The picker test checks actual native focus in the owner's HWND and dismissal,
+rather than relying on the last WPF activation flag of a closed picker. Both
+passed in the `.3` rerun. No test binaries remained running after verification.
+
+```powershell
+dotnet test OverShell.slnx -c Release -p:Platform=x64 -warnaserror
+dotnet pack src\OverShell.App\OverShell.App.csproj -c Release -p:Platform=x64 -p:Version=0.9.0-latency.3 -p:ArtifactsPath="$PWD\artifacts\latency-3-build" -o artifacts\latency-feed -warnaserror
+$ui = 'artifacts\latency-3-build\publish\OverShell.App\release_win-x64\OverShell.exe'
+tools\Invoke-ToolLaunchTests.ps1 -Source artifacts\latency-feed -Version 0.9.0-latency.3
+tools\Invoke-LiveSessionTests.ps1 -Exe artifacts\bin\OverShell.App\release_win-x64\OverShell.exe -UpgradeExe $ui
+tools\Invoke-QuickAccessTests.ps1 -Modes aliases,quicknav,floats,quickrestore1,quickrestore2,triage,settings,hints,resilience,mcp -Exe $ui
+tools\Invoke-ConcurrentWorkload.ps1 -Exe $ui -UpgradeExe artifacts\latency-build\publish\OverShell.App\release_win-x64\OverShell.exe -Size Full -Seconds 40 -Seed 20261219
+```
+
+The last command uses the earlier `.1` publish as the other executable. This
+short run used fixture agents and real shells and editors. The multi-day soak,
+physical suspend/resume and visible-desktop rendering checks remain separate gates.
