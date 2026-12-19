@@ -169,6 +169,25 @@ namespace OverShellSelfTest
             return count;
         }
 
+        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
+        // Only the matching fixture window on a private desktop. No keyboard or mouse injection.
+        public static bool Resize(string desktopName, int pid, int width, int height)
+        {
+            if (string.IsNullOrEmpty(desktopName)) throw new ArgumentException("A private desktop is required");
+            bool changed = false;
+            Enumerate(desktopName, hwnd =>
+            {
+                uint owner;
+                GetWindowThreadProcessId(hwnd, out owner);
+                if (owner != (uint)pid || !IsWindowVisible(hwnd)) return;
+                var title = new StringBuilder(256);
+                GetWindowTextW(hwnd, title, title.Capacity);
+                if (title.ToString().Contains("OverShell")) changed |= SetWindowPos(hwnd, IntPtr.Zero, 0, 0, width, height, 0x16);
+            });
+            return changed;
+        }
+
         // Enumeration sees the calling thread's desktop, so another desktop is walked from a
         // throwaway thread attached to it; the handles found are usable from any thread.
         private static void Enumerate(string desktopName, Action<IntPtr> visit)

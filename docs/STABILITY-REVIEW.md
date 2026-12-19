@@ -119,3 +119,52 @@ initial palette refresh and an unrelated foreground-wait timeout in the fixture.
 `IShell.Performance?.Snapshot()` from an extension. No terminal text, keys,
 paths or session IDs enter the sample store. Disabling stops the timer and
 render hooks. **Performance: Reset interaction timings** clears the window.
+
+## 4. Continuous mixed workload
+
+The generator uses two windows and a host on a private desktop, disposable
+state/config and a per-run identity. Node 22+ runs the fixture agents, jobs and
+streams; Neovim supplies interactive alternate-screen terminals. Real OpenCode
+clients are optional (`--standalone`, isolated data and database, no prompts).
+By default `Small` runs eight terminals. `Full` runs 50: ten PowerShell, ten
+fixture agents, five streams, five jobs, five editors, two initial shells plus
+eight idle shells, and five slots that default to idle. `-RealClients 5` fills
+those slots. Use the Release x64 Windows build and PowerShell 7.
+
+```powershell
+dotnet build OverShell.slnx -c Release -p:Platform=x64 -warnaserror
+dotnet publish src\OverShell.App\OverShell.App.csproj -c Release -p:Platform=x64 -p:Version=0.9.0-stability.1 -p:ArtifactsPath="$PWD\artifacts\second" -o artifacts\stability-upgrade
+tools\Invoke-ConcurrentWorkload.ps1 -Seconds 1
+tools\Invoke-ConcurrentWorkload.ps1 -Size Full -RealClients 5 -Seed 20261219 -Seconds 70 -UpgradeExe artifacts\stability-upgrade\OverShell.exe
+```
+
+`-Seconds` is a minimum after setup: the generator always finishes the seeded
+deck. `-BurstRows` adjusts the output rate. A second binary adds upgrade and
+rollback to every deck. The script drives the normal paste path with a counted
+70,000-character payload, without replacing the system clipboard. Only the
+known synthetic tab and matching request ID can receive a fixture response.
+The script denies synthetic permission requests and echoes unique question IDs.
+It samples memory, CPU, handles, latency and throughput in `samples.csv` and
+records the seed, action counts and results in `result.json`. Keep the per-run
+folder private: the app also writes normal state and snapshot files there.
+
+* Small plus one real client: 9 terminals, one complete round passed. The first
+  full run exposed a file-sharing bug in the **fixture**: Windows denied replacement
+  while sampling a progress file. The reader now grants delete sharing; producers
+  tolerate bounded transient replacement failures. The same seed was then rerun.
+* Full run `mixed-e9903732d67d48dd8a92d1243f4be2a9`: 103.71 active seconds,
+  three randomized decks and 30 successful actions. All 50 original terminal
+  ID/PID pairs matched after each action. Workers reported 268,421 lines, 257
+  verified replies and three large transfers by the end, including setup. Three
+  forced UI crashes, three disconnections, three project round trips and three
+  upgrade/rollback pairs ran amid continued output. Sampled peak host private
+  memory 90.19 MiB and peak handles 1,149. These short runs do not establish
+  long-duration stability or a memory leak trend.
+* Final Release suite: 688 .NET tests, no failures or skips. Real WPF regressions:
+  69 hint/dashboard/manager checks and 27 clipboard/transfer checks passed.
+
+Next investigation: profile the owned-window opening and foreground transitions
+on a visible desktop. For long runs, keep disk usage and CPU under observation.
+The existing `Invoke-HostEndurance.ps1` remains the separate fixed-count reconnect
+test; its connect timings exclude time spent deliberately disconnected, whereas
+the mixed runner's action durations include that time and controller startup.

@@ -174,6 +174,15 @@ and host UI. `Initialize` and ordinary host events run on the UI thread. Keep I/
 asynchronous and use `IShell.Post` to return to the host thread. `Dispose` must
 unsubscribe events and remove owned commands, key layers, and other contributions.
 
+### Interaction measurements
+
+With `performance.enabled` turned on, `IShell.Performance?.Snapshot()` supplies
+bounded, numeric per-operation timing summaries. `Work` measures elapsed time
+to readiness, `ToFrame` includes the first subsequent WPF rendering callback,
+and `MissingFrames` is counted separately. `DispatcherDelay` measures timer
+lateness and has no frame component. Avoid reading snapshots for each keypress;
+summaries compute quantiles on demand. See [the benchmark](STABILITY-REVIEW.md).
+
 ### Live host API
 
 `IShell.Instances` is the optional `IInstanceDirectory`. Its inventory contains

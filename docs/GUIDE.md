@@ -1312,6 +1312,17 @@ They track changes during disconnect, including pending requests. Recovered
 questions are informational until an integration supplies a live request. See
 [the architecture](LIVE-SESSIONS.md) and [reliability evidence](HOST-RELIABILITY.md).
 
+### Measuring responsiveness
+
+In the command palette choose **Setting: Interaction timings** to opt in. Use
+**Performance: Export interaction timings** for a rolling numeric snapshot, or
+**Performance: Reset interaction timings** to start a fresh measurement window.
+The output `interaction-timings.json` is in the instance state directory and
+contains timing statistics only. Set `performance.windowSize` (512 by default),
+`performance.stallMs` (100) or individual targets in `performance.budgetsMs`.
+See [the stability review](STABILITY-REVIEW.md) for interpretation and the
+isolated benchmark and mixed-workload scripts.
+
 ### Cold restore and history
 
 OverShell keeps `session.json` in the state root current while it runs — every two
