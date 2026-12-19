@@ -10,6 +10,7 @@ using OverShell.Core.Extensibility;
 using OverShell.Core.Input;
 using OverShell.Core.Integrations;
 using OverShell.Core.Settings;
+using OverShell.Core.Tabs;
 
 namespace OverShell.App.Hosting;
 
@@ -55,10 +56,14 @@ internal static class LiveProtocol
     }
 }
 
+// A float borrows its surface from a window in this workspace. It is live UI
+// state, not a cold-start instruction or part of the terminal process.
+internal sealed record LiveFloat(string? OwnerTabId, NavigationPoint Origin, bool Active);
+
 internal sealed record LiveTab(SavedTab Saved, TerminalProfile Profile, ColorScheme Scheme, bool OneShot = false,
     string? Alias = null, double? FontSize = null, string? Status = null, int? ProcessId = null,
     bool Attention = false, DateTimeOffset? WaitingSince = null, string? Message = null, bool Viewed = false,
-    RuntimeBinding[]? Shortcuts = null)
+    RuntimeBinding[]? Shortcuts = null, LiveFloat? Floating = null)
 {
     [JsonIgnore] public string Id => Saved.Id ?? throw new InvalidDataException("Missing live terminal ID");
 }

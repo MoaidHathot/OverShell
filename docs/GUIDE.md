@@ -739,6 +739,11 @@ survive hide/show; the underlying view's draft is independent. A focused interac
 float acknowledges unread completion. Read-only hover previews do not acknowledge the
 previewed tab. Native and in-window notifications offer **Open floating**.
 
+Live reconnect and UI replacement restore floating panels in the same workspace,
+including their owning windows and Return targets. An explicit focus link or new
+tab takes priority. A cold restart, clone or move to another workspace opens the
+terminal in regular view. Panel geometry and unsent drafts stay with the old UI.
+
 **Return to interrupted work.** `Ctrl+Shift+H` (`navigation.return`) dismisses a current
 float, or returns to the tab/view/input context before an attention chain. For
 `A → attention B → attention C`, Return goes to A. `Ctrl+Shift+K, L` (`tab.last`) goes

@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using OverShell.App.Chrome;
+using OverShell.App.Hosting;
 using OverShell.Core.Tabs;
 
 namespace OverShell.App;
@@ -11,6 +12,7 @@ namespace OverShell.App;
 public partial class MainWindow
 {
     private readonly List<FloatEntry> _floats = [];
+    private readonly Dictionary<string, LiveFloat> _pendingLiveFloats = [];
     private readonly Dictionary<string, PromptBar> _floatingPrompts = [];
     private readonly Dictionary<Window, string?> _inputWindowTargets = [];
     private bool _movingPresentation;
@@ -44,6 +46,7 @@ public partial class MainWindow
         public bool HadFocus;
         public bool Active;
         public bool WasFocused;
+        public LiveFloat Capture() => new((Owner as TearOffWindow)?.Tab.Id, Origin, Active);
         public FindBarController? BackgroundFind;
         public bool BackgroundFindPaused;
     }
@@ -51,6 +54,27 @@ public partial class MainWindow
     private FloatEntry? FloatFor(TerminalTab? tab) => _floats.FirstOrDefault(e => e.Panel.Tab == tab);
     private FloatEntry? FloatForOwner(Window? owner) => _floats.FirstOrDefault(e => ReferenceEquals(e.Owner, owner));
     private FloatEntry? FocusedFloat => _floats.FirstOrDefault(IsFloatFocused);
+
+    private LiveFloat? CaptureLiveFloat(TerminalTab tab) => FloatFor(tab)?.Capture() ?? _pendingLiveFloats.GetValueOrDefault(tab.Id);
+
+    private void RestoreLiveFloats()
+    {
+        if (_pendingLiveFloats.Count == 0) return;
+        // RestoreTearOffs is queued first at this priority. Resolve each owner
+        // explicitly: the last activated tear-off need not own the main float.
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (!IsVisible || !HostConnected) return;
+            foreach (var (id, saved) in _pendingLiveFloats.OrderBy(e => e.Value.Active).ToArray())
+            {
+                var owner = saved.OwnerTabId is null ? (Window)this : _tearOffs.FirstOrDefault(w => w.Tab.Id == saved.OwnerTabId);
+                if (owner is null || FloatForOwner(owner) is not null || !_tabsById.ContainsKey(id)) continue;
+                ShowPresentationResult(((WindowPresentations)Presentations).ShowFloatingIn(id, owner, saved.Origin, saved.Active));
+            }
+            _pendingLiveFloats.Clear();
+            PublishLive();
+        }, DispatcherPriority.ApplicationIdle);
+    }
 
     private bool IsFloatFocused(FloatEntry entry)
     {
@@ -82,6 +106,10 @@ public partial class MainWindow
     private void InitializeFloating()
     {
         Presentations = new WindowPresentations(this);
+        Presentations.Changed += _ =>
+        {
+            if (IsLoaded && HostConnected && _pendingLiveFloats.Count == 0) PublishLive();
+        };
         _commands.Register("tab.float.show", "Show tab floating", "Tabs", invocation =>
         {
             if (ResolveTarget(invocation) is { } tab) ShowPresentationResult(Presentations.ShowFloating(tab.Id));
@@ -199,6 +227,9 @@ public partial class MainWindow
             new FloatingPresentation(e.Id, e.Panel.Tab.Id, (e.Owner as TearOffWindow)?.Tab.Id, window.IsFloatFocused(e))).ToArray();
 
         public TabActionResult ShowFloating(string tabId, string? ownerTabId = null, NavigationPoint? returnTo = null, bool activate = true)
+            => ShowFloatingIn(tabId, ownerTabId is null ? window.ActiveTerminalWindow() ?? window : window._tearOffs.FirstOrDefault(w => w.Tab.Id == ownerTabId), returnTo, activate);
+
+        internal TabActionResult ShowFloatingIn(string tabId, Window? owner, NavigationPoint? returnTo, bool activate)
         {
             if (!window._tabsById.TryGetValue(tabId, out var tab)) return TabActionResult.Fail("The tab has closed");
             if (window.FloatFor(tab) is { } existing)
@@ -206,7 +237,6 @@ public partial class MainWindow
                 if (activate) window.ActivateFloat(existing);
                 return TabActionResult.Ok;
             }
-            var owner = ownerTabId is null ? window.ActiveTerminalWindow() ?? window : window._tearOffs.FirstOrDefault(w => w.Tab.Id == ownerTabId);
             if (owner is null) return TabActionResult.Fail("The requested owning window has closed");
             if (activate && owner.WindowState == WindowState.Minimized) owner.WindowState = WindowState.Normal;
             var previous = window.FloatForOwner(owner);

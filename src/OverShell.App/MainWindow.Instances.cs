@@ -70,7 +70,7 @@ public partial class MainWindow
         _commands.Register("instance.merge", "Instances: Merge into…", "Instances", () => ChooseInstance(LaunchAction.Merge));
         Loaded += (_, _) =>
         {
-            if (_handoff is null) ActivateShortcuts();
+            if (_handoff is null) { ActivateShortcuts(); RestoreLiveFloats(); }
             PublishLive();
             if (_live.Launch.Action == LaunchAction.NewTab && Reconnecting) NewTab(_catalog.DefaultProfile);
             if (_handoff is not null) ShowStatusMessage($"Connecting to {_live.Name} · verifying live terminals…");
@@ -80,7 +80,7 @@ public partial class MainWindow
 
     private LiveTab DescribeLive(TerminalTab tab) => new(CaptureTab(tab), tab.Profile, tab.Scheme, tab.IsOneShot,
         tab.Alias, tab.FontSize, tab.State.ToString(), tab.Session.ProcessId, tab.NeedsAttention, tab.AttentionSince,
-        tab.OpenRequest?.Title ?? tab.Summary, tab.IsFocused, RuntimeShortcuts.Where(r => r.TabId == tab.Id).ToArray());
+        tab.OpenRequest?.Title ?? tab.Summary, tab.IsFocused, RuntimeShortcuts.Where(r => r.TabId == tab.Id).ToArray(), CaptureLiveFloat(tab));
 
     private void PublishLive()
     {
@@ -147,6 +147,10 @@ public partial class MainWindow
                 var tab = AttachLive(info);
                 if (_handoff is not null) _staged.Add(tab);
                 if (info.Saved.Detached) _pendingDetach.Add((tab, info.Saved.Window));
+                // Explicit navigation wins. Never import a source window's overlay
+                // when moving a tab or cloning a layout into a different workspace.
+                if (info.Floating is { } panel && _live.Launch.Links is not { Length: > 0 } && _live.Launch.Action != LaunchAction.NewTab)
+                    _pendingLiveFloats[tab.Id] = panel;
             }
             if (_handoff is null && ImportShortcuts() is { } error)
             {
@@ -270,7 +274,11 @@ public partial class MainWindow
                 SaveSession(force: true);
                 BringToFront();
                 ShowStatusMessage($"{_live.Name} · connected to {Tabs.Count} terminals · UI {App.DisplayVersion}");
-                if (packet.Ticket == _live.Welcome.Ticket) ReplacementFinished?.Invoke(null);
+                if (packet.Ticket == _live.Welcome.Ticket)
+                {
+                    RestoreLiveFloats();
+                    ReplacementFinished?.Invoke(null);
+                }
                 break;
             case "aborted" when packet.Ticket == _handoff:
                 _trace.Write($"handoff: {packet.Error}");

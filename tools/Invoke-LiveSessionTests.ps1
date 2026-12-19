@@ -161,6 +161,8 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     Wait-Check { !(Test-Path $temp) } 'temporary configuration and state are discarded'
     $tear = Start-Ui @('--instance','dev','--new-window')
     Wait-Check { $tear.HasExited -and ((Api '' $null $dev).tabs | Where-Object detached).Count -eq 1 } 'new-window creates a top-level terminal in the requested UI process'
+    [void](Api "/$tab/presentation" @{mode='floating'})
+    Check ((Api "/$tab").floating) 'the working terminal is floating before disconnect'
     $disconnect = Start-Ui @('--disconnect','--instance','main')
     Check ($main.WaitForExit(12000) -and $disconnect.WaitForExit(5000)) 'a requested disconnect closes only the UI'
     $n = @(Heartbeat).Count
@@ -168,6 +170,7 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     Wait-Check { @(Heartbeat).Count -gt $n + 5 } 'child process advances during disconnection'
     $main = Start-Ui @('--instance','main')
     Wait-Check { (Endpoint).pid -eq $main.Id -and (Api '').tabs[0].id -eq $tab } 'reconnect uses the same terminal ID'
+    Wait-Check { (Api "/$tab").floating } 'reconnection restores the floating panel'
     Check-Shortcuts 'reattach'
     Check (!([IO.File]::ReadAllText("$state\session.json").Contains($shortcuts[0]))) 'live shortcuts are never written to disk restore data'
     Wait-Check { (Text $tab) -match 'printed-without-ui' -and (Api "/$tab").state -eq 'Blocked' } 'output and integration reports received without a UI are restored'
@@ -175,9 +178,12 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     [void]$main.WaitForExit(5000)
     $main = Start-Ui @('--instance','main')
     Wait-Check { (Endpoint).pid -eq $main.Id -and (Text $tab) -match 'printed-without-ui' } 'abrupt UI death does not lose the terminal'
+    Wait-Check { (Api "/$tab").floating } 'a replacement renderer restores the panel after a UI crash'
     Check-Shortcuts 'UI crash'
     $replacement = Start-Ui @('--upgrade','--instance','main') $UpgradeExe
     Wait-Check { $main.HasExited -and (Endpoint).pid -eq $replacement.Id -and (Text $tab) -match 'printed-without-ui' } 'ready replacement owns input and the previous UI exits'
+    Wait-Check { (Api "/$tab").floating } 'a committed UI upgrade restores the floating panel'
+    [void](Api "/$tab/presentation" @{mode='hide'})
     Check-Shortcuts 'replacement'
     $workerImage = @(WorkerProcesses)[0].ExecutablePath
     Check ($replacement.Path -eq $UpgradeExe -and $workerImage -eq $Exe) "running UI $((Get-Item $replacement.Path).VersionInfo.ProductVersion) on original host $((Get-Item $workerImage).VersionInfo.ProductVersion)"
@@ -188,6 +194,9 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
         $oldUi = [Diagnostics.Process]::GetProcessById((Endpoint).pid)
         $processes.Add($oldUi)
         Check ($oldUi.Path -eq $Exe) 'rollback used the original UI path'
+        Check (!(Api "/$tab").floating) 'hiding a panel before rollback clears its live presentation'
+        $detachedId = ((Api '' $null $dev).tabs | Where-Object detached).id
+        [void](Api "/$detachedId/presentation" @{mode='floating'} $dev)
         $batch = Start-Ui @('--upgrade-all') $UpgradeExe
         Wait-Check { $batch.HasExited -and $oldUi.HasExited -and $work.HasExited -and (Endpoint).pid -ne $oldUi.Id -and (Endpoint $dev).pid -ne $work.Id } 'batch replacement switches both connected windows'
         Check ($batch.ExitCode -eq 0) 'batch launcher confirms both handoffs'
@@ -196,6 +205,8 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
         $processes.Add($replacement)
         $processes.Add($work)
         Check ($replacement.Path -eq $UpgradeExe -and $work.Path -eq $UpgradeExe) 'both UIs are on the requested build'
+        Wait-Check { $t = Api "/$detachedId" $null $dev; $t.detached -and $t.floating } 'batch replacement restores a detached terminal and its floating presentation'
+        [void](Api "/$detachedId/presentation" @{mode='hide'} $dev)
     }
     $cwd = (Api "/$tab").cwd
     [void](Api '' @{label='Project companion';cwd=$cwd;group='Group A';alias='companion'})
