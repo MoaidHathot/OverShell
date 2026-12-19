@@ -63,6 +63,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
 
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Workspace> _instances = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _retiringPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly AgentRules _rules = AgentRules.Load(AppPaths.AgentsDir);
     private readonly CancellationTokenSource _stop = new();
     private int _connections;
@@ -133,7 +134,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 (_alerts ??= new(roots.Pool)).Tray(target.Name, target.Generation, tray?.Tab);
             }
             else if (_alerts is not null) { _alerts.Dispose(); _alerts = null; }
-            if (_instances.Count == 0 && _connections == 0 && now - _lastUse > (_used ? 2500 : 15000)) _stop.Cancel();
+            if (_instances.Count == 0 && _connections == 0 && _retiringPaths.Count == 0 && now - _lastUse > (_used ? 2500 : 15000)) _stop.Cancel();
         }
     }
 
@@ -341,12 +342,25 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         {
             if (_retiring) throw new InvalidOperationException("This host is retiring. Use a different --host pool or cancel retirement.");
             var path = roots.For(name);
+            if (_retiringPaths.Contains(path)) throw new InvalidOperationException("The temporary instance is still shutting down");
             if (launch.Temporary && Directory.Exists(path)) throw new InvalidOperationException("Temporary directory collision");
             var folder = Directory.CreateDirectory(path);
             FileStream lease;
             try { lease = new FileStream(Path.Combine(folder.FullName, ".live.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
             catch (IOException e) { throw new InvalidOperationException("Another host owns this state directory. Choose a different instance name.", e); }
             space = new Workspace(name, launch.Isolated || Directory.Exists(Path.Combine(folder.FullName, "instance-config")), launch.Temporary, lease);
+            try
+            {
+                // A later lease (including one from another Windows session) invalidates
+                // any outstanding cleanup request for this directory.
+                if (lease.Length > 0) lease.SetLength(0);
+                if (space.Temporary)
+                {
+                    lease.Write(System.Text.Encoding.ASCII.GetBytes(space.Generation));
+                    lease.Flush();
+                }
+            }
+            catch { lease.Dispose(); throw; }
             _instances.Add(name, space);
         }
         if (space.Transfer is not null) throw new InvalidOperationException("A transfer is in progress");
@@ -562,30 +576,42 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         foreach (var t in space.Terminals) _ = Task.Run(t.Dispose);
         space.Checkpoint.Dispose();
         space.Lease.Dispose();
-        if (space.Temporary)
+        if (!space.Temporary) return;
+        var original = Path.GetDirectoryName(space.Lease.Name)!;
+        _retiringPaths.Add(original);
+        _ = Task.Run(async () =>
         {
-            // Never retry recursive deletion against a reusable workspace name.
-            var original = Path.GetDirectoryName(space.Lease.Name)!;
-            var directory = original + ".retired-" + space.Generation;
-            try { Directory.Move(original, directory); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            try { await RetireTemporaryAsync(original, space.Generation).ConfigureAwait(false); }
+            finally { lock (_gate) _retiringPaths.Remove(original); }
+        });
+    }
+
+    internal static async Task RetireTemporaryAsync(string original, string generation)
+    {
+        // Wait for Windows to release the terminal's open files. Only delete a
+        // quarantined directory whose lease still identifies this exact instance.
+        var directory = original + ".retired-" + generation;
+        var renamed = false;
+        for (var i = 0; i < 20; i++)
+        {
+            try
             {
-                Diagnostics.TraceLog.Agents.Write($"Could not retire temporary directory: {e.Message}");
+                if (!renamed)
+                {
+                    if (File.ReadAllText(Path.Combine(original, ".live.lock")) != generation) return;
+                    Directory.Move(original, directory);
+                    if (File.ReadAllText(Path.Combine(directory, ".live.lock")) != generation) return;
+                    renamed = true;
+                }
+                Directory.Delete(directory, recursive: true);
                 return;
             }
-            _ = Task.Run(async () =>
+            catch (Exception e) when (e is DirectoryNotFoundException or FileNotFoundException) { return; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                for (var i = 0; i < 10; i++)
-                {
-                    try { Directory.Delete(directory, recursive: true); return; }
-                    catch (DirectoryNotFoundException) { return; }
-                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-                    {
-                        if (i == 9) Diagnostics.TraceLog.Agents.Write($"Temporary state cleanup: {e.Message}");
-                        await Task.Delay(180).ConfigureAwait(false);
-                    }
-                }
-            });
+                if (i == 19) Diagnostics.TraceLog.Agents.Write($"Temporary state cleanup: {e.Message}");
+                else await Task.Delay(150).ConfigureAwait(false);
+            }
         }
     }
 

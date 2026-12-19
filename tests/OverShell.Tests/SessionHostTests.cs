@@ -376,6 +376,26 @@ public sealed class SessionHostTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Temporary_cleanup_retries_locked_files_without_deleting_a_new_lease()
+    {
+        var path = _folder.CreateSubdirectory("transient").FullName;
+        var marker = Path.Combine(path, ".live.lock");
+        File.WriteAllText(marker, "first");
+        Task cleanup;
+        using (File.Open(marker, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            cleanup = SessionHost.RetireTemporaryAsync(path, "first");
+            Assert.False(cleanup.IsCompleted);
+        }
+        await cleanup.WaitAsync(Deadline);
+        Assert.False(Directory.Exists(path));
+        Directory.CreateDirectory(path);
+        File.WriteAllText(marker, "next");
+        await SessionHost.RetireTemporaryAsync(path, "first");
+        Assert.Equal("next", File.ReadAllText(marker));
+    }
+
+    [Fact]
     public async Task A_recycled_destination_name_cannot_take_an_in_flight_project()
     {
         var source = await Open("source");
