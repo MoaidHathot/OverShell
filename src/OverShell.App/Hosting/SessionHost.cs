@@ -64,6 +64,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Workspace> _instances = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _retiringPaths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<Task> _checkpointCleanup = [];
     private readonly AgentRules _rules = AgentRules.Load(AppPaths.AgentsDir);
     private readonly CancellationTokenSource _stop = new();
     private int _connections;
@@ -574,7 +575,9 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         BudgetHistory();
         space.Owner = null;
         foreach (var t in space.Terminals) _ = Task.Run(t.Dispose);
-        space.Checkpoint.Dispose();
+        _checkpointCleanup.RemoveAll(t => t.IsCompleted);
+        var cleanup = space.Checkpoint.Retire();
+        if (!cleanup.IsCompleted) _checkpointCleanup.Add(cleanup);
         space.Lease.Dispose();
         if (!space.Temporary) return;
         var original = Path.GetDirectoryName(space.Lease.Name)!;
@@ -619,6 +622,12 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
     {
         _stop.Cancel();
         _alerts?.Dispose();
-        lock (_gate) foreach (var space in _instances.Values.ToArray()) Remove(space);
+        Task[] cleanup;
+        lock (_gate)
+        {
+            foreach (var space in _instances.Values.ToArray()) Remove(space);
+            cleanup = _checkpointCleanup.ToArray();
+        }
+        Task.WhenAll(cleanup).GetAwaiter().GetResult();
     }
 }
