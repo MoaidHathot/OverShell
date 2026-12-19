@@ -74,11 +74,12 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
     private bool _retiring;
     private readonly DateTimeOffset _started = DateTimeOffset.Now;
     private volatile string? _storageError;
-    private volatile SessionHostSettings _policy = LoadPolicy();
-    private volatile NotificationSettings _notifications = LoadSettings().Notifications;
+    private SessionHostSettings _policy = new();
+    private NotificationSettings _notifications = new();
+    private long _reloadAfter = long.MaxValue;
+    private bool _reloading;
     private BackgroundAlerts? _alerts;
-    private static AppSettings LoadSettings() => AppSettings.Load(File.Exists(AppPaths.SettingsFile) ? AppPaths.SettingsFile : null);
-    private static SessionHostSettings LoadPolicy() => AppSettings.Load(File.Exists(AppPaths.SettingsFile) ? AppPaths.SettingsFile : null).SessionHost;
+    private readonly string _settingsFile = AppPaths.SettingsFile;
 
     public static int Run(InstanceRoots roots)
     {
@@ -87,6 +88,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         try
         {
             using var host = new SessionHost(roots, roots.Pool is null);
+            using var settings = host.WatchSettings();
             Task.Run(host.RunAsync).GetAwaiter().GetResult();
             return 0;
         }
@@ -95,6 +97,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
 
     public async Task RunAsync()
     {
+        LoadPolicy();
         var pipeName = roots.PipeName;
         using var timer = new Timer(_ => Tick(), null, 500, 500);
         while (!_stop.IsCancellationRequested)
@@ -109,11 +112,67 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         }
     }
 
+    // A pool may have only isolated windows, or no UI at all. Observe the host's
+    // original shared file independently of any window's configuration root.
+    private FileSystemWatcher? WatchSettings()
+    {
+        FileSystemWatcher? watcher = null;
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.GetDirectoryName(_settingsFile)!);
+            watcher = new FileSystemWatcher(folder.FullName, Path.GetFileName(_settingsFile));
+            watcher.Created += (_, _) => QueueReload();
+            watcher.Changed += (_, _) => QueueReload();
+            watcher.Deleted += (_, _) => QueueReload();
+            watcher.Renamed += (_, _) => QueueReload();
+            watcher.Error += (_, _) => QueueReload();
+            watcher.EnableRaisingEvents = true;
+            return watcher;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            watcher?.Dispose();
+            Diagnostics.TraceLog.Agents.Write($"Session host settings watch: {e.Message}");
+            return null;
+        }
+    }
+
+    private void QueueReload() => Interlocked.Exchange(ref _reloadAfter, Environment.TickCount64 + 400);
+
+    private void LoadPolicy()
+    {
+        // Serialize reloads and keep parsing/file access outside the control lock.
+        try
+        {
+            var settings = AppSettings.Load(File.Exists(_settingsFile) ? _settingsFile : null);
+            if (settings.HasLoadError) return;
+            lock (_gate)
+            {
+                if (_stop.IsCancellationRequested) return;
+                var previous = _policy;
+                _notifications = settings.Notifications;
+                _policy = settings.SessionHost;
+                if (_policy.CheckpointSeconds < previous.CheckpointSeconds)
+                    foreach (var space in _instances.Values) space.NextCheckpoint = 0;
+                if ((_policy.MemoryMiB, _policy.HistoryMiB, _policy.DiskMiB) != (previous.MemoryMiB, previous.HistoryMiB, previous.DiskMiB))
+                    BudgetHistory();
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { Diagnostics.TraceLog.Agents.Write($"Session host settings: {e.Message}"); }
+        finally { lock (_gate) _reloading = false; }
+    }
+
     private void Tick()
     {
         lock (_gate)
         {
             var now = Environment.TickCount64;
+            var due = Interlocked.Read(ref _reloadAfter);
+            if (!_reloading && due <= now && Interlocked.CompareExchange(ref _reloadAfter, long.MaxValue, due) == due)
+            {
+                _reloading = true;
+                _ = Task.Run(LoadPolicy);
+            }
             var notifications = _notifications;
             (Workspace Space, string? Tab)? tray = null;
             foreach (var space in _instances.Values.ToArray())
@@ -420,12 +479,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             case "list": peer.Send(List()); break;
             case "ping": peer.Send(new("pong", Health: Health())); break;
             case "reload" when space.Name == InstanceLaunch.Main && !space.Isolated:
-                _ = Task.Run(() =>
-                {
-                    var settings = LoadSettings();
-                    if (settings.HasLoadError) return;
-                    lock (_gate) { _notifications = settings.Notifications; _policy = settings.SessionHost; BudgetHistory(); }
-                });
+                QueueReload();
                 break;
             case "focus": space.Focus = ++_clock; break;
             case "publish" when packet.Tabs is { } ordered:

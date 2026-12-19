@@ -1314,7 +1314,9 @@ an attached UI. Opt in to `notifications.backgroundToast` for native notificatio
 while disconnected (respects mute and `notifications.sinks.toast.when`), and
 `notifications.trayIcon` for one reconnect icon per pool. A click reconnects to a
 waiting tab, or the last active instance. Native toast activation requires the
-`overshell://` handler. The host uses shared settings; UI preferences may be isolated.
+`overshell://` handler. Each host watches the shared `settings.jsonc` for history,
+checkpoint and notification changes, even when every window is disconnected or
+uses isolated preferences. A failed live edit leaves the previous policy active.
 
 ```jsonc
 {

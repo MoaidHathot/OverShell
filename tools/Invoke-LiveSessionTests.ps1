@@ -231,7 +231,8 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
 
     # Deliberately exercise host loss in a separate pool. No UI is writing the
     # checkpoint at the time the new request arrives. No agent commands are run.
-    [IO.File]::WriteAllText((Join-Path $config 'settings.jsonc'), '{"protocol":{"register":false},"sessionHost":{"checkpointSeconds":1},"session":{"resumeAgents":false},"extensions":{"summon":{"enabled":false}}}')
+    $sharedPolicy = '{"protocol":{"register":false},"sessionHost":{"checkpointSeconds":300},"session":{"resumeAgents":false},"extensions":{"summon":{"enabled":false}}}'
+    [IO.File]::WriteAllText((Join-Path $config 'settings.jsonc'), $sharedPolicy)
     $probe = Start-Ui @('--attach','missing')
     Check ($probe.WaitForExit(5000) -and $probe.ExitCode -ne 0 -and !(WorkerProcesses)) 'strict attach never allocates a host when absent'
     $test = Start-Ui @('--dev')
@@ -250,11 +251,15 @@ Invoke-RestMethod -Method Post -Uri "$env:OVERSHELL_ENDPOINT/v1/report" -Headers
     Stop-Ui $test
     $labHost = @(WorkerProcesses)[0]
     Check ($null -ne $labHost) 'normal window close keeps a persistent instance alive'
+    # No UI can forward a settings event. Only the shared host policy changes;
+    # the isolated UI's copy still requests a five-minute interval.
+    [IO.File]::WriteAllText("$config\new-settings.jsonc", $sharedPolicy.Replace('300','1'))
+    [IO.File]::Move("$config\new-settings.jsonc", "$config\settings.jsonc", $true)
     [IO.File]::WriteAllText("$root\submit",'')
     Wait-Check {
         $checkpoint = [IO.File]::ReadAllText("$lab\host-checkpoint.json") | ConvertFrom-Json
         $checkpoint.tabs[0].sessionId -eq 'checkpoint-id' -and $checkpoint.tabs[0].pending.title -eq 'recovery-marker'
-    } 'a disconnected host durably checkpoints a new request and session ID'
+    } 'the disconnected host reloads shared policy and checkpoints a new request and session ID'
     $labProcess = [Diagnostics.Process]::GetProcessById($labHost.ProcessId)
     $labProcess.Kill()
     [void]$labProcess.WaitForExit(10000)
