@@ -1022,6 +1022,10 @@ old window closes. Input, replies and other control operations return HTTP 503;
 MCP reports a tool error. This is a transport failure, not an exit code. Reconnect
 before sending anything else; commands are not automatically replayed.
 
+During a live transfer the destination can display a running tab before it owns
+input. Check `acceptsInput` as well as `isRunning`; a read-only view refuses
+input and agent replies with HTTP 409 until the host grants ownership.
+
 Creation also accepts `alias`, `presentation: "floating"`, `scratch`, `restore`,
 `history`, `onExit`, and `process: { "executable", "arguments": [...] }`. `activate`
 defaults to false in the control API. A non-activating float cannot replace a currently

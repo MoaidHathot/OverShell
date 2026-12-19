@@ -478,7 +478,7 @@ public sealed partial class TerminalTab
 
     private bool SendReply(string kind, string? request, string response)
     {
-        if (!IsRunning) return false;
+        if (!AcceptsInput) return false;
         if (Session is Hosting.RemoteSession { Listening: true } remote) return remote.Reply(kind, request, response);
         return _agents.Commands?.Enqueue(Id, kind, request, response) is not null;
     }
@@ -487,7 +487,7 @@ public sealed partial class TerminalTab
     {
         get
         {
-            if (!IsAgent || !IsRunning)
+            if (!IsAgent || !AcceptsInput)
             {
                 return ReplyChannel.None;
             }
@@ -508,7 +508,7 @@ public sealed partial class TerminalTab
     /// </summary>
     public bool Answer(bool approve)
     {
-        if (!IsAgent || !IsRunning)
+        if (!IsAgent || !AcceptsInput)
         {
             return false;
         }
@@ -544,7 +544,7 @@ public sealed partial class TerminalTab
     /// <summary>Free text as the reply (12.17): a question's answer or a prompt through the integration when it listens, else typed with Enter.</summary>
     public void Reply(string text)
     {
-        if (!IsRunning) return;
+        if (!AcceptsInput) return;
         if (IntegrationListening)
         {
             var kind = OpenRequest?.Kind == "question" ? "question" : "prompt";

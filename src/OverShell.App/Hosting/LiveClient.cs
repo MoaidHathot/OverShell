@@ -16,16 +16,19 @@ internal sealed class LiveClient : IDisposable
     private readonly NamedPipeClientStream _pipe;
     private readonly Outbox _outbox;
     private readonly ConcurrentDictionary<string, RemoteSession> _sessions = new();
+    private volatile HashSet<string>? _staged;
     private readonly Queue<string> _replays = [];
     private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _closing;
     private long _lastRead = Environment.TickCount64;
     public long QuietMilliseconds => Environment.TickCount64 - Interlocked.Read(ref _lastRead);
     public bool IsConnected => Volatile.Read(ref _closing) == 0 && _outbox.IsOpen;
+    internal bool Staging(string id) => _staged?.Contains(id) == true;
 
     private LiveClient(NamedPipeClientStream pipe, Packet welcome)
     {
         Welcome = welcome;
+        if (welcome.Ticket is not null) _staged = welcome.Tabs?.Select(tab => tab.Id).ToHashSet();
         _pipe = pipe;
         _outbox = new(pipe);
         _ = _outbox.Pump();
@@ -90,6 +93,18 @@ internal sealed class LiveClient : IDisposable
                 Interlocked.Exchange(ref _lastRead, Environment.TickCount64);
                 if (packet.Kind == "ok") break;
                 if (packet.Kind == "renamed") _renamed = packet.Text;
+                // Fence input on the transport thread, before the dispatcher
+                // updates tab collections. A staged terminal is alive but read-only.
+                if (packet.Kind == "offer") _staged = packet.Tabs?.Select(tab => tab.Id).ToHashSet();
+                if (packet.Kind is "committed" or "aborted")
+                {
+                    if (packet.Kind == "aborted" && _staged is { } rejected)
+                        foreach (var rejectedId in rejected) _sessions.GetValueOrDefault(rejectedId)?.CloseInput();
+                    _staged = null;
+                }
+                if (packet.Kind == "replaced") foreach (var old in _sessions.Values) old.CloseInput();
+                if (packet.Kind == "moved" && packet.Ids is { } moved)
+                    foreach (var movedId in moved) _sessions.GetValueOrDefault(movedId)?.CloseInput();
                 if (packet.Id is { } id)
                 {
                     var accepted = _sessions.TryGetValue(id, out var session) && session.Accept(packet);
@@ -169,6 +184,7 @@ internal sealed class RemoteSession(LiveClient client, string id, SessionDescrip
     public bool HasStarted => _started;
     public bool IsConnected => client.IsConnected;
     public bool IsRunning => IsConnected && _started && !_exited;
+    public bool AcceptsInput => IsRunning && !_closed && !client.Staging(id);
     public bool Replaying => attach && !_started && !_exited;
     public bool Requested => _requested;
     public int? ExitCode { get; private set; }
@@ -208,8 +224,7 @@ internal sealed class RemoteSession(LiveClient client, string id, SessionDescrip
 
     public void WriteInput(ReadOnlySpan<char> text)
     {
-        if (_closed || !IsRunning) return;
-        while (text.Length > 0)
+        while (text.Length > 0 && AcceptsInput)
         {
             var length = Math.Min(text.Length, 65536);
             if (length < text.Length && char.IsHighSurrogate(text[length - 1])) length--;
@@ -220,10 +235,10 @@ internal sealed class RemoteSession(LiveClient client, string id, SessionDescrip
 
     public void Resize(int columns, int rows)
     {
-        if (!_closed && IsRunning) client.Send(new("resize", id, X: columns, Y: rows));
+        if (AcceptsInput) client.Send(new("resize", id, X: columns, Y: rows));
     }
 
-    public bool Reply(string kind, string? request, string text) => !_closed && IsRunning && client.Send(new("reply", id,
+    public bool Reply(string kind, string? request, string text) => AcceptsInput && client.Send(new("reply", id,
         Command: new TabCommand(0, kind, request, text, DateTimeOffset.Now)));
 
     public void CloseInput() => _closed = true;

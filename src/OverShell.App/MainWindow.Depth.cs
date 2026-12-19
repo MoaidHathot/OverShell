@@ -85,16 +85,16 @@ public partial class MainWindow
     /// <summary>Tabs a prompt target resolves to right now.</summary>
     internal IReadOnlyList<TerminalTab> ResolvePromptTargets(PromptTarget target) => target switch
     {
-        PromptTarget.Agents => Tabs.Where(t => t.IsAgent && t.IsRunning).ToList(),
-        PromptTarget.Blocked => Tabs.Where(t => t.State is AgentState.Blocked && t.IsRunning).ToList(),
-        PromptTarget.Group => TargetTab is { Group: { } group } ? Tabs.Where(t => t.IsRunning && string.Equals(t.Group, group, StringComparison.OrdinalIgnoreCase)).ToList() : TargetTab is { } lone ? [lone] : [],
-        PromptTarget.All => Tabs.Where(t => t.IsRunning).ToList(),
+        PromptTarget.Agents => Tabs.Where(t => t.IsAgent && t.AcceptsInput).ToList(),
+        PromptTarget.Blocked => Tabs.Where(t => t.State is AgentState.Blocked && t.AcceptsInput).ToList(),
+        PromptTarget.Group => TargetTab is { Group: { } group } ? Tabs.Where(t => t.AcceptsInput && string.Equals(t.Group, group, StringComparison.OrdinalIgnoreCase)).ToList() : TargetTab is { } lone ? [lone] : [],
+        PromptTarget.All => Tabs.Where(t => t.AcceptsInput).ToList(),
         _ => TargetTab is { } active ? [active] : [],
     };
 
     /// <summary>The open tabs as the address parser sees them (§12.16).</summary>
     private IReadOnlyList<AddressableTab> AddressableTabs() =>
-        DisplayOrder.Select((t, i) => new AddressableTab(t.Id, i, t.Label, t.Group, t.State.ToString(), t.IsAgent, t.IsRunning, t.Alias)).ToList();
+        DisplayOrder.Select((t, i) => new AddressableTab(t.Id, i, t.Label, t.Group, t.State.ToString(), t.IsAgent, t.AcceptsInput, t.Alias)).ToList();
 
     /// <summary>
     /// Types <paramref name="text"/> into every target and presses Enter. Address words at
@@ -124,7 +124,7 @@ public partial class MainWindow
             }
 
             var ids = route.Targets.Select(t => t.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            targets = Tabs.Where(t => ids.Contains(t.Id) && t.IsRunning).ToList();
+            targets = Tabs.Where(t => ids.Contains(t.Id) && t.AcceptsInput).ToList();
             text = route.Body;
             if (text.Trim().Length == 0 && attachments.Count == 0)
             {
@@ -134,7 +134,7 @@ public partial class MainWindow
         }
         else
         {
-            targets = ResolvePromptTargets(target).Where(t => t.IsRunning).ToArray();
+            targets = ResolvePromptTargets(target).Where(t => t.AcceptsInput).ToArray();
         }
 
         if (targets.Count == 0)

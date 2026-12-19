@@ -104,12 +104,12 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         Surface.View.Margin = ViewMargin;
 
         Session.OutputReceived += OnOutput;
-        Session.Started += (_, _) => _dispatcher.BeginInvoke(() => Raise(nameof(IsRunning)));
+        Session.Started += (_, _) => _dispatcher.BeginInvoke(() => { Raise(nameof(IsRunning)); InputAvailabilityChanged(); });
         Session.Exited += (_, _) => _dispatcher.BeginInvoke(NotifyExited);
         Surface.Ready += (_, _) => MarkRevealed();
         Surface.DropHandler = data =>
         {
-            if (_disposed || !IsRunning) return false;
+            if (_disposed || !AcceptsInput) return false;
             var content = Input.TerminalClipboard.Read(data, new Input.TransferFileStore(Core.AppPaths.ClipboardDir), materializeImage: true);
             if (content.IsEmpty) return false;
             content.Deliver(Paste, SendText, PasteFiles);
@@ -235,6 +235,13 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
     /// </summary>
     public bool IsRunning => Session.IsRunning;
     public bool IsConnected => Session is not Hosting.RemoteSession { IsConnected: false };
+    public bool AcceptsInput => Session is Hosting.RemoteSession remote ? remote.AcceptsInput : IsRunning;
+
+    internal void InputAvailabilityChanged()
+    {
+        Raise(nameof(AcceptsInput));
+        Raise(nameof(ReplyChannel));
+    }
 
     internal void HostDisconnected()
     {
@@ -242,6 +249,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         OpenRequest = null;
         Raise(nameof(IsConnected));
         Raise(nameof(IsRunning));
+        InputAvailabilityChanged();
         RaiseAgentProperties();
     }
 
@@ -604,6 +612,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         Agent.OnExit(Session.ExitCode, DateTimeOffset.Now);
 
         Raise(nameof(IsRunning));
+        InputAvailabilityChanged();
         Raise(nameof(ExitCode));
         Raise(nameof(Title));
         RaiseAgentProperties();

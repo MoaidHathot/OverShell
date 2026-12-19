@@ -94,6 +94,7 @@ public sealed class ShellControl
         ["project"] = t.Project,
         ["group"] = t.Group,
         ["isRunning"] = t.IsRunning,
+        ["acceptsInput"] = t.AcceptsInput,
         ["isActive"] = t.IsActive,
         ["isFocused"] = t.IsFocused,
         ["fontSize"] = t.FontSize,
@@ -111,7 +112,7 @@ public sealed class ShellControl
         ["sessionId"] = t.SessionId,
         ["sessionTitle"] = t.SessionTitle,
         ["replyChannel"] = t.ReplyChannel.ToString(),
-        ["request"] = t.IsConnected && t.OpenRequest is { } r
+        ["request"] = t.AcceptsInput && t.OpenRequest is { } r
             ? new JsonObject { ["id"] = r.Id, ["kind"] = r.Kind, ["title"] = r.Title, ["at"] = r.At.ToString("o") }
             : null,
     };
@@ -167,6 +168,10 @@ public sealed class ShellControl
         }).ConfigureAwait(false);
     }
 
+    private static ControlResult? InputError(ITab tab) => !tab.IsConnected ? ControlResult.Disconnected :
+        !tab.IsRunning ? ControlResult.Refused("the tab's process has exited") :
+        !tab.AcceptsInput ? ControlResult.Refused("This window does not own terminal input. Check the transfer status.") : null;
+
     /// <summary>Types <paramref name="text"/> into the tab, with Enter when asked; the text itself goes through the paste path so brackets and newlines arrive whole.</summary>
     public Task<ControlResult> SendAsync(string key, string text, bool enter) => OnUiAsync(() =>
     {
@@ -175,11 +180,7 @@ public sealed class ShellControl
             return ControlResult.NotFound(key);
         }
 
-        if (!tab.IsConnected) return ControlResult.Disconnected;
-        if (!tab.IsRunning)
-        {
-            return ControlResult.Refused("the tab's process has exited");
-        }
+        if (InputError(tab) is { } error) return error;
 
         if (text.Length > 0)
         {
@@ -191,7 +192,7 @@ public sealed class ShellControl
             tab.SendText("\r");
         }
 
-        if (!tab.IsConnected) return ControlResult.Disconnected;
+        if (InputError(tab) is { } lost) return lost;
         _shell.Trace($"[{tab.Id}] control: sent {text.Length} char(s){(enter ? " + Enter" : string.Empty)}");
         return ControlResult.Ok;
     });
@@ -208,8 +209,8 @@ public sealed class ShellControl
             return ControlResult.NotFound(key);
         }
 
-        if (!tab.IsConnected) return ControlResult.Disconnected;
-        if (!tab.IsAgent || !tab.IsRunning)
+        if (InputError(tab) is { } error) return error;
+        if (!tab.IsAgent)
         {
             return ControlResult.Refused("the tab is not running an agent");
         }
@@ -225,10 +226,11 @@ public sealed class ShellControl
 
             if (!tab.Answer(approve))
             {
-                if (!tab.IsConnected) return ControlResult.Disconnected;
+                if (InputError(tab) is { } denied) return denied;
                 return ControlResult.Refused($"{tab.Label} has no yes/no channel (reply channel {tab.ReplyChannel}); send text instead");
             }
 
+            if (!tab.IsConnected) return ControlResult.Disconnected;
             _shell.Trace($"[{tab.Id}] control: {(approve ? "approved" : "denied")} via {tab.ReplyChannel}");
             return ControlResult.Ok;
         }
@@ -239,7 +241,7 @@ public sealed class ShellControl
         }
 
         tab.Reply(text);
-        if (!tab.IsConnected) return ControlResult.Disconnected;
+        if (InputError(tab) is { } lost) return lost;
         _shell.Trace($"[{tab.Id}] control: replied via {tab.ReplyChannel}");
         return ControlResult.Ok;
     });

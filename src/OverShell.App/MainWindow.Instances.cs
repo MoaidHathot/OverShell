@@ -288,7 +288,11 @@ public partial class MainWindow
                 _handoff = null;
                 _commitSent = false;
                 if (ActiveTab is { } active) Title = WindowTitle(active);
-                foreach (var t in _staged) t.Session.Resize(t.Grid.Columns, t.Grid.Rows);
+                foreach (var t in _staged)
+                {
+                    t.InputAvailabilityChanged();
+                    t.Session.Resize(t.Grid.Columns, t.Grid.Rows);
+                }
                 if (_incoming && _staged.FirstOrDefault() is { } movedTab) Presentations.ShowNormally(movedTab.Id);
                 else if (OwnsDesktop) TakeDesktop(packet.Pid);
                 _incoming = false;

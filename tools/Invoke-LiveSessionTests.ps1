@@ -299,7 +299,7 @@ Invoke-RestMethod -Method Post -Uri "$env:OVERSHELL_ENDPOINT/v1/report" -Headers
     $control = @{ Headers=@{ Authorization='Bearer '+$binding.token }; NoProxy=$true; TimeoutSec=5; SkipHttpErrorCheck=$true }
     $url = $binding.url + '/v1/tabs/' + $restored.id
     $cached = Invoke-RestMethod @control -Uri $url
-    Check ($cached.state -eq 'Disconnected' -and $cached.isConnected -eq $false -and !$cached.isRunning -and !$cached.request) 'disconnection is explicit and distinct from a shell exit'
+    Check ($cached.state -eq 'Disconnected' -and $cached.isConnected -eq $false -and $cached.acceptsInput -eq $false -and !$cached.isRunning -and !$cached.request) 'disconnection is explicit and distinct from a shell exit'
     foreach ($operation in @('input','reply')) {
         $result = Invoke-RestMethod @control -Uri "$url/$operation" -Method Post -ContentType 'application/json' -Body '{"text":"fixture-only"}' -StatusCodeVariable code
         Check ($code -eq 503 -and $result.error -match 'disconnected') "a disconnected UI rejects $operation from an existing control client"

@@ -190,6 +190,8 @@ public interface ITab : INotifyPropertyChanged
     /// <summary>Loss of transport is not a process exit.</summary>
     bool IsConnected => true;
     bool IsRunning { get; }
+    /// <summary>A live terminal being staged in another UI is read-only until ownership commits.</summary>
+    bool AcceptsInput => IsConnected && IsRunning;
 
     /// <summary>Effective terminal font size in points; null for an unsupported surface.</summary>
     double? FontSize => null;
