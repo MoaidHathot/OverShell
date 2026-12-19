@@ -69,6 +69,45 @@ internal static class UiUpdates
         return info;
     }
 
+    /// <summary>DNX has no console when invoked from the version picker. Drain
+    /// both pipes concurrently; the tool reports launch failures on stdout,
+    /// whereas the SDK generally reports package resolution failures on stderr.</summary>
+    internal static async Task<string?> RunPackageAsync(ProcessStartInfo start)
+    {
+        start.RedirectStandardOutput = start.RedirectStandardError = true;
+        start.StandardOutputEncoding = System.Text.Encoding.UTF8;
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start DNX");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var output = DiagnosticAsync(process.StandardOutput, timeout.Token);
+        var errors = DiagnosticAsync(process.StandardError, timeout.Token);
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            // A previously installed tool may still pass its handles to the UI.
+            var lines = await Task.WhenAll(output, errors).WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            if (process.ExitCode == 0) return null;
+            var reason = lines.FirstOrDefault(line => line?.StartsWith("OverShell: ", StringComparison.Ordinal) == true) ?? lines[1] ?? lines[0];
+            return reason is null ? $"DNX exited with code {process.ExitCode}. Check --instances." : $"{reason} (DNX exit {process.ExitCode})";
+        }
+        catch (Exception e) when (e is TimeoutException or OperationCanceledException)
+        {
+            return "DNX did not finish reporting startup. Check --instances before retrying.";
+        }
+        finally { timeout.Cancel(); }
+    }
+
+    private static async Task<string?> DiagnosticAsync(StreamReader reader, CancellationToken cancellation)
+    {
+        string? last = null, launchError = null;
+        while (await reader.ReadLineAsync(cancellation).ConfigureAwait(false) is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            last = line.Length <= 500 ? line : line[..500] + "…";
+            if (last.StartsWith("OverShell: ", StringComparison.Ordinal)) launchError = last;
+        }
+        return launchError ?? last;
+    }
+
     private static void AddTarget(ICollection<string> args, string? pool, string? instance, string? generation)
     {
         if (pool is not null) { args.Add("--host"); args.Add(pool); }

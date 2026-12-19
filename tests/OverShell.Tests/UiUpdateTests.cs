@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Text.Json;
 using OverShell.App.Hosting;
@@ -34,6 +35,23 @@ public class UiUpdateTests
             Assert.False(info.UseShellExecute);
         }
         finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Version_picker_surfaces_the_launch_diagnostic_even_with_a_full_stderr_pipe()
+    {
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"))
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            ArgumentList = { "-NoProfile", "-NonInteractive", "-Command", """
+                [Console]::Error.WriteLine('x' * 100000)
+                [Console]::WriteLine('OverShell: The original instance is no longer live')
+                [Console]::WriteLine('other SDK output')
+                exit 2
+                """ },
+        };
+        var error = await UiUpdates.RunPackageAsync(start).WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.Equal("OverShell: The original instance is no longer live (DNX exit 2)", error);
     }
 
     [Fact]

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using OverShell.App.Hosting;
 using OverShell.Core.Extensibility;
 using OverShell.Core.Settings;
@@ -47,11 +46,7 @@ public partial class MainWindow
             }
             if (action == 5) { OpenLink($"https://github.com/MoaidHathot/OverShell/releases/tag/v{release.Version}"); return; }
             if (action is not (1 or 2 or 3)) return;
-            var start = UiUpdates.Package(release, _live.Launch.Pool, action == 2 ? _live.Name : null, _live.Welcome.Generation, action == 3);
-            using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start DNX");
-            ShowStatusMessage($"Resolving OverShell {release.Version}…");
-            await process.WaitForExitAsync();
-            if (process.ExitCode != 0 && IsVisible) ShowStatusMessage($"DNX exited with code {process.ExitCode}. Current UI retained.");
+            await LaunchVersionAsync(release, action == 2 ? _live.Name : null, action == 3);
         }
         catch (Exception e) when (e is not OutOfMemoryException) { ShowStatusMessage($"Update check: {e.Message}"); }
         finally { _checkingVersions = false; }
@@ -59,18 +54,26 @@ public partial class MainWindow
 
     private async void ApplyPreferred()
     {
+        if (_checkingVersions) return;
         var policy = _settings.Updates;
         if (policy.PreferredVersion is not { } pin || !UpdateCatalog.Valid(pin)) return;
         if (await _shell.Ui.AskAsync($"Apply pinned UI {pin} to {_live.Name}?", ["Cancel", "Apply version"]) != 1) return;
+        _checkingVersions = true;
         try
         {
             var source = string.IsNullOrWhiteSpace(policy.LocalFeed) ? null : System.IO.Path.GetFullPath(Environment.ExpandEnvironmentVariables(policy.LocalFeed), Core.AppPaths.ConfigRoot);
-            var start = UiUpdates.Package(new(pin, "", source), _live.Launch.Pool, _live.Name, _live.Welcome.Generation, false);
-            using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start DNX");
-            await process.WaitForExitAsync();
-            if (process.ExitCode != 0 && IsVisible) ShowStatusMessage($"DNX exited with code {process.ExitCode}. Current UI retained.");
+            await LaunchVersionAsync(new(pin, "", source), _live.Name, false);
         }
         catch (Exception e) when (e is not OutOfMemoryException) { ShowStatusMessage(e.Message); }
+        finally { _checkingVersions = false; }
+    }
+
+    private async Task LaunchVersionAsync(UiRelease release, string? instance, bool all)
+    {
+        var start = UiUpdates.Package(release, _live.Launch.Pool, instance, _live.Welcome.Generation, all);
+        ShowStatusMessage($"Resolving OverShell {release.Version}…");
+        var error = await UiUpdates.RunPackageAsync(start);
+        if (IsVisible && HostConnected) ShowStatusMessage(error ?? $"DNX completed the OverShell {release.Version} launch request");
     }
 
     private async void UpgradeAll()
