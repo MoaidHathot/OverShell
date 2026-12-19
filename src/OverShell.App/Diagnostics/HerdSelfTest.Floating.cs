@@ -191,8 +191,12 @@ internal static partial class HerdSelfTest
             window.Activate();
             // SetForegroundWindow (used by Window.Activate) can be refused on a non-input
             // desktop. SetActiveWindow changes only this test thread's active window.
-            if (!OnInputDesktop) _ = SetTestActiveWindow(new System.Windows.Interop.WindowInteropHelper(window).Handle);
-            Check(await TransferUntilAsync(() => !ownedPicker.IsActive), "the owned picker loses input focus on the test desktop");
+            if (!OnInputDesktop) _ = SetTestActiveWindow(ownerHwnd);
+            // A closed WPF Window can keep its last IsActive value. Verify both
+            // dismissal and the actual native focus destination instead.
+            var returned = await TransferUntilAsync(() => !ownedPicker.IsVisible && GetFloatingRoot(ShortcutRouter.FocusedWindow(), 2) == ownerHwnd);
+            Log($"  picker: visible={ownedPicker.IsVisible} active={ownedPicker.IsActive} focusRoot=0x{GetFloatingRoot(ShortcutRouter.FocusedWindow(), 2):X} owner=0x{ownerHwnd:X}");
+            Check(returned, "Escape dismisses the picker and returns native input focus to its owner");
             window.ExecuteForTab("prompt.toggle", first);
             window.PromptBarView.FocusInput();
             var hiddenAfterPicker = await TransferUntilAsync(() => !second.Floating);

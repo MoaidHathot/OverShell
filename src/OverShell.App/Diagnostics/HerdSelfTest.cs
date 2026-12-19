@@ -820,7 +820,9 @@ internal static partial class HerdSelfTest
 
         Check(endpoint.Control is not null, "the control API is on by default (endpoint.control)");
         var info = EndpointInfo.Read(AppPaths.EndpointFile);
-        Check(info is not null && info.Url == endpoint.BaseUrl && info.Token == endpoint.Token && info.Pid == Environment.ProcessId && info.IsAlive, $"endpoint.json names this window: url, token, pid ({AppPaths.EndpointFile})");
+        var thisWindow = info is not null && info.Url == endpoint.BaseUrl && info.Token == endpoint.Token && info.Pid == Environment.ProcessId && info.IsAlive;
+        Check(thisWindow, $"endpoint.json names this window: url, token, pid ({AppPaths.EndpointFile})");
+        if (!thisWindow) { Log("=== selftest (mcp) result: FAILED ==="); return; }
 
         using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(40) };
         http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", endpoint.Token);
@@ -920,6 +922,12 @@ internal static partial class HerdSelfTest
                 StandardOutputEncoding = new System.Text.UTF8Encoding(false),
                 StandardInputEncoding = new System.Text.UTF8Encoding(false),
             };
+            // Exercise discovery of this fixture's endpoint, even if the test
+            // itself was launched inside a different OverShell terminal.
+            start.Environment.Remove("OVERSHELL_TAB_ID");
+            start.Environment.Remove("OVERSHELL_ENDPOINT");
+            start.Environment.Remove("OVERSHELL_TOKEN");
+            start.Environment["OVERSHELL_STATE_DIR"] = AppPaths.StateRoot;
             using var child = System.Diagnostics.Process.Start(start);
             if (child is null)
             {
@@ -952,12 +960,19 @@ internal static partial class HerdSelfTest
                 Check((tools?["result"]?["tools"] as System.Text.Json.Nodes.JsonArray)?.Count == 12, "tools/list names the twelve control tools");
                 var list = await AskAsync("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"overshell_list_tabs\",\"arguments\":{}}}");
                 var listText = list?["result"]?["content"]?[0]?["text"]?.GetValue<string>() ?? string.Empty;
-                Check(list?["result"]?["isError"] is null && listText.Contains("\"label\": \"shell\"", StringComparison.Ordinal), "tools/call overshell_list_tabs reaches this window through endpoint.json and sees the tabs");
-                var screen = await AskAsync("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"overshell_read_screen\",\"arguments\":{\"tab\":\"shell\",\"rows\":30}}}");
-                var screenText = screen?["result"]?["content"]?[0]?["text"]?.GetValue<string>() ?? string.Empty;
-                Check(screenText.Contains("mcp-typed", StringComparison.Ordinal), "tools/call overshell_read_screen shows what the tab printed");
-                var bad = await AskAsync("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"overshell_reply\",\"arguments\":{\"tab\":\"shell\",\"answer\":\"approve\"}}}");
-                Check(bad?["result"]?["isError"]?.GetValue<bool>() == true, "a refused control call is a tool error, not a protocol error");
+                var found = list?["result"]?["isError"] is null && listText.Contains($"\"id\": \"{first.Id}\"", StringComparison.Ordinal) &&
+                    listText.Contains("\"label\": \"shell\"", StringComparison.Ordinal);
+                Check(found, "tools/call overshell_list_tabs reaches this window through endpoint.json and sees the fixture ID");
+                if (found)
+                {
+                    var screen = await AskAsync(System.Text.Json.JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 4, method = "tools/call",
+                        @params = new { name = "overshell_read_screen", arguments = new { tab = first.Id, rows = 30 } } }));
+                    var screenText = screen?["result"]?["content"]?[0]?["text"]?.GetValue<string>() ?? string.Empty;
+                    Check(screenText.Contains("mcp-typed", StringComparison.Ordinal), "tools/call overshell_read_screen shows what the tab printed");
+                    var bad = await AskAsync(System.Text.Json.JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 5, method = "tools/call",
+                        @params = new { name = "overshell_reply", arguments = new { tab = first.Id, text = "fixture-only" } } }));
+                    Check(bad?["result"]?["isError"]?.GetValue<bool>() == true, "a refused control call is a tool error, not a protocol error");
+                }
 
                 child.StandardInput.Close();
                 var exited = child.WaitForExit(10000);

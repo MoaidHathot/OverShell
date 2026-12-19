@@ -105,6 +105,11 @@ namespace OverShellSelfTest
         {
             var merged = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (DictionaryEntry e in Environment.GetEnvironmentVariables()) { merged[(string)e.Key] = (string)e.Value; }
+            // A test launched inside OverShell must never inherit that tab's
+            // control channel. Fixture terminals receive their own from the host.
+            merged.Remove("OVERSHELL_TAB_ID");
+            merged.Remove("OVERSHELL_ENDPOINT");
+            merged.Remove("OVERSHELL_TOKEN");
             if (env != null) { foreach (DictionaryEntry e in env) { merged[(string)e.Key] = Convert.ToString(e.Value); } }
             var block = new StringBuilder();
             foreach (var kv in merged) { block.Append(kv.Key).Append('=').Append(kv.Value).Append('\0'); }
