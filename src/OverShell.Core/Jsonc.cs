@@ -65,7 +65,12 @@ public static class Jsonc
 
         try
         {
-            return Parse(File.ReadAllText(path), out error);
+            // Let another window atomically replace shared settings while this
+            // reader finishes reading the previous generation on Windows.
+            string text;
+            using (var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+            using (var reader = new StreamReader(file)) text = reader.ReadToEnd();
+            return Parse(text, out error);
         }
         catch (IOException e)
         {

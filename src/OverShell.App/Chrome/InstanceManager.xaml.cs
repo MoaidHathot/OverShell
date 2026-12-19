@@ -19,6 +19,7 @@ public partial class InstanceManager : Window
 
     private readonly MainWindow _main;
     private readonly CancellationTokenSource _closed = new();
+    private readonly SemaphoreSlim _writes = new(1, 1);
     private bool _busy;
     private Entry Current => (Entry)Items.SelectedItem;
 
@@ -92,9 +93,17 @@ public partial class InstanceManager : Window
         catch (OperationCanceledException) { }
     }
 
-    private void Preference(string[] path, object? value)
+    private async void Preference(string[] path, object? value)
     {
-        Status.Text = SettingsFiles.Set(path, Jsonc.Serialize(value), "OverShell", out var error) ? "Saved. Refresh to see the updated list." : error;
+        // Keep rapid changes from this window in click order, without blocking input.
+        await _writes.WaitAsync();
+        try
+        {
+            Status.Text = "Saving…";
+            var error = await SettingsFiles.SetAsync(path, Jsonc.Serialize(value), "OverShell");
+            if (IsVisible) Status.Text = error ?? "Saved. Refresh to see the updated list.";
+        }
+        finally { _writes.Release(); }
     }
     private void SaveBadge(object sender, RoutedEventArgs e)
     {

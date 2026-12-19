@@ -61,19 +61,28 @@ public static class SettingsFiles
     /// <paramref name="error"/> when nothing was written.
     /// </summary>
     public static bool Set(IReadOnlyList<string> path, string json, string writtenBy, out string? error)
-        => SetAt(AppPaths.SettingsFile, path, json, writtenBy, out error);
+        => SetAt(AppPaths.SettingsFile, path, json, writtenBy, out error, waitMs: 75);
 
-    internal static bool SetAt(string file, IReadOnlyList<string> path, string json, string writtenBy, out string? error)
+    /// <summary>Save a preference off the dispatcher, allowing time for a burst
+    /// of edits by other windows. Returns an error, or null after replacement.</summary>
+    public static Task<string?> SetAsync(IReadOnlyList<string> path, string json, string writtenBy)
+    {
+        var file = AppPaths.SettingsFile;
+        var segments = path.ToArray();
+        return Task.Run(() => SetAt(file, segments, json, writtenBy, out var error) ? null : error ?? "Could not save settings");
+    }
+
+    internal static bool SetAt(string file, IReadOnlyList<string> path, string json, string writtenBy, out string? error, int waitMs = 2000)
     {
         error = null;
         // All instances editing a shared root must lock the entire read/modify/write,
-        // not just the final rename. Fail promptly rather than blocking the dispatcher.
+        // not just the final rename. Synchronous callers use the shorter UI budget.
         var fullName = Path.GetFullPath(file).ToUpperInvariant();
         var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(fullName));
         using var editor = new Mutex(false, @"Local\OverShell-settings-" + Convert.ToHexString(hash));
         try
         {
-            if (!editor.WaitOne(75)) { error = "Another window is saving settings. Retry the change."; return false; }
+            if (!editor.WaitOne(waitMs)) { error = "Another window is saving settings. Retry the change."; return false; }
         }
         catch (AbandonedMutexException) { /* This caller now owns the mutex. */ }
         var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
