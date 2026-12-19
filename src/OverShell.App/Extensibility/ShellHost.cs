@@ -363,7 +363,11 @@ internal sealed class ShellHost : IShell, IKeyBindings, IHostUi
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern nint GetForegroundWindow();
-    internal void DisposeHotKeys() => _hotKeys?.Dispose();
+    internal void DisposeHotKeys()
+    {
+        _hotKeys?.Dispose();
+        _hotKeys = null;
+    }
     private static IReadOnlyList<PaletteItem> Filter(IReadOnlyList<PaletteItem> rows, PaletteQuery query)
     {
         var text = query.Text.Trim();

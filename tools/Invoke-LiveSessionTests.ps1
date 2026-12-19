@@ -264,6 +264,8 @@ Invoke-RestMethod -Method Post -Uri "$env:OVERSHELL_ENDPOINT/v1/report" -Headers
     Check ($restored.id -ne $liveId -and $restored.sessionId -eq 'checkpoint-id' -and !$restored.request) 'cold recovery preserves metadata without resurrecting an actionable request'
     # Simulate an already connected control client. Removing endpoint.json alone
     # cannot tell this client that the terminal transport has gone away.
+    $globalKey = @{ keys=$shortcuts[-1]; global=$true }
+    [void](Api "/$($restored.id)/shortcut" $globalKey $lab)
     $binding = Endpoint $lab
     $activeHost = @(WorkerProcesses)[0]
     $activeProcess = [Diagnostics.Process]::GetProcessById($activeHost.ProcessId)
@@ -278,6 +280,12 @@ Invoke-RestMethod -Method Post -Uri "$env:OVERSHELL_ENDPOINT/v1/report" -Headers
         $result = Invoke-RestMethod @control -Uri "$url/$operation" -Method Post -ContentType 'application/json' -Body '{"text":"fixture-only"}' -StatusCodeVariable code
         Check ($code -eq 503 -and $result.error -match 'disconnected') "a disconnected UI rejects $operation from an existing control client"
     }
+    $spare = Start-Ui @('--temporary')
+    Wait-Check { (Get-ChildItem "$state\instances\id-temp-*\endpoint.json").Count -eq 1 } 'an independent window can start while the disconnected UI remains open'
+    $path = (Get-ChildItem "$state\instances\id-temp-*\endpoint.json")[0].DirectoryName
+    $spareId = (Api '' $null $path).tabs[0].id
+    Check ((Api "/$spareId/shortcut" $globalKey $path).tabId -eq $spareId) 'a disconnected window releases its native global keys before closing'
+    Stop-Ui $spare
     Stop-Ui $recovery
 }
 finally {

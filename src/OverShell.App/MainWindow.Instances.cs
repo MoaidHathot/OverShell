@@ -290,6 +290,11 @@ public partial class MainWindow
                 _superseded = true;
                 _preserveHost = true;
                 _statusTimer.Stop();
+                // A disconnected renderer can remain open indefinitely. Release
+                // both summon and tab keys before another UI tries to take over.
+                _shell.DisposeHotKeys();
+                _runtimeHotKeys.Clear();
+                UpdateShortcutHints();
                 foreach (var t in Tabs) t.HostDisconnected();
                 _palette?.Close();
                 CancelKeyMode();
