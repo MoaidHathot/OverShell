@@ -213,8 +213,14 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     [void](Api '' @{label='Different project';cwd=$root;alias='other'})
     Wait-Check { (Api '').tabs.Count -eq 3 -and (Api '/alias:companion').cwd -eq $cwd -and (Api '/alias:other').cwd -ne $cwd } 'project selection has two matching tabs and an unrelated project'
     $companion = (Api '/alias:companion').id
+    $destTab = (Api '' $null $dev).tabs[0].id
+    [void](Api "/$destTab/shortcut" @{keys='ctrl+alt+f9'} $dev)
+    $rejected = Start-Ui @('--instance','main','--move-project',$tab,'--to','dev')
+    Check ($rejected.WaitForExit(12000) -and $rejected.ExitCode -eq 2) 'a project shortcut conflict is reported to the calling process'
+    Wait-Check { (Api '').tabs.Count -eq 3 -and (Api '' $null $dev).tabs.Count -eq 3 } 'the rejected move leaves every terminal with its original window'
+    [void](Api "/$destTab/shortcut" @{remove=$true} $dev)
     $move = Start-Ui @('--instance','main','--move-project',$tab,'--to','dev')
-    Wait-Check { $move.HasExited -and (Api '').tabs.Count -eq 1 -and (Api '' $null $dev).tabs.Count -eq 5 } 'move a live project without stopping the running agent or moving unrelated tabs'
+    Wait-Check { $move.HasExited -and $move.ExitCode -eq 0 -and (Api '').tabs.Count -eq 1 -and (Api '' $null $dev).tabs.Count -eq 5 } 'move a live project without stopping the running agent or moving unrelated tabs'
     Check ((Api '/alias:companion' $null $dev).group -eq 'Group A' -and (Api "/$tab" $null $dev).state -eq 'Blocked') 'group, alias and agent request survive the move'
     Check-Shortcuts 'project migration' $dev
     $move = Start-Ui @('--instance','dev','--move-tab',$tab,'--to','main')

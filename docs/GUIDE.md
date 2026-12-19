@@ -1282,8 +1282,13 @@ individually, so one failing window doesn't stop the others from running.
 
 **Move work.** Search **Instances** for Move tab, Move project or Merge. Both
 windows must be open on the same host. A project means the same Git root, or the
-same working directory outside Git. Duplicate destination aliases cancel the
-batch. Moving the final tab closes the empty source window. CLI equivalents:
+same working directory outside Git. Duplicate destination aliases or shortcut
+conflicts cancel the batch. Moving the final tab closes the empty source window.
+For longer moves or upgrades, the receiving window shows the ready count and
+**Cancel transfer** until it requests ownership. The original window retains
+input during staging. CLI moves wait for the result and report a rejected move;
+with an older host or source UI, the launcher warns when it can only confirm
+delivery of the request. CLI equivalents:
 
 ```powershell
 OverShell --instances

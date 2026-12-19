@@ -17,6 +17,7 @@ public partial class MainWindow
     internal event Action<string?>? ReplacementFinished;
     internal bool HostConnected => !_superseded && _live.IsConnected;
     private string? _handoff;
+    private long _handoffStarted;
     private readonly List<TerminalTab> _staged = [];
     private bool _preserveHost, _superseded, _commitSent;
     private bool _incoming;
@@ -54,6 +55,8 @@ public partial class MainWindow
         _commands.Register("instance.terminate", "Instances: Terminate instance and all terminals", "Instances", TerminateInstance, () => _handoff is null && !_superseded);
         _commands.Register("instance.restart", "Instances: Restart UI", "Instances", () => StartWindow("--instance", _live.Name, "--upgrade"),
             () => _handoff is null && !_superseded, "Reconnect this build to the same processes");
+        _commands.Register("instance.cancelTransfer", "Instances: Cancel incoming transfer", "Instances", CancelHandoff,
+            () => _handoff is not null && !_commitSent && HostConnected, "Keep the current owner of all terminals");
         _commands.Register("instance.new", "Instances: New named instance…", "Instances", NewInstance);
         _commands.Register("instance.dev", "Instances: Open development environment", "Instances", () => StartWindow("--dev"));
         _commands.Register("instance.temporary", "Instances: New temporary instance", "Instances", () => StartWindow("--temporary"));
@@ -73,7 +76,11 @@ public partial class MainWindow
             if (_handoff is null) { ActivateShortcuts(); RestoreLiveFloats(); }
             PublishLive();
             if (_live.Launch.Action == LaunchAction.NewTab && Reconnecting) NewTab(_catalog.DefaultProfile);
-            if (_handoff is not null) ShowStatusMessage($"Connecting to {_live.Name} · verifying live terminals…");
+            if (_handoff is not null)
+            {
+                _handoffStarted = Environment.TickCount64;
+                ShowStatusMessage($"Connecting to {_live.Name} · verifying live terminals…");
+            }
             else if (Reconnecting) ShowStatusMessage($"Reconnected to {_live.Name} · {Tabs.Count} live tabs");
         };
     }
@@ -112,12 +119,18 @@ public partial class MainWindow
         }
         if (_handoff is not null && !_commitSent)
         {
-            var ready = _staged.Count > 0 && _staged.All(t => Tabs.Contains(t) && t.Session.HasStarted && t.TerminalHwnd != 0 && t.Grid is { Columns: > 0, Rows: > 0 });
-            if (ready && IsLoaded)
+            var ready = _staged.Count(t => Tabs.Contains(t) && t.Session.HasStarted && t.TerminalHwnd != 0 && t.Grid is { Columns: > 0, Rows: > 0 });
+            if (ready > 0 && ready == _staged.Count && IsLoaded)
             {
                 _commitSent = true;
+                HandoffBar.Visibility = Visibility.Collapsed;
                 var error = ImportShortcuts();
                 _live.Send(error is null ? new("commit", Ticket: _handoff) : new("abort", Text: error, Ticket: _handoff));
+            }
+            else if (IsLoaded && Environment.TickCount64 - _handoffStarted >= 1000)
+            {
+                HandoffProgress.Text = $"{(_incoming ? "Moving terminals" : "Replacing UI")} · {ready} of {_staged.Count} ready · input stays with the original window";
+                HandoffBar.Visibility = Visibility.Visible;
             }
         }
         if (Environment.TickCount64 < _nextPublish) return;
@@ -188,6 +201,18 @@ public partial class MainWindow
         Close();
     }
 
+    private void CancelHandoff_Click(object sender, RoutedEventArgs e) => CancelHandoff();
+
+    private void CancelHandoff()
+    {
+        // The host remains the authority. Until it confirms the abort, don't
+        // remove any staged view or let a later timer tick send a commit.
+        if (_handoff is null || _commitSent || !HostConnected) return;
+        _commitSent = true;
+        HandoffBar.Visibility = Visibility.Collapsed;
+        _live.Send(new("abort", Text: "Transfer cancelled in the destination window", Ticket: _handoff));
+    }
+
     private void ReceiveLive(Packet packet)
     {
         if (_superseded) return;
@@ -207,7 +232,7 @@ public partial class MainWindow
             case "activate" when packet.Launch is { } launch:
                 if (launch.Destination is not null)
                 {
-                    MoveTo(launch.Destination, Selection(launch.Action, _tabsById.GetValueOrDefault(launch.SourceTab ?? "")), packet.Generation);
+                    MoveTo(launch.Destination, Selection(launch.Action, _tabsById.GetValueOrDefault(launch.SourceTab ?? "")), packet.Generation, packet.Ticket);
                     break;
                 }
                 if (launch.Action == LaunchAction.Disconnect) { Disconnect(); break; }
@@ -229,6 +254,7 @@ public partial class MainWindow
             case "list": _listRequest?.TrySetResult(packet.Instances ?? []); break;
             case "offer" when packet.Ticket is { } ticket && packet.Tabs is { Length: > 0 } batch:
                 _handoff = ticket;
+                _handoffStarted = Environment.TickCount64;
                 _incoming = true;
                 try
                 {
@@ -281,6 +307,7 @@ public partial class MainWindow
                 }
                 break;
             case "aborted" when packet.Ticket == _handoff:
+                HandoffBar.Visibility = Visibility.Collapsed;
                 _trace.Write($"handoff: {packet.Error}");
                 if (_incoming)
                 {
@@ -297,6 +324,7 @@ public partial class MainWindow
                 Disconnect();
                 break;
             case "lost":
+                HandoffBar.Visibility = Visibility.Collapsed;
                 _trace.Write($"session host disconnected: {packet.Error}");
                 if (_handoff is not null && !_incoming) ReplacementFinished?.Invoke("Session host disconnected during UI replacement");
                 _superseded = true;
@@ -444,11 +472,16 @@ public partial class MainWindow
         return project is null ? [] : DisplayOrder.Where(t => project.Equals(Root(t), StringComparison.OrdinalIgnoreCase)).Select(t => t.Id).ToArray();
     }
 
-    private void MoveTo(string destination, string[] ids, string? generation)
+    private void MoveTo(string destination, string[] ids, string? generation, string? request = null)
     {
-        if (ids.Length == 0 || ids.Any(id => !_tabsById.ContainsKey(id))) { ShowStatusMessage("The selected tab is no longer available"); return; }
+        if (ids.Length == 0 || ids.Any(id => !_tabsById.ContainsKey(id)))
+        {
+            if (request is not null) _live.Send(new("move", destination, Ids: [], Generation: generation, Ticket: request));
+            ShowStatusMessage("The selected tab is no longer available");
+            return;
+        }
         PublishLive();
-        _live.Send(new("move", destination, Ids: ids, Generation: generation));
+        _live.Send(new("move", destination, Ids: ids, Generation: generation, Ticket: request));
     }
 
     private void StartWindow(params string[] arguments) => StartInPool(_live.Launch.Pool, arguments);

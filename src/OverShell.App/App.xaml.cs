@@ -114,6 +114,12 @@ public partial class App : Application
             if (_client.Welcome.Kind != "welcome")
             {
                 if (_client.Welcome.Kind == "list") PrintInstances(_client.Welcome);
+                if (launch.Destination is not null && _client.Welcome.MoveReceipts != true)
+                {
+                    var output = OpenCliOutput();
+                    output.WriteLine("OverShell: Move requested. This host or source UI cannot confirm the outcome. Check --instances.");
+                    output.Flush();
+                }
                 CompleteStartup(null); // The host acknowledged routing to the existing window.
                 Shutdown(0);
                 return;

@@ -416,6 +416,72 @@ public sealed class SessionHostTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Routed_move_waits_for_commit_and_returns_a_cancelled_offers_reason()
+    {
+        var source = await Open("work");
+        var target = await Open("home");
+        var original = await Start(source, "build");
+        await Start(target, "existing");
+        var move = new InstanceLaunch(LaunchAction.MoveTab, "work", Destination: "home", SourceTab: "build");
+        var request = LiveClient.Open(_roots, move, false);
+        var dispatch = await Wait(source, "activate");
+        Assert.NotNull(dispatch.Ticket);
+        source.Send(new("move", "home", Ids: ["build"], Generation: dispatch.Generation, Ticket: dispatch.Ticket));
+        var offer = await Wait(target, "offer");
+        Assert.False(request.IsCompleted);
+        target.Send(new("abort", Ticket: offer.Ticket, Text: "Cancelled by destination"));
+        var cancelled = await Assert.ThrowsAsync<InvalidOperationException>(() => request.WaitAsync(Deadline));
+        Assert.Equal("Cancelled by destination", cancelled.Message);
+        await Wait(source, "error");
+        await Wait(target, "aborted");
+        original.Session.WriteInput("echo retained-after-abort\r");
+        await original.Until("retained-after-abort");
+
+        var retry = LiveClient.Open(_roots, move, false);
+        var next = await Wait(source, "activate");
+        Assert.NotEqual(dispatch.Ticket, next.Ticket);
+        // A delayed response to an older request cannot complete the new one.
+        source.Send(new("move", "home", Ids: ["build"], Generation: dispatch.Generation, Ticket: dispatch.Ticket));
+        await Wait(source, "error");
+        source.Send(new("move", "home", Ids: ["build"], Generation: next.Generation, Ticket: next.Ticket));
+        var replacement = await Wait(target, "offer");
+        var moved = await Start(target, "build", true);
+        Assert.False(retry.IsCompleted);
+        target.Send(new("commit", Ticket: replacement.Ticket));
+        using var receipt = await retry.WaitAsync(Deadline);
+        Assert.Equal("ok", receipt.Welcome.Kind);
+        Assert.Equal(original.Session.ProcessId, moved.Session.ProcessId);
+        await Wait(source, "moved");
+        source.Finish(false);
+        target.Finish(false);
+    }
+
+    [Fact]
+    public async Task Cancelling_a_move_caller_during_staging_revokes_the_offer()
+    {
+        var source = await Open("work");
+        var target = await Open("home");
+        var original = await Start(source, "build");
+        await Start(target, "existing");
+        using var cancellation = new CancellationTokenSource();
+        var pending = LiveClient.Open(_roots, new(LaunchAction.Merge, "work", Destination: "home"), false, cancellation: cancellation.Token);
+        var dispatch = await Wait(source, "activate");
+        source.Send(new("move", "home", Ids: ["build"], Generation: dispatch.Generation, Ticket: dispatch.Ticket));
+        var offer = await Wait(target, "offer");
+        await Start(target, "build", true);
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(Deadline));
+        Assert.Equal(offer.Ticket, (await Wait(target, "aborted")).Ticket);
+        target.Send(new("commit", Ticket: offer.Ticket));
+        target.Send(new("ping"));
+        await Wait(target, "pong");
+        original.Session.WriteInput("echo retained-after-cancel\r");
+        await original.Until("retained-after-cancel");
+        source.Finish(false);
+        target.Finish(false);
+    }
+
+    [Fact]
     public async Task Moving_a_project_commits_all_selected_terminals_and_preserves_the_rest()
     {
         var source = await Open("work");

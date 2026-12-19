@@ -173,6 +173,12 @@
 
             <!-- ============ Find bar (terminal.find) and prompt bar (prompt.toggle) ============ -->
             <StackPanel x:Name="BarsHost" Grid.Row="2">
+                <DockPanel x:Name="HandoffBar" Visibility="Collapsed" Background="{StaticResource Surface.Chrome}">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource ChromeTextButton}" Content="Cancel transfer"
+                            Margin="8,4,12,4" Click="CancelHandoff_Click" />
+                    <TextBlock x:Name="HandoffProgress" VerticalAlignment="Center" Margin="14,4,0,4" TextTrimming="CharacterEllipsis"
+                               FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Primary}" />
+                </DockPanel>
                 <chrome:FindBar x:Name="Find" Visibility="Collapsed" />
                 <chrome:PromptBar x:Name="Prompt" Visibility="Collapsed" />
             </StackPanel>

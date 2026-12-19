@@ -59,12 +59,13 @@ internal sealed class LiveClient : IDisposable
                 using var process = Process.Start(start) ?? throw new InvalidOperationException("Cannot start the session host");
                 await pipe.ConnectAsync(10000, deadline.Token).ConfigureAwait(false);
             }
-            await LiveProtocol.Write(pipe, new("hello", Text: Environment.ProcessPath, Flag: inventory, Management: management, Launch: launch, Protocol: protocol,
+            await LiveProtocol.Write(pipe, new("hello", Text: Environment.ProcessPath, Flag: inventory, Management: management, Launch: launch, Protocol: protocol, MoveReceipts: true,
                 Pid: Environment.ProcessId, Version: version ?? App.InformationalVersion), deadline.Token).ConfigureAwait(false);
             var welcome = await LiveProtocol.Read(pipe, deadline.Token).ConfigureAwait(false);
             if (welcome.Kind == "route")
             {
                 if (welcome.Pid is { } pid) _ = AllowSetForegroundWindow(pid);
+                if (launch.Destination is not null) deadline.CancelAfter(TimeSpan.FromSeconds(60));
                 await LiveProtocol.Write(pipe, new("deliver"), deadline.Token).ConfigureAwait(false);
                 welcome = await LiveProtocol.Read(pipe, deadline.Token).ConfigureAwait(false);
             }

@@ -120,6 +120,13 @@ try {
     Check ($r.code -eq 0 -and $first -ne $second -and (Tabs)[0].id -eq $tab -and (Tabs)[0].shortcutHint -match 'f11') 'a retry returns after the new UI owns the same terminal and its updated shortcut'
     $r = Launch @('--upgrade-all')
     Check ($r.code -eq 0 -and (Endpoint).pid -ne $second -and (Tabs)[0].id -eq $tab) 'batch launch waits for ownership and releases both redirected pipes'
+    $r = Launch @('--instance','dest')
+    $dest = Get-Content "$state\instances\id-dest\endpoint.json" -Raw | ConvertFrom-Json
+    $headers = @{ Authorization='Bearer '+$dest.token }
+    $otherTab = (Invoke-RestMethod -Uri "$($dest.url)/v1/tabs" -Headers $headers -NoProxy -TimeoutSec 5).tabs[0].id
+    $null = Invoke-RestMethod -Uri "$($dest.url)/v1/tabs/$otherTab/shortcut" -Headers $headers -NoProxy -TimeoutSec 5 -Method Post -ContentType 'application/json' -Body '{"keys":"ctrl+alt+f11"}'
+    $r = Launch @('--instance','main','--move-tab',$tab,'--to','dest')
+    Check ($r.code -eq 2 -and $r.stdout -match 'Shortcut conflicts' -and (Tabs)[0].id -eq $tab) 'rejected move reports the shortcut conflict through DNX'
 }
 finally {
     foreach ($child in Children) {

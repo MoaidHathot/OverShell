@@ -21,6 +21,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         public int? Pid;
         public InstanceLaunch? Route;
         public string? DestinationGeneration;
+        public bool MoveReceipts;
         public Workspace? Workspace;
         public bool Send(Packet packet) => Output.Send(packet);
     }
@@ -38,6 +39,8 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         public Peer? Owner;
         public string? PreviousExecutable;
         public Transfer? Transfer;
+        public PendingMove? Move;
+        public bool Busy => Transfer is not null || Move is not null;
         public long Focus;
         public SessionSnapshot? Layout;
         public EndpointInfo? Control;
@@ -45,6 +48,15 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         public List<LiveTerminal> Terminals { get; } = [];
         public LiveTab[] Tabs => Terminals.Select(t => t.Describe()).ToArray();
         public InstanceInfo Info => new(Name, Owner?.Version, Owner?.Pid, Tabs, Isolated, Temporary, Generation);
+    }
+
+    // A command-line move first asks the source UI to resolve its selection. Keep
+    // that caller until commit/abort. A stale response must not move a later set.
+    private sealed class PendingMove(Peer caller)
+    {
+        public Peer Caller { get; } = caller;
+        public string Ticket { get; } = Guid.NewGuid().ToString("N");
+        public long Deadline { get; } = Environment.TickCount64 + 55000;
     }
 
     // For a replacement, From == To. A migration uses the same read-only staging
@@ -177,6 +189,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             (Workspace Space, string? Tab)? tray = null;
             foreach (var space in _instances.Values.ToArray())
             {
+                if (space.Move is { } move && move.Deadline < now) CancelMove(space, "The requested move timed out");
                 if (space.Transfer is { } transfer && transfer.Deadline < now) Abort(transfer, "The destination did not become ready in time");
                 foreach (var tab in space.Terminals)
                 {
@@ -217,6 +230,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 }
                 peer.Pid = hello.Pid;
                 peer.Version = hello.Version;
+                peer.MoveReceipts = hello.MoveReceipts == true;
                 if (hello.Launch.Action != LaunchAction.List) peer.Executable = ClientExecutable(pipe, hello.Pid);
                 if (hello.Management is { } request && hello.Launch.Action == LaunchAction.List)
                 {
@@ -326,7 +340,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
     {
         var space = _instances.Values.FirstOrDefault(s => s.Generation == request.Generation)
             ?? throw new InvalidOperationException("The selected instance is no longer running");
-        if (space.Transfer is not null) throw new InvalidOperationException("Wait for the current transfer");
+        if (space.Busy) throw new InvalidOperationException("Wait for the current transfer");
         switch (request.Operation)
         {
             case InstanceOperation.Disconnect:
@@ -423,7 +437,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             catch { lease.Dispose(); throw; }
             _instances.Add(name, space);
         }
-        if (space.Transfer is not null) throw new InvalidOperationException("A transfer is in progress");
+        if (space.Busy) throw new InvalidOperationException("A transfer is in progress");
         peer.Workspace = space;
         if (space.Owner is not null)
         {
@@ -446,8 +460,25 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         var space = peer.Workspace!;
         if (peer.Route is { } route)
         {
-            if (packet.Kind == "deliver" && space.Owner?.Send(new("activate", Launch: route, Generation: peer.DestinationGeneration)) == true) peer.Send(new("ok"));
-            else peer.Send(new("error", Error: "Window has gone away"));
+            if (packet.Kind != "deliver" || space.Owner is not { } recipient)
+            {
+                peer.Send(new("error", Error: "Window has gone away"));
+                return false;
+            }
+            if (route.Destination is not null && space.Busy)
+            {
+                peer.Send(new("error", Error: "Wait for the current transfer"));
+                return false;
+            }
+            var move = route.Destination is not null && peer.MoveReceipts && recipient.MoveReceipts ? new PendingMove(peer) : null;
+            if (!recipient.Send(new("activate", Launch: route, Generation: peer.DestinationGeneration, Ticket: move?.Ticket)))
+                peer.Send(new("error", Error: "Window has gone away"));
+            else if (move is not null)
+            {
+                space.Move = move;
+                return true; // keep reading so a cancelled caller releases its reservation
+            }
+            else peer.Send(new("ok"));
             return false;
         }
         var owner = space.Owner == peer;
@@ -551,14 +582,20 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
 
     private void PrepareMove(Workspace source, Packet packet)
     {
+        if (packet.Ticket != source.Move?.Ticket || source.Transfer is not null)
+        {
+            source.Owner?.Send(new("error", Error: "Move request expired or another transfer is in progress"));
+            return;
+        }
         var ids = packet.Ids ?? [];
         var terminals = source.Terminals.Where(t => ids.Contains(t.Id)).ToArray();
         if (packet.Id is null || !_instances.TryGetValue(packet.Id, out var destination) || destination == source ||
             packet.Generation is not null && destination.Generation != packet.Generation ||
-            source.Transfer is not null || destination.Transfer is not null || destination.Owner is not { } target ||
+            source.Move?.Caller is { } caller && (caller.Route?.Destination != packet.Id || caller.DestinationGeneration != packet.Generation) ||
+            destination.Busy || destination.Owner is not { } target ||
             terminals.Length == 0 || terminals.Length != ids.Length)
         {
-            source.Owner?.Send(new("error", Error: "Destination unavailable, busy, or selection changed"));
+            FinishMove(source, "Destination unavailable, busy, or selection changed");
             return;
         }
         var transfer = new Transfer(source, destination, target, terminals);
@@ -604,6 +641,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         }
         target.Focus = ++_clock;
         previous?.Send(new(transfer.Replacement ? "replaced" : "moved", target.Name, Ids: transfer.Terminals.Select(t => t.Id).ToArray()));
+        if (!transfer.Replacement) FinishMove(source, null);
     }
 
     private static void Abort(Transfer transfer, string error)
@@ -611,14 +649,35 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         transfer.From.Transfer = transfer.To.Transfer = null;
         foreach (var tab in transfer.Attached) tab.Unsubscribe(transfer.Candidate.Output);
         transfer.Candidate.Send(new("aborted", Ticket: transfer.Ticket, Error: error));
-        transfer.From.Owner?.Send(new("error", Error: error));
+        FinishMove(transfer.From, error);
+    }
+
+    private static void FinishMove(Workspace source, string? error)
+    {
+        if (error is not null) source.Owner?.Send(new("error", Error: error));
+        if (source.Move is not { } move) return;
+        source.Move = null;
+        move.Caller.Send(new(error is null ? "ok" : "error", Error: error, MoveReceipts: true));
+    }
+
+    private static void CancelMove(Workspace space, string error)
+    {
+        if (space.Move is null) return;
+        if (space.Transfer is { } transfer) Abort(transfer, error);
+        else FinishMove(space, error);
     }
 
     private void Leave(Peer peer)
     {
-        if (peer.Workspace is not { } space || peer.Route is not null) return;
+        if (peer.Workspace is not { } space) return;
+        if (peer.Route is not null)
+        {
+            if (space.Move?.Caller == peer) CancelMove(space, "Move caller disconnected");
+            return;
+        }
         if (space.Transfer is { } transfer && (transfer.Candidate == peer || space.Owner == peer)) Abort(transfer, "A window disconnected");
         if (space.Owner != peer) return;
+        CancelMove(space, "The source window disconnected");
         space.Owner = null;
         space.Control = null;
         Checkpoint(space);
@@ -628,6 +687,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
 
     private void Remove(Workspace space)
     {
+        CancelMove(space, "The source window closed");
         _instances.Remove(space.Name);
         BudgetHistory();
         space.Owner = null;
