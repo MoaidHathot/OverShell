@@ -59,6 +59,7 @@ internal sealed class ShellHost : IShell, IKeyBindings, IHostUi
     public Core.Tabs.ITabAddressing Addresses => _window.Addresses;
     public Core.Tabs.ITabPresentations Presentations => _window.Presentations;
     public IInstanceDirectory Instances => _window;
+    public IInteractionMetrics Performance => _window.Timings.Metrics;
     public Core.Tabs.TabActionResult SetLifetime(string tabId, Core.Tabs.TabLifetime lifetime) => _window.SetTabLifetime(tabId, lifetime);
     public ITab? FocusedTab => _window.FocusedTerminalTab;
     public event Action<ITab?>? FocusedTabChanged;
@@ -130,6 +131,8 @@ internal sealed class ShellHost : IShell, IKeyBindings, IHostUi
             return;
         }
 
+        using var timing = _window.DashboardVisible && tab is not null && _cursor is not null
+            ? _window.Timings.Begin(Interaction.DashboardNavigation) : default;
         if (_cursor is not null)
         {
             _cursor.IsCursor = false;

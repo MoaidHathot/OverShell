@@ -35,7 +35,7 @@ internal static partial class HerdSelfTest
 
     public static void Schedule(MainWindow window, TerminalTab firstTab)
     {
-        if (!Enabled && !QuickAccessMode && !TabNavigationMode)
+        if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode != "interactions")
         {
             return;
         }
@@ -52,6 +52,9 @@ internal static partial class HerdSelfTest
             {
                 switch (Mode)
                 {
+                    case "interactions":
+                        await RunInteractionsAsync(window, firstTab);
+                        break;
                     case "details":
                         await RunDetailsAsync(window, firstTab);
                         break;

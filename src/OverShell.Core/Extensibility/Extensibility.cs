@@ -47,6 +47,7 @@ public interface IShell
 
     ITabPresentations Presentations { get; }
     IInstanceDirectory? Instances => null;
+    IInteractionMetrics? Performance => null;
 
     ITab? FocusedTab { get; }
     event Action<ITab?>? FocusedTabChanged;

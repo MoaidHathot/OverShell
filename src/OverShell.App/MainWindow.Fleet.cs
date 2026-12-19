@@ -54,12 +54,13 @@ public partial class MainWindow : IInstanceDirectory
 
     private void ShowFleet(bool inbox, bool floating = false)
     {
+        var timing = Timings.Begin(Interaction.GlobalDashboard);
         if (_fleet is null)
         {
             _fleet = new FleetWindow(this) { Owner = this };
             _fleet.Closed += (_, _) => _fleet = null;
         }
-        _fleet.Open(inbox, floating);
+        _fleet.Open(inbox, floating, timing);
     }
 
     private async void NextWaiting()

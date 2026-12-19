@@ -15,6 +15,7 @@ public partial class FleetWindow : Window
     private readonly CancellationTokenSource _stop = new();
     private IReadOnlyList<DirectoryHost> _hosts = [];
     private bool _inbox, _floating, _loading;
+    private Diagnostics.InteractionProbe.Scope _opening;
 
     internal FleetWindow(MainWindow main)
     {
@@ -24,8 +25,9 @@ public partial class FleetWindow : Window
         Closed += (_, _) => { _timer.Stop(); _stop.Cancel(); };
     }
 
-    internal void Open(bool inbox, bool floating = false)
+    internal void Open(bool inbox, bool floating = false, Diagnostics.InteractionProbe.Scope? timing = null)
     {
+        _opening = timing ?? _main.Timings.Begin(Interaction.GlobalDashboard);
         _inbox = inbox;
         _floating = floating;
         Heading.Text = inbox ? "Global inbox" : "All terminals";
@@ -45,7 +47,12 @@ public partial class FleetWindow : Window
         try
         {
             _hosts = await _main.InspectAsync(_main.CurrentSettings.Instances.AllPools, _stop.Token);
-            if (!_stop.IsCancellationRequested) RenderRows();
+            if (!_stop.IsCancellationRequested)
+            {
+                RenderRows();
+                _opening.Dispose();
+                _opening = default;
+            }
         }
         catch (OperationCanceledException) { }
         finally

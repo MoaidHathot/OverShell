@@ -88,6 +88,13 @@
     "developmentHost": "development",
     "developmentName": "dev"
   },
+  // Opt-in, bounded and numeric only. Performance: Export interaction timings
+  // writes the current window's rolling metrics to its own state folder.
+  "performance": {
+    "enabled": false, "windowSize": 512, "stallMs": 100,
+    "budgetsMs": { "tabSwitch": 50, "paletteOpen": 100, "paletteFilter": 30,
+      "viewChange": 100, "dashboardNavigation": 50, "globalDashboard": 200 }
+  },
   "sessionHost": {
     // Per terminal and shared retained-text limits. Optional disk overflow is
     // compressed, encrypted and deleted with the terminal (0 disables it).

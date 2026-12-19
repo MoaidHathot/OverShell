@@ -81,3 +81,41 @@ passed. Scope limit: a crash after ownership transfer still requires reattaching
 to the new owner, and a simultaneous host failure can lose changes since the
 last independent checkpoint. The live transfer does not guarantee atomic crash
 recovery of multiple files.
+
+## 3. Interaction baseline
+
+Run `tools\Invoke-InteractionBench.ps1 -Tabs 12 -Rounds 20`. Use
+`-EnforceBudgets` to fail on a p95 miss, a dispatcher stall, idle CPU >=1%, or
+missing frames. The ordinary fixture asserts completeness, independently of
+thresholds. Measurements use a cold exercise, a five-second host CPU sample and
+20 warm rounds. Each operation waits for the first subsequent WPF rendering
+callback. A missing callback expires and counts separately. For asynchronous
+inventory, work includes waiting for rows; it is elapsed time, not CPU time.
+Dispatcher delay is lateness of a 50 ms input-priority timer. Tests use routed
+input in an isolated desktop, not a hardware latency measurement.
+
+Private run `bench-ba2a315eb8db49b091afca303044ff27`, milliseconds:
+
+| Operation | Samples | Work p95 | Frame p95 | Target |
+|---|---:|---:|---:|---:|
+| Switch tab | 20 | 1.49 | 4.37 | 50 |
+| Command palette open | 20 | 249.37 | 249.64 | 100 |
+| Palette filter | 60 | 2.06 | 25.98 | 30 |
+| Change view | 40 | 5.04 | 14.91 | 100 |
+| Dashboard navigation | 20 | 0.03 | 2.12 | 50 |
+| Global dashboard | 20 | 263.01 | 271.21 | 200 |
+
+Idle host: 0.31% of one logical core. No missing frames. Dispatcher delay p95
+214.76 ms, 68 of 144 ticks over 100 ms. Opening both owned windows missed budget;
+filtering had one individual overrun. These are investigation targets, **not** a
+performance pass. Avoiding redundant native opacity assignments did not resolve
+the misses in a follow-up run; that experiment was reverted. Removed a redundant
+initial palette refresh and an unrelated foreground-wait timeout in the fixture.
+
+`performance.enabled` in settings.jsonc (default false) enables the rolling probe.
+`windowSize` defaults to 512 samples per metric (16–4096); `stallMs` and
+`budgetsMs` set thresholds. Use **Performance: Export interaction timings** for
+`interaction-timings.json` in the instance's state folder or read
+`IShell.Performance?.Snapshot()` from an extension. No terminal text, keys,
+paths or session IDs enter the sample store. Disabling stops the timer and
+render hooks. **Performance: Reset interaction timings** clears the window.

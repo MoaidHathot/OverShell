@@ -174,6 +174,9 @@ public partial class MainWindow
         }
 
         c.Register("palette.commands", "Command palette", "Palette", () => OpenPalette(">"));
+        c.Register("performance.export", "Performance: Export interaction timings", "Diagnostics", ExportTimings,
+            () => Timings.Metrics.Enabled, "Rolling numeric measurements in the instance state directory");
+        c.Register("performance.reset", "Performance: Reset interaction timings", "Diagnostics", Timings.Reset, () => Timings.Metrics.Enabled);
         c.Register("palette.tabs", "Switch tab…", "Palette", () => OpenPalette(string.Empty));
         c.Register("palette.floatingTabs", "Show a tab floating…", "Palette", () => OpenPalette(string.Empty, floating: true));
         c.Register("palette.openFloating", "Show selected tab floating", "Palette", () => _palette?.InvokeAlternate() == true,
@@ -223,6 +226,17 @@ public partial class MainWindow
 
     // -------------------------------------------------------------- palette
 
+    private async void ExportTimings()
+    {
+        var path = System.IO.Path.Combine(AppPaths.StateRoot, "interaction-timings.json");
+        try
+        {
+            await System.IO.File.WriteAllTextAsync(path, Jsonc.Serialize(Timings.Metrics.Snapshot()) + "\n");
+            ShowStatusMessage($"Interaction timings: {path}");
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { ShowStatusMessage(ex.Message); }
+    }
+
     private void OpenPalette(string initial, bool floating = false)
     {
         if (_palette is { IsVisible: true })
@@ -231,6 +245,7 @@ public partial class MainWindow
             return;
         }
 
+        using var timing = initial == ">" ? Timings.Begin(Interaction.PaletteOpen) : default;
         var owner = CommandOwner();
         var target = TargetTab;
         var origin = Navigation.Capture();
@@ -258,6 +273,7 @@ public partial class MainWindow
         }
         _palette = PaletteWindow.Show(owner, initial, Items, _settings.Dashboard);
         var palette = _palette;
+        if (initial == ">") palette.Timings = Timings;
         var requested = false;
         string? pendingEnter = null;
         palette.EmptyEnter = () =>

@@ -127,8 +127,8 @@ public partial class PaletteWindow : Window
     {
         var window = new PaletteWindow(owner, source, accept: null);
         if (previewSettings is not null) window.ApplyPreviewSettings(previewSettings);
-        window.Input.Text = initial;
-        window.Refresh();
+        if (initial.Length == 0) window.Refresh();
+        else window.Input.Text = initial; // TextChanged populates the list synchronously.
         window.Place();
         window.Show();
         return window;
@@ -280,7 +280,12 @@ public partial class PaletteWindow : Window
         }
     }
 
-    private void Input_TextChanged(object sender, TextChangedEventArgs e) => Refresh();
+    internal Diagnostics.InteractionProbe? Timings { get; set; }
+    private void Input_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        using var timing = Timings?.Begin(Core.Extensibility.Interaction.PaletteFilter);
+        Refresh();
+    }
 
     private void List_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdatePreview();
 

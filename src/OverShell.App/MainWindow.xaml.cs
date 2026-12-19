@@ -25,6 +25,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 {
     private ProfileCatalog _catalog;
     private readonly DispatcherTimer _statusTimer;
+    internal Diagnostics.InteractionProbe Timings { get; } = new();
     private readonly ShortcutRouter _shortcuts;
     private readonly TerminalTextProbe _textProbe = new();
     private TerminalTab? _activeTab;
@@ -79,6 +80,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // Settings, rules, persisted labels and the integration endpoint come first: the
         // first tab's child process needs the endpoint's variables in its environment.
         InitializeHerd();
+        Timings.Configure(_settings.Performance);
         _catalog = ProfileCatalog.Load(_settings.Profiles, Core.AppPaths.ConfigRoot);
         _trace.Write($"profiles: {_catalog.Location.Source} via {_catalog.Location.Origin} · {_catalog.SettingsPath ?? "generated profiles"} · default {_catalog.DefaultProfile?.Name}");
         foreach (var problem in _catalog.Diagnostics) _trace.Write($"profiles: {problem}");
@@ -177,6 +179,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 if (value is not null && IsActive) value.Surface.Focus();
                 return;
             }
+
+            using var timing = IsLoaded && value is not null ? Timings.Begin(Core.Extensibility.Interaction.TabSwitch) : default;
 
             // A detached tab is looked at in its own window; the main host keeps what it has.
             if (value is { Detached: true } detached)
@@ -1253,6 +1257,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     protected override void OnClosed(EventArgs e)    {
         CloseTerminalPreview();
         _statusTimer.Stop();
+        Timings.Dispose();
         _reloadTimer?.Stop();
         _configWatcher?.Dispose();
         StopProfiles();

@@ -301,6 +301,7 @@ public partial class MainWindow
         var definition = _settings.ViewFor(id);
         var layout = _layouts.Resolve(_layoutOverrides.GetValueOrDefault(id) ?? definition.Layout);
         var changed = !string.Equals(id, _viewId, StringComparison.OrdinalIgnoreCase);
+        using var timing = changed && IsLoaded ? Timings.Begin(Core.Extensibility.Interaction.ViewChange) : default;
 
         if (changed)
         {
@@ -610,6 +611,7 @@ public partial class MainWindow
                 return;
             }
             _settings = next;
+            Timings.Configure(_settings.Performance);
             ApplyEndpointControl();
             foreach (var floating in FloatingPanels)
             {

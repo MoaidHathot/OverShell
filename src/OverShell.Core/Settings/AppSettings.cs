@@ -342,6 +342,7 @@ public sealed class AppSettings
 
     public SessionSettings Session { get; init; } = new();
     public SessionHostSettings SessionHost { get; init; } = new();
+    public PerformanceSettings Performance { get; init; } = new();
     public InstanceSettings Instances { get; init; } = new();
     public UpdateSettings Updates { get; init; } = new();
 
