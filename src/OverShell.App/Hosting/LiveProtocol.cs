@@ -88,12 +88,13 @@ internal sealed class Outbox(Stream pipe)
     private long _pending;
     public long PendingBytes => Interlocked.Read(ref _pending);
     private int _closed;
+    public bool IsOpen => Volatile.Read(ref _closed) == 0;
 
     public bool Send(Packet packet)
     {
-        if (Volatile.Read(ref _closed) != 0) return false;
         lock (_gate)
         {
+            if (!IsOpen) return false;
             // Never wait to fill a batch. Only join bytes still queued behind the
             // writer, never across a different terminal, status change or input.
             if (packet is { Kind: "output", Text: { } text } && _tail is { First.Kind: "output" } last && last.First.Id == packet.Id &&
@@ -116,8 +117,11 @@ internal sealed class Outbox(Stream pipe)
 
     public void Complete()
     {
-        Interlocked.Exchange(ref _closed, 1);
-        _queue.Writer.TryComplete();
+        lock (_gate)
+        {
+            Interlocked.Exchange(ref _closed, 1);
+            _queue.Writer.TryComplete();
+        }
     }
 
     public async Task Pump()

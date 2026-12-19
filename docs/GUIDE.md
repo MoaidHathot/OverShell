@@ -997,6 +997,13 @@ A tab is its runtime id, an exact alias (`alias:build` is explicit), or a unique
 | `POST /v1/tabs/{tab}/lifetime` `{ "scratch": false, "restore": true, "history": true, "onExit": "keep" }` | changes retention/exit policy; omitted fields retain their values |
 | `POST /v1/navigation/return` `{}` | returns from the current float or attention chain |
 
+If the UI loses the session host, its last screen is read-only. A persistent banner
+shows the live attach command. Clients that cached the old endpoint see
+`state: "Disconnected"`, `isConnected: false` and `isRunning: false` until the
+old window closes. Input, replies and other control operations return HTTP 503;
+MCP reports a tool error. This is a transport failure, not an exit code. Reconnect
+before sending anything else; commands are not automatically replayed.
+
 Creation also accepts `alias`, `presentation: "floating"`, `scratch`, `restore`,
 `history`, `onExit`, and `process: { "executable", "arguments": [...] }`. `activate`
 defaults to false in the control API. A non-activating float cannot replace a currently

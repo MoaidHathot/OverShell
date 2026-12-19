@@ -134,6 +134,7 @@ public partial class MainWindow
 
     internal TerminalTab? OpenTabFor(TabRequest request, out string? error, Core.Tabs.NavigationPoint? returnTo = null)
     {
+        if (!HostConnected) { error = "Session host disconnected"; return null; }
         if (request.Floating && !request.Activate && FocusedFloat is not null)
         {
             error = "A floating terminal has focus; activate the replacement or hide the current float first";

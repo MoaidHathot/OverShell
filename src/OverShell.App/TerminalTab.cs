@@ -234,6 +234,16 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
     /// must check <see cref="HasStarted"/> before treating this as "the shell died".
     /// </summary>
     public bool IsRunning => Session.IsRunning;
+    public bool IsConnected => Session is not Hosting.RemoteSession { IsConnected: false };
+
+    internal void HostDisconnected()
+    {
+        SuppressInput();
+        OpenRequest = null;
+        Raise(nameof(IsConnected));
+        Raise(nameof(IsRunning));
+        RaiseAgentProperties();
+    }
 
     public int? ExitCode => Session.ExitCode;
     public bool IsOneShot { get; }

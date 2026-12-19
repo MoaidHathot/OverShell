@@ -240,7 +240,7 @@ public sealed partial class TerminalTab
         }
     }
 
-    public string StateText => State switch
+    public string StateText => !IsConnected ? "disconnected" : State switch
     {
         AgentState.Idle => "idle",
         AgentState.Working => "working",
@@ -474,12 +474,13 @@ public sealed partial class TerminalTab
     private static readonly TimeSpan ListeningWindow = TimeSpan.FromSeconds(40);
 
     /// <summary>Whether the harness's integration is polling for commands right now - the exact channel.</summary>
-    public bool IntegrationListening => Session is Hosting.RemoteSession { Listening: true } || _agents.Commands?.IsListening(Id, ListeningWindow) == true;
+    public bool IntegrationListening => IsConnected && (Session is Hosting.RemoteSession { Listening: true } || _agents.Commands?.IsListening(Id, ListeningWindow) == true);
 
-    private void SendReply(string kind, string? request, string response)
+    private bool SendReply(string kind, string? request, string response)
     {
-        if (Session is Hosting.RemoteSession { Listening: true } remote) remote.Reply(kind, request, response);
-        else _agents.Commands?.Enqueue(Id, kind, request, response);
+        if (!IsRunning) return false;
+        if (Session is Hosting.RemoteSession { Listening: true } remote) return remote.Reply(kind, request, response);
+        return _agents.Commands?.Enqueue(Id, kind, request, response) is not null;
     }
 
     public ReplyChannel ReplyChannel
@@ -518,11 +519,11 @@ public sealed partial class TerminalTab
             if (kind == "question")
             {
                 // A question has no yes/no; the harness decides what an empty or "no" answer means.
-                SendReply("question", OpenRequest?.Id, approve ? "yes" : "no");
+                if (!SendReply("question", OpenRequest?.Id, approve ? "yes" : "no")) return false;
             }
             else
             {
-                SendReply("permission", OpenRequest?.Id, approve ? "approve" : "deny");
+                if (!SendReply("permission", OpenRequest?.Id, approve ? "approve" : "deny")) return false;
             }
 
             _agents.Trace.Write($"[{Id}] reply via integration: {(approve ? "approve" : "deny")} {OpenRequest?.Kind ?? "permission"} {OpenRequest?.Id}");
@@ -543,10 +544,11 @@ public sealed partial class TerminalTab
     /// <summary>Free text as the reply (12.17): a question's answer or a prompt through the integration when it listens, else typed with Enter.</summary>
     public void Reply(string text)
     {
+        if (!IsRunning) return;
         if (IntegrationListening)
         {
             var kind = OpenRequest?.Kind == "question" ? "question" : "prompt";
-            SendReply(kind, kind == "question" ? OpenRequest?.Id : null, text);
+            if (!SendReply(kind, kind == "question" ? OpenRequest?.Id : null, text)) return;
             _agents.Trace.Write($"[{Id}] reply via integration ({kind}): {text.ReplaceLineEndings(" ")}");
             return;
         }

@@ -313,6 +313,10 @@ public sealed class IntegrationEndpoint : IDisposable
     /// </summary>
     private async Task<int> RouteControlAsync(ShellControl control, HttpListenerRequest request, HttpListenerResponse response, string[] segments, string? tabKey, string? leaf)
     {
+        // A client may have cached this endpoint before its discovery file was
+        // removed. Only cached tab descriptions are meaningful after pipe loss.
+        if (!control.IsConnected && (request.HttpMethod != "GET" || leaf is not null))
+            return await WriteResultAsync(response, ControlResult.Disconnected).ConfigureAwait(false);
         if (segments.SequenceEqual(new[] { "v1", "navigation", "return" }))
             return request.HttpMethod == "POST"
                 ? await WriteResultAsync(response, await control.ReturnAsync().ConfigureAwait(false)).ConfigureAwait(false)
@@ -417,6 +421,7 @@ public sealed class IntegrationEndpoint : IDisposable
         ControlStatus.Ok => WriteAsync(response, 200, new JsonObject { ["ok"] = true }),
         ControlStatus.NotFound => WriteAsync(response, 404, new JsonObject { ["error"] = result.Message ?? "not found" }),
         ControlStatus.BadRequest => WriteAsync(response, 400, new JsonObject { ["error"] = result.Message ?? "bad request" }),
+        ControlStatus.Disconnected => WriteAsync(response, 503, new JsonObject { ["error"] = result.Message }),
         _ => WriteAsync(response, 409, new JsonObject { ["error"] = result.Message ?? "refused" }),
     };
 

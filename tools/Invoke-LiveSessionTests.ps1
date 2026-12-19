@@ -239,6 +239,22 @@ Invoke-RestMethod -Method Post -Uri "$env:OVERSHELL_ENDPOINT/v1/report" -Headers
     Wait-Check { (Endpoint $lab).pid -eq $recovery.Id -and (Api '' $null $lab).tabs[0].isRunning } 'an explicit cold launch recovers after host loss'
     $restored = (Api '' $null $lab).tabs[0]
     Check ($restored.id -ne $liveId -and $restored.sessionId -eq 'checkpoint-id' -and !$restored.request) 'cold recovery preserves metadata without resurrecting an actionable request'
+    # Simulate an already connected control client. Removing endpoint.json alone
+    # cannot tell this client that the terminal transport has gone away.
+    $binding = Endpoint $lab
+    $activeHost = @(WorkerProcesses)[0]
+    $activeProcess = [Diagnostics.Process]::GetProcessById($activeHost.ProcessId)
+    $activeProcess.Kill()
+    [void]$activeProcess.WaitForExit(10000)
+    Wait-Check { !(Test-Path "$lab\endpoint.json") } 'disconnected UI stops advertising its control endpoint'
+    $control = @{ Headers=@{ Authorization='Bearer '+$binding.token }; NoProxy=$true; TimeoutSec=5; SkipHttpErrorCheck=$true }
+    $url = $binding.url + '/v1/tabs/' + $restored.id
+    $cached = Invoke-RestMethod @control -Uri $url
+    Check ($cached.state -eq 'Disconnected' -and $cached.isConnected -eq $false -and !$cached.isRunning -and !$cached.request) 'disconnection is explicit and distinct from a shell exit'
+    foreach ($operation in @('input','reply')) {
+        $result = Invoke-RestMethod @control -Uri "$url/$operation" -Method Post -ContentType 'application/json' -Body '{"text":"fixture-only"}' -StatusCodeVariable code
+        Check ($code -eq 503 -and $result.error -match 'disconnected') "a disconnected UI rejects $operation from an existing control client"
+    }
     Stop-Ui $recovery
 }
 finally {

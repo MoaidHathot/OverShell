@@ -21,6 +21,7 @@ internal sealed class LiveClient : IDisposable
     private int _closing;
     private long _lastRead = Environment.TickCount64;
     public long QuietMilliseconds => Environment.TickCount64 - Interlocked.Read(ref _lastRead);
+    public bool IsConnected => Volatile.Read(ref _closing) == 0 && _outbox.IsOpen;
 
     private LiveClient(NamedPipeClientStream pipe, Packet welcome)
     {
@@ -109,7 +110,7 @@ internal sealed class LiveClient : IDisposable
         finally { _ended.TrySetResult(); }
     }
 
-    public bool Send(Packet packet) => _closing == 0 && _outbox.Send(packet);
+    public bool Send(Packet packet) => IsConnected && _outbox.Send(packet);
     public RemoteSession Session(string id, SessionDescriptor descriptor, bool attach)
     {
         var proxy = new RemoteSession(this, id, descriptor, attach);
@@ -165,14 +166,15 @@ internal sealed class RemoteSession(LiveClient client, string id, SessionDescrip
     public Func<LiveTab>? Describe { get; set; }
     public SessionDescriptor Descriptor => descriptor;
     public bool HasStarted => _started;
-    public bool IsRunning => _started && !_exited;
+    public bool IsConnected => client.IsConnected;
+    public bool IsRunning => IsConnected && _started && !_exited;
     public bool Replaying => attach && !_started && !_exited;
     public bool Requested => _requested;
     public int? ExitCode { get; private set; }
     public int? ProcessId { get; private set; }
     public string EnvironmentSource { get; private set; } = "session host";
     private volatile bool _listening;
-    public bool Listening => _listening;
+    public bool Listening => IsConnected && _listening;
     public event EventHandler? Started;
     public event EventHandler? Exited;
     public event EventHandler<string>? OutputReceived;
@@ -210,7 +212,7 @@ internal sealed class RemoteSession(LiveClient client, string id, SessionDescrip
         {
             var length = Math.Min(text.Length, 65536);
             if (length < text.Length && char.IsHighSurrogate(text[length - 1])) length--;
-            client.Send(new("input", id, text[..length].ToString()));
+            if (!client.Send(new("input", id, text[..length].ToString()))) return;
             text = text[length..];
         }
     }
@@ -220,7 +222,7 @@ internal sealed class RemoteSession(LiveClient client, string id, SessionDescrip
         if (!_closed && IsRunning) client.Send(new("resize", id, X: columns, Y: rows));
     }
 
-    public void Reply(string kind, string? request, string text) => client.Send(new("reply", id,
+    public bool Reply(string kind, string? request, string text) => !_closed && IsRunning && client.Send(new("reply", id,
         Command: new TabCommand(0, kind, request, text, DateTimeOffset.Now)));
 
     public void CloseInput() => _closed = true;

@@ -1472,6 +1472,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // thread, so a plain !IsRunning check would fire on every healthy new tab.
         foreach (var tab in Tabs.ToArray())
         {
+            if (!tab.IsConnected) continue;
             if (tab.HasStarted && !tab.IsRunning)
             {
                 tab.NotifyExited();

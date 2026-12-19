@@ -14,6 +14,7 @@ namespace OverShell.App;
 public partial class MainWindow
 {
     private readonly LiveClient _live;
+    internal bool HostConnected => !_superseded && _live.IsConnected;
     private string? _handoff;
     private readonly List<TerminalTab> _staged = [];
     private bool _preserveHost, _superseded, _commitSent;
@@ -278,6 +279,14 @@ public partial class MainWindow
                 _trace.Write($"session host disconnected: {packet.Error}");
                 _superseded = true;
                 _preserveHost = true;
+                _statusTimer.Stop();
+                foreach (var t in Tabs) t.HostDisconnected();
+                _palette?.Close();
+                CancelKeyMode();
+                Title = $"Disconnected — {_live.Name} — OverShell";
+                ShowDisconnectedBanner(BarsHost);
+                foreach (var tear in _tearOffs) ShowDisconnectedBanner(tear.Bars);
+                Body.IsEnabled = CaptionTabsHost.IsEnabled = BottomBar.IsEnabled = ViewSwitch.IsEnabled = Prompt.IsEnabled = false;
                 ForgetEndpointFile();
                 ShowStatusMessage($"Connection lost to {_live.Name}. Input paused.");
                 if (_settings.SessionHost.Reconnect && _live.Welcome.Generation is { } generation) RecoverConnection(generation);
@@ -285,6 +294,19 @@ public partial class MainWindow
                 break;
             case "error": ShowStatusMessage(packet.Error ?? "Session host error"); break;
         }
+    }
+
+    private void ShowDisconnectedBanner(System.Windows.Controls.Panel bars)
+    {
+        var pool = _live.Launch.Pool is { } name ? $" --host {name}" : "";
+        var warning = new System.Windows.Controls.TextBlock
+        {
+            Text = $"Disconnected · Input disabled. Reconnect: OverShell{pool} --attach {_live.Name}",
+            Padding = new Thickness(14, 8, 14, 8), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
+        };
+        warning.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "State.Error");
+        warning.SetResourceReference(System.Windows.Controls.TextBlock.BackgroundProperty, "Surface.Chrome");
+        bars.Children.Insert(0, warning);
     }
 
     private void ShowRecovery() => ShowStatusMessage($"No live connection. Use --attach {_live.Name} to retry, or --instance {_live.Name} for disk recovery.");

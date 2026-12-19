@@ -41,6 +41,7 @@ internal sealed class ShellHost : IShell, IKeyBindings, IHostUi
     // ----------------------------------------------------------------- IShell
 
     public IReadOnlyList<ITab> Tabs => _window.Tabs;
+    public bool IsConnected => _window.HostConnected;
 
     public IReadOnlyList<ITab> DisplayOrder => _window.DisplayOrder;
     public event Action? TabOrderChanged;

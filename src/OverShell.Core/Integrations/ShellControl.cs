@@ -10,12 +10,14 @@ public enum ControlStatus
     NotFound,
     Refused,
     BadRequest,
+    Disconnected,
 }
 
 /// <summary>What a control call came to: Ok, or why not - the HTTP layer picks the status code.</summary>
 public sealed record ControlResult(ControlStatus Status, string? Message = null)
 {
     public static readonly ControlResult Ok = new(ControlStatus.Ok);
+    public static readonly ControlResult Disconnected = new(ControlStatus.Disconnected, "Session host disconnected. Reconnect before sending commands.");
 
     public static ControlResult NotFound(string key) => new(ControlStatus.NotFound, $"no tab '{key}'");
 
@@ -43,6 +45,7 @@ public sealed class ShellControl
     private static readonly TimeSpan ScreenSettle = TimeSpan.FromMilliseconds(350);
 
     private readonly IShell _shell;
+    public bool IsConnected => _shell.IsConnected;
 
     public ShellControl(IShell shell)
     {
@@ -80,7 +83,8 @@ public sealed class ShellControl
         ["title"] = t.Title,
         ["harness"] = t.Harness,
         ["isAgent"] = t.IsAgent,
-        ["state"] = t.State.ToString(),
+        ["isConnected"] = t.IsConnected,
+        ["state"] = t.IsConnected ? t.State.ToString() : "Disconnected",
         ["unread"] = t.Unread,
         ["needsAttention"] = t.NeedsAttention,
         ["attentionSince"] = t.AttentionSince?.ToString("o"),
@@ -106,7 +110,7 @@ public sealed class ShellControl
         ["sessionId"] = t.SessionId,
         ["sessionTitle"] = t.SessionTitle,
         ["replyChannel"] = t.ReplyChannel.ToString(),
-        ["request"] = t.OpenRequest is { } r
+        ["request"] = t.IsConnected && t.OpenRequest is { } r
             ? new JsonObject { ["id"] = r.Id, ["kind"] = r.Kind, ["title"] = r.Title, ["at"] = r.At.ToString("o") }
             : null,
     };
@@ -170,6 +174,7 @@ public sealed class ShellControl
             return ControlResult.NotFound(key);
         }
 
+        if (!tab.IsConnected) return ControlResult.Disconnected;
         if (!tab.IsRunning)
         {
             return ControlResult.Refused("the tab's process has exited");
@@ -185,6 +190,7 @@ public sealed class ShellControl
             tab.SendText("\r");
         }
 
+        if (!tab.IsConnected) return ControlResult.Disconnected;
         _shell.Trace($"[{tab.Id}] control: sent {text.Length} char(s){(enter ? " + Enter" : string.Empty)}");
         return ControlResult.Ok;
     });
@@ -201,6 +207,7 @@ public sealed class ShellControl
             return ControlResult.NotFound(key);
         }
 
+        if (!tab.IsConnected) return ControlResult.Disconnected;
         if (!tab.IsAgent || !tab.IsRunning)
         {
             return ControlResult.Refused("the tab is not running an agent");
@@ -217,6 +224,7 @@ public sealed class ShellControl
 
             if (!tab.Answer(approve))
             {
+                if (!tab.IsConnected) return ControlResult.Disconnected;
                 return ControlResult.Refused($"{tab.Label} has no yes/no channel (reply channel {tab.ReplyChannel}); send text instead");
             }
 
@@ -230,6 +238,7 @@ public sealed class ShellControl
         }
 
         tab.Reply(text);
+        if (!tab.IsConnected) return ControlResult.Disconnected;
         _shell.Trace($"[{tab.Id}] control: replied via {tab.ReplyChannel}");
         return ControlResult.Ok;
     });
@@ -242,6 +251,7 @@ public sealed class ShellControl
     /// </summary>
     public Task<(JsonObject? Tab, ControlResult Result)> OpenAsync(JsonObject body) => OnUiAsync(() =>
     {
+        if (!IsConnected) return (null, ControlResult.Disconnected);
         var request = Tabs.TabRequestParser.Parse(body, out var parseError);
         if (request is null) return ((JsonObject?)null, ControlResult.BadRequest(parseError!));
         var command = Str(body, "command");
@@ -293,11 +303,13 @@ public sealed class ShellControl
         var deadline = started + timeout;
         while (true)
         {
-            var (found, id, state) = await OnUiAsync(() =>
+            var (found, id, state, connected) = await OnUiAsync(() =>
             {
                 var tab = resolvedId is null ? null : _shell.Find(resolvedId);
-                return tab is null ? (false, (string?)null, AgentState.Unknown) : (true, tab.Id, tab.State);
+                return tab is null ? (false, (string?)null, AgentState.Unknown, IsConnected) : (true, tab.Id, tab.State, tab.IsConnected);
             }).ConfigureAwait(false);
+
+            if (!connected) return new JsonObject { ["id"] = resolvedId ?? key, ["state"] = "Disconnected", ["isConnected"] = false, ["closed"] = false, ["timedOut"] = false };
 
             if (!found)
             {

@@ -26,6 +26,9 @@ public interface IExtension : IDisposable
 /// <summary>What an extension sees of the running shell. Everything here is UI-thread unless noted.</summary>
 public interface IShell
 {
+    /// <summary>False after loss of the live session host. Cached tab metadata can still be displayed.</summary>
+    bool IsConnected => true;
+
     IReadOnlyList<ITab> Tabs { get; }
 
     /// <summary>Grouped tab-strip order, including detached and floating tabs. UI-thread snapshot.</summary>
@@ -183,6 +186,8 @@ public interface ITab : INotifyPropertyChanged
 
     bool Floating => false;
 
+    /// <summary>Loss of transport is not a process exit.</summary>
+    bool IsConnected => true;
     bool IsRunning { get; }
 
     /// <summary>Effective terminal font size in points; null for an unsupported surface.</summary>

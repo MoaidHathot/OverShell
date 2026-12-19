@@ -302,6 +302,9 @@ public sealed class SessionHostTests : IAsyncLifetime
         shell.Session.WriteInput("echo caused-callback\r");
         var lost = await _events[old].Reader.ReadAsync().AsTask().WaitAsync(Deadline);
         Assert.Equal("lost", lost.Kind);
+        Assert.False(shell.Session.IsRunning);
+        Assert.Null(shell.Session.ExitCode); // disconnection is not evidence of process exit
+        Assert.False(old.Send(new("input", "test", "echo must-not-be-delivered\r")));
         using var check = await LiveClient.Open(_roots, new(LaunchAction.List), false, inventory: true);
         Assert.Null(Assert.Single(check.Welcome.Directory!.Instances).UiPid);
         var restored = await Open("work");
