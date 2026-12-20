@@ -91,6 +91,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
     private long _reloadAfter = long.MaxValue;
     private bool _reloading;
     private BackgroundAlerts? _alerts;
+    private bool _explainHide;
     private bool DesktopNotifications { get; init; }
     private readonly string _settingsFile = AppPaths.SettingsFile;
 
@@ -212,6 +213,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             {
                 var target = tray?.Space ?? last;
                 (_alerts ??= new(roots)).Tray(target.Name, target.Generation, tray?.Tab, _instances.Count, _instances.Values.Count(s => s.Owner is null));
+                if (_explainHide) { _alerts.ExplainHide(); _explainHide = false; }
             }
             else if (_alerts is not null) { _alerts.Dispose(); _alerts = null; }
             if (_instances.Count == 0 && _connections == 0 && _retiringPaths.Count == 0 && now - _lastUse > (_used ? 2500 : 15000)) _stop.Cancel();
@@ -580,6 +582,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 return false;
             case "detach":
                 // A caller may immediately reattach after reading the acknowledgement.
+                if (DesktopNotifications && _notifications.TrayIcon && space.Terminals.Count > 0) _explainHide = true;
                 Leave(peer);
                 peer.Workspace = null;
                 peer.Send(new("ok"));

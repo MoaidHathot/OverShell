@@ -20,6 +20,8 @@ internal sealed class BackgroundAlerts(InstanceRoots roots) : IDisposable
     private volatile bool _registered;
     public bool Registered => _registered;
     private bool _handling;
+    private int _hideTip;
+    public void ExplainHide() => Interlocked.Exchange(ref _hideTip, 1);
     private bool _started;
     private const int Callback = 0x8001;
 
@@ -131,7 +133,19 @@ internal sealed class BackgroundAlerts(InstanceRoots roots) : IDisposable
             Publish(true);
             // Refresh counts when they change and retry when Explorer isn't ready at startup.
             var updates = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-            updates.Tick += (_, _) => Publish(false);
+            updates.Tick += (_, _) =>
+            {
+                Publish(false);
+                if (!_registered || Interlocked.Exchange(ref _hideTip, 0) == 0 || _target is not { Background: > 0 }) return;
+                var marker = Path.Combine(roots.Root, ".hide-tip");
+                if (File.Exists(marker)) return;
+                var tip = new IconData { Size = data.Size, Window = data.Window, Id = data.Id, Flags = 0x10,
+                    Title = "OverShell is still running", InfoFlags = 0x11,
+                    Info = "Your terminals are running in the background. Right-click this icon or use the workspace switcher to reconnect." };
+                if (!Shell_NotifyIcon(1, ref tip)) return;
+                try { File.WriteAllText(marker, "1\n"); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Diagnostics.TraceLog.Agents.Write(ex.Message); }
+            };
             updates.Start();
             try { Dispatcher.Run(); }
             finally { updates.Stop(); _registered = false; Shell_NotifyIcon(2, ref data); }

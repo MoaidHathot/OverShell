@@ -77,7 +77,24 @@ public static class SettingsFiles
         return Task.Run(() => SetAt(file, segments, json, writtenBy, out var error) ? null : error ?? "Could not save settings");
     }
 
-    internal static bool SetAt(string file, IReadOnlyList<string> path, string json, string writtenBy, out string? error, int waitMs = 2000)
+    /// <summary>Update just the editable badge fields in a single transaction.
+    /// A different window can be changing the close policy on this profile.</summary>
+    public static Task<string?> SetProfileAppearanceAsync(string key, InstanceBadge badge)
+    {
+        var file = AppPaths.SettingsFile;
+        (string[] Path, string Json)[] edits = [
+            (["instances", "profiles", key, "pinned"], Jsonc.Serialize(badge.Pinned)),
+            (["instances", "profiles", key, "color"], Jsonc.Serialize(badge.Color)),
+            (["instances", "profiles", key, "icon"], Jsonc.Serialize(badge.Icon)),
+            (["instances", "profiles", key, "environment"], Jsonc.Serialize(badge.Environment)),
+            (["instances", "profiles", key, "displayName"], Jsonc.Serialize(badge.DisplayName))];
+        return Task.Run(() => Edit(file, edits, "OverShell", out var error, 2000) ? null : error ?? "Could not save appearance");
+    }
+
+    internal static bool SetAt(string file, IReadOnlyList<string> path, string json, string writtenBy, out string? error, int waitMs = 2000) =>
+        Edit(file, [(path.ToArray(), json)], writtenBy, out error, waitMs);
+
+    private static bool Edit(string file, (string[] Path, string Json)[] edits, string writtenBy, out string? error, int waitMs)
     {
         error = null;
         // All instances editing a shared root must lock the entire read/modify/write,
@@ -98,13 +115,14 @@ public static class SettingsFiles
             var bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
             var encoding = new System.Text.UTF8Encoding(bom);
             var text = encoding.GetString(bytes, bom ? 3 : 0, bytes.Length - (bom ? 3 : 0));
-            var edited = JsoncEdit.Set(text, path, json, out error);
-            if (edited is null)
+            foreach (var edit in edits)
             {
-                return false;
+                var next = JsoncEdit.Set(text, edit.Path, edit.Json, out error);
+                if (next is null) return false;
+                text = next;
             }
 
-            File.WriteAllText(temp, edited, encoding);
+            File.WriteAllText(temp, text, encoding);
             File.Move(temp, file, overwrite: true);
             return true;
         }

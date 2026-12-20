@@ -58,13 +58,18 @@ public class InstanceLaunchTests
     public void Closing_a_window_does_not_depend_on_detecting_a_long_running_job()
     {
         var defaults = AppSettings.LoadDefaults().Session;
-        Assert.Equal(WindowCloseAction.Disconnect, defaults.CloseAction(false, false));
-        Assert.Equal(WindowCloseAction.Disconnect, defaults.CloseAction(false, true));
+        Assert.Equal(WindowCloseAction.Ask, defaults.CloseAction(false, false));
+        Assert.Equal(WindowCloseAction.Ask, defaults.CloseAction(false, true));
         Assert.Equal(WindowCloseAction.Terminate, defaults.CloseAction(true, false));
         Assert.Equal(WindowCloseAction.Ask, defaults.CloseAction(false, false, explicitEnd: true));
         Assert.Equal(WindowCloseAction.Ask, new SessionSettings { OnWindowClose = "terminate" }.CloseAction(false, true));
         Assert.Equal(WindowCloseAction.Ask, new SessionSettings { OnWindowClose = "ask" }.CloseAction(false, false));
-        Assert.Equal(WindowCloseAction.Disconnect, new SessionSettings { OnWindowClose = "typo" }.CloseAction(false, false));
+        Assert.Equal(WindowCloseAction.Ask, new SessionSettings { OnWindowClose = "typo" }.CloseAction(false, false));
+        Assert.Equal(WindowCloseAction.Disconnect, defaults.CloseAction(false, true, "disconnect"));
+        Assert.Equal(WindowCloseAction.Terminate, defaults.CloseAction(false, false, "terminate"));
+        Assert.Equal(WindowCloseAction.Ask, defaults.CloseAction(false, true, "terminate"));
+        Assert.Equal(WindowCloseAction.Ask, new SessionSettings { OnWindowClose = "disconnect" }.CloseAction(false, false, "ask"));
+        Assert.Equal(WindowCloseAction.Terminate, defaults.CloseAction(true, false, "disconnect"));
     }
 
     [Fact]

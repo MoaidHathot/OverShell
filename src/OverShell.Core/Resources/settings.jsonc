@@ -111,9 +111,10 @@
     "reconnectSeconds": 30
   },
   "session": {
-    // Closing a persistent window leaves live terminals running. Temporary windows
-    // normally terminate. "ask" always offers a choice; "terminate" ends processes.
-    "onWindowClose": "disconnect",
+    // Persistent windows ask by default. "disconnect" hides the window and keeps
+    // its terminals running; "terminate" ends them. Temporary windows normally end.
+    // Override per workspace in instances.profiles["default/work"].onWindowClose.
+    "onWindowClose": "ask",
     "confirmTerminate": true, // confirm the explicit End instance command
     "restore": true,
     "resumeAgents": true,

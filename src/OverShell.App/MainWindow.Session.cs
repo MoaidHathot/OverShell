@@ -754,6 +754,7 @@ public partial class MainWindow
     // ---------------------------------------------------------------- closing
 
     private bool _closeConfirmed;
+    private bool _askingToClose;
     private bool _sessionEnding;
 
     /// <summary>Self-tests close the window programmatically with agents mid-report; they opt out of the question except where they test it.</summary>
@@ -769,11 +770,12 @@ public partial class MainWindow
         Close();
     }
 
-    /// <summary>
-    /// Asks before closing while agents are mid-work (DESIGN.md §12.14). Returns true when
-    /// the close should go on now; false when the question is on screen (the close is
-    /// cancelled and re-issued by the answer) or the user chose to stay.
-    /// </summary>
+    private string WorkspaceKey => $"{_live.Launch.Pool ?? "default"}/{_live.Name}";
+    private string? WorkspaceClosePolicy => _settings.Instances.Badge(_live.Launch.Pool, _live.Name).OnWindowClose;
+    private static bool BusyAgent(TerminalTab t) => t.IsAgent && t.State is Core.Agents.AgentState.Working or Core.Agents.AgentState.Blocked;
+
+    // Cancel the first WM_CLOSE, then ask on a fresh dispatcher turn. No
+    // nested closing event can bypass a pending confirmation or settings save.
     internal bool ConfirmClose()
     {
         if (_closeConfirmed || WindowsEnding || AutoConfirmClose || Tabs.Count == 0)
@@ -781,52 +783,89 @@ public partial class MainWindow
             return true;
         }
 
-        var busy = Tabs.Where(t => t.IsAgent && t.State is Core.Agents.AgentState.Working or Core.Agents.AgentState.Blocked).ToList();
-        var action = _settings.Session.CloseAction(_live.Launch.Temporary, busy.Count > 0);
+        if (_askingToClose) return false;
+        var action = _settings.Session.CloseAction(_live.Launch.Temporary, Tabs.Any(BusyAgent), WorkspaceClosePolicy);
         if (action != WindowCloseAction.Ask)
         {
             _preserveHost = action == WindowCloseAction.Disconnect;
             return true;
         }
 
-        var working = busy.Count(t => t.State == Core.Agents.AgentState.Working);
-        var waiting = busy.Count - working;
-        var what = string.Join(" and ", new[]
-        {
-            working > 0 ? $"{working} agent{(working == 1 ? string.Empty : "s")} working" : null,
-            waiting > 0 ? $"{waiting} waiting for you" : null,
-        }.Where(s => s is not null));
-        if (busy.Count == 0) what = $"{Tabs.Count} terminal(s)";
-
-        _palette?.Close();
-        _palette = PaletteWindow.Ask(this, "\uE7BA", "Close OverShell?",
-        [
-            new PaletteItem
-            {
-                Title = $"Disconnect and keep running - {what}",
-                Detail = $"Leave the processes running. Reconnect with --instance {_live.Name}",
-                Glyph = "\uE8A7",
-                Invoke = Disconnect,
-            },
-            new PaletteItem
-            {
-                Title = "Keep OverShell open",
-                Detail = "Esc does the same",
-                Glyph = "\uE72E",
-                Invoke = () => { },
-            },
-            new PaletteItem
-            {
-                Title = $"Close anyway - {what}",
-                Detail = $"End all {Tabs.Count} terminals in {_live.Name}",
-                Glyph = "\uE8BB",
-                Invoke = CloseWithoutAsking,
-            },
-        ]);
-        _palette.Closed += (_, _) => { _palette = null; ActiveTab?.Surface.Focus(); };
-        _trace.Write($"close: asked first - {what}");
+        _askingToClose = true;
+        Dispatcher.BeginInvoke(AskToClose);
         return false;
     }
+
+    private async void AskToClose()
+    {
+        try
+        {
+            if (!IsVisible || !HostConnected || _handoff is not null || WindowsEnding) return;
+            _palette?.Close();
+            var name = WorkspaceKey;
+            var ids = Tabs.Select(t => t.Id).ToHashSet();
+            bool StillCurrent() => IsVisible && HostConnected && _handoff is null && !WindowsEnding &&
+                name == WorkspaceKey && ids.SetEquals(Tabs.Select(t => t.Id));
+            var working = Tabs.Count(t => BusyAgent(t) && t.State == Core.Agents.AgentState.Working);
+            var prompt = new CloseWorkspaceWindow(this, WorkspaceTitle, ids.Count, working, Tabs.Count(BusyAgent) - working, _live.Launch.Temporary);
+            prompt.ShowDialog();
+            if (prompt.Choice is not { } choice) return;
+            if (!StillCurrent()) { ShowStatusMessage("The workspace changed. Close cancelled."); return; }
+            var reviewed = Tabs.Where(BusyAgent).ToArray();
+            if (choice == WindowCloseAction.Terminate && _settings.Session.ConfirmCloseWithAgents && reviewed.Length > 0)
+            {
+                var active = reviewed.Select(t => $"{t.Label} · {t.StateText}");
+                var warning = new SessionPrompt(this, "Stop active agents?", $"Ending {WorkspaceTitle} stops all {ids.Count} terminals, including these agents.",
+                    string.Join('\n', active), "Stop all processes", destructive: true);
+                if (warning.Ask() != SessionChoice.Proceed || !StillCurrent()) return;
+            }
+            if (!_live.Launch.Temporary && prompt.Remember.IsChecked == true &&
+                !await SetWorkspaceCloseAsync(name, choice == WindowCloseAction.Disconnect ? "disconnect" : "terminate")) return;
+            // Rendering the confirmation and waiting for the file lock both
+            // pump the dispatcher. A different agent may now be at work.
+            if (!StillCurrent() || choice == WindowCloseAction.Terminate && _settings.Session.ConfirmCloseWithAgents &&
+                Tabs.Any(t => BusyAgent(t) && !reviewed.Contains(t)))
+            {
+                ShowStatusMessage("The workspace changed. Close cancelled.");
+                return;
+            }
+            if (choice == WindowCloseAction.Disconnect) Disconnect();
+            else CloseWithoutAsking();
+        }
+        finally
+        {
+            _askingToClose = false;
+            if (IsVisible && HostConnected) RefocusOwner(this);
+        }
+    }
+
+    private async Task<bool> SetWorkspaceCloseAsync(string key, string? policy)
+    {
+        if (!IsVisible || key != WorkspaceKey) return false;
+        var error = await SettingsFiles.SetAsync(["instances", "profiles", key, "onWindowClose"], Jsonc.Serialize(policy), "OverShell");
+        if (!IsVisible) return false;
+        if (error is not null) { ShowStatusMessage($"Could not save close behavior: {error}"); return false; }
+        ReloadConfiguration(all: false, settings: true);
+        ShowStatusMessage($"{WorkspaceTitle} · close behavior: {policy ?? "use default"}");
+        return true;
+    }
+
+    private async void PickWorkspaceClose()
+    {
+        var key = WorkspaceKey;
+        var current = WorkspaceClosePolicy;
+        (string Policy, string Label)[] choices =
+        [
+            ("ask", "Ask every time"), ("disconnect", "Hide and keep running"),
+            ("terminate", "End workspace"), ("", $"Use default ({_settings.Session.OnWindowClose})"),
+        ];
+        var rows = choices.Select(c => new Core.Extensibility.PickItem(c.Label, WorkspaceTitle,
+            Hint: (current ?? "").Equals(c.Policy, StringComparison.OrdinalIgnoreCase) ? "current" : null, Tag: c.Policy)).ToList();
+        if ((await _shell.Ui.PickAsync("\uE713", "No matching close behavior", rows))?.Tag is string choice)
+            await SetWorkspaceCloseAsync(key, choice.Length == 0 ? null : choice);
+    }
+
+    private async void ResetWorkspaceClose() => await SetWorkspaceCloseAsync(WorkspaceKey, null);
 
     // ---------------------------------------------------------------- history
     /// <summary>A tab the user is closing: remembered for <c>tab.reopenClosed</c> and the history picker. Called before the tab is disposed.</summary>

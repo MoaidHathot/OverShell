@@ -35,7 +35,7 @@ internal static partial class HerdSelfTest
 
     public static void Schedule(MainWindow window, TerminalTab firstTab)
     {
-        if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode is not ("interactions" or "workspacechrome"))
+        if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode is not ("interactions" or "workspacechrome" or "rememberhide" or "rememberend"))
         {
             return;
         }
@@ -52,6 +52,9 @@ internal static partial class HerdSelfTest
             {
                 switch (Mode)
                 {
+                    case "rememberhide" or "rememberend":
+                        await RememberCloseAsync(window, Mode == "rememberend");
+                        break;
                     case "workspacechrome":
                         await RunWorkspaceChromeAsync(window, firstTab);
                         break;
@@ -3921,37 +3924,31 @@ internal static partial class HerdSelfTest
         MainWindow.AutoConfirmClose = false;
         window.Close();
         await Task.Delay(700);
-        var picker = window.Palette;
-        var items = picker?.FindName("List") is System.Windows.Controls.ListBox list ? list.Items.Cast<Chrome.PaletteItem>().ToList() : [];
-        Log($"  close with {window.Tabs.Count(t => t.IsAgent && t.State == AgentState.Working)} working: window alive={window.IsLoaded} picker={picker?.IsVisible} items=[{string.Join(" | ", items.Select(i => i.Title))}]");
+        var picker = window.OwnedWindows.OfType<Chrome.CloseWorkspaceWindow>().SingleOrDefault();
         Check(window.IsLoaded, "Close() with a working agent did not close the window");
-        Check(picker is { IsVisible: true } && items.Count == 3 && items[0].Title.StartsWith("Disconnect and keep running", StringComparison.Ordinal) &&
-            items[1].Title == "Keep OverShell open" && items[2].Title.StartsWith("Close anyway - 1 agent working", StringComparison.Ordinal),
-            "the close question offers disconnect, keep open and explicit termination");
-        if (picker is not null && items.Count == 3)
+        Check(picker is { IsVisible: true, HideAction.IsKeyboardFocused: true } && picker.Summary.Text.Contains("1 agent working", StringComparison.Ordinal) &&
+            picker.EndAction.IsVisible && picker.Cancel.IsCancel && picker.Remember.IsChecked != true,
+            "close offers hide, end and cancel with no destructive default or auto-remember");
+        if (picker is not null)
         {
-            if (picker.Content is System.Windows.FrameworkElement root)
-            {
-                SaveVisual(root, "overshell-selftest-close-question.png");
-            }
-
-            items[1].Invoke();
-            picker.Close();
+            SaveVisual((System.Windows.FrameworkElement)System.Windows.Media.VisualTreeHelper.GetParent((System.Windows.FrameworkElement)picker.Content), "overshell-selftest-close-question.png", picker.Background);
+            PreviewWindowKey(picker, System.Windows.Input.Key.Escape);
             await Task.Delay(400);
-            Check(window.IsLoaded, "'Keep OverShell open' kept it open");
-
-            // Ask again and take the other answer: the window closes (the launcher sees a clean exit).
+            Check(window.IsLoaded && !picker.IsVisible, "Escape preserves work and leaves the window open");
             window.Close();
             await Task.Delay(700);
-            var again = window.Palette?.FindName("List") is System.Windows.Controls.ListBox list2 ? list2.Items.Cast<Chrome.PaletteItem>().ToList() : [];
-            Check(again.Count == 3, "asking again shows the question again");
-            Log($"=== selftest (resilience) result: {(pass && again.Count == 3 ? "ALL PASS" : "FAILED")} (closing through 'Close anyway') ===");
-            if (again.Count == 3)
+            var again = window.OwnedWindows.OfType<Chrome.CloseWorkspaceWindow>().Single();
+            PreviewWindowKey(again, System.Windows.Input.Key.E);
+            Check(again.IsVisible && again.EndAction.IsKeyboardFocused, "E selects End without executing it");
+            PreviewWindowKey(again, System.Windows.Input.Key.Return);
+            Check(await TransferUntilAsync(() => window.OwnedWindows.OfType<Chrome.SessionPrompt>().Any()), "ending a busy workspace requires a second confirmation");
+            if (window.OwnedWindows.OfType<Chrome.SessionPrompt>().FirstOrDefault() is { } confirm)
             {
-                again[2].Invoke();
+                Check(confirm.Cancel.IsDefault && confirm.Cancel.IsKeyboardFocused, "the busy-agent confirmation defaults to cancel");
+                confirm.Close();
+                await Task.Delay(100);
+                Check(window.IsVisible && agentTab.IsRunning, "cancelling leaves the busy agent running");
             }
-
-            return;
         }
 
         MainWindow.AutoConfirmClose = true;

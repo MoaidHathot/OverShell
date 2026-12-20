@@ -100,6 +100,7 @@ public sealed record InstanceBadge(bool Pinned = false, string? Icon = null, str
 {
     public string? DisplayName { get; init; }
     public string? Environment { get; init; }
+    public string? OnWindowClose { get; init; }
     public bool Automatic(string name) => string.IsNullOrWhiteSpace(DisplayName) &&
         (name == "main" || WorkspaceIdentity.Temporary(name) || WorkspaceIdentity.Number(name) is not null);
 
@@ -132,16 +133,19 @@ public enum WindowCloseAction { Disconnect, Ask, Terminate }
 /// <summary>What comes back after a restart.</summary>
 public sealed class SessionSettings
 {
-    public string OnWindowClose { get; init; } = "disconnect";
+    public string OnWindowClose { get; init; } = "ask";
     public bool ConfirmTerminate { get; init; } = true;
 
-    public WindowCloseAction CloseAction(bool temporary, bool busy, bool explicitEnd = false)
+    public WindowCloseAction CloseAction(bool temporary, bool busy, bool explicitEnd = false) => explicitEnd
+        ? ConfirmTerminate ? WindowCloseAction.Ask : WindowCloseAction.Terminate
+        : CloseAction(temporary, busy, workspacePolicy: null);
+
+    public WindowCloseAction CloseAction(bool temporary, bool busy, string? workspacePolicy)
     {
-        if (explicitEnd) return ConfirmTerminate ? WindowCloseAction.Ask : WindowCloseAction.Terminate;
-        var policy = OnWindowClose?.ToLowerInvariant();
-        if (policy == "ask") return WindowCloseAction.Ask;
-        if (!temporary && policy != "terminate") return WindowCloseAction.Disconnect;
-        return busy && ConfirmCloseWithAgents ? WindowCloseAction.Ask : WindowCloseAction.Terminate;
+        var policy = (workspacePolicy ?? OnWindowClose)?.ToLowerInvariant();
+        if (!temporary && policy == "disconnect") return WindowCloseAction.Disconnect;
+        if ((!temporary && policy != "terminate") || (busy && ConfirmCloseWithAgents)) return WindowCloseAction.Ask;
+        return WindowCloseAction.Terminate;
     }
 
     /// <summary>Reopen the tabs (profile, directory, label, group) and the view that were open when the window closed.</summary>
@@ -503,7 +507,10 @@ public sealed class AppSettings
         if (settings.Instances.IdentityStyle?.ToLowerInvariant() is not ("auto" or "icon" or "name" or "full" or "hidden"))
             settings.Problems.Add("instances.identityStyle: expected auto, icon, name, full or hidden; using auto");
         if (settings.Session.OnWindowClose?.ToLowerInvariant() is not ("disconnect" or "ask" or "terminate"))
-            settings.Problems.Add("session.onWindowClose: expected disconnect, ask or terminate; using disconnect");
+            settings.Problems.Add("session.onWindowClose: expected disconnect, ask or terminate; using ask");
+        foreach (var (key, profile) in settings.Instances.Profiles)
+            if (profile?.OnWindowClose?.ToLowerInvariant() is not (null or "disconnect" or "ask" or "terminate"))
+                settings.Problems.Add($"instances.profiles[{key}].onWindowClose: expected disconnect, ask or terminate; using ask");
         if (settings.Session.AutosaveMinutes < 0)
             settings.Problems.Add("session.autosaveMinutes: expected 0 (off) or more minutes; autosaves are off");
         if (settings.Session.AutosaveDays < 1)

@@ -1,0 +1,30 @@
+<Window x:Class="OverShell.App.Chrome.CloseWorkspaceWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource WorkspaceWindow}" Title="Close workspace — OverShell" Width="504" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="NoResize" PreviewKeyDown="HandleKey">
+    <StackPanel Margin="{DynamicResource Dialog.Padding}">
+        <TextBlock x:Name="Heading" Style="{StaticResource WindowHeading}" />
+        <TextBlock x:Name="Summary" Style="{StaticResource SupportText}" Margin="0,6,0,17" TextWrapping="Wrap" />
+        <Button x:Name="HideAction" Style="{StaticResource DialogButton}" Click="Decide" AutomationProperties.Name="Hide and keep running" Padding="12,11" Margin="3,3,3,7">
+            <DockPanel Width="392">
+                <TextBlock DockPanel.Dock="Right" Text="H" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" />
+                <StackPanel>
+                    <TextBlock Text="Hide and keep running" Style="{StaticResource RowTitle}" />
+                    <TextBlock x:Name="ReconnectHint" Text="Reconnect from the tray or the workspace switcher." Style="{StaticResource SupportText}" FontWeight="Normal" Margin="0,4,0,0" />
+                </StackPanel>
+            </DockPanel>
+        </Button>
+        <Button x:Name="EndAction" Style="{StaticResource DialogDanger}" Click="Decide" AutomationProperties.Name="End workspace" Padding="12,11" Margin="3,3,3,12">
+            <DockPanel Width="392">
+                <TextBlock DockPanel.Dock="Right" Text="E" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" />
+                <StackPanel>
+                    <TextBlock Text="End workspace" FontSize="{DynamicResource Font.Size.Label}" />
+                    <TextBlock Text="Stop all terminals, jobs and agents in this workspace." FontWeight="Normal" Foreground="{DynamicResource Text.Primary}" Margin="0,4,0,0" />
+                </StackPanel>
+            </DockPanel>
+        </Button>
+        <CheckBox x:Name="Remember" Content="Remember my choice for this workspace" Style="{StaticResource DialogCheck}" />
+        <TextBlock x:Name="Hint" Style="{StaticResource SupportText}" FontSize="{DynamicResource Font.Size.Small}" Margin="3,6,0,12" TextWrapping="Wrap" />
+        <Button x:Name="Cancel" Content="Cancel" IsCancel="True" Style="{StaticResource DialogButton}" HorizontalAlignment="Right" Margin="3" />
+    </StackPanel>
+</Window>

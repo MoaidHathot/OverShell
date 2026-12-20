@@ -250,7 +250,7 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
 
     # Deliberately exercise host loss in a separate pool. No UI is writing the
     # checkpoint at the time the new request arrives. No agent commands are run.
-    $sharedPolicy = '{"protocol":{"register":false},"sessionHost":{"checkpointSeconds":300},"session":{"resumeAgents":false},"extensions":{"summon":{"enabled":false}}}'
+    $sharedPolicy = '{"protocol":{"register":false},"sessionHost":{"checkpointSeconds":300},"session":{"resumeAgents":false,"onWindowClose":"disconnect"},"extensions":{"summon":{"enabled":false}}}'
     [IO.File]::WriteAllText((Join-Path $config 'settings.jsonc'), $sharedPolicy)
     $probe = Start-Ui @('--attach','missing')
     Check ($probe.WaitForExit(5000) -and $probe.ExitCode -ne 0 -and !(WorkerProcesses)) 'strict attach never allocates a host when absent'

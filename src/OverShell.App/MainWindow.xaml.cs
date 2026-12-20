@@ -1247,14 +1247,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        // Defer the actual close before Closing handlers return borrowed
+        // surfaces. Cancelling the question must leave the workspace intact.
+        if (!_preserveHost && _handoff is null && !ConfirmClose()) { e.Cancel = true; return; }
         // Closing handlers return borrowed surfaces before OnClosed publishes
         // the final live snapshot. Remember the presentation that preceded them.
         foreach (var entry in _floats) _pendingLiveFloats[entry.Panel.Tab.Id] = entry.Capture();
         base.OnClosing(e);
-        if (!e.Cancel && !_preserveHost && _handoff is null && !ConfirmClose())
-        {
-            e.Cancel = true;
-        }
         if (e.Cancel && _pendingLiveFloats.Count > 0)
         {
             if (_palette is { IsVisible: true } prompt) prompt.Closed += (_, _) => RestoreLiveFloats();

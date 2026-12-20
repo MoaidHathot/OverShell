@@ -57,6 +57,24 @@ internal static partial class HerdSelfTest
         }
     }
 
+    // The launcher checks what survived after this real UI process exits.
+    private static async Task RememberCloseAsync(MainWindow window, bool end)
+    {
+        if (OnInputDesktop || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OVERSHELL_SELFTEST_INSTANCE")) ||
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OVERSHELL_CONFIG_DIR")) ||
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OVERSHELL_STATE_DIR"))) throw new InvalidOperationException("Requires an isolated private desktop");
+        var terminal = window.Tabs.Single();
+        if (!await TransferUntilAsync(() => terminal.AcceptsInput)) throw new InvalidOperationException("Fixture shell did not start");
+        File.WriteAllText(Path.Combine(AppPaths.StateRoot, "fixture.json"), Jsonc.Serialize(new { terminal.Id, terminal.Session.ProcessId }));
+        MainWindow.AutoConfirmClose = false;
+        window.Close();
+        if (!await TransferUntilAsync(() => window.OwnedWindows.OfType<CloseWorkspaceWindow>().Any(p => p.IsVisible)))
+            throw new InvalidOperationException("Missing close prompt");
+        var dialog = window.OwnedWindows.OfType<CloseWorkspaceWindow>().Single();
+        dialog.Remember.IsChecked = true;
+        (end ? dialog.EndAction : dialog.HideAction).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+    }
+
     private static async Task RunWorkspaceChromeAsync(MainWindow window, TerminalTab first)
     {
         if (OnInputDesktop || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OVERSHELL_SELFTEST_INSTANCE")) ||
@@ -125,6 +143,16 @@ internal static partial class HerdSelfTest
             Check(await TransferUntilAsync(() => window.CurrentSettings.AdaptiveDensity), "Enter selects adaptive density and applies it live");
             Check(window.HintFor("instances.manage") is not null && window.HintFor("instances.dashboard") is not null && window.HintFor("instance.switch") is not null,
                 "workspace commands resolve through the keyboard layer");
+            var launch = new LaunchPicker(window.CurrentSettings.Instances) { Owner = window };
+            launch.Show();
+            Check(await TransferUntilAsync(() => launch.OpenButton.IsEnabled) && launch.Search.IsKeyboardFocusWithin,
+                "startup picker reads the private host and focuses search");
+            launch.Search.Text = "Workbench";
+            await Settle();
+            Capture(launch, "launch-picker");
+            Click(launch.OpenButton);
+            Check(launch.Selection is ["--attach", "main", "--expect", { Length: > 0 }], "startup choice is bound to the displayed live generation");
+            launch.Close();
             first.UserLabel = "OverShell";
             window.Width = 1180;
             foreach (var label in new[] { "Terminal renderer", "Build and test", "Shell" })
@@ -221,6 +249,11 @@ internal static partial class HerdSelfTest
             linkedManager.Close();
 
             Configure("modern", "comfortable");
+            window.Commands.TryExecute("instance.closePolicy");
+            var policy = window.OwnedWindows.OfType<PaletteWindow>().Single();
+            ProfileInput(policy).Text = "ask every time";
+            Check(policy.InvokeSelected() && await TransferUntilAsync(() => window.CurrentSettings.Instances.Badge(null, "main").OnWindowClose == "ask"),
+                "the close-behavior picker overrides the global setting for this workspace");
             var manager = new InstanceManager(window, fixture) { Owner = window };
             manager.Show();
             await Settle();
@@ -240,10 +273,14 @@ internal static partial class HerdSelfTest
             Check(await TransferUntilAsync(() => window.WorkspaceName.Text == "Design systems" && window.WorkspaceScope.Text == "QA" && manager.Heading.Text == "Design systems"),
                 "the saved display identity reaches both the open manager and caption live");
             Check(manager.Address.Text.StartsWith("default/main", StringComparison.Ordinal), "the saved display name never changes the workspace address");
+            Check(window.CurrentSettings.Instances.Badge(null, "main").OnWindowClose == "ask", "appearance edits preserve the close policy on the same profile");
             manager.AdvancedTab.IsChecked = true;
             await Settle();
             Check(!manager.RenameButton.IsEnabled && manager.EndButton.Focusable, "main cannot be renamed and advanced controls are keyboard accessible");
             Capture(manager, "manager-advanced");
+            window.Commands.TryExecute("instance.resetClose");
+            Check(await TransferUntilAsync(() => window.CurrentSettings.Instances.Badge(null, "main") is { OnWindowClose: null, DisplayName: "Design systems" }),
+                "reset close behavior keeps the rest of the profile intact");
             Configure("classic", "compact");
             window.ApplyAppearance("porcelain");
             manager.Width = 462;
@@ -258,6 +295,18 @@ internal static partial class HerdSelfTest
             Press(manager.ConnectButton, Key.Escape);
             Check(manager.Search.IsVisible && manager.IsVisible, "Escape returns to workspace selection before closing the narrow manager");
             manager.Close();
+            MainWindow.AutoConfirmClose = false;
+            // Simulate another editor holding a non-replaceable settings file.
+            using (File.Open(AppPaths.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                window.Commands.TryExecute("instance.closePolicy");
+                var locked = window.OwnedWindows.OfType<PaletteWindow>().Single();
+                ProfileInput(locked).Text = "hide and keep running";
+                locked.InvokeSelected();
+                Check(await TransferUntilAsync(() => window.TxtMessage.Text.Contains("Could not save close behavior", StringComparison.Ordinal)) &&
+                    window.CurrentSettings.Instances.Badge(null, "main").OnWindowClose is null, "a failed policy save leaves the workspace open and its policy unchanged");
+            }
+            MainWindow.AutoConfirmClose = true;
             var prompt = new SessionPrompt(window, "Terminate Workbench?", "This ends the running processes in this workspace.",
                 "default/main\n4 terminals · 1 working · 1 waiting", "Terminate processes", "Disconnect instead", true);
             prompt.Show();
@@ -277,6 +326,7 @@ internal static partial class HerdSelfTest
         }
         finally
         {
+            MainWindow.AutoConfirmClose = true;
             foreach (var dialog in window.OwnedWindows.OfType<Window>().ToArray()) dialog.Close();
             foreach (var tab in created.Where(window.Tabs.Contains)) window.CloseTab(tab);
             window.Width = originalWidth;

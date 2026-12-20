@@ -24,7 +24,7 @@ $config = [IO.Directory]::CreateDirectory((Join-Path $root 'config')).FullName
 $state = [IO.Directory]::CreateDirectory((Join-Path $root 'state')).FullName
 $profileFile = "$root\profiles.json"
 [IO.File]::WriteAllText($profileFile, '{"defaultProfile":"Load","profiles":{"list":[{"guid":"302a0b80-f71f-49ed-83d2-057c26d389db","name":"Load","commandline":"cmd.exe /d /q"}]}}')
-[IO.File]::WriteAllText("$config\settings.jsonc",'{"protocol":{"register":false},"extensions":{"summon":{"enabled":false}},"sessionHost":{"historyMiB":1,"memoryMiB":16,"diskMiB":1,"checkpointSeconds":2},"notifications":{"sinks":{"toast":{"enabled":false},"sound":{"enabled":false}}}}')
+[IO.File]::WriteAllText("$config\settings.jsonc",'{"protocol":{"register":false},"session":{"onWindowClose":"disconnect"},"extensions":{"summon":{"enabled":false}},"sessionHost":{"historyMiB":1,"memoryMiB":16,"diskMiB":1,"checkpointSeconds":2},"notifications":{"sinks":{"toast":{"enabled":false},"sound":{"enabled":false}}}}')
 $envBlock = @{ OVERSHELL_CONFIG_DIR=$config; OVERSHELL_STATE_DIR=$state; OVERSHELL_WT_SETTINGS=$profileFile; OVERSHELL_SELFTEST_INSTANCE=$tag;
     OVERSHELL_SELFTEST=''; OVERSHELL_TRACE_AGENTS='1'; TEMP=$root; TMP=$root }
 $desktop = [OverShellSelfTest.Desktop]::Create($tag)

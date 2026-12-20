@@ -66,7 +66,12 @@ public partial class MainWindow
         });
         _commands.Register("instance.switch", "Instances: Switch or reconnect…", "Instances", () => ChooseInstance(LaunchAction.Reuse),
             description: "Focus a window or reconnect to a live workspace in this pool");
-        _commands.Register("instance.terminate", "Instances: Terminate instance and all terminals", "Instances", TerminateInstance, () => _handoff is null && !_superseded);
+        _commands.Register("instance.closePolicy", "Workspace: Close behavior for this workspace…", "Instances", PickWorkspaceClose,
+            () => !_live.Launch.Temporary, "Ask every time, hide, end, or use the default");
+        _commands.Register("instance.resetClose", "Workspace: Reset close behavior", "Instances", ResetWorkspaceClose,
+            () => !_live.Launch.Temporary && WorkspaceClosePolicy is not null, "Use Setting: When closing a window");
+        _commands.Register("instance.terminate", "Workspace: End workspace…", "Instances", TerminateInstance, () => _handoff is null && !_superseded,
+            "Terminate this instance and all its terminals");
         _commands.Register("instance.restart", "Instances: Restart UI", "Instances", () => StartWindow("--instance", _live.Name, "--upgrade"),
             () => _handoff is null && !_superseded, "Reconnect this build to the same processes");
         _commands.Register("instance.cancelTransfer", "Instances: Cancel incoming transfer", "Instances", CancelHandoff,
@@ -211,7 +216,7 @@ public partial class MainWindow
     {
         if (_settings.Session.CloseAction(_live.Launch.Temporary, false, explicitEnd: true) == WindowCloseAction.Ask)
         {
-            var choice = new Chrome.SessionPrompt(CommandOwner(), $"Terminate {_live.Name}?", "This ends the running processes in this workspace.",
+            var choice = new Chrome.SessionPrompt(CommandOwner(), $"End {WorkspaceTitle}?", "This ends the running processes in this workspace.",
                 $"{Tabs.Count} terminals · {Tabs.Count(t => t.State == Core.Agents.AgentState.Working)} working · {Tabs.Count(t => t.State == Core.Agents.AgentState.Blocked)} waiting",
                 "Terminate processes", "Disconnect instead", true).Ask();
             if (!HostConnected || _handoff is not null || !IsVisible) return;

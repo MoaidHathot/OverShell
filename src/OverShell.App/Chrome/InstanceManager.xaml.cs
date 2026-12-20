@@ -249,7 +249,7 @@ public partial class InstanceManager : Window
             var preferred = IsDefault(row) ? null : row.Key;
             var error = badge is null
                 ? await SettingsFiles.SetAsync(["instances", "defaultInstance"], Jsonc.Serialize(preferred), "OverShell")
-                : await SettingsFiles.SetAsync(["instances", "profiles", row.Key], Jsonc.Serialize(badge), "OverShell");
+                : await SettingsFiles.SetProfileAppearanceAsync(row.Key, badge);
             if (!IsVisible) return;
             if (error is not null) { Status.Text = error; return; }
             if (badge is null)

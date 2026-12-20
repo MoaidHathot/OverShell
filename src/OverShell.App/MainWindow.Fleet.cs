@@ -121,7 +121,7 @@ public partial class MainWindow : IInstanceDirectory
                             catch (ArgumentException) { }
                         }
                 }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Diagnostics.TraceLog.Agents.Write(ex.Message); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Diagnostics.TraceLog.Agents.Write(ex.Message); }
             }
             var result = await Task.WhenAll(pools.Select(async pool =>
             {

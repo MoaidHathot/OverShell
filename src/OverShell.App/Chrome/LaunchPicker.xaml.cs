@@ -32,7 +32,8 @@ public partial class LaunchPicker : Window
                     var badge = settings.Badge(host.Pool, instance.Name);
                     var prefix = host.Pool is null ? Array.Empty<string>() : ["--host", host.Pool];
                     var action = instance.UiPid.HasValue ? "Switch" : "Reconnect";
-                    var choice = new Choice(badge.Title(instance.Name), $"{action} · {host.Pool ?? "default"} · {instance.Tabs.Count} terminals",
+                    var count = instance.Tabs.Count;
+                    var choice = new Choice(badge.Title(instance.Name), $"{action} · {host.Pool ?? "default"} · {count} terminal{(count == 1 ? "" : "s")}",
                         [.. prefix, "--attach", instance.Name, "--expect", instance.Generation]);
                     if (host.Pool is null && instance.Name == InstanceLaunch.Main) _choices.Insert(0, choice);
                     else _choices.Add(choice);
