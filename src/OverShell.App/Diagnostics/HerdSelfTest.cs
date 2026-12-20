@@ -35,7 +35,7 @@ internal static partial class HerdSelfTest
 
     public static void Schedule(MainWindow window, TerminalTab firstTab)
     {
-        if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode is not ("interactions" or "workspacechrome" or "workspacemoves" or "rememberhide" or "rememberend"))
+        if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode is not ("interactions" or "workspacechrome" or "workspacemoves" or "rememberhide" or "rememberend" or "shelf"))
         {
             return;
         }
@@ -57,6 +57,9 @@ internal static partial class HerdSelfTest
                         break;
                     case "workspacechrome":
                         await RunWorkspaceChromeAsync(window, firstTab);
+                        break;
+                    case "shelf":
+                        await RunShelfAsync(window, firstTab);
                         break;
                     case "workspacemoves":
                         await RunWorkspaceMovesAsync(window, firstTab);

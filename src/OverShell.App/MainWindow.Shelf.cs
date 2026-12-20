@@ -1,0 +1,141 @@
+using System.IO;
+using System.Windows;
+using OverShell.App.Chrome;
+using OverShell.App.Hosting;
+using OverShell.Core;
+using OverShell.Core.Commands;
+using OverShell.Core.Extensibility;
+using OverShell.Core.Settings;
+using OverShell.Core.Shelf;
+
+namespace OverShell.App;
+
+public partial class MainWindow
+{
+    private ShelfStore? _shelf;
+    internal ShelfStore Shelf => _shelf ??= WindowsShelf.Open(_live.Launch.Pool, IsolatedSettings && !_live.Launch.Temporary ? AppPaths.StateRoot : null);
+    private bool _savingWork;
+    private bool CanSave => HostConnected && _handoff is null && !_askingToClose && !_savingWork && TargetTab is not null;
+
+    private void RegisterShelf()
+    {
+        _commands.Register(new CommandDescriptor("shelf.save", "Save for later…", "Saved work", () => { SaveForLater(); return true; }, () => CanSave,
+            "Remember this tab, its folder and its exact agent session when known") { Keywords = ["save", "save tab", "bookmark", "save for later", "shelve"] });
+        _commands.Register("shelf.saveTabs", "Save tabs for later…", "Saved work", () => SaveForLater(choose: true), () => CanSave, "Choose several tabs to save together");
+        _commands.Register("shelf.saveProject", "Save project for later…", "Saved work", () => SaveForLater(project: true), () => CanSave && TargetTab?.WorkingDirectory is not null);
+        _commands.Register("shelf.resume", "Resume saved work…", "Saved work", QuickSaved, description: "Return to a live tab or reopen saved work");
+    }
+
+    private SavedWork SnapshotWork(TerminalTab tab, ShelfIndex index)
+    {
+        var saved = SavedWork.Capture(CaptureTab(tab), tab.IsOneShot);
+        var previous = index.Items.FirstOrDefault(i => i.SameTask(saved));
+        var title = tab.UserLabel ?? tab.SessionTitle ?? tab.DisplayLabel;
+        if (string.IsNullOrWhiteSpace(title)) title = tab.Profile.Name;
+        var now = DateTimeOffset.Now;
+        var item = previous ?? new SavedWork(Guid.NewGuid(), title[..Math.Min(title.Length, 240)], saved, _live.Name, now);
+        return item with { Tab = saved, Workspace = _live.Name, SavedAt = now, Pool = _live.Launch.Pool, Branch = tab.Branch,
+            WasOneShot = tab.IsOneShot, LastTabId = tab.Id, Archived = false };
+    }
+
+    private ResumePlan ResumeWorkPlan(SavedWork item) => item.Plan(RestoreCommandLine(ProfileFor(item.Tab)), _agents.Rules, _settings.Session.ResumeAgents);
+    private static bool Ongoing(TerminalTab t) => BusyAgent(t) || t.IsRunning && (!t.IsAgent && t.LastProcessImages.Count > 0 || t.IsOneShot);
+
+    private async void SaveForLater(bool choose = false, bool project = false)
+    {
+        if (!CanSave || TargetTab is not { } active) return;
+        var owner = CommandOwner();
+        var workspace = WorkspaceKey;
+        _savingWork = true;
+        try
+        {
+            var ids = Selection(project ? LaunchAction.MoveProject : LaunchAction.MoveTab, active);
+            if (choose)
+            {
+                if (_workspacePicker is { IsVisible: true } existing) { existing.Activate(); return; }
+                var select = new MoveTabsWindow(WorkspaceTitle, DisplayOrder.ToArray(), active.Id, saving: true);
+                await ShowWorkspacePicker(select);
+                if (select.Selection is not { Length: > 0 } selection) return;
+                ids = selection;
+            }
+            var library = await Shelf.ReadAsync();
+            if (!owner.IsVisible || ids.Length == 0 || !ids.All(_tabsById.ContainsKey)) return;
+            var tabs = ids.Select(id => _tabsById[id]).ToArray();
+            var items = tabs.Select(t => SnapshotWork(t, library)).ToArray();
+            var exact = items.Count(i => ResumeWorkPlan(i).Mode != ResumeMode.None);
+            var scope = tabs.Length == 1 ? $"{tabs[0].Harness ?? tabs[0].Profile.Name}  ·  {tabs[0].WorkingDirectory}" : WorkspaceTitle;
+            var dialog = new SaveWorkWindow(owner, items, scope, exact, _settings.Shelf.AfterSave?.ToLowerInvariant() ?? "open");
+            dialog.ShowDialog();
+            if (dialog.Result is not { } changes) return;
+            var busy = tabs.Where(Ongoing).ToHashSet();
+            bool Current() => IsVisible && HostConnected && _handoff is null && !_askingToClose && workspace == WorkspaceKey &&
+                tabs.Select((t, i) => Tabs.Contains(t) && t.SessionId == items[i].Tab.SessionId && t.WorkingDirectory == items[i].Tab.WorkingDirectory &&
+                    (!Ongoing(t) || busy.Contains(t))).All(x => x);
+            if (!Current()) { ShowStatusMessage("Selection changed. Nothing was closed."); return; }
+            if (dialog.After == "close" && (busy.Count > 0 || exact < tabs.Length && _settings.Shelf.ConfirmPartial))
+            {
+                var summary = busy.Count > 0 ? "Work may still be running. Closing a terminal can interrupt it." : "A fresh shell can reopen in the saved directory. In-memory variables and running jobs will be lost.";
+                var details = string.Join('\n', tabs.Select(t => $"{t.DisplayLabel}  ·  {t.StateText}  ·  {t.WorkingDirectory}"));
+                if (new SessionPrompt(owner, $"Save and close {tabs.Length} tab{(tabs.Length == 1 ? "" : "s")}?", summary, details,
+                    "Save and close", destructive: true).Ask() != SessionChoice.Proceed || !Current()) return;
+            }
+            await Shelf.SaveAsync(changes);
+            if (!Current()) { ShowStatusMessage("Saved. The selection changed, so the tabs were left open."); return; }
+            if (dialog.After == "close")
+            {
+                foreach (var t in tabs) CloseTab(t);
+                if (!IsVisible) return;
+                SaveSession(force: true);
+                PublishLive();
+            }
+            ShowStatusMessage($"Saved for later · {tabs.Length} tab{(tabs.Length == 1 ? "" : "s")} · { (dialog.After == "close" ? "closed" : "still open") }");
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { ShowStatusMessage($"Save for later: {e.Message}", keepOnReload: true); }
+        finally { _savingWork = false; if (owner.IsVisible) RefocusOwner(owner); }
+    }
+
+    private async void QuickSaved()
+    {
+        try
+        {
+            var index = await Shelf.ReadAsync();
+            var rows = index.Items.Where(i => !i.Archived).OrderByDescending(i => i.Pinned).ThenByDescending(i => i.SavedAt)
+                .Select(i => new PickItem(i.Title, i.Tab.WorkingDirectory, i.Tab.Harness ?? i.Tab.ProfileName, Keywords: $"{i.Note} {string.Join(' ', i.Tags)}", Tag: i)).ToArray();
+            if (!IsVisible) return;
+            if ((await _shell.Ui.PickAsync("\uE8A4", "No matching saved work", rows))?.Tag is SavedWork chosen) await ResumeWorkAsync(chosen);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { ShowStatusMessage(e.Message); }
+    }
+
+    internal async Task<string> ResumeWorkAsync(SavedWork item)
+    {
+        using var reservation = Shelf.Reserve(item.Id);
+        var index = await Shelf.ReadAsync();
+        if (!index.Items.Any(i => i.Id == item.Id && i.Revision == item.Revision)) throw new InvalidOperationException("Saved work changed. Refresh and try again.");
+        var host = (await InspectAsync()).SingleOrDefault() ?? throw new InvalidOperationException("Cannot verify live terminals. Retry the connection.");
+        if (!IsVisible || !HostConnected || _handoff is not null) throw new InvalidOperationException("Window is unavailable");
+        var live = host.Instances.SelectMany(s => s.Tabs).FirstOrDefault(item.Matches);
+        string id;
+        if (live is not null)
+        {
+            Present(live.Address);
+            id = live.Address.Id;
+        }
+        else
+        {
+            if (item.Tab.WorkingDirectory is { Length: > 0 } path && !Directory.Exists(path)) throw new InvalidOperationException($"Directory not found: {path}");
+            var profile = _catalog.ResolveRestoredProfile(item.Tab.ProfileId, item.Tab.ProfileName, out var note);
+            if (profile is null || note is not null && profile.Id != item.Tab.ProfileId && profile.Name != item.Tab.ProfileName)
+                throw new InvalidOperationException("The original profile is unavailable. Review the saved context first.");
+            var plan = ResumeWorkPlan(item);
+            if (plan.Mode == ResumeMode.None && _agents.Rules.DetectFromCommandline(RestoreCommandLine(profile)) is not null)
+                throw new InvalidOperationException("No exact agent recovery. Open the saved folder in a shell instead.");
+            var tab = OpenSavedTab(item.Tab with { ResumeCommand = null, Pending = null }, true, plan, item.SavedAt)
+                ?? throw new InvalidOperationException("No launchable profile");
+            id = tab.Id;
+            PublishLive();
+        }
+        await Shelf.SaveAsync([item with { LastOpened = DateTimeOffset.Now, LastTabId = id }]);
+        return id;
+    }
+}

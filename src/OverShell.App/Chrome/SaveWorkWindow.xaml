@@ -1,0 +1,58 @@
+<Window x:Class="OverShell.App.Chrome.SaveWorkWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource WorkspaceWindow}" Title="Save for later — OverShell" Width="568" MinWidth="406" SizeToContent="Height" MaxHeight="750"
+        WindowStartupLocation="CenterOwner" PreviewKeyDown="HandleKey" ShowInTaskbar="False">
+    <DockPanel Margin="{DynamicResource Dialog.Padding}">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
+            <Border DockPanel.Dock="Left" Background="{DynamicResource Surface.Selected}" CornerRadius="{DynamicResource Radius.Panel}" Width="42" Height="42" Margin="0,0,14,0">
+                <TextBlock FontFamily="{DynamicResource Font.Icons}" FontSize="18" Text="&#xE8A4;" Foreground="{DynamicResource Accent.Base}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel>
+                <TextBlock x:Name="Heading" Text="Save for later" Style="{StaticResource WindowHeading}" />
+                <TextBlock x:Name="Scope" Style="{StaticResource SupportText}" Margin="0,3,0,0" />
+            </StackPanel>
+        </DockPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,18,0,0">
+            <Button x:Name="Save" Style="{StaticResource DialogPrimary}" Content="Save" DockPanel.Dock="Right" Click="Accept" Margin="10,3,3,3" />
+            <Button Style="{StaticResource DialogButton}" Content="Cancel" DockPanel.Dock="Right" IsCancel="True" Margin="3" />
+            <TextBlock x:Name="Problem" Text="Ctrl+Enter  Save" Style="{StaticResource SupportText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
+        </DockPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <StackPanel Margin="2,0,4,2">
+                <StackPanel x:Name="Single">
+                    <TextBlock Text="TITLE" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
+                    <TextBox x:Name="WorkTitle" MaxLength="240" Style="{StaticResource DialogField}" AutomationProperties.Name="Title" />
+                </StackPanel>
+                <TextBlock Text="NEXT STEPS" Style="{StaticResource SectionLabel}" Margin="0,14,0,6" />
+                <TextBox x:Name="Note" Height="74" MaxLength="8192" Style="{StaticResource DialogField}" AcceptsReturn="True" VerticalContentAlignment="Top" TextWrapping="Wrap"
+                         Tag="Where did you leave off?  (optional)" AutomationProperties.Name="Next steps" />
+                <Grid Margin="0,14,0,16">
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="TAGS" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
+                        <TextBox x:Name="Tags" Style="{StaticResource DialogField}" Tag="release, research" AutomationProperties.Name="Tags, comma separated" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="COLLECTIONS" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
+                        <TextBox x:Name="Collections" Style="{StaticResource DialogField}" Tag="Design review, Sprint 4" AutomationProperties.Name="Collections, comma separated" />
+                    </StackPanel>
+                </Grid>
+                <Border Style="{StaticResource Well}">
+                    <StackPanel>
+                        <TextBlock x:Name="Recovery" Style="{StaticResource RowTitle}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="Explanation" Style="{StaticResource SupportText}" TextWrapping="Wrap" Margin="0,5,0,0" />
+                    </StackPanel>
+                </Border>
+                <StackPanel x:Name="Actions">
+                    <TextBlock Text="AFTER SAVING" Style="{StaticResource SectionLabel}" Margin="0,16,0,5" />
+                    <WrapPanel>
+                        <RadioButton x:Name="End" GroupName="after" IsChecked="True" Style="{StaticResource DialogOption}" Content="Close tab" Checked="Changed" />
+                        <RadioButton x:Name="Stay" GroupName="after" Style="{StaticResource DialogOption}" Content="Keep open" Checked="Changed" />
+                        <RadioButton x:Name="Park" GroupName="after" Style="{StaticResource DialogOption}" Content="Run in background" Checked="Changed" />
+                    </WrapPanel>
+                    <TextBlock x:Name="ResourcesHint" Style="{StaticResource SupportText}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

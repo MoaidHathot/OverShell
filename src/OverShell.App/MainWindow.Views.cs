@@ -280,6 +280,7 @@ public partial class MainWindow
         Add("Explain state", HintFor("tab.explain"), () => ExecuteForTab("tab.explain", tab));
         Add("Move to group…", HintFor("tab.moveToGroup"), () => ExecuteForTab("tab.moveToGroup", tab));
         Add("Move to workspace…", HintFor("instance.moveTab"), () => ExecuteForTab("instance.moveTab", tab));
+        Add("Save for later…", HintFor("shelf.save"), () => ExecuteForTab("shelf.save", tab));
         if (tab.Detached)
         {
             Add("Attach to the main window", HintFor("tab.attach"), () => Attach(tab));

@@ -130,6 +130,16 @@ public sealed class InstanceSettings
     public string DevelopmentName { get; init; } = "dev";
 }
 
+public sealed class ShelfSettings
+{
+    public string AfterSave { get; init; } = "close";
+    public bool ConfirmPartial { get; init; } = true;
+    public string Output { get; init; } = "screen";
+    public int OutputChars { get; init; } = 131072;
+    public string Mcp { get; init; } = "off";
+    public bool McpOutput { get; init; }
+}
+
 public enum WindowCloseAction { Disconnect, Ask, Terminate }
 
 /// <summary>What comes back after a restart.</summary>
@@ -375,6 +385,7 @@ public sealed class AppSettings
     public GitSettings Git { get; init; } = new();
 
     public SessionSettings Session { get; init; } = new();
+    public ShelfSettings Shelf { get; init; } = new();
     public SessionHostSettings SessionHost { get; init; } = new();
     public PerformanceSettings Performance { get; init; } = new();
     public InstanceSettings Instances { get; init; } = new();
@@ -484,6 +495,12 @@ public sealed class AppSettings
         settings.Problems.AddRange(problems);
         settings.HasLoadError = hasLoadError;
         settings.SessionHost.Validate(settings.Problems);
+        if (settings.Shelf.AfterSave?.ToLowerInvariant() is not ("close" or "background" or "open"))
+            settings.Problems.Add("shelf.afterSave: expected close, background or open; using open");
+        if (settings.Shelf.Output?.ToLowerInvariant() is not ("none" or "screen" or "scrollback" or "selection"))
+            settings.Problems.Add("shelf.output: expected none, screen, scrollback or selection; using none");
+        if (settings.Shelf.Mcp?.ToLowerInvariant() is not ("off" or "read" or "write" or "manage"))
+            settings.Problems.Add("shelf.mcp: expected off, read, write or manage; using off");
         if (settings.Window.WpfRendering?.ToLowerInvariant() is not ("adaptive" or "system" or "software"))
             settings.Problems.Add("window.wpfRendering: expected adaptive, system or software; using adaptive");
         if (settings.Updates.PreferredVersion is { } pin && !UpdateCatalog.Valid(pin))

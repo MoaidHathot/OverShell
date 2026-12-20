@@ -49,6 +49,7 @@ public partial class MainWindow
         RegisterFleetCommands();
         RegisterUpdateCommands();
         RegisterWorkspaceActions();
+        RegisterShelf();
         _shell.SettingsChanged += () => { if (OwnsDesktop) _live.Send(new("reload")); };
         Activated += (_, _) => _live.Send(new("focus"));
         _commands.Register("instance.disconnect", "Workspace: Hide and keep running", "Instances", Disconnect,

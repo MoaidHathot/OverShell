@@ -6,7 +6,7 @@
         <StackPanel DockPanel.Dock="Top">
             <DockPanel>
                 <TextBlock x:Name="Count" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource SectionLabel}" AutomationProperties.LiveSetting="Polite" />
-                <TextBlock Text="Move tabs" Style="{StaticResource WindowHeading}" />
+                <TextBlock x:Name="Heading" Text="Move tabs" Style="{StaticResource WindowHeading}" />
             </DockPanel>
             <TextBlock x:Name="SourceTitle" Style="{StaticResource SupportText}" Margin="0,5,0,0" />
             <DockPanel Margin="0,15,0,9">

@@ -33,10 +33,18 @@ public partial class MoveTabsWindow : Window
     private Row[] _visible = [];
     internal string[]? Selection { get; private set; }
 
-    internal MoveTabsWindow(string source, TerminalTab[] tabs, string? active)
+    internal MoveTabsWindow(string source, TerminalTab[] tabs, string? active, bool saving = false)
     {
         InitializeComponent();
         SourceTitle.Text = $"From {source}  ·  Select the terminals to move together";
+        if (saving)
+        {
+            Heading.Text = "Save tabs for later";
+            SourceTitle.Text = $"From {source}  ·  Select the terminals to save together";
+            Title = Heading.Text + " — OverShell";
+            Next.Content = "Continue →";
+            System.Windows.Automation.AutomationProperties.SetName(Rows, "Tabs to save");
+        }
         var hints = TabHints.Assign(tabs.Select(t => t.Id).ToArray());
         _tabs = tabs.Select((t, i) => new Row(t, hints[i].Text, t.Id == active)).ToArray();
         Loaded += (_, _) => { Render(active); FocusRow(); };

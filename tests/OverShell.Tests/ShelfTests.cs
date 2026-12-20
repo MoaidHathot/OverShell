@@ -1,0 +1,65 @@
+using OverShell.App.Hosting;
+using OverShell.Core.Agents;
+using OverShell.Core.Settings;
+using OverShell.Core.Shelf;
+using Xunit;
+
+namespace OverShell.Tests;
+
+public sealed class ShelfTests : IDisposable
+{
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory();
+    private ShelfStore Store => new(_root.FullName, new WindowsShelf());
+    public void Dispose() => _root.Delete(true);
+    private static SavedWork Work(string name) => new(Guid.NewGuid(), name, new() { Id = name, WorkingDirectory = @"C:\work" }, "main", DateTimeOffset.Now);
+
+    [Fact]
+    public async Task Another_window_cannot_lose_notes_or_resurrect_a_deleted_record()
+    {
+        await Task.WhenAll(Enumerable.Range(0, 10).Select(i => Store.SaveAsync([Work($"job-{i}")])));
+        var index = await Store.ReadAsync();
+        Assert.Equal(10, index.Items.Length);
+        var first = index.Items[0];
+        var original = first with { Note = "don't forget the tests" };
+        var updated = (await Store.SaveAsync([original])).Items.Single(i => i.Id == first.Id);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Store.SaveAsync([Work("extra"), first with { Pinned = true }]));
+        Assert.Equal(10, (await Store.ReadAsync()).Items.Length);
+        Assert.Equal(original.Note, updated.Note);
+        await Store.RemoveAsync(updated);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Store.SaveAsync([updated]));
+        using (Store.Reserve(first.Id)) Assert.ThrowsAny<IOException>(() => Store.Reserve(first.Id));
+    }
+
+    [Fact]
+    public async Task Output_and_metadata_are_protected_and_damaged_data_is_not_silently_reset()
+    {
+        var work = Work("distinctive-private-label");
+        var output = new CapturedOutput("distinctive-private-transcript", "screen");
+        await Store.SaveAsync([work], new Dictionary<Guid, CapturedOutput> { [work.Id] = output });
+        var item = Assert.Single((await Store.ReadAsync()).Items);
+        Assert.Equal(output.Text, await Store.TextAsync(item.Output!));
+        Assert.All(_root.GetFiles(), file => Assert.DoesNotContain("distinctive-private", File.ReadAllText(file.FullName)));
+        await Store.RemoveAsync(item);
+        Assert.Empty(_root.GetFiles("*.text"));
+        var path = _root.GetFiles("*.bin").Single().FullName;
+        File.WriteAllText(path, "damaged");
+        await Assert.ThrowsAnyAsync<System.Security.Cryptography.CryptographicException>(() => Store.SaveAsync([work]));
+        Assert.Equal("damaged", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void Exact_recovery_uses_local_rules_never_saved_commands_or_last_session()
+    {
+        var rules = AgentRules.LoadDefaults();
+        var tab = new SavedTab { Id = "a", Harness = "opencode", SessionId = "ses_correct", ResumeCommand = "opencode --continue" };
+        var record = Work("test") with { Tab = tab };
+        Assert.Equal("opencode --session ses_correct", record.Plan("pwsh.exe", rules).Command);
+        Assert.Equal(ResumeMode.Relaunch, record.Plan("opencode.exe", rules).Mode);
+        Assert.Null(record.Validate().Tab.ResumeCommand);
+        Assert.False(record.SameTask(tab with { SessionId = "ses_other" }));
+        foreach (var id in new string?[] { null, "", "wrong id", "-continue", "bad\nvalue" })
+            Assert.Equal(ResumeMode.None, (record with { Tab = tab with { SessionId = id } }).Plan("pwsh.exe", rules).Mode);
+        Assert.Null((record with { WasOneShot = true }).Plan("pwsh.exe", rules).Command);
+        Assert.Null(record.Plan("pwsh.exe", rules, false).Command);
+    }
+}

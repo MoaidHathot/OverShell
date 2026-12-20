@@ -81,6 +81,15 @@
   // A newer launcher meeting an open window: ask | upgrade | keep | separate.
   // The other settings apply to explicit update checks. localFeed is a folder of .nupkg files.
   "updates": { "onNewerLaunch": "ask", "preferredVersion": null, "prerelease": false, "localFeed": null },
+  // Saved for later is separate from automatic session restore. Output is private to this Windows user.
+  "shelf": {
+    "afterSave": "close", // close | open | background (keeps processes running)
+    "confirmPartial": true, // before closing a shell with incomplete recovery
+    "output": "screen", // none | screen | scrollback | selection
+    "outputChars": 131072, // per saved terminal; 1024–1048576
+    "mcp": "off", // off | read | write | manage; opt in per configuration
+    "mcpOutput": false // separate permission for reading saved transcripts
+  },
   "instances": {
     "onLaunch": "smart", // smart | main | reuse | new | ask
     "defaultInstance": null, // smart opens this workspace or Main; --new-instance opens a separate window
