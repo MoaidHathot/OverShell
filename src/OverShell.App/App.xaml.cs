@@ -288,6 +288,13 @@ public partial class App : Application
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Diagnostics.TraceLog.Agents.Write(ex.Message); }
             }
         }
+        if (policy == "upgrade")
+        {
+            // A different launcher could have replaced the renderer while the
+            // prompt was open. A live generation survives UI replacement.
+            var current = Inventory(host.Pool)?.Instances.FirstOrDefault(i => i.Generation == target.Generation);
+            if (current is null || current.UiPid != target.UiPid || !PlainLaunch.Newer(DisplayVersion, current)) return selection;
+        }
         return PlainLaunch.Apply(policy, host, target, selection);
     }
 

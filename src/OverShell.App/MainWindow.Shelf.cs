@@ -140,6 +140,7 @@ public partial class MainWindow
             var items = tabs.Select(t => SnapshotWork(t, library)).ToArray();
             var exact = items.Count(i => ResumeWorkPlan(i).Mode != ResumeMode.None);
             var scope = tabs.Length == 1 ? $"{tabs[0].Harness ?? tabs[0].Profile.Name}  ·  {tabs[0].WorkingDirectory}" : WorkspaceTitle;
+            if (_live.Launch.Temporary) scope = "Saved to the shared library beyond this temporary window  ·  " + scope;
             var canPark = (await InspectAsync()).SingleOrDefault()?.Health.Capabilities?.SavedTerminals == true;
             if (!owner.IsVisible || !tabs.All(Tabs.Contains)) return;
             var dialog = new SaveWorkWindow(owner, items, scope, exact, _settings.Shelf.AfterSave?.ToLowerInvariant() ?? "open", canPark);
@@ -147,7 +148,7 @@ public partial class MainWindow
             if (dialog.Result is not { } changes) return;
             var busy = tabs.Where(Ongoing).ToHashSet();
             bool Current() => IsVisible && HostConnected && _handoff is null && !_askingToClose && workspace == WorkspaceKey &&
-                tabs.Select((t, i) => Tabs.Contains(t) && t.SessionId == items[i].Tab.SessionId && t.WorkingDirectory == items[i].Tab.WorkingDirectory &&
+                tabs.Select((t, i) => Tabs.Contains(t) && (t.IsOneShot || t.SessionId == items[i].Tab.SessionId) && t.WorkingDirectory == items[i].Tab.WorkingDirectory &&
                     (!Ongoing(t) || busy.Contains(t))).All(x => x);
             if (!Current()) { ShowStatusMessage("Selection changed. Nothing was closed."); return; }
             if (dialog.After == "close" && (busy.Count > 0 || exact < tabs.Length && _settings.Shelf.ConfirmPartial))
@@ -228,7 +229,7 @@ public partial class MainWindow
         var profile = _catalog.ResolveRestoredProfile(item.Tab.ProfileId, item.Tab.ProfileName, out var note);
         if (profile is null || note is not null) throw new InvalidOperationException("The original profile is unavailable. Review the saved context first.");
         var plan = ResumeWorkPlan(item);
-        if (plan.Mode == ResumeMode.None && _agents.Rules.DetectFromCommandline(RestoreCommandLine(profile)) is not null)
+        if (plan.Mode == ResumeMode.None && (item.Tab.Harness is not null || _agents.Rules.DetectFromCommandline(RestoreCommandLine(profile)) is not null))
             throw new InvalidOperationException("No exact agent recovery. Open the saved folder in a shell instead.");
         return plan;
     }
@@ -262,6 +263,8 @@ public partial class MainWindow
                     Destination: _live.Name, SourceTab: live.Address.Id, Expected: origin.Generation));
                 if (receipt.Welcome.MoveReceipts != true) throw new InvalidOperationException("Move requested. Check the destination before retrying.");
             }
+            else if (live.Address.Generation != _live.Welcome.Generation)
+                await LaunchInPool(host.Pool, "--attach", live.Address.Instance, "--expect", live.Address.Generation, Core.Integrations.ProtocolRequest.FocusUrl(live.Address.Id));
             else Present(live.Address);
             id = live.Address.Id;
         }
@@ -315,14 +318,14 @@ public partial class MainWindow
         else _collectResult.TrySetException(new InvalidOperationException(packet.Error ?? "Transfer cancelled"));
     }
 
-    internal async Task StopSavedAsync(WorkRow[] rows)
+    internal async Task StopSavedAsync(WorkRow[] rows, bool requireParked = false)
     {
         foreach (var row in rows)
         {
             if (row.Live?.Address is not { } address) continue;
             var host = (await InspectAsync()).SingleOrDefault();
             var instance = host?.Instances.FirstOrDefault(i => i.Generation == address.Generation);
-            if (host?.Health.Capabilities?.SavedTerminals != true || instance is null ||
+            if (host?.Health.Capabilities?.SavedTerminals != true || instance is null || requireParked && !instance.Parked ||
                 !instance.Tabs.Any(t => t.Address == address && row.Item.Matches(t)))
                 throw new InvalidOperationException("The saved terminal moved or this host cannot stop it. Reconnect to review it.");
             var request = InstanceRequest.ForWorkspace(host.Pool, instance, InstanceOperation.CloseSavedTab) with { Name = address.Id };

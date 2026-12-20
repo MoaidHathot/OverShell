@@ -99,7 +99,7 @@ public partial class MainWindow : ISavedWorkLibrary
                 if (row?.Live?.Address.Id != WorkControl.Required(args, "tab") || args["revision"] is null ||
                     !spaces.Any(i => i.Generation == row!.Live!.Address.Generation && i.Parked))
                     return WorkResponse.Error("Only an explicitly reviewed parked terminal can be stopped");
-                await StopSavedAsync([row!]);
+                await StopSavedAsync([row!], requireParked: true);
                 return WorkResponse.Ok(new { stopped = row!.Live!.Address.Id });
         }
         var destination = spaces.SingleOrDefault(i => i.Name == WorkControl.Required(args, "name"));

@@ -82,9 +82,12 @@ public sealed record SavedWork(Guid Id, string Title, SavedTab Tab, string Works
 
     public bool Matches(DirectoryTab live)
     {
+        if (live.State == "Exited") return false;
         var sameTerminal = live.Address.Id == Tab.Id || live.Address.Id == LastTabId;
         if (Tab.SessionId is not null && live.SessionId is not null)
-            return Tab.Harness == live.Harness && Tab.SessionId == live.SessionId;
+            return (Tab.Harness == live.Harness || sameTerminal && live.Harness is null) && Tab.SessionId == live.SessionId;
+        if (Tab.SessionId is not null && live.SessionId is null && live.HasSessionIdentity) return false;
+        if (Tab.SessionId is null && live.SessionId is not null) return false;
         return sameTerminal || Tab.NamingId is not null && Tab.NamingId == live.NamingId && Tab.SessionId is null;
     }
 
@@ -92,7 +95,7 @@ public sealed record SavedWork(Guid Id, string Title, SavedTab Tab, string Works
     {
         if (Id == Guid.Empty || string.IsNullOrWhiteSpace(Title) || Title.Length > 240 || Note?.Length > 8192 ||
             Handoff?.Display().Length > 32768 || Tags.Length > 64 || Collections.Length > 64 ||
-            Tags.Concat(Collections).Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 80 || s.Any(char.IsControl)))
+            Tags.Concat(Collections).Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 80 || s.Contains('"') || s.Any(char.IsControl)))
             throw new ArgumentException("Check the title (1–240 characters), note (8K), handoff (32K) and labels (up to 64, 80 characters each).");
         return this with { Title = Title.Trim(), Tab = Capture(Tab, WasOneShot) };
     }

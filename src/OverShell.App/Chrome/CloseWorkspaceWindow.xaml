@@ -19,7 +19,7 @@
                 <TextBlock DockPanel.Dock="Right" Text="E" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" />
                 <StackPanel>
                     <TextBlock Text="End workspace" FontSize="{DynamicResource Font.Size.Label}" />
-                    <TextBlock Text="Stop all terminals, jobs and agents in this workspace." FontWeight="Normal" Foreground="{DynamicResource Text.Primary}" Margin="0,4,0,0" />
+                    <TextBlock Text="Close all terminals here. Running jobs may stop." FontWeight="Normal" Foreground="{DynamicResource Text.Primary}" Margin="0,4,0,0" />
                 </StackPanel>
             </DockPanel>
         </Button>

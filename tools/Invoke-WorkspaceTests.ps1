@@ -6,10 +6,13 @@ the launcher verifies the actual process and live terminal state across window e
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $Exe,
+    [string] $PreviousExe,
+    [switch] $SavedWork,
     [string] $Output = (Join-Path $PSScriptRoot '..\artifacts\selftest\workspace-lifecycle')
 )
 $ErrorActionPreference = 'Stop'
 $Exe = (Resolve-Path -LiteralPath $Exe).Path
+if ($PreviousExe) { $PreviousExe = (Resolve-Path -LiteralPath $PreviousExe).Path }
 & "$PSScriptRoot\Invoke-SelfTest.ps1" -LoadDesktopOnly
 $tag = 'workspace-' + [Guid]::NewGuid().ToString('N')
 $root = [IO.Directory]::CreateDirectory((Join-Path $Output $tag)).FullName
@@ -23,9 +26,9 @@ $environment = @{ OVERSHELL_CONFIG_DIR=$config; OVERSHELL_STATE_DIR=$state; OVER
 $desktop = [OverShellSelfTest.Desktop]::Create($tag)
 $started = Get-Date
 $processes = [Collections.Generic.List[Diagnostics.Process]]::new()
-function Window([string[]]$Options = @(), [string]$Mode = '') {
+function Window([string[]]$Options = @(), [string]$Mode = '', [string]$Image = $Exe) {
     $environment.OVERSHELL_SELFTEST = $Mode
-    $child = [OverShellSelfTest.Desktop]::Start($tag, $Exe, [string[]](@('--no-detach') + $Options), $environment)
+    $child = [OverShellSelfTest.Desktop]::Start($tag, $Image, [string[]](@('--no-detach') + $Options), $environment)
     $p = [Diagnostics.Process]::GetProcessById($child)
     [void]$p.Handle
     $processes.Add($p)
@@ -57,7 +60,7 @@ function CloseWindow($p) {
 function Workers {
     $ids = @($processes | ForEach-Object { $_.Id })
     Get-CimInstance Win32_Process -Filter "name='OverShell.exe'" | Where-Object {
-        $_.CreationDate -ge $started -and $_.ParentProcessId -in $ids -and $_.ExecutablePath -eq $Exe -and $_.CommandLine -match '--session-host'
+        $_.CreationDate -ge $started -and $_.ParentProcessId -in $ids -and $_.ExecutablePath -in @($Exe,$PreviousExe) -and $_.CommandLine -match '--session-host'
     }
 }
 Write-Host "Evidence: $root"
@@ -96,6 +99,48 @@ try {
     Wait-Check { (Tabs)[0].id -eq $first.id -and (Tabs)[0].acceptsInput } 'Main still owns the original shell after the other workspace ends'
     CloseWindow $cleanup
     Wait-Check { $shell.HasExited -and !(Workers) } 'changing the profile back to End permits a clean shutdown'
+
+    $baseline = $settings.Replace('"ask"','"smart"').Replace('"protocol":','"session":{"onWindowClose":"terminate","restore":false},"protocol":')
+    [IO.File]::WriteAllText("$config\settings.jsonc", $baseline)
+    if ($PreviousExe) {
+        $old = Window @('--instance','main') '' $PreviousExe
+        Wait-Check { (Tabs)[0].acceptsInput } 'released UI owns Main before a newer launch'
+        $terminal = (Tabs)[0].id
+        $new = Window
+        Wait-Check { [OverShellSelfTest.Desktop]::Windows($tag, $new.Id) -match 'Choose a version' } 'a newer plain launch presents a version decision'
+        CloseWindow $new
+        Check (!$old.HasExited -and (Tabs)[0].id -eq $terminal) 'cancelling a version decision leaves the old UI and shell in control'
+        [IO.File]::WriteAllText("$config\settings.jsonc", $baseline.Replace('"protocol":','"updates":{"onNewerLaunch":"upgrade"},"protocol":'))
+        $replacement = Window
+        Wait-Check { $old.HasExited -and (ReadJson "$state\endpoint.json").pid -eq $replacement.Id -and (Tabs)[0].id -eq $terminal -and (Tabs)[0].acceptsInput } 'automatic compatible upgrade preserves terminal identity and input'
+        $second = Window @('--new-instance')
+        Wait-Check { (Get-ChildItem "$state\instances\id-window-*\endpoint.json").Count -eq 1 } 'another workspace is available for Smart'
+        $ambiguous = Window
+        Wait-Check { [OverShellSelfTest.Desktop]::Windows($tag, $ambiguous.Id) -match 'Open workspace' } 'Smart asks when multiple workspaces are available without a preference'
+        CloseWindow $ambiguous
+        CloseWindow $second
+        CloseWindow $replacement
+        Wait-Check { !(Workers) } 'cross-version test releases its original host'
+    }
+    if ($SavedWork) {
+        [IO.File]::WriteAllText("$config\settings.jsonc", $baseline)
+        $saveTest = Window @('--instance','main','--fresh') shelf
+        Wait-Check { Test-Path "$state\fixture-saved.json" } 'the live shelf exercise saved a durable entry'
+        Wait-Check { (Get-Content "$root\overshell-selftest.log" -Raw).Contains('selftest (shelf) result: ALL PASS') } 'all in-process library checks passed'
+        CloseWindow $saveTest
+        Wait-Check { !(Workers) } 'no session host is left before cold recovery'
+        $saved = ReadJson "$state\fixture-saved.json"
+        $cold = Window @('--resume-saved',$saved.id)
+        Wait-Check { (Get-ChildItem "$state\instances\id-window-*\endpoint.json").Count -eq 1 } 'explicit saved ID opens a fresh workspace after full shutdown'
+        $folder = (Get-ChildItem "$state\instances\id-window-*\endpoint.json")[0].DirectoryName
+        Wait-Check { (Tabs $folder).Count -eq 1 -and (Tabs $folder)[0].acceptsInput -and (Tabs $folder)[0].cwd -eq $saved.directory } 'cold recovery reopens just the saved shell in the recorded directory'
+        $again = Window @('--resume-saved',$saved.id)
+        Check ($again.WaitForExit(12000) -and $again.ExitCode -eq 0 -and (Tabs $folder).Count -eq 1) 'another saved-ID invocation reuses that live terminal'
+        CloseWindow $cold
+        Wait-Check { !(Workers) } 'cold recovery shuts down cleanly'
+        $missing = Window @('--resume-saved',[Guid]::NewGuid().ToString('N'))
+        Check ($missing.WaitForExit(10000) -and $missing.ExitCode -eq 2 -and !(Workers)) 'a missing record cannot launch a default shell'
+    }
 }
 finally {
     foreach ($p in $processes) { if (!$p.HasExited) { $p.Kill() } }

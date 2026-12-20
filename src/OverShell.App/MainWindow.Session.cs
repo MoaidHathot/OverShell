@@ -815,8 +815,8 @@ public partial class MainWindow
             if (choice == WindowCloseAction.Terminate && _settings.Session.ConfirmCloseWithAgents && reviewed.Length > 0)
             {
                 var active = reviewed.Select(t => $"{t.Label} · {t.StateText}");
-                var warning = new SessionPrompt(this, "Stop active agents?", $"Ending {WorkspaceTitle} stops all {ids.Count} terminals, including these agents.",
-                    string.Join('\n', active), "Stop all processes", destructive: true);
+                var warning = new SessionPrompt(this, "Close terminals with active agents?", $"Ending {WorkspaceTitle} closes all {ids.Count} terminals and may interrupt these tasks.",
+                    string.Join('\n', active), "Close all terminals", destructive: true);
                 if (warning.Ask() != SessionChoice.Proceed || !StillCurrent()) return;
             }
             if (!_live.Launch.Temporary && prompt.Remember.IsChecked == true &&

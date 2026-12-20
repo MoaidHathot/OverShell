@@ -22,6 +22,10 @@
                 <StackPanel x:Name="Single">
                     <TextBlock Text="TITLE" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
                     <TextBox x:Name="WorkTitle" MaxLength="240" Style="{StaticResource DialogField}" AutomationProperties.Name="Title" />
+                    <StackPanel x:Name="PathEditor" Visibility="Collapsed">
+                        <TextBlock Text="WORKING DIRECTORY" Style="{StaticResource SectionLabel}" Margin="0,12,0,6" />
+                        <TextBox x:Name="Folder" Style="{StaticResource DialogField}" AutomationProperties.Name="Working directory" />
+                    </StackPanel>
                 </StackPanel>
                 <TextBlock Text="NEXT STEPS" Style="{StaticResource SectionLabel}" Margin="0,14,0,6" />
                 <TextBox x:Name="Note" Height="74" MaxLength="8192" Style="{StaticResource DialogField}" AcceptsReturn="True" VerticalContentAlignment="Top" TextWrapping="Wrap"

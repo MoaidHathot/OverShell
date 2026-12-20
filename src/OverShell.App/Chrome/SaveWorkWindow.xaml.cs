@@ -42,6 +42,7 @@ public partial class SaveWorkWindow : Window
         if (after is null)
         {
             Heading.Text = "Edit saved work";
+            if (items.Length == 1) { PathEditor.Visibility = Visibility.Visible; Folder.Text = first.Tab.WorkingDirectory ?? ""; }
             Actions.Visibility = Visibility.Collapsed;
             Save.Content = "Save changes";
         }
@@ -74,11 +75,17 @@ public partial class SaveWorkWindow : Window
         var many = _items.Length > 1;
         var tags = SavedWork.Labels(Tags.Text);
         var collections = SavedWork.Labels(Collections.Text);
+        var path = Folder.Text.Trim();
+        var relocate = PathEditor.IsVisible && path != (_items[0].Tab.WorkingDirectory ?? "");
+        if (relocate && (!System.IO.Path.IsPathFullyQualified(path) || !System.IO.Directory.Exists(path)))
+        { Problem.Text = "Choose an existing absolute folder"; Folder.Focus(); return; }
         try
         {
             Result = _items.Select(i => (i with
             {
                 Title = many ? i.Title : WorkTitle.Text,
+                Tab = relocate ? i.Tab with { WorkingDirectory = path, Project = TerminalTab.FindProjectName(path) } : i.Tab,
+                Branch = relocate ? null : i.Branch,
                 Tags = many ? i.Tags.Union(tags, StringComparer.OrdinalIgnoreCase).ToArray() : tags,
                 Collections = many ? i.Collections.Union(collections, StringComparer.OrdinalIgnoreCase).ToArray() : collections,
                 Note = many && !string.IsNullOrWhiteSpace(i.Note) ? $"{i.Note}\n{Note.Text}".Trim() : Note.Text.Trim(),

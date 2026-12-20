@@ -162,7 +162,10 @@ internal sealed class LiveTerminal : IDisposable
                 _tab.Alias, saved.Project, _latest?.WorkingDirectory ?? saved.WorkingDirectory, _latest?.Harness ?? saved.Harness,
                 Describe().Status ?? "Unknown", previous is not null || _agent.NeedsAttention || !detached && _tab.Attention,
                 _agent.AttentionSince ?? previous?.Since ?? _tab.WaitingSince, previous is null ? _latest?.Message ?? _tab.Message : $"Before recovery: {previous.Title}", _session.ProcessId)
-            { WorkingSince = _agent.WorkingSince, NamingId = saved.NamingId, SessionId = _latest?.SessionId ?? saved.SessionId };
+            {
+                WorkingSince = _agent.WorkingSince, NamingId = saved.NamingId, HasSessionIdentity = true,
+                SessionId = _latest?.SessionKnown == true ? _latest.SessionId : _latest?.SessionId ?? (_released ? null : saved.SessionId),
+            };
         }
     }
 

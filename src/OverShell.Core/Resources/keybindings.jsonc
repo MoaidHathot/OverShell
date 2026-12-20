@@ -49,6 +49,8 @@
   { "keys": "ctrl+alt+shift+space", "command": "instance.switch" },
   { "keys": "ctrl+alt+shift+i",    "command": "instances.manage" },
   { "keys": "ctrl+alt+shift+d",    "command": "instances.dashboard" },
+  { "keys": "ctrl+alt+shift+s",    "command": "shelf.save" },
+  { "keys": "ctrl+alt+shift+l",    "command": "shelf.manage" },
 
   // ---- find ----
   // Over the buffer, scrollback included. Inside the bar: Enter / F3 walk up (older text),
