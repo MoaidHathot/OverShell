@@ -32,7 +32,8 @@ public partial class MainWindow
     private string? _lastLiveState;
     internal bool OwnsDesktop => _live.Name == InstanceLaunch.Main && _live.Launch.Pool is null && !_live.Launch.Isolated && (_handoff is null || _incoming) && !_superseded;
     internal string InstanceDetail => $"Instance: {_live.Name}{(_live.Launch.Temporary ? " (temporary)" : _live.Launch.Isolated ? " (isolated)" : "")} · UI PID {Environment.ProcessId}\nSession host: {_live.Welcome.Version} (PID {_live.Welcome.Pid}, protocol {_live.Welcome.Protocol}, pool {_live.Launch.Pool ?? "default"})";
-    private string WindowTitle(TerminalTab tab) => $"{tab.Label} — OverShell" + (OwnsDesktop ? "" : $" [{_live.Name} · {App.DisplayVersion}]");
+    private string WorkspaceTitle => _settings.Instances.Badge(_live.Launch.Pool, _live.Name).Title(_live.Name);
+    private string WindowTitle(TerminalTab tab) => $"{tab.Label} — OverShell" + (OwnsDesktop ? "" : $" [{WorkspaceTitle}]");
     private bool Reconnecting => _live.Launch.CloneLayout is null && _live.Welcome.Tabs is { Length: > 0 };
 
     private string ApplyRestart() => ApplicationRestart.Apply(_settings.Session.RestartWithWindows && !_live.Launch.Temporary,
@@ -43,6 +44,7 @@ public partial class MainWindow
         _live.Received += packet => Dispatcher.BeginInvoke(() => ReceiveLive(packet));
         _live.Listen();
         _shell.TabOrderChanged += () => _liveDirty = true;
+        Tabs.CollectionChanged += (_, _) => { if (IsLoaded) FitChrome(); };
         _shell.ActiveTabChanged += _ => _liveDirty = true;
         LocationChanged += (_, _) => _liveDirty = true;
         SizeChanged += (_, _) => { _liveDirty = true; FitChrome(); };
@@ -50,8 +52,18 @@ public partial class MainWindow
         RegisterUpdateCommands();
         _shell.SettingsChanged += () => { if (OwnsDesktop) _live.Send(new("reload")); };
         Activated += (_, _) => _live.Send(new("focus"));
-        _commands.Register("instance.disconnect", "Instances: Disconnect and keep running", "Instances", Disconnect,
-            () => _handoff is null, $"Leave {_live.Name} running in the background. Reconnect with --instance {_live.Name}");
+        _commands.Register("instance.disconnect", "Workspace: Hide and keep running", "Instances", Disconnect,
+            () => _handoff is null, "Disconnect this window without ending terminals or agents");
+        _commands.Register("instance.copyAttach", "Workspace: Copy attach command", "Instances", async () =>
+        {
+            var text = "OverShell " + string.Join(' ', LiveAttachArgs(_live.Name));
+            try
+            {
+                await Input.ClipboardAccess.RetryAsync(() => { Clipboard.SetText(text); return true; });
+                ShowStatusMessage($"Copied the live attach command for {WorkspaceTitle}");
+            }
+            catch (System.Runtime.InteropServices.ExternalException) { ShowStatusMessage($"Clipboard busy · {text}"); }
+        });
         _commands.Register("instance.switch", "Instances: Switch or reconnect…", "Instances", () => ChooseInstance(LaunchAction.Reuse),
             description: "Focus a window or reconnect to a live workspace in this pool");
         _commands.Register("instance.terminate", "Instances: Terminate instance and all terminals", "Instances", TerminateInstance, () => _handoff is null && !_superseded);
@@ -82,9 +94,9 @@ public partial class MainWindow
             if (_handoff is not null)
             {
                 _handoffStarted = Environment.TickCount64;
-                ShowStatusMessage($"Connecting to {_live.Name} · verifying live terminals…");
+                ShowStatusMessage($"Connecting to {WorkspaceTitle} · verifying live terminals…");
             }
-            else if (Reconnecting) ShowStatusMessage($"Reconnected to {_live.Name} · {Tabs.Count} live tabs");
+            else if (Reconnecting) ShowStatusMessage($"Reconnected to {WorkspaceTitle} · {Tabs.Count} live tabs");
         };
     }
 
@@ -245,6 +257,8 @@ public partial class MainWindow
                 ShowStatusMessage($"Renamed instance to {_live.Name}");
                 break;
             case "pong":
+                _backgroundWorkspaces = packet.Health?.BackgroundWorkspaces ?? 0;
+                BackgroundDot.Visibility = _backgroundWorkspaces > 0 ? Visibility.Visible : Visibility.Collapsed;
                 if (_healthWarning) ShowStatusMessage("Session host is responding again");
                 _healthWarning = false;
                 break;
@@ -362,7 +376,8 @@ public partial class MainWindow
                 foreach (var t in Tabs) t.HostDisconnected();
                 _palette?.Close();
                 CancelKeyMode();
-                Title = $"Disconnected — {_live.Name} — OverShell";
+                Title = $"Disconnected — {WorkspaceTitle} — OverShell";
+                BackgroundDot.Visibility = Visibility.Collapsed;
                 ShowDisconnectedBanner(BarsHost);
                 foreach (var tear in _tearOffs) ShowDisconnectedBanner(tear.Bars);
                 Body.IsEnabled = CaptionTabsHost.IsEnabled = BottomBar.IsEnabled = ViewSwitch.IsEnabled = Prompt.IsEnabled = false;

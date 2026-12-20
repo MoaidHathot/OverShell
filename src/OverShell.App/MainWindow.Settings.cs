@@ -59,18 +59,29 @@ public partial class MainWindow
             description: "Show and copy the running version, build, executable path, renderer and configuration locations");
     }
 
-    private void AppMenu_Click(object sender, RoutedEventArgs e)
+    private void AppMenu_Click(object sender, RoutedEventArgs e) => CommandMenu((Button)sender, $"OverShell {App.DisplayVersion}",
+        ["palette.commands", "instance.switch", "instances.dashboard", "instances.manage", "settings.change", "help.guide", "help.about"]);
+
+    private void WorkspaceMenu_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        var button = (Button)sender;
+        e.Handled = true;
+        if (!HostConnected) { ShowManager(); return; }
+        CommandMenu(WorkspaceButton, WorkspaceTitle,
+            ["instance.switch", "instance.window", "instance.new", "instance.moveTab", "instance.moveTabs", "instances.manage",
+             "instance.copyAttach", "instance.closePolicy", "instance.disconnect", "instance.terminate"]);
+    }
+
+    private void CommandMenu(Button button, string heading, string[] commands)
+    {
         var menu = new ContextMenu
         {
             Style = (Style)FindResource("ShellContextMenu"),
             PlacementTarget = button,
             Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
-        menu.Items.Add(new MenuItem { Header = $"OverShell {App.DisplayVersion}", IsEnabled = false, Style = (Style)FindResource("ShellMenuItem") });
+        menu.Items.Add(new MenuItem { Header = heading, IsEnabled = false, Style = (Style)FindResource("ShellMenuItem") });
         menu.Items.Add(new Separator { Style = (Style)FindResource("MenuSeparator") });
-        foreach (var id in new[] { "palette.commands", "instance.switch", "instances.dashboard", "instances.manage", "settings.change", "help.guide", "help.about" })
+        foreach (var id in commands)
         {
             if (_commands.Find(id) is not { } command) continue;
             var item = new MenuItem

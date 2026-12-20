@@ -222,20 +222,34 @@ public partial class MainWindow
         FitChrome();
     }
 
-    private void Workspace_Click(object sender, RoutedEventArgs e) => _commands.TryExecute("instance.switch");
+    private void Workspace_Click(object sender, RoutedEventArgs e)
+    {
+        if (HostConnected) _commands.TryExecute("instance.switch");
+        else ShowManager();
+    }
+
+    private int _backgroundWorkspaces;
+    private void Workspace_ToolTipOpening(object sender, ToolTipEventArgs e)
+    {
+        var key = HintFor("instance.switch");
+        WorkspaceButton.ToolTip = $"{WorkspaceTitle} · Switch workspace{(key is null ? "" : $"  ({key})")}\n" +
+            $"{Tabs.Count} terminals · {Tabs.Count(t => t.IsAgent)} agents · {_backgroundWorkspaces} in background in this pool\n" +
+            $"{InstanceDetail}\nUI: {App.DisplayVersion}\nRight-click for workspace actions";
+    }
 
     private void RefreshWorkspace()
     {
         var pool = _live.Launch.Pool;
         var badge = _settings.Instances.Badge(pool, _live.Name);
-        WorkspaceButton.Visibility = _settings.Instances.ShowIdentity ? Visibility.Visible : Visibility.Collapsed;
+        WorkspaceButton.Visibility = _settings.Instances.ShowIdentity && !string.Equals(_settings.Instances.IdentityStyle, "hidden", StringComparison.OrdinalIgnoreCase)
+            ? Visibility.Visible : Visibility.Collapsed;
         WorkspaceTile.Content = WorkspaceMark.For(badge, pool, _live.Name);
         WorkspaceName.Text = badge.Title(_live.Name);
         WorkspaceScope.Text = _live.Launch.Temporary ? "TEMP" : badge.Environment?.Trim() is { Length: > 0 } scope ? scope : pool ?? "";
         WorkspaceScope.SetResourceReference(TextBlock.ForegroundProperty, _live.Launch.Temporary ? "State.Warning" : "Text.Support");
         WorkspaceVersion.Visibility = _live.Welcome.Version?.Split('+')[0] is { } version && version != App.DisplayVersion ? Visibility.Visible : Visibility.Collapsed;
-        var key = HintFor("instance.switch");
-        WorkspaceButton.ToolTip = $"Switch workspace{(key is null ? "" : $"  ({key})")}\n{InstanceDetail}\nUI: {App.DisplayVersion}";
+        WorkspaceButton.ToolTip = "Switch workspace";
+        if (HostConnected && ActiveTab is { } active) Title = WindowTitle(active);
         System.Windows.Automation.AutomationProperties.SetName(WorkspaceButton, $"Switch workspace, {WorkspaceName.Text} {WorkspaceScope.Text}");
         _tabStrip.AdaptiveDensity = _settings.AdaptiveDensity;
         FitChrome();
@@ -245,8 +259,14 @@ public partial class MainWindow
     private void FitChrome()
     {
         var width = ActualWidth > 0 ? ActualWidth : Width;
-        WorkspaceName.Visibility = width >= 730 ? Visibility.Visible : Visibility.Collapsed;
-        WorkspaceScope.Visibility = WorkspaceScope.Text.Length > 0 && (width >= 930 || _live.Launch.Temporary) ? Visibility.Visible : Visibility.Collapsed;
+        var style = _settings.Instances.IdentityStyle?.ToLowerInvariant();
+        var automatic = style is not ("name" or "icon" or "full");
+        var badge = _settings.Instances.Badge(_live.Launch.Pool, _live.Name);
+        var crowded = automatic && CurrentLayout.TabsInCaption && Tabs.Count > 1 && (width - 380) / Tabs.Count < 145;
+        WorkspaceName.Visibility = width >= 730 && style != "icon" && (!automatic || !badge.Automatic(_live.Name) && !crowded)
+            ? Visibility.Visible : Visibility.Collapsed;
+        WorkspaceScope.Visibility = style is not ("icon" or "name") && WorkspaceScope.Text.Length > 0 &&
+            (_live.Launch.Temporary || width >= 930 && (!crowded || !string.IsNullOrWhiteSpace(badge.Environment))) ? Visibility.Visible : Visibility.Collapsed;
         TxtGrid.Visibility = width >= 720 ? Visibility.Visible : Visibility.Collapsed;
         TxtBranch.Visibility = width >= 900 ? Visibility.Visible : Visibility.Collapsed;
         StatusProfileRight.Visibility = _settings.ContextBar.InStatusBar && width >= 1040 ? Visibility.Visible : Visibility.Collapsed;

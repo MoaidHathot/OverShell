@@ -85,7 +85,7 @@
                                RenderOptions.BitmapScalingMode="HighQuality"
                                IsHitTestVisible="False" />
                     </Button>
-                    <Button x:Name="WorkspaceButton" Focusable="False" Click="Workspace_Click"
+                    <Button x:Name="WorkspaceButton" Focusable="False" Click="Workspace_Click" PreviewMouseRightButtonUp="WorkspaceMenu_Click" ToolTipOpening="Workspace_ToolTipOpening"
                             Cursor="Hand" Margin="0,0,6,0" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
@@ -99,8 +99,11 @@
                             </ControlTemplate>
                         </Button.Template>
                         <StackPanel Orientation="Horizontal" IsHitTestVisible="False">
-                            <ContentControl x:Name="WorkspaceTile" Focusable="False" ContentTemplate="{StaticResource WorkspaceMonogram}" />
-                            <TextBlock x:Name="WorkspaceName" Style="{StaticResource RowTitle}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="126" />
+                            <Grid>
+                                <ContentControl x:Name="WorkspaceTile" Focusable="False" ContentTemplate="{StaticResource WorkspaceMonogram}" />
+                                <Border x:Name="BackgroundDot" Visibility="Collapsed" Width="9" Height="9" CornerRadius="5" Margin="0,-3,-3,0" BorderBrush="{DynamicResource Surface.Chrome}" BorderThickness="1.5" Background="{DynamicResource State.Success}" VerticalAlignment="Top" HorizontalAlignment="Right" />
+                            </Grid>
+                            <TextBlock x:Name="WorkspaceName" Style="{StaticResource RowTitle}" VerticalAlignment="Center" Margin="7,0,0,0" MaxWidth="94" />
                             <TextBlock x:Name="WorkspaceScope" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="7,0,0,0" MaxWidth="84" />
                             <TextBlock x:Name="WorkspaceVersion" Text="&#xE895;" FontFamily="{DynamicResource Font.Icons}" FontSize="11" Foreground="{DynamicResource State.Warning}" VerticalAlignment="Center" Margin="7,0,0,0" />
                             <TextBlock Text="&#xE70D;" FontFamily="{DynamicResource Font.Icons}" FontSize="9" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" Margin="7,0,3,0" />

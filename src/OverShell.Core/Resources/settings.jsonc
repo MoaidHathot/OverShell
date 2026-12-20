@@ -83,6 +83,7 @@
   "instances": {
     "defaultInstance": null, // bare launches prefer this workspace; --new-instance always allocates
     "showIdentity": true, // workspace mark and switcher in the caption
+    "identityStyle": "auto", // auto | icon | name | full | hidden
     "profiles": {}, // e.g. "default/work": { "displayName": "Workbench", "environment": "DEV", "pinned": true, "icon": "W", "color": "#76B5FA" }
     "allPools": true,
     "globalAddresses": true,

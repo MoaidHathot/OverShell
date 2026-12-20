@@ -332,6 +332,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             Retiring: _retiring, DiskBytes: spaces.Sum(s => s.Terminals.Sum(t => t.DiskBytes)))
         {
             HistoryLimitBytes = 2L * count * _policy.HistoryCapacity(count),
+            BackgroundWorkspaces = spaces.Count(s => s.Owner is null),
             TrayStatus = !_notifications.TrayIcon ? "disabled" : !DesktopNotifications ? "private" : _alerts?.Registered == true ? "registered" : "unavailable",
             Capabilities = new(LiveShortcuts: true, LiveFloats: true, PanelGeometry: true, MoveReceipts: true),
         };

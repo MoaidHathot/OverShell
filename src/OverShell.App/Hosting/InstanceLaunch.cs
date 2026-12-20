@@ -113,7 +113,9 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
         if (Name is not null) return CheckedName(Name);
         if (Action != LaunchAction.Start && byRecency.Count > 0) return byRecency[0];
         if (!mainBusy && !Temporary && !Isolated && CloneLayout is null) return Main;
-        return (Temporary ? "temp-" : "window-") + Guid.NewGuid().ToString("N")[..12];
+        // Keep the unique suffix so a stale command never targets a recycled
+        // display number. The number is allocated under the live host's lock.
+        return (Temporary ? "temp-" : $"window-{WorkspaceIdentity.NextNumber(byRecency)}-") + Guid.NewGuid().ToString("N")[..12];
     }
 }
 

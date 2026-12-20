@@ -25,11 +25,13 @@ internal sealed class WorkspaceTrayMenu : IDisposable
             foreach (var item in workspaces)
             {
                 var label = item.UiPid.HasValue ? "Show" : "Reconnect";
-                Add(new($"{label} {item.Name}\t{item.Tabs.Count} terminal{(item.Tabs.Count == 1 ? "" : "s")}", item, null));
+                Add(new($"{label} {Display(item)}\t{item.Tabs.Count} terminal{(item.Tabs.Count == 1 ? "" : "s")}", item, null));
             }
             Append(0x0800, 0, null);
-            foreach (var item in workspaces.Where(i => i.UiPid.HasValue)) Add(new($"Disconnect {item.Name} · keep running", item, InstanceOperation.Disconnect));
-            foreach (var item in workspaces.Where(i => i.UiPid is null)) Add(new($"End workspace {item.Name}…", item, InstanceOperation.Terminate));
+            foreach (var item in workspaces.Where(i => i.UiPid.HasValue)) Add(new($"Disconnect {Display(item)} · keep running", item, InstanceOperation.Disconnect));
+            foreach (var item in workspaces.Where(i => i.UiPid is null)) Add(new($"End workspace {Display(item)}…", item, InstanceOperation.Terminate));
+
+            static string Display(DirectoryInstance item) => item.Temporary ? $"Temporary · {item.Name[^4..]}" : new Core.Settings.InstanceBadge().Title(item.Name);
         }
         catch { Dispose(); throw; }
     }

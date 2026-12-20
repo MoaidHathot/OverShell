@@ -100,8 +100,15 @@ public sealed record InstanceBadge(bool Pinned = false, string? Icon = null, str
 {
     public string? DisplayName { get; init; }
     public string? Environment { get; init; }
-    public string Title(string name) => string.IsNullOrWhiteSpace(DisplayName) ? name == "main" ? "Main" : name : DisplayName.Trim();
+    public bool Automatic(string name) => string.IsNullOrWhiteSpace(DisplayName) &&
+        (name == "main" || WorkspaceIdentity.Temporary(name) || WorkspaceIdentity.Number(name) is not null);
+
+    public string Title(string name) => !string.IsNullOrWhiteSpace(DisplayName) ? DisplayName.Trim()
+        : name == "main" ? "Main" : WorkspaceIdentity.Temporary(name) ? "Temporary"
+        : WorkspaceIdentity.Number(name) is { } number ? $"Window {number}" : name;
+
     public string Mark(string name) => !string.IsNullOrWhiteSpace(Icon) ? Icon.Trim() :
+        string.IsNullOrWhiteSpace(DisplayName) && WorkspaceIdentity.Number(name) is { } number ? number.ToString(System.Globalization.CultureInfo.InvariantCulture) :
         System.Globalization.StringInfo.GetNextTextElement(Title(name)).ToUpperInvariant();
 }
 
@@ -109,6 +116,7 @@ public sealed class InstanceSettings
 {
     public string? DefaultInstance { get; init; }
     public bool ShowIdentity { get; init; } = true;
+    public string IdentityStyle { get; init; } = "auto";
     public Dictionary<string, InstanceBadge> Profiles { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     public InstanceBadge Badge(string? pool, string name) => Profiles.GetValueOrDefault($"{pool ?? "default"}/{name}") ?? new();
     public bool AllPools { get; init; } = true;

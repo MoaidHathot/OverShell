@@ -96,6 +96,24 @@ public class InstanceLaunchTests
         Assert.Throws<ArgumentException>(() => InstanceLaunch.Parse(text.Split(' ')));
 
     [Fact]
+    public void Automatic_window_labels_are_stable_without_reusing_a_machine_address()
+    {
+        var create = InstanceLaunch.Parse(["--new-instance"]);
+        var second = create.Resolve(["main"], true);
+        var third = create.Resolve([second, "main"], true);
+        var recycled = create.Resolve([third, "main"], true);
+        var badge = new InstanceBadge();
+        Assert.Equal("Window 2", badge.Title(second));
+        Assert.Equal("3", badge.Mark(third));
+        Assert.Equal("2", badge.Mark(recycled));
+        Assert.NotEqual(second, recycled);
+        Assert.DoesNotContain("window-", badge.Title("window-e82bd1836c7d"));
+        Assert.Equal("window-backend", badge.Title("window-backend"));
+        Assert.Equal("Temporary", badge.Title(InstanceLaunch.Parse(["--temporary"]).Resolve([], false)));
+        Assert.Equal("Q", (badge with { DisplayName = "QA" }).Mark(second));
+    }
+
+    [Fact]
     public void State_and_pipes_have_stable_but_separate_ownership()
     {
         var path = Directory.CreateTempSubdirectory();
