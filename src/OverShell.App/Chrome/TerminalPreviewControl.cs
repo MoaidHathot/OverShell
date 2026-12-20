@@ -168,6 +168,7 @@ public sealed class TerminalPreviewControl : FrameworkElement
             var destination = Position(_styled?.Content ?? default, rectangle);
             var visible = clip;
             if (_layout.Focused) visible.Intersect(Rect.Inflate(rectangle, -_layout.Padding, -_layout.Padding));
+            if (visible.IsEmpty || visible.Width < 1 || visible.Height < 1) { Release(); return; }
             if (_mirror is not null && _mirror.Update(Rect.Transform(destination, scale), Rect.Transform(visible, scale), 6 * scale.M11))
             {
                 if (Framing == PreviewFraming.Fit) ReleaseStyled();
@@ -193,7 +194,13 @@ public sealed class TerminalPreviewControl : FrameworkElement
         else
         {
             ReleaseStyled();
-            if (!_textDemand) { tab.AddTextPreviewReader(); _textDemand = true; }
+            if (!_textDemand)
+            {
+                tab.AddTextPreviewReader();
+                _textDemand = true;
+                // Don't request another snapshot from an empty snapshot's own notification.
+                if (tab.ScreenRows.Count == 0) tab.RequestScreen();
+            }
             SetBackend("text");
             var rows = tab.ScreenRows;
             var used = rows.Count;
@@ -202,7 +209,6 @@ public sealed class TerminalPreviewControl : FrameworkElement
             var w = Math.Max(right, tab.Grid.Columns);
             var h = Math.Max(rows.Count, tab.Grid.Rows);
             Position(new(w, h, w * 8, h * 17, right, used, tab.AlternateScreen), rectangle);
-            if (tab.ScreenRows.Count == 0) tab.RequestScreen();
         }
         InvalidateVisual();
     }
@@ -232,7 +238,13 @@ public sealed class TerminalPreviewControl : FrameworkElement
         SetValue(BackendPropertyKey, value);
         InvalidateVisual();
     }
-    private void DrawingChanged() => InvalidatePlacement();
+    private void DrawingChanged()
+    {
+        // The first live measurement completes inside Acquire, and is already
+        // used by the current placement. Don't schedule another capture if
+        // only the padding is visible and we release that lease immediately.
+        if (_styled is not null) InvalidatePlacement();
+    }
     private void ReleaseStyled() { _styled?.Release(DrawingChanged); _styled = null; }
     private void ReleaseText() { if (_textDemand) _source?.RemoveTextPreviewReader(); _textDemand = false; }
     private void Release()

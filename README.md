@@ -322,7 +322,11 @@ dnx OverShell -- --attach main               # live only; never restart a shell
 Closing a persistent window **disconnects** by default. Close a tab to end that
 terminal or use **Instances: Terminate instance and all terminals** to end the set.
 Click the workspace mark or use `Ctrl+Alt+Shift+Space` to switch. `Ctrl+Alt+Shift+D`
-opens the global dashboard; `Ctrl+Alt+Shift+I` opens the instance manager. Set a
+opens the global dashboard; `Ctrl+Alt+Shift+I` opens the instance manager. The
+dashboard lists terminals. **Background** finds those still running without a
+window. Select a terminal and use **Manage** to inspect its workspace or **End
+workspace…** to review and stop the whole set. The instance manager lists one
+row per workspace, with host health, preferences and upgrade controls. Set a
 workspace's display name, icon, color and environment under **Appearance**.
 `Ctrl+Shift+P` → `work:a` targets a tab across instances; `*:backend` searches all
 terminals. Search **All instances**, **Manage hosts** or **Upgrade** to supervise
@@ -331,13 +335,19 @@ session host: windows started
 by pre-host versions can run alongside a new build, but cannot transfer their processes.
 See [live sessions](docs/GUIDE.md#live-instances-and-upgrades) for migration and limits.
 
+New hosts default to one Windows notification-area icon per pool. Right-click it
+to switch, reconnect, disconnect or end a background workspace. To change the
+shared preference, use **Setting: Session host tray icon** in the command palette.
+
 ### Appearance
 
 The look is `settings.style` (`modern`, the default, or `classic`, the look before styles) plus
 `settings.palette`: twelve built in (Rosé and Porcelain are the dark and light defaults), or
 your own `palettes\<name>.jsonc` (three colours make one; **Palette: Customize current…** writes
 one listing every colour), all switched live, with a picker that previews as you move.
-`settings.theme` picks the dark or light side (`system` follows Windows, live), `settings.accent`
+`Ctrl+Shift+P` → **Density: Adaptive** simplifies crowded strips and restores
+details as space returns. `settings.theme` picks the dark or light side (`system`
+follows Windows, live), `settings.accent`
 is the palette's own, the Windows accent or any colour, and `settings.terminalColors: "palette"`
 paints the terminals with the palette too. `settings.skin` names a `skins\<name>.xaml`
 ResourceDictionary over all of it. See the [guide's §13](docs/GUIDE.md#13-appearance-styles-palettes-and-skins).
@@ -352,24 +362,27 @@ before it (Terminal is home), and `` Ctrl+Shift+` `` toggles the last two:
 |---|---|
 | **Terminal** | The live tab; tab strip in the caption bar |
 | **Herd** | The live tab plus a sidebar: every tab grouped by project, the ones needing you first |
-| **Dashboard** | One card per tab with an aspect-fit live terminal mirror or styled viewport snapshot, plus state and activity |
+| **Dashboard** | One card per tab with a live terminal mirror or styled viewport snapshot, plus state and activity |
 | **Zen** | Focus mode: just the terminal (`zen` or `focus` in the palette) |
 
 Dashboard cards preserve the terminal's original rows and columns. Hover to enlarge a
 card, or press `Ctrl+Shift+K` then `c`, move with arrows and press **Space**. **Ctrl+Shift+O**
 opens an enlarged preview of the current terminal from any view. In that window,
 arrows change tab, **Enter** opens the terminal, and **Esc** returns. Hovering keeps
-keyboard focus where it was.
+keyboard focus where it was. **F6** in a picker, MRU switcher or keyboard preview
+switches framing. Cards and enlarged previews have **Read** / **Fit grid** buttons.
 
 ```jsonc
-{ "dashboard": { "previewMode": "auto", "snapshotIntervalMs": 1000,
+{ "dashboard": { "previewMode": "auto", "previewFraming": "smart", "snapshotIntervalMs": 1000,
                  "hoverPreview": true, "hoverDelayMs": 500 } }
 ```
 
 `auto` shares the live GPU-rendered surface where supported (the composed renderer),
 with styled cell snapshots for opaque terminals. `styled` selects snapshots explicitly;
-`text` selects the legacy last rows. The card footer names the active backend. Visible
-styled consumers share a change-driven drawing; hidden/scrolled-out previews release
+`text` selects the plain text fallback. **Setting: Preview framing** chooses
+`smart` (zoom past blank space), `fit` (entire grid) or `readable` (larger recent
+output, which can crop long lines). Visible previews share change-driven cell
+measurements; styled consumers share a drawing. Hidden/scrolled-out previews release
 their work. The native preview API ships in **OverShell.Terminal.Wpf 1.26.260930.5**;
 its dependency and validation details are in the [build notes](docs/DASHBOARD-PREVIEWS.md#native-preview-dependency).
 

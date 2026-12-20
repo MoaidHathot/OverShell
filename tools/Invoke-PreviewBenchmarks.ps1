@@ -47,6 +47,7 @@ function Measure-Case([string] $Name, [string] $Mode, [string] $Binary, [int] $C
             GpuEnginePercent = $phase.gpuEnginePercent; UiaSnapshots = $phase.snapshots
             LivePreviews = $phase.livePreviews; StyledSources = $phase.styledSources
             StyledCaptures = $phase.styledCaptures; StyledDrawings = $phase.styledDrawings
+            FramingCaptures = $phase.framingCaptures
             SameGrids = $report.sameGrids; Report = (Join-Path $directory 'state\preview-benchmark.json')
         })
     }

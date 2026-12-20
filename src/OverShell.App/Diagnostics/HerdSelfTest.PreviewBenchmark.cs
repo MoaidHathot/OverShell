@@ -73,7 +73,8 @@ internal static partial class HerdSelfTest
                 composed = Terminal.TerminalFactory.Composition.Enabled, mode = Environment.GetEnvironmentVariable("OVERSHELL_PREVIEW_MODE") ?? "auto",
                 nativeSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Microsoft.Terminal.Control.dll")))),
                 liveLeases = Terminal.WindowsTerminal.NativeTerminalPreview.ActiveLeases,
-                styledCaptures = Terminal.WindowsTerminal.NativeTerminalPreview.SnapshotCount,
+                framingCaptures = Chrome.StyledPreviewSource.MeasurementCaptures,
+                styledCaptures = Terminal.WindowsTerminal.NativeTerminalPreview.SnapshotCount - Chrome.StyledPreviewSource.MeasurementCaptures,
                 geometryUpdates = Terminal.WindowsTerminal.NativeTerminalPreview.GeometryUpdates,
                 processorCount = Environment.ProcessorCount, grid = new { columns = grids[0].Columns, rows = grids[0].Rows }, sameGrids, phases,
             };
@@ -96,6 +97,7 @@ internal static partial class HerdSelfTest
             var allocations = GC.GetTotalAllocatedBytes();
             var reads = snapshots;
             var nativeSnapshots = Terminal.WindowsTerminal.NativeTerminalPreview.SnapshotCount;
+            var measured = Chrome.StyledPreviewSource.MeasurementCaptures;
             var drawings = Chrome.StyledPreviewSource.CompletedDrawings;
             var gpuValues = new List<double>();
             var clock = Stopwatch.StartNew();
@@ -107,12 +109,13 @@ internal static partial class HerdSelfTest
             process.Refresh();
             var elapsed = clock.Elapsed.TotalMilliseconds;
             var cpuMs = (process.TotalProcessorTime - cpu).TotalMilliseconds;
+            var framing = Chrome.StyledPreviewSource.MeasurementCaptures - measured;
             var sample = new PreviewBenchmarkSample(phase, elapsed, cpuMs, 100 * cpuMs / elapsed,
                 GC.GetTotalAllocatedBytes() - allocations, process.PrivateMemorySize64, process.WorkingSet64,
                 process.HandleCount, GetGuiResources(process.Handle, 0), GetGuiResources(process.Handle, 1), snapshots - reads,
                 gpuValues.Count == 0 ? null : gpuValues.Average(), Terminal.WindowsTerminal.NativeTerminalPreview.ActiveLeases,
-                Chrome.StyledPreviewSource.ActiveSources, Terminal.WindowsTerminal.NativeTerminalPreview.SnapshotCount - nativeSnapshots,
-                Chrome.StyledPreviewSource.CompletedDrawings - drawings);
+                Chrome.StyledPreviewSource.DrawingSources, Terminal.WindowsTerminal.NativeTerminalPreview.SnapshotCount - nativeSnapshots - framing,
+                Chrome.StyledPreviewSource.CompletedDrawings - drawings, framing);
             Log($"  MEASURE {phase}: cpu={sample.OneCorePercent:F2}% allocated={sample.AllocatedBytes / 1024d:F0} KiB private={sample.PrivateBytes / 1048576d:F1} MiB handles={sample.Handles} snapshots={sample.Snapshots} gpu={(sample.GpuEnginePercent is { } g ? g.ToString("F2") + "%" : "unavailable")}");
             return sample;
         }
@@ -125,7 +128,7 @@ internal static partial class HerdSelfTest
 
     private sealed record PreviewBenchmarkSample(string Phase, double WallMilliseconds, double CpuMilliseconds, double OneCorePercent,
         long AllocatedBytes, long PrivateBytes, long WorkingSetBytes, int Handles, uint GdiObjects, uint UserObjects, int Snapshots, double? GpuEnginePercent,
-        int LivePreviews, int StyledSources, long StyledCaptures, long StyledDrawings);
+        int LivePreviews, int StyledSources, long StyledCaptures, long StyledDrawings, long FramingCaptures);
 
     [DllImport("user32.dll")]
     private static extern uint GetGuiResources(nint process, uint flags);

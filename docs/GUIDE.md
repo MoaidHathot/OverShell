@@ -137,6 +137,7 @@ init` gives you the full default file, commented, as a starting point.
 
   "dashboard": {
     "previewMode": "auto",          // auto | styled | text
+    "previewFraming": "smart",      // smart | fit | readable
     "snapshotIntervalMs": 1000,      // changed styled snapshots; live mirrors share renderer frames
     "hoverPreview": true,
     "hoverDelayMs": 500
@@ -584,7 +585,7 @@ order.
 **The tab switcher** (`Ctrl+Shift+Space`) searches label, title, project, directory,
 harness and state. `@blocked`, `@working`, `@done` filter by state; `#repo` filters by
 project; `>` switches to commands. The pane on the right mirrors the selected tab's
-complete terminal viewport, preserving its colours, fonts, glyphs and layout. The MRU
+output. Press **F6** to change framing while keeping search focus. The MRU
 switcher uses the same preview. Both follow `dashboard.previewMode`: automatic live
 mirrors, styled snapshots when live rendering is unavailable, or explicit legacy text.
 Only the selected tab needs preview work; browsing never activates or resizes it.
@@ -831,7 +832,7 @@ the tabs needing you:
 |---|---|---|
 | **Terminal** `Ctrl+Shift+1` | the live tab | tab strip in the caption bar |
 | **Herd** `Ctrl+Shift+2` | the live tab | plus a sidebar: every tab grouped by project, the ones needing you first, with activity age |
-| **Dashboard** `Ctrl+Shift+3` | one **card per tab** | header (state, label, project · branch), body = a faithful read-only terminal preview, footer (state, preview backend, summary, activity). A single click on a card or its open button opens the terminal and dismisses its enlarged preview |
+| **Dashboard** `Ctrl+Shift+3` | one **card per tab** | header (state, label, project · branch), body = a faithful read-only terminal preview, footer (state, framing, summary, activity). A single click on a card or its open button opens the terminal and dismisses its enlarged preview |
 | **Zen** `Ctrl+Shift+4` | the live tab | no tabs, no status bar, slim caption |
 
 **Views and layouts are toggles.** A view's key, or its **View:** command in the palette,
@@ -850,15 +851,25 @@ MRU switchers, and enlarged previews:
   renderer supports the preview API. Opaque terminals use styled snapshots.
 - **styled**: a full-viewport drawing of terminal cells, preserving foreground and
   background colours, bold, italic, underline, strikethrough and Unicode text.
-- **text**: the legacy last-rows extract. It is also the compatibility fallback when
+- **text**: plain screen rows. It is also the compatibility fallback when
   the terminal surface has no preview API.
 
-The footer shows **live**, **styled**, or **text**. Previews fit the original viewport
-into their available space; the terminal's rows and columns are independent of card
-or enlarged-window size. Live mirrors reuse rendered frames. Styled snapshots update
-only after content/viewport changes, at most once per `snapshotIntervalMs` (default
-1000, configurable from 250 to 10000). Visible consumers of the same tab share a drawing;
-offscreen cards and hidden/minimized preview windows release their preview work.
+**Setting: Preview framing** (`dashboard.previewFraming`) is independent of that backend:
+
+- **smart** (default): fit the output rather than all the unused rows and columns.
+  Preserve the whole grid for alternate screens, mouse-tracking programs and broad
+  background-color bands. Dense output can still be small when all of it must fit.
+- **readable**: favor larger text and the most recent rows. Older rows and the ends
+  of long lines may be clipped; **Fit grid** brings them back.
+- **fit**: always scale the complete viewport to the preview, including blank space.
+
+Press **F6** in the tab picker, MRU switcher or enlarged keyboard preview for a
+temporary change. Dashboard cards and enlarged windows have a **Read** / **Fit grid**
+button. Hover over a card's framing label to see the backend. The terminal grid and
+font size never change when you adjust the preview. Live mirrors reuse rendered frames;
+smart/readable framing samples the occupied cell bounds on changes. Styled consumers
+also share a frozen drawing. Samples are limited by `snapshotIntervalMs` (default
+1000, configurable from 250 to 10000) and released when offscreen, hidden or minimized.
 
 Hover over a card for `hoverDelayMs` (default 500) to open an enlarged preview without
 taking keyboard focus. Move into that window to keep it open; leave both it and the
@@ -1269,7 +1280,10 @@ Use `instances.showIdentity: false` for a quieter caption. In the manager's
 swatch or custom `#RRGGBB` color. `Ctrl+S` saves to this window's configuration.
 The display name is independent of the real address used by commands.
 
-**Supervise work.** In `Ctrl+Shift+P`, search **Dashboard: All instances**,
+**Supervise work.** The global dashboard (`Ctrl+Alt+Shift+D`) has one row per
+terminal, across workspaces and hosts. The instance manager (`Ctrl+Alt+Shift+I`)
+has one row per workspace. Your local Dashboard (`Ctrl+Shift+3`) shows preview
+cards for the current window. In `Ctrl+Shift+P`, search **Dashboard: All instances**,
 **Inbox: All instances**, **Jump to next waiting agent globally**, or **Show
 floating terminal from any instance**. Search the dashboard by project, label,
 alias or state. Enter opens the selection, Shift+Enter floats it. Disconnected
@@ -1280,17 +1294,25 @@ Use it to pin, color, set an icon, choose a default, rename or terminate an inst
 Renaming retains its original state directory. `main` and temporary names are reserved.
 Retiring a host rejects new instances while allowing existing work to finish.
 
+**Find and close background work.** Choose **Background** in the global dashboard.
+The filter counts terminals; the heading counts workspaces. Select a terminal to
+see its full workspace address and terminal count. **Manage** opens that exact
+workspace in the instance manager. **Disconnect** closes only its window. **End
+workspace…** stops **every terminal in that workspace**, after confirmation. Use
+the **Workspace** menu in narrow windows, or right-click a row. Reconnect to
+inspect the terminal first if you aren't sure whether something is still running.
+
 | Window | Keys |
 |---|---|
 | Both | `Ctrl+F` focus search, arrows navigate from search, `Tab` / `Shift+Tab` move focus, `F5` refresh, `Esc` close or return to the narrow list |
-| All terminals | `Alt+1`–`5` filter All / Waiting / Working / Done / Errors, `Ctrl+G` group by state, workspace, project or agent, `Ctrl+I` toggle copyable details |
+| All terminals | `Alt+1`–`6` filter All / Waiting / Working / Done / Errors / Background, `Ctrl+G` group by state, workspace, project or agent, `Ctrl+I` toggle copyable details, `Ctrl+M` manage the selected workspace, `Shift+F10` workspace actions |
 | Instance manager | `Ctrl+1`–`4` select Overview / Terminals / Appearance / Advanced. `Enter` on a workspace switches or reconnects; in a narrow window it first shows details. |
 | Terminal results | `Enter` open, `Shift+Enter` float. A qualified query such as `work:a` takes priority over grouping. |
 
 State filters count matches within the search. The inbox also includes unseen
 completions. Working and waiting times appear when the host supplies the timing.
 Host history usage is the shared text budget, separate from resident memory.
-Destructive operations are in **Advanced**. Their confirmation defaults to Cancel.
+In the manager, **Advanced → End workspace…** has the same confirmation as the dashboard. It defaults to Cancel.
 
 **Try and upgrade.** The incoming executable supplies the UI version. A named
 launch reuses an already attached UI, even when DNX selected a newer version.
@@ -1361,9 +1383,15 @@ snapshot: changes in grid size, clipped older output and full-screen application
 can affect the redraw. Agent reporting, command polling and stream/process tracking
 continue in the host. Screen-based heuristics and interactive control require
 an attached UI. Opt in to `notifications.backgroundToast` for native notifications
-while disconnected (respects mute and `notifications.sinks.toast.when`), and
-`notifications.trayIcon` for one reconnect icon per pool. A click reconnects to a
-waiting tab, or the last active instance. Native toast activation requires the
+while disconnected (respects mute and `notifications.sinks.toast.when`).
+**Setting: Session host tray icon** (`notifications.trayIcon`) defaults to on for
+new hosts unless the shared configuration explicitly disables it. Windows can
+place the icon under the notification area's hidden-icons arrow. Left-click to
+focus a waiting tab or reconnect. Right-click for a per-pool menu: show a window,
+disconnect it, reconnect a background workspace, or end one after confirmation.
+An isolated UI asks before editing this shared setting. **Overview** in the
+instance manager shows the host's reported tray status. The menu runs inside the
+host, so a UI-only upgrade cannot add it to an earlier host. Native toast activation requires the
 `overshell://` handler. Each host watches the shared `settings.jsonc` for history,
 checkpoint and notification changes, even when every window is disconnected or
 uses isolated preferences. A failed live edit leaves the previous policy active.
@@ -1382,7 +1410,7 @@ uses isolated preferences. A failed live edit leaves the previous policy active.
     "profiles": { "default/work": { "displayName": "Workbench", "environment": "DEV", "pinned": true, "color": "#76B5FA", "icon": "W" } }
   },
   "updates": { "localFeed": null, "prerelease": false, "preferredVersion": null },
-  "notifications": { "backgroundToast": false, "trayIcon": false }
+  "notifications": { "backgroundToast": false, "trayIcon": true }
 }
 ```
 
@@ -1719,8 +1747,9 @@ between the status bar and the top**.
 tightens the sidebar's rows, with either style. Command: **Density: Switch between comfortable
 and compact**.
 
-Choose **Setting: Density** → **adaptive** to retain the comfortable heights
-and simplify crowded horizontal tabs. The label, state, hint and close action
+Press `Ctrl+Shift+P`, type `density adaptive` and select **Density: Adaptive**.
+**Setting: Density** → **adaptive** also works. This retains the comfortable heights
+and simplifies crowded horizontal tabs. The label, state, hint and close action
 stay available; the second line and optional icons return when space allows.
 Chrome uses Windows system color pairs in high contrast. Activity indicators
 settle after a single brief pulse, disabled when Windows animations are off.

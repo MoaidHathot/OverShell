@@ -33,6 +33,8 @@ internal sealed class StyledPreviewSource
     public DrawingImage? Image { get; private set; }
     public PreviewContent Content { get; private set; }
     internal static int ActiveSources { get; private set; }
+    internal static int DrawingSources { get; private set; }
+    internal static long MeasurementCaptures { get; private set; }
     internal static int PendingDrawings { get; private set; }
     internal static long CompletedDrawings { get; private set; }
 
@@ -40,7 +42,7 @@ internal sealed class StyledPreviewSource
     {
         var source = Sources.GetValue(tab, static t => new(t));
         if (!source._consumers.TryAdd(changed, draw)) return source;
-        if (draw) source._drawers++;
+        if (draw && source._drawers++ == 0) DrawingSources++;
         if (source._consumers.Count == 1)
         {
             ActiveSources++;
@@ -58,6 +60,7 @@ internal sealed class StyledPreviewSource
         if (!_consumers.Remove(changed, out var draw)) return;
         if (draw && --_drawers == 0)
         {
+            DrawingSources--;
             _drawing?.Cancel();
             Image = null;
         }
@@ -91,6 +94,7 @@ internal sealed class StyledPreviewSource
             var content = PreviewContent.Measure(frame, _tab.AlternateScreen || _tab.MouseTracking);
             if (_drawers == 0)
             {
+                MeasurementCaptures++;
                 _version = version;
                 _capturedViewport = viewport;
                 if (content == Content) return;
