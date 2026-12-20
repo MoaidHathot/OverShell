@@ -176,6 +176,12 @@ internal static partial class HerdSelfTest
             window.Presentations.ShowFloating(second.Id);
             Check(window.FloatingPanels.Single().Bounds.Width < window.Width * 0.75, "configured floating geometry applies within the owner");
             var replacedHost = window.FloatingPanels.Single();
+            replacedHost.ResizeBy(26, 16);
+            var custom = replacedHost.Bounds;
+            window.Presentations.HideFloating(second.Id);
+            window.Presentations.ShowFloating(second.Id);
+            replacedHost = window.FloatingPanels.Single();
+            Check(await TransferUntilAsync(() => replacedHost.Bounds == custom), "the tab remembers its custom panel geometry across hide and show");
             replacedHost.ResizeBy(10000, 10000);
             Check(new Rect(replacedHost.RenderSize).Contains(replacedHost.Bounds), "resizing is clamped to the owner's client area");
             window.Presentations.HideFloating(second.Id);

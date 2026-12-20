@@ -44,7 +44,7 @@ public partial class MainWindow
         _shell.TabOrderChanged += () => _liveDirty = true;
         _shell.ActiveTabChanged += _ => _liveDirty = true;
         LocationChanged += (_, _) => _liveDirty = true;
-        SizeChanged += (_, _) => _liveDirty = true;
+        SizeChanged += (_, _) => { _liveDirty = true; FitChrome(); };
         RegisterFleetCommands();
         RegisterUpdateCommands();
         _shell.SettingsChanged += () => { if (OwnsDesktop) _live.Send(new("reload")); };
@@ -73,6 +73,7 @@ public partial class MainWindow
         _commands.Register("instance.merge", "Instances: Merge into…", "Instances", () => ChooseInstance(LaunchAction.Merge));
         Loaded += (_, _) =>
         {
+            RefreshWorkspace();
             if (_handoff is null) { ActivateShortcuts(); RestoreLiveFloats(); }
             PublishLive();
             if (_live.Launch.Action == LaunchAction.NewTab && Reconnecting) NewTab(_catalog.DefaultProfile);
@@ -220,6 +221,7 @@ public partial class MainWindow
         {
             case "terminate": CloseWithoutAsking(); break;
             case "renamed":
+                RefreshWorkspace();
                 if (ActiveTab is { } renamed) Title = WindowTitle(renamed);
                 ApplicationRestart.Apply(false);
                 ApplyRestart();
@@ -440,10 +442,16 @@ public partial class MainWindow
         catch (TimeoutException) { ShowStatusMessage("The session host did not answer"); return; }
         finally { _listRequest = null; }
         if (!IsVisible) return;
-        var items = instances.Where(i => !move || i.UiPid is not null && i.Name != _live.Name).Select(i => new PickItem(
-            i.Name + (i.Name == _live.Name ? " (current)" : ""),
-            $"{i.Tabs.Length} tabs · {i.Tabs.Count(t => t.Status == "Working")} working · {(i.UiPid is null ? "disconnected" : $"UI {i.Version}")}",
-            Hint: i.Temporary ? "temporary" : i.Isolated ? "isolated" : null, Keywords: string.Join(' ', i.Tabs.Select(t => t.Saved.Project)), Tag: i)).ToList();
+        var items = instances.Where(i => !move || i.UiPid is not null && i.Name != _live.Name)
+            .Select(i => (Instance: i, Badge: _settings.Instances.Badge(_live.Launch.Pool, i.Name)))
+            .OrderByDescending(row => row.Badge.Pinned).Select(row =>
+            {
+                var (i, badge) = row;
+                return new PickItem($"{(badge.Pinned ? "★ " : "")}{badge.Title(i.Name)}{(i.Name == _live.Name ? " (current)" : "")}",
+                    $"{i.Name} · {i.Tabs.Length} tabs · {i.Tabs.Count(t => t.Status == "Working")} working · {(i.UiPid is null ? "disconnected" : $"UI {i.Version?.Split('+')[0]}")}",
+                    Hint: i.Temporary ? "temporary" : badge.Environment ?? (i.Isolated ? "isolated" : null),
+                    Keywords: string.Join(' ', i.Tabs.Select(t => t.Saved.Project)), Tag: i);
+            }).ToList();
         if (items.Count == 0) { ShowStatusMessage("Open another instance first"); return; }
         var pick = await _shell.Ui.PickAsync("›", "No matching instance", items);
         if (!IsVisible || pick?.Tag is not InstanceInfo instance) return;

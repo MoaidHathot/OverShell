@@ -34,6 +34,20 @@ public partial class TabStrip : UserControl
     private TerminalTab? _pressed;
     private Point _pressedAt;
     private bool _dragging;
+    private bool _adaptive;
+    internal bool AdaptiveDensity
+    {
+        get => _adaptive;
+        set { if (_adaptive != value) { _adaptive = value; UpdateOverflow(); } }
+    }
+
+    public static readonly DependencyProperty IsCrowdedProperty =
+        DependencyProperty.Register(nameof(IsCrowded), typeof(bool), typeof(TabStrip));
+    public bool IsCrowded
+    {
+        get => (bool)GetValue(IsCrowdedProperty);
+        private set => SetValue(IsCrowdedProperty, value);
+    }
 
     /// <summary>
     /// The close button in a tab template. A routed command rather than a Click handler: templates
@@ -182,6 +196,7 @@ public partial class TabStrip : UserControl
         var crowdedMin = Token("Tab.CrowdedMinWidth", 104);
         if (_mode != TabsStyle.Strip || _view is null)
         {
+            IsCrowded = false;
             Scroller.MaxWidth = double.PositiveInfinity;
             TabMinWidth = relaxedMin;
             TabMaxWidth = relaxedMax;
@@ -203,9 +218,12 @@ public partial class TabStrip : UserControl
             var each = Math.Clamp(Math.Floor(room / count) - Token("Tab.Spacing", 2), crowdedMin, relaxedMax);
             TabMinWidth = Math.Min(relaxedMin, each);
             TabMaxWidth = each;
+            // Hysteresis avoids alternating templates when an overflow action appears.
+            IsCrowded = _adaptive && each < (IsCrowded ? relaxedMin : relaxedMin - 8);
         }
         else
         {
+            IsCrowded = false;
             TabMinWidth = relaxedMin;
             TabMaxWidth = relaxedMax;
         }

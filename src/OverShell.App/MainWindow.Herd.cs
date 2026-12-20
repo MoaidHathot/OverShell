@@ -573,7 +573,8 @@ public partial class MainWindow
         if (counts.Error > 0) parts.Add($"\u2716 {counts.Error} error{(counts.Error == 1 ? string.Empty : "s")}");
         if (counts.Done > 0) parts.Add($"\u2713 {counts.Done} done");
         TxtAttention.Text = string.Join("   ", parts);
-        TxtAttention.Foreground = (Brush)FindResource(counts.Blocked > 0 || counts.Error > 0 ? "State.Blocked" : counts.Done > 0 ? "State.Done" : "Text.Disabled");
+        TxtAttention.ToolTip = $"{TxtAttention.Text}\nJump to attention  {HintFor("tab.jumpToAttention")}";
+        TxtAttention.Foreground = (Brush)FindResource(counts.Error > 0 ? "State.Disconnected" : counts.Blocked > 0 ? "State.Warning" : counts.Done > 0 ? "State.Success" : "Text.Support");
 
         _notifications?.UpdateBadge(counts.Blocked + counts.Error + counts.Done, counts.Blocked > 0, counts.Error > 0);
     }

@@ -13,6 +13,7 @@ public partial class MainWindow
 {
     private readonly List<FloatEntry> _floats = [];
     private readonly Dictionary<string, LiveFloat> _pendingLiveFloats = [];
+    private readonly Dictionary<string, PanelPlacement> _floatPlacements = [];
     private readonly Dictionary<string, PromptBar> _floatingPrompts = [];
     private readonly Dictionary<Window, string?> _inputWindowTargets = [];
     private bool _movingPresentation;
@@ -46,7 +47,7 @@ public partial class MainWindow
         public bool HadFocus;
         public bool Active;
         public bool WasFocused;
-        public LiveFloat Capture() => new((Owner as TearOffWindow)?.Tab.Id, Origin, Active);
+        public LiveFloat Capture() => new((Owner as TearOffWindow)?.Tab.Id, Origin, Active, Panel.Placement);
         public FindBarController? BackgroundFind;
         public bool BackgroundFindPaused;
     }
@@ -69,6 +70,7 @@ public partial class MainWindow
             {
                 var owner = saved.OwnerTabId is null ? (Window)this : _tearOffs.FirstOrDefault(w => w.Tab.Id == saved.OwnerTabId);
                 if (owner is null || FloatForOwner(owner) is not null || !_tabsById.ContainsKey(id)) continue;
+                if (saved.Placement is { } placement) _floatPlacements[id] = placement;
                 ShowPresentationResult(((WindowPresentations)Presentations).ShowFloatingIn(id, owner, saved.Origin, saved.Active));
             }
             _pendingLiveFloats.Clear();
@@ -188,6 +190,8 @@ public partial class MainWindow
         try
         {
             _floats.Remove(entry);
+            if (entry.Panel.Placement is { } placement) _floatPlacements[tab.Id] = placement;
+            else _floatPlacements.Remove(tab.Id);
             entry.Owner.StateChanged -= entry.OwnerState;
             entry.Owner.Activated -= entry.OwnerActivation;
             entry.Owner.Deactivated -= entry.OwnerActivation;
@@ -255,7 +259,8 @@ public partial class MainWindow
             var background = owner is TearOffWindow t ? t.Tab : window.DashboardVisible ? null : window.ActiveTab;
             if (!window._floatingPrompts.TryGetValue(tab.Id, out var prompt))
                 window._floatingPrompts[tab.Id] = prompt = new PromptBar { Visibility = Visibility.Collapsed };
-            var panel = new FloatingTerminalPanel(owner, area, tab, window.Search, prompt, window._settings.Floating);
+            var panel = new FloatingTerminalPanel(owner, area, tab, window.Search, prompt, window._settings.Floating, window._floatPlacements.GetValueOrDefault(tab.Id));
+            panel.PlacementChanged += window.PublishLive;
             window.ConfigurePrompt(tab, prompt);
             var entry = new FloatEntry(panel, home, homeWindow, origin) { Active = activate, WasFocused = activate };
             entry.OwnerState = (_, _) => { if (owner.WindowState == WindowState.Minimized) window.ReleaseFloat(tab, returnFocus: false); };

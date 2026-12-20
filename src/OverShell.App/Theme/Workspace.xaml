@@ -44,6 +44,15 @@
         <Setter Property="Padding" Value="{DynamicResource Space.L}" />
     </Style>
 
+    <DataTemplate x:Key="WorkspaceMonogram">
+        <Border Background="{Binding Fill}" Width="22" Height="22" CornerRadius="{DynamicResource Radius.Control}" Padding="3">
+            <Viewbox StretchDirection="DownOnly">
+                <TextBlock Text="{Binding Glyph}" Foreground="{Binding Ink}" FontSize="{DynamicResource Font.Size.Label}"
+                           FontFamily="{DynamicResource Font.Ui}" FontWeight="SemiBold" />
+            </Viewbox>
+        </Border>
+    </DataTemplate>
+
     <Style x:Key="DialogButton" TargetType="Button">
         <Setter Property="FontFamily" Value="{DynamicResource Font.Ui}" />
         <Setter Property="FontSize" Value="{DynamicResource Font.Size.Body}" />

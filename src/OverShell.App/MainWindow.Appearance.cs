@@ -176,6 +176,7 @@ public partial class MainWindow
         }
 
         UpdateCaptionHeight();
+        RefreshWorkspace();
         ApplyContextBar();
         if (IsLoaded)
         {
@@ -216,7 +217,40 @@ public partial class MainWindow
         ContextTop.Visibility = context.OnTop && !dashboard ? Visibility.Visible : Visibility.Collapsed;
         StatusContext.Visibility = context.InStatusBar ? Visibility.Visible : Visibility.Collapsed;
         StatusProfile.Visibility = context.InStatusBar ? Visibility.Collapsed : Visibility.Visible;
-        StatusProfileRight.Visibility = context.InStatusBar ? Visibility.Visible : Visibility.Collapsed;
+        FitChrome();
+    }
+
+    private void Workspace_Click(object sender, RoutedEventArgs e) => _commands.TryExecute("instance.switch");
+
+    private void RefreshWorkspace()
+    {
+        var pool = _live.Launch.Pool;
+        var badge = _settings.Instances.Badge(pool, _live.Name);
+        WorkspaceButton.Visibility = _settings.Instances.ShowIdentity ? Visibility.Visible : Visibility.Collapsed;
+        WorkspaceTile.Content = WorkspaceMark.For(badge, pool, _live.Name);
+        WorkspaceName.Text = badge.Title(_live.Name);
+        WorkspaceScope.Text = _live.Launch.Temporary ? "TEMP" : badge.Environment?.Trim() is { Length: > 0 } scope ? scope : pool ?? "";
+        WorkspaceScope.SetResourceReference(TextBlock.ForegroundProperty, _live.Launch.Temporary ? "State.Warning" : "Text.Support");
+        WorkspaceVersion.Visibility = _live.Welcome.Version?.Split('+')[0] is { } version && version != App.DisplayVersion ? Visibility.Visible : Visibility.Collapsed;
+        var key = HintFor("instance.switch");
+        WorkspaceButton.ToolTip = $"Switch workspace{(key is null ? "" : $"  ({key})")}\n{InstanceDetail}\nUI: {App.DisplayVersion}";
+        System.Windows.Automation.AutomationProperties.SetName(WorkspaceButton, $"Switch workspace, {WorkspaceName.Text} {WorkspaceScope.Text}");
+        _tabStrip.AdaptiveDensity = _settings.AdaptiveDensity;
+        FitChrome();
+    }
+
+    // Reserve space for status feedback and tab actions even on narrow tiled windows.
+    private void FitChrome()
+    {
+        var width = ActualWidth > 0 ? ActualWidth : Width;
+        WorkspaceName.Visibility = width >= 730 ? Visibility.Visible : Visibility.Collapsed;
+        WorkspaceScope.Visibility = WorkspaceScope.Text.Length > 0 && (width >= 930 || _live.Launch.Temporary) ? Visibility.Visible : Visibility.Collapsed;
+        TxtGrid.Visibility = width >= 720 ? Visibility.Visible : Visibility.Collapsed;
+        TxtBranch.Visibility = width >= 900 ? Visibility.Visible : Visibility.Collapsed;
+        StatusProfileRight.Visibility = _settings.ContextBar.InStatusBar && width >= 1040 ? Visibility.Visible : Visibility.Collapsed;
+        TxtContextLabel.MaxWidth = Math.Min(320, width * 0.22);
+        TxtContextDetail.MaxWidth = Math.Clamp(width * 0.35 - 240, 0, 520);
+        TxtAttention.MaxWidth = Math.Max(125, width * 0.25);
     }
 
     /// <summary>The scheme a palette brings to the terminals: the installed scheme it names, else its own colours.</summary>

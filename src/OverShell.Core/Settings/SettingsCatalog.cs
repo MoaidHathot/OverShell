@@ -244,6 +244,7 @@ public static class SettingsCatalog
             [
                 new("\"comfortable\"", "comfortable", "default"),
                 new("\"compact\"", "compact", "shorter tabs and bars"),
+                new("\"adaptive\"", "adaptive", "reduce tab details as the strip fills, without resizing the terminal"),
             ]),
         new("contextBar.visible", "Context bar", "The active tab's task, project, branch, agent and time.", SettingKind.Toggle, [On, Off]),
         new("contextBar.placement", "Context bar placement",
@@ -313,6 +314,7 @@ public static class SettingsCatalog
         new("updates.prerelease", "Include prerelease builds", "Include prerelease versions during an explicit update check.", SettingKind.Toggle, [On, Off]),
         new("updates.localFeed", "Local UI update feed", "Folder of OverShell packages for offline testing.", SettingKind.Text,
             [new("null", "NuGet.org")]) { Validate = JsoncEdit.ToJson },
+        new("instances.showIdentity", "Workspace identity", "Show the current workspace and switcher in the caption.", SettingKind.Toggle, [On, Off]),
         new("instances.globalAddresses", "Global tab addressing", "Search instance:hint, instance:name or *:name in the command palette.", SettingKind.Toggle, [On, Off]),
         new("instances.allPools", "Include other session hosts", "Show other pools in global search, dashboard and inbox.", SettingKind.Toggle, [On, Off]),
         new("instances.refreshMs", "Instance dashboard refresh", "Refresh interval while the global view is visible, in milliseconds.", SettingKind.Number,

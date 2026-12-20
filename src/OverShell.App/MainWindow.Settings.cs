@@ -70,7 +70,7 @@ public partial class MainWindow
         };
         menu.Items.Add(new MenuItem { Header = $"OverShell {App.DisplayVersion}", IsEnabled = false, Style = (Style)FindResource("ShellMenuItem") });
         menu.Items.Add(new Separator { Style = (Style)FindResource("MenuSeparator") });
-        foreach (var id in new[] { "palette.commands", "settings.change", "help.guide", "help.about" })
+        foreach (var id in new[] { "palette.commands", "instance.switch", "instances.dashboard", "instances.manage", "settings.change", "help.guide", "help.about" })
         {
             if (_commands.Find(id) is not { } command) continue;
             var item = new MenuItem

@@ -220,6 +220,7 @@ public partial class MainWindow
     private void ForgetQuickAccess(TerminalTab tab)
     {
         _floatingPrompts.Remove(tab.Id);
+        _floatPlacements.Remove(tab.Id);
         _addresses.Forget(tab.Id);
         var removed = RuntimeShortcuts.Where(i => i.TabId == tab.Id).ToArray();
         foreach (var item in removed) ReleaseShortcut(item.Id);

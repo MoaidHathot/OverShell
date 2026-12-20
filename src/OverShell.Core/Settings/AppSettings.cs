@@ -96,11 +96,19 @@ public sealed class GitSettings
     public int StatusIntervalMs { get; init; } = 10_000;
 }
 
-public sealed record InstanceBadge(bool Pinned = false, string? Icon = null, string? Color = null);
+public sealed record InstanceBadge(bool Pinned = false, string? Icon = null, string? Color = null)
+{
+    public string? DisplayName { get; init; }
+    public string? Environment { get; init; }
+    public string Title(string name) => string.IsNullOrWhiteSpace(DisplayName) ? name == "main" ? "Main" : name : DisplayName.Trim();
+    public string Mark(string name) => !string.IsNullOrWhiteSpace(Icon) ? Icon.Trim() :
+        System.Globalization.StringInfo.GetNextTextElement(Title(name)).ToUpperInvariant();
+}
 
 public sealed class InstanceSettings
 {
     public string? DefaultInstance { get; init; }
+    public bool ShowIdentity { get; init; } = true;
     public Dictionary<string, InstanceBadge> Profiles { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     public InstanceBadge Badge(string? pool, string name) => Profiles.GetValueOrDefault($"{pool ?? "default"}/{name}") ?? new();
     public bool AllPools { get; init; } = true;
@@ -330,6 +338,9 @@ public sealed class AppSettings
     public bool CompactDensity => string.Equals(Density, "compact", StringComparison.OrdinalIgnoreCase);
 
     [System.Text.Json.Serialization.JsonIgnore]
+    public bool AdaptiveDensity => string.Equals(Density, "adaptive", StringComparison.OrdinalIgnoreCase);
+
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool PaletteTerminalColors => string.Equals(TerminalColors, "palette", StringComparison.OrdinalIgnoreCase);
     public DetectionSettings Detection { get; init; } = new();
 
@@ -486,8 +497,8 @@ public sealed class AppSettings
             settings.Problems.Add($"style: unknown value '{settings.Style}'; expected modern or classic; using modern");
         if (settings.TerminalColors?.ToLowerInvariant() is not ("profile" or "palette"))
             settings.Problems.Add($"terminalColors: unknown value '{settings.TerminalColors}'; expected profile or palette; using profile");
-        if (settings.Density?.ToLowerInvariant() is not ("comfortable" or "compact"))
-            settings.Problems.Add($"density: unknown value '{settings.Density}'; expected comfortable or compact; using comfortable");
+        if (settings.Density?.ToLowerInvariant() is not ("comfortable" or "compact" or "adaptive"))
+            settings.Problems.Add($"density: unknown value '{settings.Density}'; expected comfortable, compact or adaptive; using comfortable");
         if (settings.ContextBar.Placement?.ToLowerInvariant() is not ("bottom" or "top"))
             settings.Problems.Add($"contextBar.placement: unknown value '{settings.ContextBar.Placement}'; expected bottom or top; using bottom");
         if (settings.Theme?.ToLowerInvariant() is not ("system" or "dark" or "light"))

@@ -69,7 +69,8 @@
 
                     <!-- The application icon opens the app menu, including the running version.
                          AppIcon selects the .ico frame matching the device pixels (12.25). -->
-                    <Button x:Name="BtnAppMenu" Grid.Column="0"
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="BtnAppMenu"
                             Width="42"
                             Height="{Binding CaptionHeight}"
                             Style="{StaticResource CaptionButton}"
@@ -84,6 +85,28 @@
                                RenderOptions.BitmapScalingMode="HighQuality"
                                IsHitTestVisible="False" />
                     </Button>
+                    <Button x:Name="WorkspaceButton" Focusable="False" Click="Workspace_Click"
+                            Cursor="Hand" Margin="0,0,6,0" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Well" CornerRadius="{DynamicResource Radius.Control}" Background="Transparent" Padding="4,3">
+                                    <ContentPresenter />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Well" Property="Background" Value="{DynamicResource Surface.Hover}" /></Trigger>
+                                    <Trigger Property="IsPressed" Value="True"><Setter TargetName="Well" Property="Background" Value="{DynamicResource Surface.Pressed}" /></Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                        <StackPanel Orientation="Horizontal" IsHitTestVisible="False">
+                            <ContentControl x:Name="WorkspaceTile" Focusable="False" ContentTemplate="{StaticResource WorkspaceMonogram}" />
+                            <TextBlock x:Name="WorkspaceName" Style="{StaticResource RowTitle}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="126" />
+                            <TextBlock x:Name="WorkspaceScope" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="7,0,0,0" MaxWidth="84" />
+                            <TextBlock x:Name="WorkspaceVersion" Text="&#xE895;" FontFamily="{DynamicResource Font.Icons}" FontSize="11" Foreground="{DynamicResource State.Warning}" VerticalAlignment="Center" Margin="7,0,0,0" />
+                            <TextBlock Text="&#xE70D;" FontFamily="{DynamicResource Font.Icons}" FontSize="9" Foreground="{DynamicResource Text.Secondary}" VerticalAlignment="Center" Margin="7,0,3,0" />
+                        </StackPanel>
+                    </Button>
+                    </StackPanel>
 
                     <!-- the tab strip lives here in "top" layouts; otherwise the title -->
                     <Grid Grid.Column="1">
@@ -110,9 +133,9 @@
 
                     <!-- caption buttons -->
                     <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="{DynamicResource CaptionButtons.VerticalAlignment}">
-                        <Button Content="&#xE921;" Style="{StaticResource CaptionButton}" Click="Minimize_Click" />
-                        <Button x:Name="BtnMaximize" Content="&#xE922;" Style="{StaticResource CaptionButton}" Click="Maximize_Click" />
-                        <Button Content="&#xE8BB;" Style="{StaticResource CloseCaptionButton}" Click="Close_Click" />
+                        <Button Content="&#xE921;" AutomationProperties.Name="Minimize" Style="{StaticResource CaptionButton}" Click="Minimize_Click" />
+                        <Button x:Name="BtnMaximize" Content="&#xE922;" AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" Style="{StaticResource CaptionButton}" Click="Maximize_Click" />
+                        <Button Content="&#xE8BB;" AutomationProperties.Name="Close window" Style="{StaticResource CloseCaptionButton}" Click="Close_Click" />
                     </StackPanel>
                 </Grid>
             </Border>
@@ -213,10 +236,12 @@
                                 Margin="0,0,8,0"
                                 Background="{Binding ActiveTab.Accent}" />
                         <TextBlock Text="{Binding ActiveTab.Profile.Name}"
+                                   MaxWidth="150" TextTrimming="CharacterEllipsis"
                                    Foreground="{StaticResource Text.Secondary}"
                                    FontFamily="{StaticResource Font.Ui}"
                                    FontSize="{StaticResource Font.Size.Small}" />
                         <TextBlock x:Name="TxtBranch"
+                                   MaxWidth="140" TextTrimming="CharacterEllipsis"
                                    Text="{Binding ActiveTab.Branch}"
                                    Margin="10,0,0,0"
                                    Foreground="{StaticResource Text.Disabled}"
@@ -254,12 +279,13 @@
                                Margin="18,0"
                                VerticalAlignment="Center"
                                TextTrimming="CharacterEllipsis"
-                               Foreground="{StaticResource Text.Disabled}"
+                               Foreground="{StaticResource Text.Support}"
                                FontFamily="{StaticResource Font.Ui}"
                                FontSize="{StaticResource Font.Size.Small}" />
 
                     <!-- Transient message (command results, explain); takes the detail slot for a few seconds. -->
                     <TextBlock x:Name="TxtMessage"
+                               AutomationProperties.LiveSetting="Polite" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
                                Grid.Column="1"
                                Margin="18,0"
                                VerticalAlignment="Center"
@@ -293,6 +319,7 @@
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <!-- Herd counts: click jumps to the tab that needs you (tab.jumpToAttention). -->
                         <TextBlock x:Name="TxtAttention"
+                                   TextTrimming="CharacterEllipsis"
                                    Margin="0,0,18,0"
                                    Cursor="Hand"
                                    ToolTip="Jump to the tab that needs you  (Ctrl+Shift+J)"
@@ -303,12 +330,13 @@
                         <StackPanel x:Name="StatusProfileRight" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0" Visibility="Collapsed">
                             <Border Width="6" Height="6" CornerRadius="3" Margin="0,0,7,0" Background="{Binding ActiveTab.Accent}" />
                             <TextBlock Text="{Binding ActiveTab.Profile.Name}"
+                                       MaxWidth="140" TextTrimming="CharacterEllipsis"
                                        Foreground="{StaticResource Text.Secondary}"
                                        FontFamily="{StaticResource Font.Ui}"
                                        FontSize="{StaticResource Font.Size.Small}" />
                         </StackPanel>
                         <TextBlock x:Name="TxtGrid"
-                                   Foreground="{StaticResource Text.Disabled}"
+                                   Foreground="{StaticResource Text.Secondary}"
                                    FontFamily="{StaticResource Font.Mono}"
                                    FontSize="{StaticResource Font.Size.Small}" />
                     </StackPanel>

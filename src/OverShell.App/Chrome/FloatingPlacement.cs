@@ -3,6 +3,15 @@ using OverShell.Core.Settings;
 
 namespace OverShell.App.Chrome;
 
+// Serializable DIPs for the live workspace only. Preserve the normal bounds
+// while expanded; clamp at presentation time for a smaller replacement owner.
+internal sealed record PanelPlacement(double X, double Y, double Width, double Height, bool Expanded)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Rect? Normal => double.IsFinite(X) && double.IsFinite(Y) && double.IsFinite(Width) && double.IsFinite(Height) && Width > 0 && Height > 0
+        ? new Rect(X, Y, Width, Height) : null;
+}
+
 /// <summary>Floating bounds are owner-client DIPs, so layout and DPI changes stay inside the same window.</summary>
 internal static class FloatingPlacement
 {

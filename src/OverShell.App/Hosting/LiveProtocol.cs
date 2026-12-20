@@ -58,7 +58,7 @@ internal static class LiveProtocol
 
 // A float borrows its surface from a window in this workspace. It is live UI
 // state, not a cold-start instruction or part of the terminal process.
-internal sealed record LiveFloat(string? OwnerTabId, NavigationPoint Origin, bool Active);
+internal sealed record LiveFloat(string? OwnerTabId, NavigationPoint Origin, bool Active, Chrome.PanelPlacement? Placement = null);
 
 internal sealed record LiveTab(SavedTab Saved, TerminalProfile Profile, ColorScheme Scheme, bool OneShot = false,
     string? Alias = null, double? FontSize = null, string? Status = null, int? ProcessId = null,

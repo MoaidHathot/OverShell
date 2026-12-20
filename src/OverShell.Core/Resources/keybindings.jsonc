@@ -46,6 +46,9 @@
   { "keys": "ctrl+shift+x",        "command": "tab.detach" },
   { "keys": "ctrl+shift+a",        "command": "tab.attach" },
   { "keys": "ctrl+shift+space",    "command": "palette.tabs" },
+  { "keys": "ctrl+alt+shift+space", "command": "instance.switch" },
+  { "keys": "ctrl+alt+shift+i",    "command": "instances.manage" },
+  { "keys": "ctrl+alt+shift+d",    "command": "instances.dashboard" },
 
   // ---- find ----
   // Over the buffer, scrollback included. Inside the bar: Enter / F3 walk up (older text),

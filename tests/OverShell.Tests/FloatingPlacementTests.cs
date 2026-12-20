@@ -8,6 +8,18 @@ namespace OverShell.Tests;
 public class FloatingPlacementTests
 {
     [Fact]
+    public void A_live_float_retains_normal_bounds_while_expanded_and_clamps_to_the_new_owner()
+    {
+        var saved = new PanelPlacement(700, 300, 640, 400, true);
+        var packet = System.Text.Json.JsonSerializer.Serialize(saved);
+        var restored = System.Text.Json.JsonSerializer.Deserialize<PanelPlacement>(packet)!;
+        Assert.True(restored.Expanded);
+        Assert.Equal(new Rect(700, 300, 640, 400), restored.Normal);
+        Assert.Equal(new Rect(0, 0, 480, 300), FloatingPlacement.Constrain(restored.Normal!.Value, new Size(480, 300)));
+        Assert.Null((restored with { Width = double.NaN }).Normal);
+    }
+
+    [Fact]
     public void Large_displays_use_a_comfortable_initial_size_and_limits_can_be_removed()
     {
         var size = new Size(4000, 2200);

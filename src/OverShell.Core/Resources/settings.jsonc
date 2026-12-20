@@ -81,7 +81,8 @@
   "updates": { "preferredVersion": null, "prerelease": false, "localFeed": null },
   "instances": {
     "defaultInstance": null, // bare launches prefer this workspace; --new-instance always allocates
-    "profiles": {}, // e.g. "default/work": { "pinned": true, "icon": "W", "color": "#76B5FA" }
+    "showIdentity": true, // workspace mark and switcher in the caption
+    "profiles": {}, // e.g. "default/work": { "displayName": "Workbench", "environment": "DEV", "pinned": true, "icon": "W", "color": "#76B5FA" }
     "allPools": true,
     "globalAddresses": true,
     "refreshMs": 2000,
@@ -233,7 +234,7 @@
   //   accent          palette (its own) | system (the Windows accent) | "#RRGGBB".
   //   terminalColors  profile - each profile keeps its Windows Terminal colour scheme;
   //                   palette - every terminal takes the palette's own scheme.
-  //   density         comfortable | compact.
+  //   density         comfortable | compact | adaptive (simplify crowded tabs).
   //   contextBar      the active tab's task, project, branch, agent and time: in the status bar
   //                   (bottom) or above the terminal (top).
   //   skin            skins\<name>.xaml: a XAML ResourceDictionary over all of the above (colours,
