@@ -66,13 +66,25 @@ internal sealed class TerminalPreviewWindow : Window
         _preview.MouseLeftButtonDown += (_, e) => { if (!keyboard || e.ClickCount == 2) { e.Handled = true; Open(); } };
         var help = new TextBlock
         {
-            Text = keyboard ? "Esc / Space close · Enter open · Arrow keys change tab" : "Read-only live preview · Click to open terminal",
+            Text = keyboard ? "Esc close · Enter open · Arrows change tab · F6 framing" : "Read-only preview · Click to open terminal",
+            TextTrimming = TextTrimming.CharacterEllipsis,
             FontSize = 11, Margin = new Thickness(0, 8, 0, 0),
         };
         help.SetResourceReference(TextBlock.ForegroundProperty, "Text.Secondary");
         help.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Ui");
-        Grid.SetRow(help, 2);
-        root.Children.Add(help);
+        var footer = new DockPanel();
+        var framing = new Button { Style = (Style)FindResource("ChromeTextButton"), Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(8, 6, 0, 0), ToolTip = "Toggle readable output or fit the whole grid" };
+        framing.SetBinding(ContentControl.ContentProperty, new Binding(nameof(TerminalPreviewControl.FrameAction)) { Source = _preview });
+        framing.Click += (_, _) => _preview.ToggleFraming();
+        DockPanel.SetDock(framing, Dock.Right);
+        footer.Children.Add(framing);
+        var label = new TextBlock { Style = (Style)FindResource("SectionLabel"), Margin = new Thickness(10, 8, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        label.SetBinding(TextBlock.TextProperty, new Binding(nameof(TerminalPreviewControl.FrameLabel)) { Source = _preview });
+        DockPanel.SetDock(label, Dock.Right);
+        footer.Children.Add(label);
+        footer.Children.Add(help);
+        Grid.SetRow(footer, 2);
+        root.Children.Add(footer);
         var border = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Child = root };
         border.SetResourceReference(Border.BorderBrushProperty, "Surface.Border");
         Content = border;
@@ -126,6 +138,7 @@ internal sealed class TerminalPreviewWindow : Window
     {
         switch (e.Key)
         {
+            case Key.F6: e.Handled = true; _preview.ToggleFraming(); break;
             case Key.Escape or Key.Space: e.Handled = true; Dismiss(returnFocus: true); break;
             case Key.Return: e.Handled = true; Open(); break;
             case Key.Left or Key.Up: e.Handled = true; NavigateRequested?.Invoke(-1); break;
@@ -156,8 +169,8 @@ internal sealed class TerminalPreviewWindow : Window
         if (Owner is not { } owner) return;
         if (WindowWorkArea.Read(owner) is not { } monitor) return;
         var (work, ownerRect, dpi) = monitor;
-        var width = Math.Min(900 * dpi, work.Width * 0.85);
-        var height = Math.Min(600 * dpi, work.Height * 0.85);
+        var width = Math.Min(1240 * dpi, work.Width * 0.88);
+        var height = Math.Min(800 * dpi, work.Height * 0.85);
         Rect? near = null;
         if (anchor is { IsVisible: true })
         {

@@ -168,6 +168,12 @@ public sealed class MruSwitcherExtension : IExtension
 
     private bool OnChordWhileOpen(KeyChord chord)
     {
+        if (chord.Key == "F6")
+        {
+            _overlay?.ToggleFraming();
+            return true;
+        }
+
         if (chord.Key == "Tab" && chord.Modifiers.HasFlag(ChordModifiers.Control))
         {
             Step(chord.Modifiers.HasFlag(ChordModifiers.Shift) ? -1 : 1);
@@ -260,6 +266,7 @@ public sealed class MruSwitcherExtension : IExtension
         private readonly FrameworkElement _area;
         private readonly StackPanel _rows;
         private readonly TerminalPreviewControl _preview;
+        private readonly ScrollViewer _list;
 
         public SwitcherOverlay(Window owner, FrameworkElement area)
         {
@@ -277,12 +284,21 @@ public sealed class MruSwitcherExtension : IExtension
             UseLayoutRounding = true;
             SnapsToDevicePixels = true;
 
-            _rows = new StackPanel { MinWidth = 320 };
-            _preview = new TerminalPreviewControl { Width = 420, Height = 220, Margin = new Thickness(14, 0, 0, 0) };
+            _rows = new StackPanel();
+            _list = new ScrollViewer { Content = _rows, Width = 330, MaxHeight = 430, Focusable = false,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            _preview = new TerminalPreviewControl { Width = 540, MinHeight = 270 };
+            var previewArea = new DockPanel { Margin = new Thickness(14, 0, 0, 0) };
+            var hint = new TextBlock { Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
+            hint.SetResourceReference(StyleProperty, "SupportText");
+            hint.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(TerminalPreviewControl.FrameAction)) { Source = _preview, StringFormat = "F6   {0}" });
+            DockPanel.SetDock(hint, Dock.Bottom);
+            previewArea.Children.Add(hint);
+            previewArea.Children.Add(_preview);
 
             var body = new StackPanel { Orientation = Orientation.Horizontal };
-            body.Children.Add(_rows);
-            body.Children.Add(_preview);
+            body.Children.Add(_list);
+            body.Children.Add(previewArea);
 
             var frame = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(10), Child = body };
             frame.SetResourceReference(Border.BackgroundProperty, "Surface.Raised");
@@ -301,6 +317,7 @@ public sealed class MruSwitcherExtension : IExtension
         public IReadOnlyList<string> Labels { get; private set; } = [];
 
         public int SelectedIndex { get; private set; } = -1;
+        internal void ToggleFraming() => _preview.ToggleFraming();
 
         public void ShowTabs(IReadOnlyList<ITab> tabs, int selected, DashboardSettings settings)
         {
@@ -318,7 +335,9 @@ public sealed class MruSwitcherExtension : IExtension
             if (!IsVisible)
             {
                 Show();
+                Place();
             }
+            if (selected >= 0 && selected < _rows.Children.Count) ((FrameworkElement)_rows.Children[selected]).BringIntoView();
         }
 
         internal void ApplySettings(DashboardSettings settings) => _preview.Settings = settings;
@@ -337,7 +356,7 @@ public sealed class MruSwitcherExtension : IExtension
             var row = new Border { CornerRadius = new CornerRadius(5), Padding = new Thickness(10, 6, 12, 6), Margin = new Thickness(0, 1, 0, 1) };
             if (selected)
             {
-                row.SetResourceReference(Border.BackgroundProperty, "Surface.Hover");
+                row.SetResourceReference(Border.BackgroundProperty, "Surface.Selected");
             }
 
             var grid = new Grid();
@@ -350,12 +369,13 @@ public sealed class MruSwitcherExtension : IExtension
             Grid.SetColumn(dot, 0);
 
             var text = new StackPanel();
-            var label = new TextBlock { Text = tab.Label, FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal };
+            var label = new TextBlock { Text = tab.Label, FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis };
             label.SetResourceReference(TextBlock.ForegroundProperty, "Text.Primary");
             label.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Ui");
             label.SetResourceReference(TextBlock.FontSizeProperty, "Font.Size.Body");
             var detail = new TextBlock { Text = tab.IsAgent ? $"{tab.State.ToString().ToLowerInvariant()} \u00B7 {tab.Project}" : tab.Project };
-            detail.SetResourceReference(TextBlock.ForegroundProperty, "Text.Disabled");
+            detail.TextTrimming = TextTrimming.CharacterEllipsis;
+            detail.SetResourceReference(TextBlock.ForegroundProperty, "Text.Support");
             detail.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Ui");
             detail.SetResourceReference(TextBlock.FontSizeProperty, "Font.Size.Detail");
             text.Children.Add(label);
@@ -363,7 +383,7 @@ public sealed class MruSwitcherExtension : IExtension
             Grid.SetColumn(text, 1);
 
             var hint = new TextBlock { Text = index == 0 ? "current" : index == 1 ? "previous" : string.Empty, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
-            hint.SetResourceReference(TextBlock.ForegroundProperty, "Text.Disabled");
+            hint.SetResourceReference(TextBlock.ForegroundProperty, "Text.Support");
             hint.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Ui");
             hint.SetResourceReference(TextBlock.FontSizeProperty, "Font.Size.Detail");
             Grid.SetColumn(hint, 2);
@@ -382,6 +402,15 @@ public sealed class MruSwitcherExtension : IExtension
                 return;
             }
 
+            var monitor = WindowWorkArea.Read(Owner);
+            if (monitor is { } area)
+            {
+                var available = Math.Max(200, area.Work.Width / area.Scale - 56);
+                _list.Width = Math.Min(330, available * 0.39);
+                _preview.Width = Math.Min(590, available - _list.Width);
+                _list.MaxHeight = Math.Clamp(area.Work.Height / area.Scale - 60, 110, 450);
+                _preview.MinHeight = Math.Min(_list.MaxHeight - 26, 300);
+            }
             UpdateLayout();
             var centre = _area.PointToScreen(new Point(_area.ActualWidth / 2, _area.ActualHeight / 2));
             var dip = target.TransformFromDevice.Transform(centre);
@@ -389,6 +418,11 @@ public sealed class MruSwitcherExtension : IExtension
             var height = ActualHeight > 0 ? ActualHeight : 260;
             Left = dip.X - width / 2;
             Top = dip.Y - height / 2;
+            if (monitor is { } screen)
+            {
+                Left = Math.Clamp(Left, screen.Work.Left / screen.Scale, Math.Max(screen.Work.Left / screen.Scale, screen.Work.Right / screen.Scale - width));
+                Top = Math.Clamp(Top, screen.Work.Top / screen.Scale, Math.Max(screen.Work.Top / screen.Scale, screen.Work.Bottom / screen.Scale - height));
+            }
         }
     }
 }

@@ -73,7 +73,7 @@ public sealed class PaletteItem
 public partial class PaletteWindow : Window
 {
     private const double ListWidth = 620;
-    private const double PreviewWidth = 340;
+    private const double PreviewWidth = 620;
     private readonly WindowWorkArea? _monitor;
 
     private readonly Func<PaletteQuery, IReadOnlyList<PaletteItem>> _source;
@@ -219,7 +219,7 @@ public partial class PaletteWindow : Window
         }
 
         var preview = Preview.Visibility == Visibility.Visible;
-        var desired = preview ? ListWidth + PreviewWidth : ListWidth;
+        var desired = preview ? Math.Clamp(owner.ActualWidth * 0.9, 910, 1120) : ListWidth;
         if (_monitor is { } monitor)
         {
             var hasContext = TxtContext.Visibility == Visibility.Visible;
@@ -228,7 +228,7 @@ public partial class PaletteWindow : Window
             Left = bounds.X;
             Top = bounds.Y;
             List.MaxHeight = Math.Clamp(bounds.Height - (hasContext ? 220 : 100), 70, 420);
-            Preview.MinHeight = Math.Min(List.MaxHeight, 220);
+            Preview.MinHeight = Math.Min(List.MaxHeight, 300);
             Preview.MaxHeight = List.MaxHeight;
         }
         else
@@ -237,7 +237,7 @@ public partial class PaletteWindow : Window
             Left = owner.Left + ((owner.ActualWidth - Width) / 2);
             Top = owner.Top + 72;
         }
-        PreviewColumn.Width = new GridLength(preview ? Math.Clamp(Width - 390, 0, PreviewWidth) : 0);
+        PreviewColumn.Width = new GridLength(preview ? Math.Clamp(Math.Min(Width - 305, Width * 0.55), 0, PreviewWidth) : 0);
     }
 
     private void Refresh(PaletteItem? selected = null)
@@ -282,18 +282,18 @@ public partial class PaletteWindow : Window
         }
 
         TerminalPreview.Tab = selected?.PreviewTab;
-        TerminalPreview.Visibility = selected?.PreviewTab is not null ? Visibility.Visible : Visibility.Collapsed;
+        FrameBar.Visibility = TerminalPreview.Visibility = selected?.PreviewTab is not null ? Visibility.Visible : Visibility.Collapsed;
         if (selected is { PreviewTab: null, Preview: { } preview })
         {
             var text = preview() ?? string.Empty;
             TxtPreview.Text = text.Length == 0 ? "(reading…)" : text;
-            TxtPreview.Visibility = Visibility.Visible;
+            TextScroller.Visibility = Visibility.Visible;
             _previewTimer.Start();
         }
         else
         {
             TxtPreview.Text = string.Empty;
-            TxtPreview.Visibility = Visibility.Collapsed;
+            TextScroller.Visibility = Visibility.Collapsed;
             _previewTimer.Stop();
         }
     }
@@ -307,10 +307,16 @@ public partial class PaletteWindow : Window
 
     private void List_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdatePreview();
 
+    private void Frame_Click(object sender, RoutedEventArgs e) => TerminalPreview.ToggleFraming();
+
     private void Input_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         switch (e.Key)
         {
+            case Key.F6 when TerminalPreview.Tab is not null && Keyboard.Modifiers == ModifierKeys.None:
+                TerminalPreview.ToggleFraming();
+                e.Handled = true;
+                break;
             case Key.Escape:
                 e.Handled = true;
                 CloseOnce();

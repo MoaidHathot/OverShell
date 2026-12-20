@@ -137,30 +137,36 @@
                 </ListBox.ItemTemplate>
             </ListBox>
 
-                <!-- The same read-only, full-viewport mirror used by dashboard cards.
-                     Extension pickers can still supply an ordinary text preview. -->
+                <!-- Share one read-only preview with the other terminal surfaces.
+                     Place the framing action outside the composition visual. -->
                 <Border x:Name="Preview"
                         Grid.Column="1"
                         Margin="0,6,6,6"
-                        MinHeight="220"
+                        MinHeight="300"
                         CornerRadius="6"
                         Background="{StaticResource Surface.Base}"
                         BorderBrush="{StaticResource Surface.Border}"
                         BorderThickness="1"
                         ClipToBounds="True"
                         Visibility="Collapsed">
-                    <Grid>
-                        <chrome:TerminalPreviewControl x:Name="TerminalPreview" Visibility="Collapsed" />
-                        <TextBlock x:Name="TxtPreview"
-                                   Margin="10,8"
-                                   VerticalAlignment="Bottom"
-                                   TextWrapping="NoWrap"
-                                   FontFamily="{StaticResource Font.Mono}"
-                                   FontSize="10.5"
-                                   LineHeight="14"
-                                   LineStackingStrategy="BlockLineHeight"
-                                   Foreground="{StaticResource Text.Secondary}" />
-                    </Grid>
+                    <DockPanel>
+                        <DockPanel x:Name="FrameBar" DockPanel.Dock="Bottom" Margin="10,5,6,5" Visibility="Collapsed">
+                            <Button DockPanel.Dock="Right" Content="{Binding FrameAction, ElementName=TerminalPreview}"
+                                    Click="Frame_Click" Padding="10,3" Style="{StaticResource ChromeTextButton}"
+                                    ToolTip="Toggle readable output or fit the whole grid (F6)" />
+                            <Border DockPanel.Dock="Right" Style="{StaticResource Keycap}" Margin="0,0,6,0" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource KeycapText}" Text="F6" />
+                            </Border>
+                            <TextBlock Text="{Binding FrameLabel, ElementName=TerminalPreview}" Style="{StaticResource SupportText}" FontSize="{DynamicResource Font.Size.Small}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <Grid>
+                            <chrome:TerminalPreviewControl x:Name="TerminalPreview" Visibility="Collapsed" />
+                            <ScrollViewer x:Name="TextScroller" Focusable="False" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <TextBlock x:Name="TxtPreview" Margin="12,10" TextWrapping="Wrap" FontFamily="{StaticResource Font.Mono}"
+                                           FontSize="{StaticResource Font.Size.Body}" LineHeight="18" Foreground="{StaticResource Text.Primary}" />
+                            </ScrollViewer>
+                        </Grid>
+                    </DockPanel>
                 </Border>
             </Grid>
 

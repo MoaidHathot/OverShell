@@ -1,18 +1,21 @@
 using System.Runtime.CompilerServices;
 using System.Windows.Media;
 using System.Windows.Threading;
+using OverShell.Core.Previews;
 using OverShell.Core.Tabs;
 
 namespace OverShell.App.Chrome;
 
-/// <summary>One change-driven snapshot/drawing per tab, shared by cards, switchers and enlarged previews.</summary>
+/// <summary>One change-driven frame sample per visible terminal. Native mirrors
+/// only need the measured extent. A styled consumer also requests a frozen drawing.</summary>
 internal sealed class StyledPreviewSource
 {
     private static readonly ConditionalWeakTable<TerminalTab, StyledPreviewSource> Sources = new();
     private static readonly SemaphoreSlim DrawingSlots = new(2);
     private readonly TerminalTab _tab;
     private readonly DispatcherTimer _timer;
-    private readonly HashSet<Action> _consumers = [];
+    private readonly Dictionary<Action, bool> _consumers = [];
+    private int _drawers;
     private CancellationTokenSource? _drawing;
     private long _version = -1;
     private long _viewportVersion;
@@ -28,14 +31,17 @@ internal sealed class StyledPreviewSource
     }
 
     public DrawingImage? Image { get; private set; }
+    public PreviewContent Content { get; private set; }
     internal static int ActiveSources { get; private set; }
     internal static int PendingDrawings { get; private set; }
     internal static long CompletedDrawings { get; private set; }
 
-    public static StyledPreviewSource Acquire(TerminalTab tab, int intervalMs, Action changed)
+    public static StyledPreviewSource Acquire(TerminalTab tab, int intervalMs, Action changed, bool draw = true)
     {
         var source = Sources.GetValue(tab, static t => new(t));
-        if (source._consumers.Add(changed) && source._consumers.Count == 1)
+        if (!source._consumers.TryAdd(changed, draw)) return source;
+        if (draw) source._drawers++;
+        if (source._consumers.Count == 1)
         {
             ActiveSources++;
             tab.Surface.ViewportChanged += source.ViewportChanged;
@@ -49,7 +55,13 @@ internal sealed class StyledPreviewSource
 
     public void Release(Action changed)
     {
-        if (!_consumers.Remove(changed) || _consumers.Count != 0) return;
+        if (!_consumers.Remove(changed, out var draw)) return;
+        if (draw && --_drawers == 0)
+        {
+            _drawing?.Cancel();
+            Image = null;
+        }
+        if (_consumers.Count != 0) return;
         ActiveSources--;
         _timer.Stop();
         _tab.Surface.ViewportChanged -= ViewportChanged;
@@ -57,6 +69,7 @@ internal sealed class StyledPreviewSource
         ++_generation;
         _drawing?.Cancel();
         Image = null;
+        Content = default;
         _version = -1;
     }
 
@@ -65,17 +78,27 @@ internal sealed class StyledPreviewSource
 
     private async void Capture()
     {
-        if (_busy || _consumers.Count == 0 || (_version == _tab.OutputVersion && _capturedViewport == _viewportVersion)) return;
+        if (_busy || _consumers.Count == 0 || (_version == _tab.OutputVersion && _capturedViewport == _viewportVersion && (_drawers == 0 || Image is not null))) return;
         _busy = true;
         var generation = _generation;
         var version = _tab.OutputVersion;
         var viewport = _viewportVersion;
-        var cancellation = new CancellationTokenSource();
-        _drawing = cancellation;
+        CancellationTokenSource? cancellation = null;
         try
         {
             var frame = _tab.Surface.CapturePreview();
             if (frame is null) return;
+            var content = PreviewContent.Measure(frame, _tab.AlternateScreen || _tab.MouseTracking);
+            if (_drawers == 0)
+            {
+                _version = version;
+                _capturedViewport = viewport;
+                if (content == Content) return;
+                Content = content;
+                foreach (var consumer in _consumers.Keys.ToArray()) consumer();
+                return;
+            }
+            _drawing = cancellation = new CancellationTokenSource();
             var face = string.IsNullOrWhiteSpace(_tab.Profile.FontFace) ? "Cascadia Mono, Consolas" : _tab.Profile.FontFace;
             var points = _tab.FontSize ?? _tab.Profile.FontSize ?? 12;
             var pixels = TerminalFontSize.Normalize(points) * 96d / 72 * VisualTreeHelper.GetDpi(_tab.View).PixelsPerDip;
@@ -93,10 +116,11 @@ internal sealed class StyledPreviewSource
             finally { PendingDrawings--; }
             if (generation != _generation || _consumers.Count == 0 || cancellation.IsCancellationRequested) return;
             Image = image;
+            Content = content;
             _version = version;
             _capturedViewport = viewport;
             CompletedDrawings++;
-            foreach (var consumer in _consumers.ToArray()) consumer();
+            foreach (var consumer in _consumers.Keys.ToArray()) consumer();
         }
         catch (OperationCanceledException) { }
         catch (Exception error)
@@ -106,7 +130,7 @@ internal sealed class StyledPreviewSource
         finally
         {
             if (ReferenceEquals(_drawing, cancellation)) _drawing = null;
-            cancellation.Dispose();
+            cancellation?.Dispose();
             _busy = false;
         }
     }

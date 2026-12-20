@@ -19,8 +19,8 @@
                     <!-- The body mirrors rendered pixels or draws styled cells, preserving the
                          source terminal's dimensions. A card never hosts/resizes its terminal. -->
                     <Border x:Name="Card"
-                            Width="420"
-                            Height="300"
+                            Width="{Binding CardWidth, RelativeSource={RelativeSource AncestorType=chrome:DashboardView}}"
+                            Height="{Binding CardHeight, RelativeSource={RelativeSource AncestorType=chrome:DashboardView}}"
                             Margin="8"
                             CornerRadius="10"
                             Background="{StaticResource Surface.Raised}"
@@ -36,6 +36,7 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" MinWidth="14" Margin="0,0,9,0" VerticalAlignment="Center">
                                     <Grid Width="14" Height="14">
@@ -45,14 +46,15 @@
                                     <TextBlock x:Name="TabHint" Style="{StaticResource TabHintBadge}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal">
+                                    <DockPanel>
                                         <chrome:HarnessIcon x:Name="Glyph" Tab="{Binding}" Size="12" Margin="0,0,5,0" VerticalAlignment="Center" Fill="{StaticResource Text.Secondary}" Visibility="Collapsed" />
+                                        <Border x:Name="UnreadBadge" DockPanel.Dock="Right" Width="6" Height="6" Margin="6,0,0,0" CornerRadius="3" VerticalAlignment="Center" Background="{Binding StateBrush}" Visibility="Collapsed" />
                                         <TextBlock Text="{Binding DisplayLabel}" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" FontWeight="SemiBold" Foreground="{StaticResource Text.Primary}" />
-                                        <Border x:Name="UnreadBadge" Width="6" Height="6" Margin="6,0,0,0" CornerRadius="3" VerticalAlignment="Center" Background="{Binding StateBrush}" Visibility="Collapsed" />
-                                    </StackPanel>
+                                    </DockPanel>
                                     <TextBlock Text="{Binding ProjectAndBranch}" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Text.Disabled}" />
                                 </StackPanel>
-                                <Button Grid.Column="2" Content="&#xE8A7;" ToolTip="Open in the terminal view" Style="{StaticResource ChromeIconButton}" Click="Open_Click" />
+                                <Button Grid.Column="2" Content="{Binding FrameAction, ElementName=PreviewBody}" ToolTip="Toggle readable output or fit the whole grid" Margin="6,0,4,0" Padding="8,3" VerticalAlignment="Center" Style="{StaticResource ChromeTextButton}" Click="Frame_Click" />
+                                <Button Grid.Column="3" Content="&#xE8A7;" ToolTip="Open in the terminal view" Style="{StaticResource ChromeIconButton}" Click="Open_Click" />
                             </Grid>
 
                             <!-- footer -->
@@ -61,18 +63,18 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Orientation="Horizontal">
+                                <DockPanel Margin="0,0,8,0">
                                     <TextBlock x:Name="FooterState" Text="{Binding StateText}" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Small}" Foreground="{StaticResource Text.Secondary}" />
-                                    <TextBlock Text="{Binding Backend, ElementName=PreviewBody}" Margin="8,0,0,0" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Small}" Foreground="{StaticResource Text.Disabled}" />
+                                    <TextBlock Text="{Binding FrameLabel, ElementName=PreviewBody}" ToolTip="{Binding Backend, ElementName=PreviewBody}" Margin="8,0,0,0" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Small}" Foreground="{StaticResource Text.Support}" />
                                     <TextBlock Text="{Binding Summary}" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="240" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Small}" Foreground="{StaticResource Text.Disabled}" />
-                                </StackPanel>
+                                </DockPanel>
                                 <TextBlock Grid.Column="1" Text="{Binding ActivityText}" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Small}" Foreground="{StaticResource Text.Disabled}" />
                                 <ProgressBar x:Name="Progress" Grid.ColumnSpan="2" Height="2" Margin="0,0,0,-6" VerticalAlignment="Bottom" Minimum="0" Maximum="1"
                                              Value="{Binding Progress, Mode=OneWay, TargetNullValue=0}" IsIndeterminate="{Binding ProgressIndeterminate, Mode=OneWay}"
                                              Foreground="{Binding StateBrush}" Background="Transparent" BorderThickness="0" Visibility="Collapsed" />
                             </Grid>
 
-                            <!-- body: read-only, aspect-fit preview of the full terminal viewport -->
+                            <!-- body: read-only, framed independently from the source grid -->
                             <Border Margin="10,0" CornerRadius="6" Background="{Binding Background}" ClipToBounds="True">
                                 <chrome:TerminalPreviewControl x:Name="PreviewBody" Tab="{Binding}"
                                     Settings="{Binding PreviewSettings, RelativeSource={RelativeSource AncestorType=chrome:DashboardView}}" />

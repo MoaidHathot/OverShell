@@ -389,6 +389,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
 
     /// <summary>True while the application in the shell has asked for mouse clicks itself (DECSET 1000/1002/1003).</summary>
     public bool MouseTracking => _stream.MouseTracking;
+    internal bool AlternateScreen => _stream.Alternate;
 
     /// <summary>
     /// Increments with every chunk the session produces. Lets the chrome tell whether what

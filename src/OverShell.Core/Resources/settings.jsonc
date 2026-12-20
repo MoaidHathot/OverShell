@@ -15,6 +15,7 @@
   // share already-rendered frames. Hover/keyboard previews keep the terminal's grid size.
   "dashboard": {
     "previewMode": "auto",
+    "previewFraming": "smart", // smart: fit output | readable: recent lines | fit: whole grid
     "snapshotIntervalMs": 1000,
     "hoverPreview": true,
     "hoverDelayMs": 500

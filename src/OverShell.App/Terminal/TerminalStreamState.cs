@@ -72,6 +72,8 @@ internal sealed partial class TerminalStreamState
     private volatile bool _bracketedPaste;
     private volatile bool _mouseTracking;
     private volatile bool _focusEvents;
+    private volatile bool _alternate;
+    public bool Alternate => _alternate;
 
     /// <summary>DECSET 2004: the application wants pasted text wrapped in ESC[200~ … ESC[201~.</summary>
     public bool BracketedPaste => _bracketedPaste;
@@ -111,7 +113,7 @@ internal sealed partial class TerminalStreamState
 
                 if (m.Value == "\u001bc")
                 {
-                    _bracketedPaste = _mouseTracking = _focusEvents = false;
+                    _bracketedPaste = _mouseTracking = _focusEvents = _alternate = false;
                     continue;
                 }
 
@@ -120,6 +122,9 @@ internal sealed partial class TerminalStreamState
                 {
                     switch (number)
                     {
+                        case "47" or "1047" or "1049":
+                            _alternate = enable;
+                            break;
                         case "2004":
                             _bracketedPaste = enable;
                             break;

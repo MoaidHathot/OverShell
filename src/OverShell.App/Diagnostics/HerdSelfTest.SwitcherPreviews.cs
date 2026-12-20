@@ -53,6 +53,12 @@ internal static partial class HerdSelfTest
             // Different colours at the top and bottom detect the old last-14-rows crop.
             // Sample near the far corners of the fitted viewport, not just its centre.
             var selected = tabs[1];
+            selected.SendText("Clear-Host; 'Build succeeded.'; '    0 warnings'; '    0 errors'\r");
+            bool Legible() => preview.Framed.Focused && preview.Framed.Image.Height / selected.Grid.Rows >= 15;
+            Check(await TransferUntilAsync(Legible) && preview.ActualWidth > 450, "sparse output is legible in the enlarged picker pane with the automatic backend");
+            Log($"  picker: {preview.ActualWidth:F0}x{preview.ActualHeight:F0} DIP · {selected.Grid} source · {preview.Framed.Image.Height / selected.Grid.Rows:F1} DIP rows · {preview.Backend}");
+            ProfileKey(palette, Key.F6);
+            Check(await TransferUntilAsync(() => !preview.Framed.Focused) && ProfileInput(palette).IsKeyboardFocused, "F6 fits the entire terminal without leaving search");
             selected.SendText(SwitcherBandsCommand(selected.Grid.Rows));
             TerminalPreviewFrame? frame = null;
             Check(await TransferUntilAsync(() => (frame = selected.Surface.CapturePreview()) is { } f &&
@@ -81,6 +87,14 @@ internal static partial class HerdSelfTest
                 "filtering down to one result retains a useful preview height");
             ProfileInput(palette).Text = "no-match-for-any-terminal-98765";
             Check(await TransferUntilAsync(Released) && preview.Tab is null && ProfileRows(palette).Count == 0, "an empty search clears the old image and releases preview work");
+            selected.SendText("Clear-Host; 'Windows PowerShell'; ''; 'Build succeeded.'; '    0 warnings'; '    0 errors'\r");
+            ProfileInput(palette).Text = "@2";
+            Check(await TransferUntilAsync(() => Ready(preview, "styled") && Legible()), "styled and live paths both detect the short output region");
+            var client = (FrameworkElement)System.Windows.Media.VisualTreeHelper.GetParent((FrameworkElement)palette.Content);
+            SaveVisual(client, "picker-output.png");
+            ProfileKey(palette, Key.F6);
+            Check(await TransferUntilAsync(() => !preview.Framed.Focused), "the styled preview can return to its original full grid");
+            SaveVisual(client, "picker-fit.png");
             ProfileInput(palette).Text = ">";
             Check(await TransferUntilAsync(Released) && preview.Tab is null && !preview.IsVisible, "command mode has no hidden terminal preview or text readers");
             ProfileInput(palette).Text = "@3";

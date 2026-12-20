@@ -70,6 +70,13 @@ internal static partial class HerdSelfTest
         // Exercise the card's routed click, including a pending hover and a visible
         // enlarged window. The completion state must be the live terminal in each case.
         var body = FindAll<TerminalPreviewControl>(card).Single();
+        var frameButton = FindAll<Button>(card).Single(b => b.ToolTip as string == "Toggle readable output or fit the whole grid");
+        var activeBeforeToggle = window.ActiveTab;
+        var framingBefore = body.FrameAction;
+        frameButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        check(await TransferUntilAsync(() => body.FrameAction != framingBefore) && ReferenceEquals(window.ActiveTab, activeBeforeToggle) && window.DashboardVisible,
+            "framing a different card leaves the terminal selection and view alone");
+        check(body.ActualWidth > 420, $"the card uses the free space in its column ({body.ActualWidth:F0} DIP preview)");
         window.ActiveTab = tabs[1];
         PreviewMouse(card, Mouse.MouseEnterEvent);
         PreviewClick(body);

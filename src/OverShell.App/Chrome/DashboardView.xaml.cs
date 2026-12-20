@@ -17,7 +17,20 @@ public partial class DashboardView : UserControl
     {
         InitializeComponent();
         Cards.ItemContainerGenerator.ItemsChanged += (_, _) => InvalidatePreviews();
+        Cards.SizeChanged += (_, e) =>
+        {
+            if (!e.WidthChanged || e.NewSize.Width <= 0) return;
+            var columns = Math.Max(1, Math.Floor(e.NewSize.Width / 450));
+            CardWidth = Math.Clamp(Math.Floor(e.NewSize.Width / columns) - 17, 180, 720);
+            CardHeight = Math.Clamp(Math.Round(CardWidth * 0.54) + 92, 265, 450);
+            InvalidatePreviews();
+        };
     }
+
+    public static readonly DependencyProperty CardWidthProperty = DependencyProperty.Register(nameof(CardWidth), typeof(double), typeof(DashboardView), new PropertyMetadata(420d));
+    public static readonly DependencyProperty CardHeightProperty = DependencyProperty.Register(nameof(CardHeight), typeof(double), typeof(DashboardView), new PropertyMetadata(300d));
+    public double CardWidth { get => (double)GetValue(CardWidthProperty); private set => SetValue(CardWidthProperty, value); }
+    public double CardHeight { get => (double)GetValue(CardHeightProperty); private set => SetValue(CardHeightProperty, value); }
 
     public static readonly DependencyProperty PreviewSettingsProperty = DependencyProperty.Register(nameof(PreviewSettings), typeof(DashboardSettings), typeof(DashboardView), new PropertyMetadata(new DashboardSettings()));
     public DashboardSettings PreviewSettings { get => (DashboardSettings)GetValue(PreviewSettingsProperty); set => SetValue(PreviewSettingsProperty, value); }
@@ -68,6 +81,13 @@ public partial class DashboardView : UserControl
 
         e.Handled = true;
         OpenRequested?.Invoke(tab);
+    }
+
+    private void Frame_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: TerminalTab tab } && Cards.ItemContainerGenerator.ContainerFromItem(tab) is ContentPresenter presenter &&
+            presenter.ContentTemplate.FindName("PreviewBody", presenter) is TerminalPreviewControl preview) preview.ToggleFraming();
+        e.Handled = true;
     }
 
     private void Open_Click(object sender, RoutedEventArgs e)

@@ -80,4 +80,35 @@ public class TerminalPreviewTests
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
     public void Invalid_geometry_has_no_drawable_area(double invalid) => Assert.Equal(default, PreviewFit.Calculate(invalid, 100, 400, 300));
+
+    [Fact]
+    public void Sparse_powershell_viewport_uses_the_available_pixels_and_preserves_all_printed_cells()
+    {
+        var frame = new TerminalPreviewFrame(153, 35, 1836, 1050, [
+            new(0, 0, 153, 0xffffff, 0, 0, "Windows PowerShell".PadRight(153)),
+            new(0, 4, 50, 0xffffff, 0, 0, new string('x', 50)),
+            new(0, 6, 15, 0xffffff, 0, 0, "PS D:\\work>"),
+            new(0, 34, 153, 0xffffff, 0, 0, new string(' ', 153))]);
+        var content = PreviewContent.Measure(frame);
+        Assert.Equal((50, 7), (content.UsedColumns, content.UsedRows));
+        var smart = PreviewLayout.Calculate(content, 540, 290, PreviewFraming.Smart);
+        var old = PreviewLayout.Calculate(content, 340, 220, PreviewFraming.Fit);
+        Assert.True(smart.Focused && !smart.Cropped && smart.Image.Scale > old.Image.Scale * 3);
+        Assert.InRange(smart.Image.Scale * 30, 18, 21);
+        Assert.Equal(PreviewFit.Calculate(1836, 1050, 340, 220), old.Image);
+        Assert.False(PreviewLayout.Calculate(PreviewContent.Measure(frame, true), 540, 290, PreviewFraming.Smart).Focused);
+    }
+
+    [Fact]
+    public void Dense_output_can_be_read_from_the_bottom_or_fit_without_discarding_terminal_art()
+    {
+        var frame = new TerminalPreviewFrame(180, 60, 1800, 1200, [
+            new(0, 0, 180, 0, 0xff, 0, " "), new(0, 59, 180, 0, 0xff0000, 0, new string('A', 180))]);
+        var content = PreviewContent.Measure(frame);
+        Assert.False(PreviewLayout.Calculate(content, 400, 220, PreviewFraming.Smart).Focused);
+        var read = PreviewLayout.Calculate(content, 400, 220, PreviewFraming.Readable);
+        Assert.True(read.Cropped);
+        Assert.InRange(read.Image.Top + read.Image.Height, 190, 210);
+        Assert.Equal(19, read.Image.Height / frame.Rows);
+    }
 }

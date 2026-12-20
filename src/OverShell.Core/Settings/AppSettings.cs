@@ -487,6 +487,8 @@ public sealed class AppSettings
             settings.Problems.Add("scratch.onExit: expected keep, closeOnSuccess or closeAlways; using keep");
         if (settings.Dashboard.PreviewMode?.ToLowerInvariant() is not ("auto" or "styled" or "text"))
             settings.Problems.Add($"dashboard.previewMode: unknown value '{settings.Dashboard.PreviewMode}'; using auto");
+        if (settings.Dashboard.PreviewFraming?.ToLowerInvariant() is not ("smart" or "fit" or "readable"))
+            settings.Problems.Add($"dashboard.previewFraming: unknown value '{settings.Dashboard.PreviewFraming}'; using smart");
         if (settings.Session.OnWindowClose?.ToLowerInvariant() is not ("disconnect" or "ask" or "terminate"))
             settings.Problems.Add("session.onWindowClose: expected disconnect, ask or terminate; using disconnect");
         if (settings.Session.AutosaveMinutes < 0)
