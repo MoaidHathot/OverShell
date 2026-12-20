@@ -143,6 +143,14 @@ public partial class InstanceManager : Window
         UiSummary.Text = instance.UiPid is { } pid ? $"UI {instance.Version?.Split('+')[0]}   ·   PID {pid}" : "No UI attached. Reconnect to the live terminals.";
         HostSummary.Text = $"{host.Version.Split('+')[0]}   ·   up {WorkspaceLists.Elapsed(DateTimeOffset.Now - host.Started)}   ·   {(compatible ? host.Retiring ? "Retiring" : "Compatible" : "Incompatible")}";
         Memory.Text = $"{host.WorkingSetBytes / 1048576d:N1} MiB resident   ·   {host.Terminals} terminal{(host.Terminals == 1 ? "" : "s")}   ·   {host.Windows} window{(host.Windows == 1 ? "" : "s")}";
+        TraySummary.Text = host.TrayStatus switch
+        {
+            "registered" => "Windows tray: on · right-click the icon for workspace actions",
+            "disabled" => "Windows tray: off · use Setting: Session host tray icon to enable it",
+            "unavailable" => "Windows tray: not registered · waiting for Explorer",
+            "private" => "Windows tray: suppressed on the test desktop",
+            _ => "Windows tray: status not reported by this host",
+        };
         HistoryBar.Visibility = host.HistoryLimitBytes is > 0 ? Visibility.Visible : Visibility.Collapsed;
         HistoryBar.Value = host.HistoryLimitBytes is > 0 ? Math.Min(1d, (double)host.JournalBytes / host.HistoryLimitBytes.Value) : 0;
         History.Text = $"History   {host.JournalBytes / 1048576d:N1} MiB" + (host.HistoryLimitBytes is > 0 ? $" of {host.HistoryLimitBytes / 1048576d:N1} MiB" : "") + $"    ·    {host.DiskBytes / 1048576d:N1} MiB on disk";

@@ -1,27 +1,31 @@
-using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using OverShell.App.Notifications;
+using OverShell.Core.Extensibility;
 using OverShell.Core.Integrations;
 using OverShell.Core.Notifications;
 
 namespace OverShell.App.Hosting;
 
 /// <summary>The host has no WPF window loop. Start a small STA only for an enabled tray icon.</summary>
-internal sealed class BackgroundAlerts(string? pool) : IDisposable
+internal sealed class BackgroundAlerts(InstanceRoots roots) : IDisposable
 {
-    private sealed record Target(string Instance, string Generation, string? Tab);
+    private string? Pool => roots.Pool;
+    private sealed record Target(string Instance, string Generation, string? Tab, int Count, int Background);
     private volatile Target? _target;
     private volatile Dispatcher? _dispatcher;
     private volatile bool _closed;
+    private volatile bool _registered;
+    public bool Registered => _registered;
+    private bool _handling;
     private bool _started;
     private const int Callback = 0x8001;
 
     public void Notify(string name, string generation, NotificationEvent notice)
     {
-        var url = ProtocolRequest.FocusUrl(notice.TabId) + $"?instance={name}&live={generation}" + (pool is null ? "" : "&pool=" + pool);
+        var url = ProtocolRequest.FocusUrl(notice.TabId) + $"?instance={name}&live={generation}" + (Pool is null ? "" : "&pool=" + Pool);
         _ = Task.Run(() =>
         {
             try
@@ -35,14 +39,60 @@ internal sealed class BackgroundAlerts(string? pool) : IDisposable
         });
     }
 
-    public void Tray(string instance, string generation, string? tab)
+    public void Tray(string instance, string generation, string? tab, int count, int background)
     {
-        _target = new(instance, generation, tab);
+        if (_target is not { } previous || (previous.Instance, previous.Generation, previous.Tab, previous.Count, previous.Background) != (instance, generation, tab, count, background))
+            _target = new(instance, generation, tab, count, background);
         if (_started) return;
         _started = true;
         var thread = new Thread(Pump) { Name = "OverShell notification area", IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
+    }
+
+    private async void Activate(nint window, bool menu)
+    {
+        if (_handling || _closed || _target is not { } target) return;
+        _handling = true;
+        try
+        {
+            if (menu)
+            {
+                // Read only when the menu opens. Never enter a native modal loop
+                // under the host's ownership lock or on a terminal's IO thread.
+                using var snapshot = await LiveClient.Open(roots, new(LaunchAction.List), inventory: true);
+                if (_closed || snapshot.Welcome.Directory is not { } directory || directory.Instances.Count == 0) return;
+                using var popup = new WorkspaceTrayMenu(directory);
+                var entry = popup.Pick(window);
+                if (entry is null || _closed) return;
+                var workspace = entry.Workspace;
+                if (entry.Operation is { } operation)
+                {
+                    if (operation == InstanceOperation.Terminate)
+                    {
+                        var question = $"End {Pool ?? "default"}/{workspace.Name}?\n\nThis stops {workspace.Tabs.Count} terminal(s) and their running processes.\n" +
+                            $"{workspace.Tabs.Count(t => t.State == "Working")} working · {workspace.Tabs.Count(t => t.Waiting)} waiting";
+                        // MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2. Only an explicit Yes ends a workspace.
+                        if (MessageBoxW(window, question, "OverShell · End workspace", 0x0134) != 6 || _closed) return;
+                    }
+                    var request = InstanceRequest.ForWorkspace(Pool, workspace, operation);
+                    using var reply = await LiveClient.Open(roots, new(LaunchAction.List), management: request);
+                    return;
+                }
+                target = target with { Instance = workspace.Name, Generation = workspace.Generation, Tab = null };
+            }
+            var args = new List<string>();
+            if (Pool is not null) args.AddRange(["--host", Pool]);
+            args.AddRange(["--attach", target.Instance, "--expect", target.Generation]);
+            if (target.Tab is { } id) args.Add(ProtocolRequest.FocusUrl(id));
+            await ToolLaunch.DetachAsync(args);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Diagnostics.TraceLog.Agents.Write($"Tray action: {e.Message}");
+            if (!_closed) MessageBoxW(window, e.Message, "OverShell · Workspace unavailable", 0x30);
+        }
+        finally { _handling = false; }
     }
 
     private void Pump()
@@ -56,26 +106,35 @@ internal sealed class BackgroundAlerts(string? pool) : IDisposable
             ExtractIconEx(Environment.ProcessPath!, 0, 0, out icon, 1);
             var created = RegisterWindowMessage("TaskbarCreated");
             var data = new IconData { Size = Marshal.SizeOf<IconData>(), Window = window.Handle, Id = 1, Flags = 7,
-                Message = Callback, Icon = icon, Tip = $"OverShell · {pool ?? "default"} · Open waiting terminal or reconnect" };
+                Message = Callback, Icon = icon };
+            (int Count, int Background) last = default;
+            void Publish(bool add)
+            {
+                if (_closed || _target is not { } current) return;
+                if (!add && _registered && last == (current.Count, current.Background)) return;
+                last = (current.Count, current.Background);
+                data.Tip = $"OverShell · {Pool ?? "default"}\n{last.Count} workspace(s) · {last.Background} in background\nRight-click to manage";
+                if (data.Tip.Length > 127) data.Tip = data.Tip[..127];
+                _registered = Shell_NotifyIcon(add || !_registered ? 0 : 1, ref data);
+            }
             window.AddHook((nint hwnd, int msg, nint w, nint l, ref bool handled) =>
             {
-                if (created != 0 && msg == created) Shell_NotifyIcon(0, ref data);
-                if (msg == Callback && ((int)l == 0x202 || (int)l == 0x205) && _target is { } target)
+                if (created != 0 && msg == created) Publish(true);
+                if (msg == Callback && (int)l is 0x202 or 0x205 or 0x7b or 0x401)
                 {
-                    var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
-                    if (pool is not null) { start.ArgumentList.Add("--host"); start.ArgumentList.Add(pool); }
-                    start.ArgumentList.Add("--attach"); start.ArgumentList.Add(target.Instance);
-                    start.ArgumentList.Add("--expect"); start.ArgumentList.Add(target.Generation);
-                    if (target.Tab is { } id) start.ArgumentList.Add(ProtocolRequest.FocusUrl(id));
-                    try { using var child = Process.Start(start); }
-                    catch (System.ComponentModel.Win32Exception e) { Diagnostics.TraceLog.Agents.Write(e.Message); }
+                    var right = (int)l is 0x205 or 0x7b;
+                    window.Dispatcher.BeginInvoke(() => Activate(hwnd, right));
                     handled = true;
                 }
                 return 0;
             });
-            if (!Shell_NotifyIcon(0, ref data)) return;
+            Publish(true);
+            // Refresh counts when they change and retry when Explorer isn't ready at startup.
+            var updates = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            updates.Tick += (_, _) => Publish(false);
+            updates.Start();
             try { Dispatcher.Run(); }
-            finally { Shell_NotifyIcon(2, ref data); }
+            finally { updates.Stop(); _registered = false; Shell_NotifyIcon(2, ref data); }
         }
         catch (Exception e) when (e is not OutOfMemoryException) { Diagnostics.TraceLog.Agents.Write($"tray: {e.Message}"); }
         finally { if (icon != 0) DestroyIcon(icon); }
@@ -107,4 +166,5 @@ internal sealed class BackgroundAlerts(string? pool) : IDisposable
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern uint ExtractIconEx(string path, int index, nint large, out nint small, int count);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int RegisterWindowMessage(string name);
     [DllImport("user32.dll")] private static extern bool DestroyIcon(nint icon);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)] private static extern int MessageBoxW(nint window, string message, string caption, uint flags);
 }

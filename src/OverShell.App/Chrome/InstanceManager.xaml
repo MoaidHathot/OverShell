@@ -92,6 +92,7 @@
                                 <TextBlock Text="SESSION HOST" Style="{StaticResource SectionLabel}" />
                                 <TextBlock x:Name="HostSummary" Style="{StaticResource RowTitle}" Margin="0,6,0,5" TextWrapping="Wrap" />
                                 <TextBlock x:Name="Memory" Style="{StaticResource SupportText}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="TraySummary" Style="{StaticResource SupportText}" TextWrapping="Wrap" Margin="0,6,0,0" />
                                 <ProgressBar x:Name="HistoryBar" Height="4" Margin="0,14,0,6" BorderThickness="0" Minimum="0" Maximum="1" Foreground="{DynamicResource Border.Focus}" Background="{DynamicResource Surface.Pressed}" AutomationProperties.Name="Shared terminal history usage" />
                                 <TextBlock x:Name="History" Style="{StaticResource SupportText}" TextWrapping="Wrap" />
                                 <TextBlock x:Name="Checkpoint" TextWrapping="Wrap" Foreground="{DynamicResource State.Warning}" />

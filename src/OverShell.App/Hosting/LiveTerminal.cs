@@ -83,6 +83,14 @@ internal sealed class LiveTerminal : IDisposable
     public EndpointInfo? Control { set => _endpoint.AttachedWindow = value; }
     public Func<IReadOnlyList<TabSummary>>? Summary { set => _endpoint.TabsProvider = value; }
     public bool Running => _session.IsRunning;
+    public bool Waiting
+    {
+        get
+        {
+            lock (_gate) return _agent.Authority == AgentAuthority.Integration || _views.Count == 0 || _exited is not null
+                ? _agent.State is AgentState.Blocked or AgentState.Error : _tab.Status is "Blocked" or "Error";
+        }
+    }
     public void Start(int columns, int rows)
     {
         _session.Start(columns, rows);

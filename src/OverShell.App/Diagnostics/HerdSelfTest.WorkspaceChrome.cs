@@ -43,7 +43,7 @@ internal static partial class HerdSelfTest
             DirectoryInstance Space(string name, int? pid, params DirectoryTab[] tabs) =>
                 new(name, name + "-generation", pid, "0.9.0", name == "sandbox", name != "main", tabs, @"D:\Tools\OverShell.exe");
             var health = new HostHealth(14016, "0.9.0", 1, @"D:\Tools\OverShell.exe", _now.AddHours(-76), 90596966, 0, 3, 8, 44223488, 0, null)
-                { HistoryLimitBytes = 134217728, Capabilities = new(true, true, true, true) };
+                { HistoryLimitBytes = 134217728, Capabilities = new(true, true, true, true), TrayStatus = "registered" };
             var a = Row("main", "1", "Session recovery", "Blocked", Reorder ? 1 : 14, "OpenCode", "Review changes to three files");
             var b = Row("main", "2", "Build and test", "Working", 12, "PowerShell", "Running integration tests");
             var c = Row("main", "3", "Documentation", "Done", 0, "Claude", "Updated the migration guide");
@@ -109,6 +109,14 @@ internal static partial class HerdSelfTest
         try
         {
             Configure("modern", "comfortable");
+            using (var menu = new Hosting.WorkspaceTrayMenu((await fixture.InspectAsync()).Single()))
+            {
+                Check(menu.Items.Count(i => i.Operation is null) == 4 && menu.Items.First().Workspace.Name == "archive",
+                    "the native tray menu lists every workspace with background reconnect first");
+                Check(menu.Items.Single(i => i.Operation == InstanceOperation.Terminate).Workspace.Name == "archive" &&
+                    menu.Items.Count(i => i.Operation == InstanceOperation.Disconnect) == 3,
+                    "tray offers disconnect for attached windows and confirmed end only for background workspaces");
+            }
             window.Commands.TryExecute("palette.commands");
             var density = window.Palette!;
             ProfileInput(density).Text = ">density adaptive";

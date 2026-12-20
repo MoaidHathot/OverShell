@@ -251,7 +251,7 @@
 
   "notifications": {
     "backgroundToast": false, // native alerts when disconnected; uses toast.when
-    "trayIcon": false, // one reconnect icon per host pool
+    "trayIcon": true, // shared: right-click the notification-area icon for this host's workspaces
     // Default notification activation: tab | floating | preview.
     "openMode": "tab",
     // Every enabled sink runs for every event its "when" allows. Kinds: blocked, done,

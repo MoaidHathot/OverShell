@@ -63,6 +63,11 @@ public static class SettingsFiles
     public static bool Set(IReadOnlyList<string> path, string json, string writtenBy, out string? error)
         => SetAt(AppPaths.SettingsFile, path, json, writtenBy, out error, waitMs: 75);
 
+    public static string SharedFile => Path.Combine(AppPaths.ResolveConfigRoot(Environment.GetEnvironmentVariable).Path, "settings.jsonc");
+
+    public static bool SetShared(IReadOnlyList<string> path, string json, string writtenBy, out string? error)
+        => SetAt(SharedFile, path, json, writtenBy, out error, waitMs: 75);
+
     /// <summary>Save a preference off the dispatcher, allowing time for a burst
     /// of edits by other windows. Returns an error, or null after replacement.</summary>
     public static Task<string?> SetAsync(IReadOnlyList<string> path, string json, string writtenBy)
@@ -119,10 +124,13 @@ public static class SettingsFiles
     /// What the settings currently say: the user's file over the defaults, as the loader merges
     /// them, plus which keys the user's file sets itself.
     /// </summary>
-    public static SettingsSnapshot Snapshot()
+    public static SettingsSnapshot Snapshot() => ReadSnapshot(AppPaths.SettingsFile);
+    public static SettingsSnapshot SharedSnapshot() => ReadSnapshot(SharedFile);
+
+    private static SettingsSnapshot ReadSnapshot(string file)
     {
         var defaults = Jsonc.Parse(EmbeddedResources.Read("settings.jsonc"), out _);
-        var user = File.Exists(AppPaths.SettingsFile) ? Jsonc.ReadFile(AppPaths.SettingsFile, out _) : null;
+        var user = File.Exists(file) ? Jsonc.ReadFile(file, out _) : null;
         return new SettingsSnapshot(Jsonc.Merge(defaults, user), user);
     }
 }

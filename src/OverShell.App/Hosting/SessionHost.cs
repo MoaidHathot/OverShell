@@ -91,6 +91,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
     private long _reloadAfter = long.MaxValue;
     private bool _reloading;
     private BackgroundAlerts? _alerts;
+    private bool DesktopNotifications { get; init; }
     private readonly string _settingsFile = AppPaths.SettingsFile;
 
     public static int Run(InstanceRoots roots)
@@ -99,7 +100,12 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         if (!created) return 0;
         try
         {
-            using var host = new SessionHost(roots, roots.Pool is null);
+            using var host = new SessionHost(roots, roots.Pool is null)
+            {
+                // Unit hosts and private-desktop fixtures never register real Explorer icons or toasts.
+                DesktopNotifications = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OVERSHELL_SELFTEST_INSTANCE")) &&
+                    string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OVERSHELL_SELFTEST")),
+            };
             using var settings = host.WatchSettings();
             Task.Run(host.RunAsync).GetAwaiter().GetResult();
             return 0;
@@ -186,6 +192,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 _ = Task.Run(LoadPolicy);
             }
             var notifications = _notifications;
+            var showTray = DesktopNotifications && notifications.TrayIcon;
             (Workspace Space, string? Tab)? tray = null;
             foreach (var space in _instances.Values.ToArray())
             {
@@ -194,17 +201,17 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 foreach (var tab in space.Terminals)
                 {
                     tab.Tick();
-                    if (notifications.TrayIcon && tray?.Tab is null && tab.Describe().Status is "Blocked" or "Error") tray = (space, tab.Id);
-                    if (tab.Notice() is { } notice && notifications.BackgroundToast && space.Owner is null &&
+                    if (showTray && tray?.Tab is null && tab.Waiting) tray = (space, tab.Id);
+                    if (tab.Notice() is { } notice && DesktopNotifications && notifications.BackgroundToast && space.Owner is null &&
                         notifications.Sinks.GetValueOrDefault("toast")?.When.Allows(notice, TimeOnly.FromDateTime(DateTime.Now)) != false)
-                        (_alerts ??= new(roots.Pool)).Notify(space.Name, space.Generation, notice);
+                        (_alerts ??= new(roots)).Notify(space.Name, space.Generation, notice);
                 }
                 if (space.NextCheckpoint <= now) Checkpoint(space);
             }
-            if (notifications.TrayIcon && Recent.FirstOrDefault() is { } last)
+            if (showTray && _instances.Values.MaxBy(s => s.Focus) is { } last)
             {
                 var target = tray?.Space ?? last;
-                (_alerts ??= new(roots.Pool)).Tray(target.Name, target.Generation, tray?.Tab);
+                (_alerts ??= new(roots)).Tray(target.Name, target.Generation, tray?.Tab, _instances.Count, _instances.Values.Count(s => s.Owner is null));
             }
             else if (_alerts is not null) { _alerts.Dispose(); _alerts = null; }
             if (_instances.Count == 0 && _connections == 0 && _retiringPaths.Count == 0 && now - _lastUse > (_used ? 2500 : 15000)) _stop.Cancel();
@@ -325,6 +332,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             Retiring: _retiring, DiskBytes: spaces.Sum(s => s.Terminals.Sum(t => t.DiskBytes)))
         {
             HistoryLimitBytes = 2L * count * _policy.HistoryCapacity(count),
+            TrayStatus = !_notifications.TrayIcon ? "disabled" : !DesktopNotifications ? "private" : _alerts?.Registered == true ? "registered" : "unavailable",
             Capabilities = new(LiveShortcuts: true, LiveFloats: true, PanelGeometry: true, MoveReceipts: true),
         };
     }

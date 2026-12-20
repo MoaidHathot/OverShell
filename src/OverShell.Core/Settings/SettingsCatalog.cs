@@ -137,7 +137,7 @@ public static class SettingsCatalog
         new("attention.presentation", "Attention jump presentation", "Switch tabs or interact in a floating terminal; Return goes back to the interrupted work.", SettingKind.Choice,
             [new("\"tab\"", "tab"), new("\"floating\"", "floating")]),
         new("notifications.backgroundToast", "Background agent notifications", "Windows alerts for disconnected instances. Respects mute and toast filters.", SettingKind.Toggle, [On, Off]),
-        new("notifications.trayIcon", "Session host tray icon", "Show a reconnect shortcut in the Windows notification area.", SettingKind.Toggle, [On, Off]),
+        new("notifications.trayIcon", "Session host tray icon", "Shared by host pools. Right-click the Windows notification icon to see workspaces and manage background terminals.", SettingKind.Toggle, [On, Off]),
         new("notifications.openMode", "Open notifications as", "How a notification click presents its tab. Open floating is also an explicit toast action.", SettingKind.Choice,
             [new("\"tab\"", "tab"), new("\"floating\"", "floating"), new("\"preview\"", "read-only preview")]),
         new("dashboard.previewMode", "Dashboard previews", "Live mirrors, styled snapshots or legacy text for dashboard cards, switchers and enlarged previews. Applies live.", SettingKind.Choice,

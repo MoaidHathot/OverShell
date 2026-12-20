@@ -35,7 +35,7 @@ public sealed class DetectionSettings
 public sealed class NotificationSettings
 {
     public bool BackgroundToast { get; init; }
-    public bool TrayIcon { get; init; }
+    public bool TrayIcon { get; init; } = true;
     public string OpenMode { get; init; } = "tab";
     /// <summary>Named sinks, so a user file can flip one setting on one sink and the merge keeps the rest.</summary>
     public Dictionary<string, NotificationSinkConfig> Sinks { get; init; } = new(StringComparer.OrdinalIgnoreCase);

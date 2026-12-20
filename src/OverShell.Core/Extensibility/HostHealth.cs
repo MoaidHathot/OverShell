@@ -9,6 +9,8 @@ public sealed record HostHealth(int ProcessId, string Version, int Protocol, str
     public long? HistoryLimitBytes { get; init; }
     /// <summary>Null means the host predates capability reporting.</summary>
     public HostCapabilities? Capabilities { get; init; }
+    /// <summary>Notification area status; null for hosts without tray reporting.</summary>
+    public string? TrayStatus { get; init; }
 }
 
 public sealed record HostCapabilities(bool LiveShortcuts, bool LiveFloats, bool PanelGeometry, bool MoveReceipts);

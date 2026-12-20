@@ -163,13 +163,15 @@ public partial class MainWindow
             return;
         }
 
-        var snapshot = SettingsFiles.Snapshot();
+        var local = SettingsFiles.Snapshot();
+        var shared = IsolatedSettings ? SettingsFiles.SharedSnapshot() : local;
         _palette = PaletteWindow.Picker(this, SettingsGlyph, "No such setting - the rest is in settings.jsonc (Open settings.jsonc)", query =>
         {
             var items = new List<(int Score, int Order, PaletteItem Item)>();
             var order = 0;
             foreach (var knob in SettingsCatalog.Knobs)
             {
+                var snapshot = knob.Path == "notifications.trayIcon" ? shared : local;
                 var current = knob.DisplayValue(snapshot.Current(knob.Segments));
                 var score = FuzzyMatcher.Score(query.Text, knob.Title, knob.Path, knob.Description);
                 if (score is null)
@@ -207,7 +209,7 @@ public partial class MainWindow
             _palette.Close();
         }
 
-        var snapshot = SettingsFiles.Snapshot();
+        var snapshot = knob.Path == "notifications.trayIcon" ? SettingsFiles.SharedSnapshot() : SettingsFiles.Snapshot();
         var current = knob.DisplayValue(snapshot.Current(knob.Segments));
         var hint = knob.Kind switch
         {
@@ -253,7 +255,8 @@ public partial class MainWindow
             }
 
             return items;
-        }, literalQuery: true, context: knob.Path.StartsWith("profiles.", StringComparison.Ordinal) ? ProfileSourceDescription : null);
+        }, literalQuery: true, context: knob.Path == "notifications.trayIcon" ? "Shared setting · applies to all hosts using this configuration" :
+            knob.Path.StartsWith("profiles.", StringComparison.Ordinal) ? ProfileSourceDescription : null);
         if (knob.Path.StartsWith("profiles.", StringComparison.Ordinal)) _palette.ContextSource = () => ProfileSourceDescription;
         _palette.Closed += (_, _) => { _palette = null; RefocusOwner(owner); };
     }
@@ -267,13 +270,25 @@ public partial class MainWindow
     internal bool ApplySetting(SettingKnob knob, string json)
     {
         var display = knob.DisplayValue(json);
-        if (!SettingsFiles.Set(knob.Segments, json, "OverShell", out var error))
+        var shared = IsolatedSettings && knob.Path == "notifications.trayIcon";
+        if (shared && new SessionPrompt(CommandOwner(), "Change the shared tray setting?",
+            "This window is isolated. The setting affects all session hosts using the shared configuration.",
+            $"{SettingsFiles.SharedFile}\n{knob.Title}: {display}", "Save shared setting").Ask() != SessionChoice.Proceed) return false;
+        string? error;
+        var saved = shared ? SettingsFiles.SetShared(knob.Segments, json, "OverShell", out error)
+            : SettingsFiles.Set(knob.Segments, json, "OverShell", out error);
+        if (!saved)
         {
             ShowStatusMessage($"{knob.Title}: not changed - {error}");
             _trace.Write($"settings: {knob.Path} = {json} not written: {error}");
             return false;
         }
 
+        if (shared)
+        {
+            ShowStatusMessage($"{knob.Title}: {display} · saved to shared settings");
+            return true;
+        }
         _settingChangeNote = $"{knob.Title} = {display}";
         _trace.Write($"settings: {knob.Path} = {json} written to {AppPaths.SettingsFile}");
         ShowStatusMessage($"{knob.Title} = {display}  \u00B7  written to settings.jsonc, applying\u2026");
