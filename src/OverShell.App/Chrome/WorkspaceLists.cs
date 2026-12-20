@@ -10,7 +10,7 @@ namespace OverShell.App.Chrome;
 
 internal sealed record TerminalRow(DirectoryTab Tab, string Section, InstanceBadge Badge, string Connection, string Age, bool Narrow, bool Disconnected)
 {
-    public string Address => $"{(Tab.Address.Pool is null ? "" : Tab.Address.Pool + "/")}{(Badge.Automatic(Tab.Address.Instance) ? Badge.Title(Tab.Address.Instance) : Tab.Address.Instance)}:{Tab.Hint}";
+    public string Address => $"{(Tab.Address.Pool is null ? "" : Tab.Address.Pool + "/")}{(WorkspaceIdentity.Generated(Tab.Address.Instance) ? Badge.ListTitle(Tab.Address.Instance) : Tab.Address.Instance)}:{Tab.Hint}";
     public WorkspaceMark Mark => WorkspaceMark.For(Badge, Tab.Address.Pool, Tab.Address.Instance);
     public string Title => string.IsNullOrEmpty(Tab.Alias) ? Tab.Label : $"{Tab.Label}   @{Tab.Alias}";
     public string Detail => string.Join("  ·  ", new[] { Narrow ? Address : null, Narrow && Disconnected ? "Background" : null, Tab.Harness ?? "Shell", Tab.Message ?? Tab.Directory ?? Tab.Project }.Where(s => !string.IsNullOrWhiteSpace(s)));

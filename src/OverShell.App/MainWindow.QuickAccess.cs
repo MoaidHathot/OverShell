@@ -25,6 +25,7 @@ public partial class MainWindow
         _commands.Dispatch = (invocation, run) =>
         {
             if (!HostConnected && !invocation.Id.StartsWith("help.", StringComparison.OrdinalIgnoreCase)) return true;
+            if (StagingWindow && invocation.Id != "instance.cancelTransfer") return true;
             var explicitTarget = invocation.Arguments.ContainsKey("target");
             var tab = explicitTarget ? ResolveTarget(invocation)
                 : invocation.Context.TabId is { } id ? _tabsById.GetValueOrDefault(id) : null;

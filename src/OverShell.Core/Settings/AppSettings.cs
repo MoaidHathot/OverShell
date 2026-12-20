@@ -101,12 +101,14 @@ public sealed record InstanceBadge(bool Pinned = false, string? Icon = null, str
     public string? DisplayName { get; init; }
     public string? Environment { get; init; }
     public string? OnWindowClose { get; init; }
-    public bool Automatic(string name) => string.IsNullOrWhiteSpace(DisplayName) &&
-        (name == "main" || WorkspaceIdentity.Temporary(name) || WorkspaceIdentity.Number(name) is not null);
+    public bool Automatic(string name) => string.IsNullOrWhiteSpace(DisplayName) && (name == "main" || WorkspaceIdentity.Generated(name));
 
     public string Title(string name) => !string.IsNullOrWhiteSpace(DisplayName) ? DisplayName.Trim()
         : name == "main" ? "Main" : WorkspaceIdentity.Temporary(name) ? "Temporary"
         : WorkspaceIdentity.Number(name) is { } number ? $"Window {number}" : name;
+
+    public string ListTitle(string name) => string.IsNullOrWhiteSpace(DisplayName) && WorkspaceIdentity.Temporary(name)
+        ? $"Temporary · {name[^4..]}" : Title(name);
 
     public string Mark(string name) => !string.IsNullOrWhiteSpace(Icon) ? Icon.Trim() :
         string.IsNullOrWhiteSpace(DisplayName) && WorkspaceIdentity.Number(name) is { } number ? number.ToString(System.Globalization.CultureInfo.InvariantCulture) :

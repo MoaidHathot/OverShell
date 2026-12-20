@@ -681,14 +681,18 @@ public partial class MainWindow
     // ---------------------------------------------------------------- status
 
     private DispatcherTimer? _statusMessageTimer;
+    private bool _keepStatusOnReload;
 
     /// <summary>
     /// Shows a line in the status bar's detail slot for a few seconds, then restores the
     /// working directory. When the layout has no status bar (Zen), the line goes to an
     /// in-window toast instead — a message nobody can see is not a message.
     /// </summary>
-    internal void ShowStatusMessage(string message)
+    internal void ShowStatusMessage(string message) => ShowStatusMessage(message, keepOnReload: false);
+
+    private void ShowStatusMessage(string message, bool keepOnReload)
     {
+        _keepStatusOnReload = keepOnReload;
         if (!_statusVisible)
         {
             _notifications?.Announce(message);

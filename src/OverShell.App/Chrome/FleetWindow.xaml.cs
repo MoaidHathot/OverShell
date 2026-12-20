@@ -116,7 +116,8 @@ public partial class FleetWindow : Window
             var instance = owners[t.Address.Generation];
             var badge = _main.CurrentSettings.Instances.Badge(t.Address.Pool, instance.Name);
             var connection = instance.UiPid is null ? "Background · no window" : instance.Temporary ? "Temporary" : badge.Environment?.Trim() is { Length: > 0 } label ? label : $"UI {instance.Version?.Split('+')[0]}";
-            return new TerminalRow(t, FleetListing.Section(t, group), badge, connection, WorkspaceLists.Age(t, now), _narrow, instance.UiPid is null);
+            var section = group == FleetGrouping.Workspace ? $"{t.Address.Pool ?? "default"}/{badge.ListTitle(instance.Name)}" : FleetListing.Section(t, group);
+            return new TerminalRow(t, section, badge, connection, WorkspaceLists.Age(t, now), _narrow, instance.UiPid is null);
         }).ToArray();
         Empty.Text = !_ready ? "Connecting…" : owners.Count == 0 ? "No live workspaces found. Press F5 to refresh." :
             query.Length > 0 ? "No matches. Try a shorter name, alias or project." : BackgroundFilter.IsChecked == true ? "No background terminals." : _filter != FleetFilter.All ? "No terminals in this state." :
@@ -144,10 +145,11 @@ public partial class FleetWindow : Window
         WorkspaceBar.Visibility = target is null ? Visibility.Collapsed : Visibility.Visible;
         if (target is null) return;
         var (pool, instance) = target.Value;
-        WorkspaceKey.Text = $"{pool ?? "default"}/{instance.Name}";
+        var title = _main.CurrentSettings.Instances.Badge(pool, instance.Name).ListTitle(instance.Name);
+        WorkspaceKey.Text = $"{pool ?? "default"}/{title}";
         var state = instance.UiPid is null ? "Background · no window" : instance.UiPid == Environment.ProcessId ? "Current window" : "Connected";
         WorkspaceSummary.Text = $"{instance.Tabs.Count} terminal{(instance.Tabs.Count == 1 ? "" : "s")} · {state}";
-        WorkspaceBar.ToolTip = $"{WorkspaceKey.Text}\n{WorkspaceSummary.Text}";
+        WorkspaceBar.ToolTip = $"{pool ?? "default"}/{instance.Name}\n{WorkspaceSummary.Text}";
         MoreActions.Visibility = _narrow ? Visibility.Visible : Visibility.Collapsed;
         ManageWorkspace.Visibility = EndWorkspace.Visibility = _narrow ? Visibility.Collapsed : Visibility.Visible;
         DisconnectWorkspace.Visibility = !_narrow && instance.UiPid.HasValue ? Visibility.Visible : Visibility.Collapsed;
@@ -172,7 +174,7 @@ public partial class FleetWindow : Window
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
-        Add($"Manage {scope.Instance.Name}…", () => Manage(scope.Instance), "Ctrl+M");
+        Add($"Manage {WorkspaceKey.Text}…", () => Manage(scope.Instance), "Ctrl+M");
         if (scope.Instance.UiPid.HasValue) Add("Disconnect and keep running", () => Change(scope, false));
         menu.Items.Add(new Separator { Style = (Style)FindResource("MenuSeparator") });
         Add("End workspace…", () => Change(scope, true));

@@ -1,10 +1,11 @@
 <Window x:Class="OverShell.App.Chrome.LaunchPicker"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Open workspace — OverShell" Style="{StaticResource WorkspaceWindow}" Width="520" Height="410"
-        MinWidth="370" MinHeight="270" WindowStartupLocation="CenterScreen" PreviewKeyDown="HandleKey">
+        Title="Open workspace — OverShell" Style="{StaticResource WorkspaceWindow}" Width="558" Height="510"
+        MinWidth="370" MinHeight="300" WindowStartupLocation="CenterScreen" PreviewKeyDown="HandleKey">
     <DockPanel Margin="{DynamicResource Dialog.Padding}">
         <StackPanel DockPanel.Dock="Top">
-            <TextBlock Text="Open workspace" Style="{StaticResource WindowHeading}" />
+            <TextBlock x:Name="Heading" Text="Open workspace" Style="{StaticResource WindowHeading}" />
+            <TextBlock x:Name="Summary" Text="Reading session hosts…" Margin="0,5,0,0" Style="{StaticResource SupportText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
             <Grid Margin="0,14,0,10">
                 <TextBox x:Name="Search" Style="{StaticResource DialogSearch}" Tag="Find a workspace" TextChanged="Filter" AutomationProperties.Name="Find a workspace" />
                 <TextBlock Style="{StaticResource SearchGlyph}" />
@@ -13,17 +14,33 @@
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <Button DockPanel.Dock="Right" Style="{StaticResource DialogPrimary}" Content="Open" IsDefault="True" x:Name="OpenButton" Click="Open" Margin="8,0,0,0" />
             <Button DockPanel.Dock="Right" Style="{StaticResource DialogButton}" IsCancel="True" Content="Cancel" />
-            <TextBlock Style="{StaticResource SupportText}" Text="↑ ↓  Select     Enter  Open" VerticalAlignment="Center" />
+            <TextBlock Style="{StaticResource SupportText}" Text="↑ ↓  Select     Enter  Choose     Esc  Cancel" VerticalAlignment="Center" />
         </DockPanel>
-        <ListBox x:Name="Choices" Style="{StaticResource WorkspaceList}" ItemContainerStyle="{StaticResource WorkspaceRow}" MouseDoubleClick="PickRow" AutomationProperties.Name="Workspaces">
-            <ListBox.ItemTemplate>
-                <DataTemplate>
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource RowTitle}" Text="{Binding Title}" />
-                        <TextBlock Style="{StaticResource SupportText}" Text="{Binding Detail}" Margin="0,3,0,0" />
-                    </StackPanel>
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
+        <Grid>
+            <ListBox x:Name="Choices" Style="{StaticResource WorkspaceList}" ItemContainerStyle="{StaticResource WorkspaceRow}" MouseDoubleClick="PickRow" AutomationProperties.Name="Workspaces">
+                <ListBox.GroupStyle><StaticResource ResourceKey="WorkspaceGroups" /></ListBox.GroupStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel ToolTip="{Binding Tooltip}">
+                            <Grid Width="22" Margin="0,0,12,0" VerticalAlignment="Center">
+                                <ContentPresenter x:Name="Tile" Content="{Binding Mark}" ContentTemplate="{StaticResource WorkspaceMonogram}" />
+                                <TextBlock Text="{Binding Glyph}" FontFamily="{DynamicResource Font.Icons}" Foreground="{DynamicResource Text.Support}"
+                                           FontSize="15" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                            </Grid>
+                            <TextBlock Text="{Binding Hint}" DockPanel.Dock="Right" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource RowTitle}" Text="{Binding Title}" />
+                                <TextBlock Style="{StaticResource SupportText}" Text="{Binding Detail}" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Mark}" Value="{x:Null}"><Setter TargetName="Tile" Property="Visibility" Value="Collapsed" /></DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock x:Name="Empty" Text="No matching workspaces" Visibility="Collapsed" Style="{StaticResource SupportText}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" />
+        </Grid>
     </DockPanel>
 </Window>

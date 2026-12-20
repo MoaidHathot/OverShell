@@ -74,6 +74,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         _live = client;
         _handoff = client.Welcome.Ticket;
+        _incoming = client.Launch.MoveTicket is not null;
         ClipboardReader = asFiles => Clipboard.GetDataObject() is { } data
             ? Input.TerminalClipboard.Read(data, _transferFiles, asFiles)
             : Input.TransferContent.Empty;

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using OverShell.Core.Extensibility;
+using OverShell.Core.Settings;
 
 namespace OverShell.App.Hosting;
 
@@ -13,7 +14,7 @@ internal sealed class WorkspaceTrayMenu : IDisposable
     private nint _menu;
     internal IReadOnlyList<Item> Items => _items;
 
-    public WorkspaceTrayMenu(DirectoryHost directory)
+    public WorkspaceTrayMenu(DirectoryHost directory, InstanceSettings identities)
     {
         _menu = CreatePopupMenu();
         if (_menu == 0) throw new Win32Exception();
@@ -31,7 +32,9 @@ internal sealed class WorkspaceTrayMenu : IDisposable
             foreach (var item in workspaces.Where(i => i.UiPid.HasValue)) Add(new($"Disconnect {Display(item)} · keep running", item, InstanceOperation.Disconnect));
             foreach (var item in workspaces.Where(i => i.UiPid is null)) Add(new($"End workspace {Display(item)}…", item, InstanceOperation.Terminate));
 
-            static string Display(DirectoryInstance item) => item.Temporary ? $"Temporary · {item.Name[^4..]}" : new Core.Settings.InstanceBadge().Title(item.Name);
+            // The native menu interprets ampersands and tabs as formatting.
+            string Display(DirectoryInstance item) => identities.Badge(directory.Pool, item.Name).ListTitle(item.Name)
+                .Replace("&", "&&", StringComparison.Ordinal).Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
         }
         catch { Dispose(); throw; }
     }

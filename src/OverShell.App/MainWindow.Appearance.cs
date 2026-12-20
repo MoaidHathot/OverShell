@@ -228,12 +228,14 @@ public partial class MainWindow
         else ShowManager();
     }
 
-    private int _backgroundWorkspaces;
+    private int? _backgroundWorkspaces;
     private void Workspace_ToolTipOpening(object sender, ToolTipEventArgs e)
     {
         var key = HintFor("instance.switch");
+        var agents = Tabs.Count(t => t.IsAgent);
+        var background = _backgroundWorkspaces is { } n ? $" · {n} in background in this pool" : "";
         WorkspaceButton.ToolTip = $"{WorkspaceTitle} · Switch workspace{(key is null ? "" : $"  ({key})")}\n" +
-            $"{Tabs.Count} terminals · {Tabs.Count(t => t.IsAgent)} agents · {_backgroundWorkspaces} in background in this pool\n" +
+            $"{Tabs.Count} terminal{(Tabs.Count == 1 ? "" : "s")} · {agents} agent{(agents == 1 ? "" : "s")}{background}\n" +
             $"{InstanceDetail}\nUI: {App.DisplayVersion}\nRight-click for workspace actions";
     }
 

@@ -127,10 +127,12 @@ internal static partial class HerdSelfTest
         try
         {
             Configure("modern", "comfortable");
-            using (var menu = new Hosting.WorkspaceTrayMenu((await fixture.InspectAsync()).Single()))
+            using (var menu = new Hosting.WorkspaceTrayMenu((await fixture.InspectAsync()).Single(), window.CurrentSettings.Instances))
             {
                 Check(menu.Items.Count(i => i.Operation is null) == 4 && menu.Items.First().Workspace.Name == "archive",
                     "the native tray menu lists every workspace with background reconnect first");
+                Check(menu.Items.Any(i => i.Workspace.Name == "main" && i.Label.StartsWith("Show Workbench", StringComparison.Ordinal)),
+                    "the native tray uses the display name but targets the original address");
                 Check(menu.Items.Single(i => i.Operation == InstanceOperation.Terminate).Workspace.Name == "archive" &&
                     menu.Items.Count(i => i.Operation == InstanceOperation.Disconnect) == 3,
                     "tray offers disconnect for attached windows and confirmed end only for background workspaces");
@@ -167,12 +169,49 @@ internal static partial class HerdSelfTest
             Check(await TransferUntilAsync(() => !window.Strip.IsCrowded && window.WorkspaceName.IsVisible), "wide caption restores the full workspace and tab detail");
             window.Commands.TryExecute("palette.commands");
             var palette = window.Palette!;
-            ProfileInput(palette).Text = ">instances";
+            foreach (var (query, expected) in new (string, string)[] { ("new window", "instance.window"), ("create workspace", "instance.new"),
+                ("switch workspace", "instance.switch"), ("move tabs", "instance.moveTabs"), ("main window", "instance.main") })
+            {
+                ProfileInput(palette).Text = ">" + query;
+                Check(ProfileRows(palette).FirstOrDefault()?.Title == window.Commands.Find(expected)?.Title, $"palette search '{query}' leads to {expected}");
+            }
+            ProfileInput(palette).Text = ">workspace";
             await Settle();
             Capture(palette, "commands");
             Check(ProfileRows(palette).Count > 0 && palette.List.SelectedIndex >= 0, "the workspace commands are searchable from the keyboard");
             ProfileKey(palette, Key.Escape);
             await Settle();
+
+            var switcher = new LaunchPicker(window.CurrentSettings.Instances, fixture) { Owner = window };
+            switcher.Show();
+            await Settle();
+            Capture(switcher, "switcher");
+            Check(switcher.Choices.Items.Cast<LaunchPicker.Choice>().Any(c => c is { Workspace.Name: "archive", Hint: "Reconnect" }) &&
+                switcher.Choices.Items.Cast<LaunchPicker.Choice>().Any(c => c.Action == LaunchPicker.Operation.Manage),
+                "the switcher pairs background workspaces with management and creation actions");
+            Press(switcher.Search, Key.Escape);
+            Check(!switcher.IsVisible && switcher.Picked is null, "Escape from the switcher leaves the workspace untouched");
+            var legacyMove = new LaunchPicker(window.CurrentSettings.Instances, fixture, moving: 2) { Owner = window };
+            legacyMove.Show();
+            await Settle();
+            Check(legacyMove.Choices.Items.Count == 3 && legacyMove.Choices.Items.Cast<LaunchPicker.Choice>().All(c => c.Action == LaunchPicker.Operation.Connect),
+                "a host without new-window staging offers existing destinations only");
+            legacyMove.Close();
+            window.Commands.TryExecute("instance.moveTabs");
+            var select = window.OwnedWindows.OfType<MoveTabsWindow>().Single();
+            await Settle();
+            Check(select.Rows.IsKeyboardFocusWithin && select.Count.Text == "1 of 4 selected", "move picker starts on the captured tab");
+            Press(select, Key.Space);
+            Check(!select.Next.IsEnabled, "removing the final selection disables Continue");
+            select.Search.Focus();
+            select.Search.Text = "Build and test";
+            Click(select.SelectShown);
+            select.Search.Clear();
+            await Settle();
+            Check(select.Rows.Items.Count == 4 && select.Count.Text == "1 of 4 selected", "select shown affects only the matching ID and survives clearing the search");
+            Capture(select, "move-tabs");
+            Press(select, Key.Escape);
+            Check(select.Selection is null && window.Tabs.Count == 4, "cancelling the selection sends no move");
 
             var fleet = new FleetWindow(window, fixture) { Owner = window };
             fleet.Open(false);

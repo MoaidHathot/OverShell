@@ -60,14 +60,14 @@ public partial class MainWindow
     }
 
     private void AppMenu_Click(object sender, RoutedEventArgs e) => CommandMenu((Button)sender, $"OverShell {App.DisplayVersion}",
-        ["palette.commands", "instance.switch", "instances.dashboard", "instances.manage", "settings.change", "help.guide", "help.about"]);
+        ["palette.commands", "instance.switch", "instance.window", "instances.dashboard", "instances.manage", "settings.change", "help.guide", "help.about"]);
 
     private void WorkspaceMenu_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         e.Handled = true;
         if (!HostConnected) { ShowManager(); return; }
         CommandMenu(WorkspaceButton, WorkspaceTitle,
-            ["instance.switch", "instance.window", "instance.new", "instance.moveTab", "instance.moveTabs", "instances.manage",
+            ["instance.switch", "instance.main", "instance.window", "instance.new", "instance.moveTab", "instance.moveTabs", "instances.manage",
              "instance.copyAttach", "instance.closePolicy", "instance.disconnect", "instance.terminate"]);
     }
 
@@ -84,9 +84,11 @@ public partial class MainWindow
         foreach (var id in commands)
         {
             if (_commands.Find(id) is not { } command) continue;
+            if (button == WorkspaceButton && id is "instance.moveTab" or "instance.copyAttach" or "instance.disconnect")
+                menu.Items.Add(new Separator { Style = (Style)FindResource("MenuSeparator") });
             var item = new MenuItem
             {
-                Header = command.Title,
+                Header = button == WorkspaceButton && command.Title.StartsWith("Workspace: ", StringComparison.Ordinal) ? command.Title[11..] : command.Title,
                 Tag = command.Id,
                 InputGestureText = HintFor(command.Id) ?? string.Empty,
                 Style = (Style)FindResource("ShellMenuItem"),

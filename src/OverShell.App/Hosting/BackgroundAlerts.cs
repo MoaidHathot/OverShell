@@ -6,6 +6,7 @@ using OverShell.App.Notifications;
 using OverShell.Core.Extensibility;
 using OverShell.Core.Integrations;
 using OverShell.Core.Notifications;
+using OverShell.Core.Settings;
 
 namespace OverShell.App.Hosting;
 
@@ -13,7 +14,7 @@ namespace OverShell.App.Hosting;
 internal sealed class BackgroundAlerts(InstanceRoots roots) : IDisposable
 {
     private string? Pool => roots.Pool;
-    private sealed record Target(string Instance, string Generation, string? Tab, int Count, int Background);
+    private sealed record Target(string Instance, string Generation, string? Tab, int Count, int Background, InstanceSettings Identities);
     private volatile Target? _target;
     private volatile Dispatcher? _dispatcher;
     private volatile bool _closed;
@@ -25,7 +26,7 @@ internal sealed class BackgroundAlerts(InstanceRoots roots) : IDisposable
     private bool _started;
     private const int Callback = 0x8001;
 
-    public void Notify(string name, string generation, NotificationEvent notice)
+    public void Notify(string name, string generation, NotificationEvent notice, InstanceSettings identities)
     {
         var url = ProtocolRequest.FocusUrl(notice.TabId) + $"?instance={name}&live={generation}" + (Pool is null ? "" : "&pool=" + Pool);
         _ = Task.Run(() =>
@@ -33,7 +34,8 @@ internal sealed class BackgroundAlerts(InstanceRoots roots) : IDisposable
             try
             {
                 NativeToast.EnsureRegistered("OverShell", Path.Combine(AppContext.BaseDirectory, "OverShell.ico"));
-                var error = NativeToast.Show($"{name} · {notice.TabLabel}", notice.Message, "OverShell · disconnected", url,
+                var title = identities.Badge(Pool, name).ListTitle(name);
+                var error = NativeToast.Show($"{title} · {notice.TabLabel}", notice.Message, "OverShell · background", url,
                     notice.TabId, "overshell", true, [("Open terminal", url)]);
                 if (error is not null) Diagnostics.TraceLog.Agents.Write($"background toast: {error}");
             }
@@ -41,10 +43,11 @@ internal sealed class BackgroundAlerts(InstanceRoots roots) : IDisposable
         });
     }
 
-    public void Tray(string instance, string generation, string? tab, int count, int background)
+    public void Tray(string instance, string generation, string? tab, int count, int background, InstanceSettings identities)
     {
-        if (_target is not { } previous || (previous.Instance, previous.Generation, previous.Tab, previous.Count, previous.Background) != (instance, generation, tab, count, background))
-            _target = new(instance, generation, tab, count, background);
+        if (_target is not { } previous || previous.Identities != identities ||
+            (previous.Instance, previous.Generation, previous.Tab, previous.Count, previous.Background) != (instance, generation, tab, count, background))
+            _target = new(instance, generation, tab, count, background, identities);
         if (_started) return;
         _started = true;
         var thread = new Thread(Pump) { Name = "OverShell notification area", IsBackground = true };
@@ -64,7 +67,7 @@ internal sealed class BackgroundAlerts(InstanceRoots roots) : IDisposable
                 // under the host's ownership lock or on a terminal's IO thread.
                 using var snapshot = await LiveClient.Open(roots, new(LaunchAction.List), inventory: true);
                 if (_closed || snapshot.Welcome.Directory is not { } directory || directory.Instances.Count == 0) return;
-                using var popup = new WorkspaceTrayMenu(directory);
+                using var popup = new WorkspaceTrayMenu(directory, target.Identities);
                 var entry = popup.Pick(window);
                 if (entry is null || _closed) return;
                 var workspace = entry.Workspace;

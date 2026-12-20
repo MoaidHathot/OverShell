@@ -844,7 +844,7 @@ public partial class MainWindow
         if (!IsVisible || key != WorkspaceKey) return false;
         var error = await SettingsFiles.SetAsync(["instances", "profiles", key, "onWindowClose"], Jsonc.Serialize(policy), "OverShell");
         if (!IsVisible) return false;
-        if (error is not null) { ShowStatusMessage($"Could not save close behavior: {error}"); return false; }
+        if (error is not null) { ShowStatusMessage($"Could not save close behavior: {error}", keepOnReload: true); return false; }
         ReloadConfiguration(all: false, settings: true);
         ShowStatusMessage($"{WorkspaceTitle} · close behavior: {policy ?? "use default"}");
         return true;

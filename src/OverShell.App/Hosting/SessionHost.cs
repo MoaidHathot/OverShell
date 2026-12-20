@@ -41,7 +41,9 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         public Transfer? Transfer;
         public PendingMove? Move;
         public bool Busy => Transfer is not null || Move is not null;
-        public bool Opening => Owner is null && Transfer is not null;
+        // Only a newly allocated target may be discarded on abort. An ordinary
+        // workspace with a lost controller is never an uncommitted destination.
+        public bool Opening;
         public long Focus;
         public SessionSnapshot? Layout;
         public EndpointInfo? Control;
@@ -89,6 +91,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
     private volatile string? _storageError;
     private SessionHostSettings _policy = new();
     private NotificationSettings _notifications = new();
+    private InstanceSettings _identities = new();
     private long _reloadAfter = long.MaxValue;
     private bool _reloading;
     private BackgroundAlerts? _alerts;
@@ -171,6 +174,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 if (_stop.IsCancellationRequested) return;
                 var previous = _policy;
                 _notifications = settings.Notifications;
+                _identities = settings.Instances;
                 _policy = settings.SessionHost;
                 if (_policy.CheckpointSeconds < previous.CheckpointSeconds)
                     foreach (var space in _instances.Values) space.NextCheckpoint = 0;
@@ -206,7 +210,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                     if (showTray && tray?.Tab is null && tab.Waiting) tray = (space, tab.Id);
                     if (tab.Notice() is { } notice && DesktopNotifications && notifications.BackgroundToast && space.Owner is null &&
                         notifications.Sinks.GetValueOrDefault("toast")?.When.Allows(notice, TimeOnly.FromDateTime(DateTime.Now)) != false)
-                        (_alerts ??= new(roots)).Notify(space.Name, space.Generation, notice);
+                        (_alerts ??= new(roots)).Notify(space.Name, space.Generation, notice, _identities);
                 }
                 if (space.NextCheckpoint <= now) Checkpoint(space);
             }
@@ -214,7 +218,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             {
                 var target = tray?.Space ?? last;
                 (_alerts ??= new(roots)).Tray(target.Name, target.Generation, tray?.Tab, _instances.Values.Count(s => !s.Opening),
-                    _instances.Values.Count(s => s.Owner is null && !s.Opening));
+                    _instances.Values.Count(s => s.Owner is null && !s.Opening), _identities);
                 if (_explainHide) { _alerts.ExplainHide(); _explainHide = false; }
             }
             else if (_alerts is not null) { _alerts.Dispose(); _alerts = null; }
@@ -484,7 +488,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         catch (IOException e) { throw new InvalidOperationException("Another host owns this state directory. Choose a different instance name.", e); }
         try
         {
-            var space = new Workspace(name, isolated || Directory.Exists(Path.Combine(folder.FullName, "instance-config")), temporary, lease);
+            var space = new Workspace(name, isolated || Directory.Exists(Path.Combine(folder.FullName, "instance-config")), temporary, lease) { Opening = forTransfer };
             // A later lease (including one from another Windows session) invalidates
             // any outstanding cleanup request for this directory. A provisional
             // workspace only schedules cleanup if its initial handoff aborts.
@@ -635,7 +639,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
 
     private void PrepareMove(Workspace source, Packet packet)
     {
-        if (packet.Ticket != source.Move?.Ticket || source.Transfer is not null || packet.Kind == "split" && source.Move is not null)
+        if (packet.Ticket != source.Move?.Ticket || source.Transfer is not null || (packet.Kind == "split" && source.Move is not null))
         {
             source.Owner?.Send(new("error", Error: "Move request expired or another transfer is in progress"));
             return;
@@ -714,6 +718,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             source.Terminals.Remove(terminal);
             target.Terminals.Add(terminal);
         }
+        target.Opening = false;
         target.Owner = candidate;
         if (source.Temporary != target.Temporary) BudgetHistory();
         if (!transfer.Replacement)
@@ -729,14 +734,13 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
 
     private void Abort(Transfer transfer, string error)
     {
-        var discard = transfer.To.Opening;
         transfer.From.Transfer = transfer.To.Transfer = null;
         if (transfer.Candidate is { } candidate)
         {
             foreach (var tab in transfer.Attached) tab.Unsubscribe(candidate.Output);
             candidate.Send(new("aborted", Ticket: transfer.Ticket, Error: error));
         }
-        if (discard) Remove(transfer.To, discardProvisional: true);
+        if (transfer.To.Opening) Remove(transfer.To);
         FinishMove(transfer.From, error);
     }
 
@@ -773,7 +777,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         if (space.Terminals.Count == 0) Remove(space);
     }
 
-    private void Remove(Workspace space, bool discardProvisional = false)
+    private void Remove(Workspace space)
     {
         CancelMove(space, "The source window closed");
         _instances.Remove(space.Name);
@@ -784,7 +788,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         var cleanup = space.Checkpoint.Retire();
         if (!cleanup.IsCompleted) _checkpointCleanup.Add(cleanup);
         space.Lease.Dispose();
-        if (!space.Temporary && !discardProvisional) return;
+        if (!space.Temporary && !space.Opening) return;
         var original = Path.GetDirectoryName(space.Lease.Name)!;
         _retiringPaths.Add(original);
         _ = Task.Run(async () =>

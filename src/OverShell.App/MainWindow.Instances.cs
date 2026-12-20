@@ -1,12 +1,9 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
-using System.Windows.Threading;
 using OverShell.App.Hosting;
 using OverShell.Core;
-using OverShell.Core.Extensibility;
 using OverShell.Core.Git;
-using OverShell.Core.Integrations;
 using OverShell.Core.Settings;
 
 namespace OverShell.App;
@@ -23,7 +20,7 @@ public partial class MainWindow
     private bool _preserveHost, _superseded, _commitSent;
     private bool _incoming;
     private bool _replayingReport;
-    private TaskCompletionSource<InstanceInfo[]>? _listRequest;
+    private string? _outgoingSplit;
     private long _nextPublish;
     private bool _liveDirty = true;
     private long _nextFullPublish;
@@ -35,6 +32,7 @@ public partial class MainWindow
     private string WorkspaceTitle => _settings.Instances.Badge(_live.Launch.Pool, _live.Name).Title(_live.Name);
     private string WindowTitle(TerminalTab tab) => $"{tab.Label} — OverShell" + (OwnsDesktop ? "" : $" [{WorkspaceTitle}]");
     private bool Reconnecting => _live.Launch.CloneLayout is null && _live.Welcome.Tabs is { Length: > 0 };
+    private bool StagingWindow => _handoff is not null && _handoff == _live.Welcome.Ticket;
 
     private string ApplyRestart() => ApplicationRestart.Apply(_settings.Session.RestartWithWindows && !_live.Launch.Temporary,
         (_live.Name == InstanceLaunch.Main ? "" : $" --instance {_live.Name}") + (_live.Launch.Pool is { } pool ? $" --host {pool}" : ""));
@@ -50,6 +48,7 @@ public partial class MainWindow
         SizeChanged += (_, _) => { _liveDirty = true; FitChrome(); };
         RegisterFleetCommands();
         RegisterUpdateCommands();
+        RegisterWorkspaceActions();
         _shell.SettingsChanged += () => { if (OwnsDesktop) _live.Send(new("reload")); };
         Activated += (_, _) => _live.Send(new("focus"));
         _commands.Register("instance.disconnect", "Workspace: Hide and keep running", "Instances", Disconnect,
@@ -64,19 +63,12 @@ public partial class MainWindow
             }
             catch (System.Runtime.InteropServices.ExternalException) { ShowStatusMessage($"Clipboard busy · {text}"); }
         });
-        _commands.Register("instance.switch", "Instances: Switch or reconnect…", "Instances", () => ChooseInstance(LaunchAction.Reuse),
-            description: "Focus a window or reconnect to a live workspace in this pool");
-        _commands.Register("instance.closePolicy", "Workspace: Close behavior for this workspace…", "Instances", PickWorkspaceClose,
-            () => !_live.Launch.Temporary, "Ask every time, hide, end, or use the default");
-        _commands.Register("instance.resetClose", "Workspace: Reset close behavior", "Instances", ResetWorkspaceClose,
-            () => !_live.Launch.Temporary && WorkspaceClosePolicy is not null, "Use Setting: When closing a window");
         _commands.Register("instance.terminate", "Workspace: End workspace…", "Instances", TerminateInstance, () => _handoff is null && !_superseded,
             "Terminate this instance and all its terminals");
         _commands.Register("instance.restart", "Instances: Restart UI", "Instances", () => StartWindow("--instance", _live.Name, "--upgrade"),
             () => _handoff is null && !_superseded, "Reconnect this build to the same processes");
-        _commands.Register("instance.cancelTransfer", "Instances: Cancel incoming transfer", "Instances", CancelHandoff,
-            () => _handoff is not null && !_commitSent && HostConnected, "Keep the current owner of all terminals");
-        _commands.Register("instance.new", "Instances: New named instance…", "Instances", NewInstance);
+        _commands.Register("instance.cancelTransfer", "Workspace: Cancel transfer", "Instances", CancelHandoff,
+            () => (_handoff is not null && !_commitSent || _outgoingSplit is not null) && HostConnected, "Keep the current owner of all terminals");
         _commands.Register("instance.dev", "Instances: Open development environment", "Instances", () => StartWindow("--dev"));
         _commands.Register("instance.temporary", "Instances: New temporary instance", "Instances", () => StartWindow("--temporary"));
         _commands.Register("instance.clone", "Instances: Try this layout in a temporary instance", "Instances", () =>
@@ -84,12 +76,8 @@ public partial class MainWindow
             PublishLive();
             StartWindow("--temporary", "--clone-layout", _live.Name);
         }, description: "Fresh shells in these directories; no agent or workspace commands replayed");
-        _commands.Register("instance.upgrade", "Upgrade: Replace an instance UI with this build…", "Instances", () => ChooseInstance(LaunchAction.Upgrade),
+        _commands.Register("instance.upgrade", "Upgrade: Replace an instance UI with this build…", "Instances", ChooseUpgrade,
             description: $"Reconnect to the same running processes with UI {App.DisplayVersion}");
-        _commands.Register("instance.moveTab", "Instances: Move tab to…", "Instances", () => ChooseInstance(LaunchAction.MoveTab), () => TargetTab is not null);
-        _commands.Register("instance.moveProject", "Instances: Move project to…", "Instances", () => ChooseInstance(LaunchAction.MoveProject),
-            () => TargetTab?.WorkingDirectory is not null, "Move running terminals in the same repository or directory together");
-        _commands.Register("instance.merge", "Instances: Merge into…", "Instances", () => ChooseInstance(LaunchAction.Merge));
         Loaded += (_, _) =>
         {
             RefreshWorkspace();
@@ -98,6 +86,7 @@ public partial class MainWindow
             if (_live.Launch.Action == LaunchAction.NewTab && Reconnecting) NewTab(_catalog.DefaultProfile);
             if (_handoff is not null)
             {
+                SetTerminalChromeEnabled(false);
                 _handoffStarted = Environment.TickCount64;
                 ShowStatusMessage($"Connecting to {WorkspaceTitle} · verifying live terminals…");
             }
@@ -236,6 +225,11 @@ public partial class MainWindow
 
     private void CancelHandoff()
     {
+        if (_outgoingSplit is { } ticket)
+        {
+            _live.Send(new("cancelSplit", Ticket: ticket));
+            return;
+        }
         // The host remains the authority. Until it confirms the abort, don't
         // remove any staged view or let a later timer tick send a commit.
         if (_handoff is null || _commitSent || !HostConnected) return;
@@ -262,7 +256,7 @@ public partial class MainWindow
                 ShowStatusMessage($"Renamed instance to {_live.Name}");
                 break;
             case "pong":
-                _backgroundWorkspaces = packet.Health?.BackgroundWorkspaces ?? 0;
+                _backgroundWorkspaces = packet.Health?.BackgroundWorkspaces;
                 BackgroundDot.Visibility = _backgroundWorkspaces > 0 ? Visibility.Visible : Visibility.Collapsed;
                 if (_healthWarning) ShowStatusMessage("Session host is responding again");
                 _healthWarning = false;
@@ -274,12 +268,7 @@ public partial class MainWindow
                     break;
                 }
                 if (launch.Action == LaunchAction.Disconnect) { Disconnect(); break; }
-                if (launch.Action == LaunchAction.NewWindow && _catalog.DefaultProfile is { } profile)
-                {
-                    var created = AddTab(profile, activate: false);
-                    Detach(created);
-                    break;
-                }
+                if (launch.Action == LaunchAction.NewWindow) { NewTerminalWindow(); break; }
                 if (launch.Action == LaunchAction.NewTab) NewTab(_catalog.DefaultProfile);
                 if (launch.Links is { Length: > 0 } links) HandleArguments(links);
                 else BringToFront();
@@ -289,8 +278,15 @@ public partial class MainWindow
                 try { if (_tabsById.TryGetValue(report.TabId, out var tab)) tab.ApplyReport(report); }
                 finally { _replayingReport = false; }
                 break;
-            case "list": _listRequest?.TrySetResult(packet.Instances ?? []); break;
+            case "startSplit" when packet.Id is { } name && packet.Ticket is { } claim && packet.Generation is { } generation:
+                StartSplit(name, generation, claim);
+                break;
             case "offer" when packet.Ticket is { } ticket && packet.Tabs is { Length: > 0 } batch:
+                if (_askingToClose)
+                {
+                    _live.Send(new("abort", Text: "The destination window is closing", Ticket: ticket));
+                    break;
+                }
                 _handoff = ticket;
                 _handoffStarted = Environment.TickCount64;
                 _incoming = true;
@@ -299,7 +295,7 @@ public partial class MainWindow
                     foreach (var info in batch)
                     {
                         if (info.Alias is { } alias && Tabs.Any(t => alias.Equals(t.Alias, StringComparison.OrdinalIgnoreCase)))
-                            throw new InvalidOperationException($"Alias @{alias} already exists in {_live.Name}");
+                            throw new InvalidOperationException($"Alias @{alias} already exists in {WorkspaceTitle}");
                         _staged.Add(AttachLive(info));
                     }
                 }
@@ -315,7 +311,8 @@ public partial class MainWindow
                 {
                     SaveSession(force: true);
                     PublishLive();
-                    ShowStatusMessage($"Moved {moved.Length} live tabs to {packet.Id}");
+                    var destination = packet.Id is { } to ? _settings.Instances.Badge(_live.Launch.Pool, to).Title(to) : "another workspace";
+                    ShowStatusMessage($"Moved {moved.Length} live tab{(moved.Length == 1 ? "" : "s")} to {destination}");
                 }
                 break;
             case "replaced":
@@ -323,6 +320,8 @@ public partial class MainWindow
                 Disconnect();
                 break;
             case "committed" when packet.Ticket == _handoff:
+                var initial = StagingWindow;
+                if (initial) SetTerminalChromeEnabled(true);
                 _handoff = null;
                 _commitSent = false;
                 if (ActiveTab is { } active) Title = WindowTitle(active);
@@ -331,7 +330,7 @@ public partial class MainWindow
                     t.InputAvailabilityChanged();
                     t.Session.Resize(t.Grid.Columns, t.Grid.Rows);
                 }
-                if (_incoming && _staged.FirstOrDefault() is { } movedTab) Presentations.ShowNormally(movedTab.Id);
+                if (_incoming && !initial && _staged.FirstOrDefault() is { } movedTab) Presentations.ShowNormally(movedTab.Id);
                 else if (OwnsDesktop) TakeDesktop(packet.Pid);
                 _incoming = false;
                 _staged.Clear();
@@ -341,9 +340,9 @@ public partial class MainWindow
                 PublishLive();
                 SaveSession(force: true);
                 BringToFront();
-                ShowStatusMessage($"{_live.Name} · {Tabs.Count} terminals connected · UI {App.DisplayVersion} · host {_live.Welcome.Version?.Split('+')[0]}");
+                ShowStatusMessage($"{WorkspaceTitle} · {Tabs.Count} terminal{(Tabs.Count == 1 ? "" : "s")} connected · UI {App.DisplayVersion} · host {_live.Welcome.Version?.Split('+')[0]}");
                 if (packet.CanRollBack == true) RollbackAction.Visibility = Visibility.Visible;
-                if (packet.Ticket == _live.Welcome.Ticket)
+                if (initial)
                 {
                     RestoreLiveFloats();
                     ReplacementFinished?.Invoke(null);
@@ -352,7 +351,7 @@ public partial class MainWindow
             case "aborted" when packet.Ticket == _handoff:
                 HandoffBar.Visibility = Visibility.Collapsed;
                 _trace.Write($"handoff: {packet.Error}");
-                if (_incoming)
+                if (_incoming && !StagingWindow)
                 {
                     _incomingShortcuts.Clear();
                     foreach (var staged in _staged) CloseTab(staged, transferred: true);
@@ -369,7 +368,11 @@ public partial class MainWindow
             case "lost":
                 HandoffBar.Visibility = Visibility.Collapsed;
                 _trace.Write($"session host disconnected: {packet.Error}");
-                if (_handoff is not null && !_incoming) ReplacementFinished?.Invoke("Session host disconnected during UI replacement");
+                if (StagingWindow)
+                {
+                    ReplacementFinished?.Invoke("Session host disconnected during transfer");
+                    if (_incoming) { _superseded = true; Disconnect(); break; }
+                }
                 _superseded = true;
                 _preserveHost = true;
                 _statusTimer.Stop();
@@ -382,12 +385,13 @@ public partial class MainWindow
                 _palette?.Close();
                 CancelKeyMode();
                 Title = $"Disconnected — {WorkspaceTitle} — OverShell";
+                _backgroundWorkspaces = null;
                 BackgroundDot.Visibility = Visibility.Collapsed;
                 ShowDisconnectedBanner(BarsHost);
                 foreach (var tear in _tearOffs) ShowDisconnectedBanner(tear.Bars);
-                Body.IsEnabled = CaptionTabsHost.IsEnabled = BottomBar.IsEnabled = ViewSwitch.IsEnabled = Prompt.IsEnabled = false;
+                SetTerminalChromeEnabled(false);
                 ForgetEndpointFile();
-                ShowStatusMessage($"Connection lost to {_live.Name}. Input paused.");
+                ShowStatusMessage($"Connection lost to {WorkspaceTitle}. Input paused.");
                 if (_settings.SessionHost.Reconnect) RecoverConnection(automatic: true);
                 else RecoveryStatus("Your last screen is read-only. Retry to reach the original live session.");
                 break;
@@ -416,57 +420,8 @@ public partial class MainWindow
         _extensions.Loaded.OfType<Extensions.SummonExtension>().FirstOrDefault()?.RetryRegistration();
     }
 
-    private async void NewInstance()
-    {
-        var name = await _shell.Ui.PromptAsync("New instance name");
-        if (string.IsNullOrWhiteSpace(name)) return;
-        try { StartWindow("--instance", InstanceLaunch.CheckedName(name.Trim())); }
-        catch (ArgumentException e) { ShowStatusMessage(e.Message); }
-    }
-
-    private async void ChooseInstance(LaunchAction action)
-    {
-        if (_listRequest is not null || _handoff is not null) return;
-        var tab = TargetTab;
-        var move = action is LaunchAction.Merge or LaunchAction.MoveProject or LaunchAction.MoveTab;
-        PublishLive();
-        _listRequest = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        _live.Send(new("list"));
-        InstanceInfo[] instances;
-        try { instances = await _listRequest.Task.WaitAsync(TimeSpan.FromSeconds(5)); }
-        catch (TimeoutException) { ShowStatusMessage("The session host did not answer"); return; }
-        finally { _listRequest = null; }
-        if (!IsVisible) return;
-        var items = instances.Where(i => !move || i.UiPid is not null && i.Name != _live.Name)
-            .Select(i => (Instance: i, Badge: _settings.Instances.Badge(_live.Launch.Pool, i.Name)))
-            .OrderByDescending(row => row.Badge.Pinned).Select(row =>
-            {
-                var (i, badge) = row;
-                return new PickItem($"{(badge.Pinned ? "★ " : "")}{badge.Title(i.Name)}{(i.Name == _live.Name ? " (current)" : "")}",
-                    $"{i.Name} · {i.Tabs.Length} tabs · {i.Tabs.Count(t => t.Status == "Working")} working · {(i.UiPid is null ? "disconnected" : $"UI {i.Version?.Split('+')[0]}")}",
-                    Hint: i.Temporary ? "temporary" : badge.Environment ?? (i.Isolated ? "isolated" : null),
-                    Keywords: string.Join(' ', i.Tabs.Select(t => t.Saved.Project)), Tag: i);
-            }).ToList();
-        if (items.Count == 0) { ShowStatusMessage("Open another instance first"); return; }
-        var pick = await _shell.Ui.PickAsync("›", "No matching instance", items);
-        if (!IsVisible || pick?.Tag is not InstanceInfo instance) return;
-        if (action == LaunchAction.Upgrade)
-        {
-            var host = (await InspectAsync()).SingleOrDefault();
-            var target = host?.Instances.FirstOrDefault(i => i.Generation == instance.Generation);
-            if (host is null || target is null) { ShowStatusMessage("The selected workspace is no longer available"); return; }
-            if (IsVisible && ConfirmUpgrade(CommandOwner(), host, [target], App.DisplayVersion)) ReplaceUI(host, target, false);
-        }
-        else if (move)
-        {
-            var selected = Selection(action, tab);
-            if (action == LaunchAction.MoveTab || await _shell.Ui.AskAsync($"Move {selected.Length} live tabs to {instance.Name}?", ["Cancel", "Move tabs"]) == 1)
-                MoveTo(instance.Name, selected, instance.Generation);
-        }
-        else if (instance.Name == _live.Name) BringToFront();
-        else if (instance.Generation is { } expected) StartWindow("--attach", instance.Name, "--expect", expected);
-        else StartWindow("--instance", instance.Name);
-    }
+    private void SetTerminalChromeEnabled(bool enabled) =>
+        Body.IsEnabled = CaptionTabsHost.IsEnabled = BottomBar.IsEnabled = ViewSwitch.IsEnabled = Prompt.IsEnabled = enabled;
 
     private string[] Selection(LaunchAction action, TerminalTab? tab)
     {
@@ -492,10 +447,15 @@ public partial class MainWindow
 
     private void StartWindow(params string[] arguments) => StartInPool(_live.Launch.Pool, arguments);
 
-    private async void StartInPool(string? selectedPool, params string[] arguments)
+    private static Task LaunchInPool(string? selectedPool, params string[] arguments)
     {
         if (selectedPool is { } pool && !arguments.Contains("--dev")) arguments = ["--host", pool, .. arguments];
-        try { await ToolLaunch.DetachAsync(arguments); }
+        return ToolLaunch.DetachAsync(arguments);
+    }
+
+    private async void StartInPool(string? selectedPool, params string[] arguments)
+    {
+        try { await LaunchInPool(selectedPool, arguments); }
         catch (Exception e) when (e is not OutOfMemoryException) { if (IsVisible) ShowStatusMessage(e.Message); }
     }
 }

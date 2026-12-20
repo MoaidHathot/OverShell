@@ -24,8 +24,15 @@ public partial class MainWindow
 
     private void InitializeTearOff()
     {
+        _commands.Register("tab.newWindow", "New terminal window in this workspace", "Tabs", NewTerminalWindow,
+            () => _catalog.DefaultProfile is not null && _handoff is null, "Start a new terminal in a tear-off window");
         _commands.Register("tab.detach", "Detach tab into its own window", "Tabs", () => { if (TargetTab is { } t) Detach(t); }, () => TargetTab is { Detached: false } && Tabs.Count > 1, "The live terminal moves; the session is untouched");
         _commands.Register("tab.attach", "Attach tab back to the main window", "Tabs", () => { if (TargetTab is { } t) Attach(t); }, () => TargetTab is { Detached: true });
+    }
+
+    private void NewTerminalWindow()
+    {
+        if (_catalog.DefaultProfile is { } profile) Detach(AddTab(profile, activate: false));
     }
 
     /// <summary>Moves a tab's surface into a new window. The main window shows its neighbour meanwhile.</summary>

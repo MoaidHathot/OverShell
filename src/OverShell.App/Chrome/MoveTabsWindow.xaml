@@ -1,0 +1,45 @@
+<Window x:Class="OverShell.App.Chrome.MoveTabsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Move tabs — OverShell" Style="{StaticResource WorkspaceWindow}" Width="584" Height="502" MinWidth="380" MinHeight="308"
+        WindowStartupLocation="CenterOwner" PreviewKeyDown="HandleKey">
+    <DockPanel Margin="{DynamicResource Dialog.Padding}">
+        <StackPanel DockPanel.Dock="Top">
+            <DockPanel>
+                <TextBlock x:Name="Count" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource SectionLabel}" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Text="Move tabs" Style="{StaticResource WindowHeading}" />
+            </DockPanel>
+            <TextBlock x:Name="SourceTitle" Style="{StaticResource SupportText}" Margin="0,5,0,0" />
+            <DockPanel Margin="0,15,0,9">
+                <Button x:Name="SelectShown" DockPanel.Dock="Right" Content="Select all" Style="{StaticResource DialogButton}" Margin="10,0,0,0" Click="ToggleShown" />
+                <Grid>
+                    <TextBox x:Name="Search" Style="{StaticResource DialogSearch}" Tag="Filter by tab, alias or project" TextChanged="Filter" AutomationProperties.Name="Filter tabs" />
+                    <TextBlock Style="{StaticResource SearchGlyph}" />
+                </Grid>
+            </DockPanel>
+        </StackPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+            <Button x:Name="Next" DockPanel.Dock="Right" Content="Choose destination →" Style="{StaticResource DialogPrimary}" Click="Continue" Margin="9,0,0,0" />
+            <Button DockPanel.Dock="Right" Content="Cancel" IsCancel="True" Style="{StaticResource DialogButton}" />
+            <TextBlock Style="{StaticResource SupportText}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,6,0" Text="Space  Toggle     Ctrl+F  Filter" />
+        </DockPanel>
+        <Grid>
+            <ListBox x:Name="Rows" Style="{StaticResource WorkspaceList}" ItemContainerStyle="{StaticResource WorkspaceRow}"
+                     PreviewMouseLeftButtonDown="PickRow" AutomationProperties.Name="Tabs to move">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel ToolTip="{Binding Tooltip}">
+                            <CheckBox Style="{StaticResource DialogCheck}" IsChecked="{Binding Marked, Mode=OneWay}" IsHitTestVisible="False" Focusable="False" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Hint}" Style="{StaticResource SectionLabel}" MinWidth="22" VerticalAlignment="Center" Margin="4,0,6,0" />
+                            <TextBlock Text="{Binding State}" DockPanel.Dock="Right" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                            <StackPanel>
+                                <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{Binding Detail}" Style="{StaticResource SupportText}" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock x:Name="Empty" Visibility="Collapsed" Text="No matching tabs" Style="{StaticResource SupportText}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+        </Grid>
+    </DockPanel>
+</Window>

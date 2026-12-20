@@ -279,6 +279,7 @@ public partial class MainWindow
         Add(tab.IsAgent ? "Treat as a shell" : "Treat as an agent", null, () => { if (tab.IsAgent) tab.MarkAsShell(); else tab.MarkAsAgent(); });
         Add("Explain state", HintFor("tab.explain"), () => ExecuteForTab("tab.explain", tab));
         Add("Move to group…", HintFor("tab.moveToGroup"), () => ExecuteForTab("tab.moveToGroup", tab));
+        Add("Move to workspace…", HintFor("instance.moveTab"), () => ExecuteForTab("instance.moveTab", tab));
         if (tab.Detached)
         {
             Add("Attach to the main window", HintFor("tab.attach"), () => Attach(tab));
@@ -733,7 +734,9 @@ public partial class MainWindow
             parts.Add($"first problem: {ThemeManager.Catalog.Problems[0]}");
         }
 
-        if (parts.Count > 0)
+        // A delayed watcher event from a different write must not obscure
+        // the reason a preference could not be saved. Manual reload still reports.
+        if (parts.Count > 0 && (all || !_keepStatusOnReload || _statusMessageTimer?.IsEnabled != true))
         {
             ShowStatusMessage($"Reloaded {string.Join(", ", parts)}");
         }

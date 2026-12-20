@@ -166,7 +166,8 @@ public partial class App : Application
         }
 
         _startingWindow = true;
-        if (_client.Welcome.Ticket is not null) Diagnostics.TraceLog.Agents.Write($"launch: staging UI replacement for {_client.Name}");
+        if (_client.Welcome.Ticket is not null) Diagnostics.TraceLog.Agents.Write(launch.MoveTicket is null
+            ? $"launch: staging UI replacement for {_client.Name}" : $"launch: staging new workspace for {_client.Name}");
         // `--fresh`: start with the default profile and leave the saved session in the
         // history, for when a restore keeps bringing back something unwanted.
         OverShell.App.MainWindow.StartFresh = launch.Fresh || launch.Temporary || launch.CloneLayout is not null;

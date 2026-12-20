@@ -14,11 +14,11 @@ public partial class InstanceManager : Window
     private sealed record Entry(DirectoryHost Host, DirectoryInstance Instance, InstanceBadge Badge)
     {
         public string Key => $"{Host.Pool ?? "default"}/{Instance.Name}";
-        public string Title => Badge.Title(Instance.Name);
-        public string Connection => Instance.UiPid == Environment.ProcessId ? "Current" : Instance.UiPid.HasValue ? "Connected" : "Disconnected";
+        public string Title => Badge.ListTitle(Instance.Name);
+        public string Connection => Instance.UiPid == Environment.ProcessId ? "Current" : Instance.UiPid.HasValue ? "Connected" : "Background";
         public int Rank => Badge.Pinned ? 0 : Instance.Temporary ? 3 : Instance.UiPid.HasValue ? 1 : 2;
-        public string Section => Rank switch { 0 => "Pinned", 1 => "Connected", 2 => "Disconnected", _ => "Temporary" };
-        public string Subtitle => $"{Connection} · {(Badge.Automatic(Instance.Name) ? Host.Pool ?? "default" : Key)}";
+        public string Section => Rank switch { 0 => "Pinned", 1 => "Connected", 2 => "In the background", _ => "Temporary" };
+        public string Subtitle => $"{Connection} · {(WorkspaceIdentity.Generated(Instance.Name) || Instance.Name == "main" ? Host.Pool ?? "default" : Key)}";
         public WorkspaceMark Mark => WorkspaceMark.For(Badge, Host.Pool, Instance.Name);
         public override string ToString() => $"{Title}, {Subtitle}";
     }
