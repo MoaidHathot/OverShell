@@ -48,6 +48,20 @@ public sealed class ShelfTests : IDisposable
     }
 
     [Fact]
+    public void Saved_searches_combine_structured_filters_without_leaking_archived_tasks()
+    {
+        var now = DateTimeOffset.Now;
+        var job = Work("Token refresh") with { Tags = ["backend"], Collections = ["Release one"], SavedAt = now.AddDays(-40),
+            Tab = new() { Harness = "opencode", Project = "OverShell" } };
+        var rows = new[] { new WorkRow(job, RecoveryKind.Conversation, null, false), new WorkRow(job with { Archived = true }, RecoveryKind.Conversation, null, false) };
+        var match = Assert.Single(ShelfListing.Search(rows, "@OpenCode #BACKEND project:overshell collection:\"Release one\" status:forgotten", now, WorkGroup.Agent));
+        Assert.Equal("opencode", match.Section);
+        Assert.False(match.Item.Archived);
+        Assert.True(Assert.Single(ShelfListing.Search(rows, "status:archived #backend", now)).Item.Archived);
+        Assert.Empty(ShelfListing.Search(rows, "status:recent", now));
+    }
+
+    [Fact]
     public void Exact_recovery_uses_local_rules_never_saved_commands_or_last_session()
     {
         var rules = AgentRules.LoadDefaults();

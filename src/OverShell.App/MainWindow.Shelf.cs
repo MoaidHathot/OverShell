@@ -15,6 +15,7 @@ public partial class MainWindow
     private ShelfStore? _shelf;
     internal ShelfStore Shelf => _shelf ??= WindowsShelf.Open(_live.Launch.Pool, IsolatedSettings && !_live.Launch.Temporary ? AppPaths.StateRoot : null);
     private bool _savingWork;
+    private ShelfWindow? _library;
     private bool CanSave => HostConnected && _handoff is null && !_askingToClose && !_savingWork && TargetTab is not null;
 
     private void RegisterShelf()
@@ -24,6 +25,54 @@ public partial class MainWindow
         _commands.Register("shelf.saveTabs", "Save tabs for later…", "Saved work", () => SaveForLater(choose: true), () => CanSave, "Choose several tabs to save together");
         _commands.Register("shelf.saveProject", "Save project for later…", "Saved work", () => SaveForLater(project: true), () => CanSave && TargetTab?.WorkingDirectory is not null);
         _commands.Register("shelf.resume", "Resume saved work…", "Saved work", QuickSaved, description: "Return to a live tab or reopen saved work");
+        _commands.Register(new CommandDescriptor("shelf.manage", "Saved for later…", "Saved work", () => { ShowShelf(); return true; },
+            Description: "Browse, group, edit and resume saved terminals and conversations") { Keywords = ["saved", "shelf", "bookmarks", "saved for later", "manage saved"] });
+    }
+
+    internal void ShowShelf(string? query = null)
+    {
+        if (_library is not null)
+        {
+            if (query is not null) _library.Search.Text = query;
+            if (_library.WindowState == WindowState.Minimized) _library.WindowState = WindowState.Normal;
+            _library.Activate();
+            _library.Refresh();
+            return;
+        }
+        var dialog = _library = new ShelfWindow(this);
+        PrepareWorkspaceWindow(dialog, () => !dialog.Opened);
+        dialog.Closed += (_, _) => _library = null;
+        if (query is not null) dialog.Search.Text = query;
+        ChromeRendering.Show(dialog);
+    }
+
+    internal async Task<(ShelfIndex Index, WorkRow[] Rows)> SavedRowsAsync()
+    {
+        var inventory = InspectAsync();
+        var library = await Shelf.ReadAsync();
+        var host = (await inventory).SingleOrDefault() ?? throw new InvalidOperationException("Cannot verify live sessions. Press F5 to retry.");
+        var missing = await Task.Run(() => library.Items.Select(i => i.Tab.WorkingDirectory).OfType<string>()
+            .Where(d => d.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Where(d => !Directory.Exists(d)).ToHashSet(StringComparer.OrdinalIgnoreCase));
+        var rows = library.Items.Select(i =>
+        {
+            var live = host.Instances.SelectMany(s => s.Tabs).FirstOrDefault(i.Matches);
+            var hidden = live is not null && host.Instances.Any(s => s.Generation == live.Address.Generation && s.UiPid is null);
+            var profile = _catalog.ResolveRestoredProfile(i.Tab.ProfileId, i.Tab.ProfileName, out var note);
+            var problem = i.Tab.WorkingDirectory is { } dir && missing.Contains(dir) ? "Directory not found" : profile is null ? "No profile available" : note;
+            var exact = ResumeWorkPlan(i).Mode != ResumeMode.None;
+            if (i.Tab.Harness is not null && !exact) problem ??= "No exact conversation resume available";
+            var kind = problem is not null ? RecoveryKind.Attention : exact ? RecoveryKind.Conversation :
+                i.Tab.WorkingDirectory is null && i.Output is not null ? RecoveryKind.Snapshot : RecoveryKind.Context;
+            return new WorkRow(i, kind, live, hidden, problem);
+        }).ToArray();
+        return (library, rows);
+    }
+
+    internal void OpenSavedFolder(SavedWork item)
+    {
+        if (item.Tab.WorkingDirectory is not { } directory || !Directory.Exists(directory)) throw new IOException("The saved directory is unavailable");
+        if (_catalog.DefaultProfile is not { } profile) throw new InvalidOperationException("No launchable profile");
+        AddTab(profile with { CommandLine = "powershell.exe -NoLogo -NoProfile", StartingDirectory = directory }, true);
     }
 
     private SavedWork SnapshotWork(TerminalTab tab, ShelfIndex index)

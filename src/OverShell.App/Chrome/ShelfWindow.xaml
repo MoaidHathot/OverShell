@@ -1,0 +1,108 @@
+<Window x:Class="OverShell.App.Chrome.ShelfWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource WorkspaceWindow}" Title="Saved for later — OverShell" Width="1080" Height="700" MinWidth="422" MinHeight="340"
+        WindowStartupLocation="CenterOwner" PreviewKeyDown="HandleKey" SizeChanged="Resized">
+    <Window.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource DialogButton}" />
+        <Style TargetType="TextBox" BasedOn="{StaticResource DialogField}" />
+        <Style x:Key="ShelfCaption" TargetType="TextBlock" BasedOn="{StaticResource SectionLabel}">
+            <Setter Property="Margin" Value="0,18,0,6" />
+        </Style>
+    </Window.Resources>
+    <Grid Margin="{DynamicResource Dialog.Padding}">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <DockPanel Margin="0,0,0,18">
+            <Button DockPanel.Dock="Right" Style="{StaticResource DialogIcon}" Content="&#xE72C;" Click="RefreshClick" ToolTip="Refresh (F5)" AutomationProperties.Name="Refresh saved work" />
+            <Button x:Name="Back" DockPanel.Dock="Left" Style="{StaticResource DialogIcon}" Content="&#xE72B;" Click="GoBack" Visibility="Collapsed" Margin="0,0,12,0" AutomationProperties.Name="Back to list" />
+            <StackPanel>
+                <TextBlock Style="{StaticResource WindowHeading}" Text="Saved for later" />
+                <TextBlock x:Name="Totals" Style="{StaticResource SupportText}" Text="Reading saved work…" Margin="0,4,0,0" />
+            </StackPanel>
+        </DockPanel>
+        <DockPanel Grid.Row="1" Margin="0,0,0,14" x:Name="Tools">
+            <Button x:Name="GroupButton" DockPanel.Dock="Right" Click="GroupClick" Margin="10,0,0,0" ToolTip="Group by… (Ctrl+G)" />
+            <Button DockPanel.Dock="Right" Style="{StaticResource DialogIcon}" Content="&#xE74E;" Click="SaveQuery" Margin="10,0,0,0" ToolTip="Save this search as a smart collection (Ctrl+S)" AutomationProperties.Name="Save this search" />
+            <Button x:Name="Filters" DockPanel.Dock="Left" Style="{StaticResource DialogIcon}" Content="&#xE71C;" Click="FilterClick" Margin="0,0,10,0" AutomationProperties.Name="Collections" />
+            <Grid>
+                <TextBox x:Name="Search" Style="{StaticResource DialogSearch}" Tag="Find a task, directory, #tag, @agent or project:name" TextChanged="SearchChanged" AutomationProperties.Name="Search saved work" />
+                <TextBlock Style="{StaticResource SearchGlyph}" />
+            </Grid>
+        </DockPanel>
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions><ColumnDefinition x:Name="RailWidth" Width="192"/><ColumnDefinition x:Name="ResultsWidth" Width="*"/><ColumnDefinition x:Name="DetailsWidth" Width="1.03*"/></Grid.ColumnDefinitions>
+            <DockPanel x:Name="Rail" Margin="0,0,14,0">
+                <Button x:Name="RemoveSearch" Content="Remove smart collection" DockPanel.Dock="Bottom" Margin="2,8,2,3" Visibility="Collapsed" Click="DeleteQuery" />
+                <ListBox x:Name="Categories" Style="{StaticResource WorkspaceList}" ItemContainerStyle="{StaticResource WorkspaceRow}" SelectionChanged="CategoryChanged" AutomationProperties.Name="Saved work filters">
+                    <ListBox.GroupStyle><StaticResource ResourceKey="WorkspaceGroups" /></ListBox.GroupStyle>
+                    <ListBox.ItemTemplate><DataTemplate>
+                        <DockPanel ToolTip="{Binding Title}">
+                            <TextBlock Text="{Binding Count}" Style="{StaticResource SectionLabel}" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Text.Primary}" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </DataTemplate></ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+            <DockPanel Grid.Column="1" x:Name="Results">
+                <DockPanel DockPanel.Dock="Bottom" Margin="3,11,4,3">
+                    <Button x:Name="View" DockPanel.Dock="Right" Content="Details" Click="ViewClick" Margin="8,0,0,0" />
+                    <Button x:Name="ResumeAll" Content="Resume results" DockPanel.Dock="Right" Click="OpenAll" Margin="8,0,0,0" ToolTip="Review all matching items (Ctrl+Enter)" />
+                    <TextBlock x:Name="Count" Style="{StaticResource SupportText}" VerticalAlignment="Center" />
+                </DockPanel>
+                <Grid>
+                    <ListBox x:Name="Rows" SelectionMode="Extended" Style="{StaticResource WorkspaceList}" ItemContainerStyle="{StaticResource WorkspaceRow}" SelectionChanged="RowChanged" MouseDoubleClick="DoubleClick" AutomationProperties.Name="Saved tasks">
+                        <ListBox.GroupStyle><StaticResource ResourceKey="WorkspaceGroups" /></ListBox.GroupStyle>
+                        <ListBox.ItemTemplate><DataTemplate>
+                            <DockPanel ToolTip="{Binding Item.Tab.WorkingDirectory}">
+                                <TextBlock x:Name="Icon" DockPanel.Dock="Left" Text="&#xE8A4;" FontFamily="{DynamicResource Font.Icons}" Foreground="{DynamicResource Text.Support}" Margin="0,4,11,0" />
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource SupportText}" Margin="0,4,0,0" />
+                                    <DockPanel Margin="0,5,0,0">
+                                        <TextBlock x:Name="Badge" Text="{Binding Status}" Style="{StaticResource SectionLabel}" Foreground="{DynamicResource Text.Primary}" />
+                                        <TextBlock Text="{Binding Labels}" Style="{StaticResource SupportText}" Margin="12,0,0,0" FontSize="{DynamicResource Font.Size.Small}" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </DockPanel>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Item.Pinned}" Value="True"><Setter TargetName="Icon" Property="Text" Value="&#xE718;"/><Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource Accent.Base}" /></DataTrigger>
+                                <DataTrigger Binding="{Binding Running}" Value="True"><Setter TargetName="Badge" Property="Foreground" Value="{DynamicResource State.Success}"/></DataTrigger>
+                                <DataTrigger Binding="{Binding Kind}" Value="Attention"><Setter TargetName="Badge" Property="Foreground" Value="{DynamicResource State.Warning}"/></DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate></ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock x:Name="Empty" Style="{StaticResource SupportText}" TextWrapping="Wrap" Margin="16,38" TextAlignment="Center" />
+                </Grid>
+            </DockPanel>
+            <Border x:Name="Inspector" Grid.Column="2" Style="{StaticResource Well}" Margin="14,0,0,0">
+                <DockPanel x:Name="Card">
+                    <WrapPanel DockPanel.Dock="Bottom" Margin="0,13,0,0">
+                        <Button x:Name="Resume" Content="Resume" Style="{StaticResource DialogPrimary}" Click="OpenSelected" Margin="3,4,6,4" />
+                        <Button x:Name="Edit" Content="Edit" Click="EditClick" Margin="3,4,6,4" ToolTip="Edit notes, tags and collections (F2)" />
+                        <Button x:Name="More" Click="MenuClick" Content="More ▾" Margin="3,4" />
+                    </WrapPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <StackPanel Margin="3,4,8,2">
+                            <DockPanel>
+                                <Button x:Name="Pin" Content="Pin" DockPanel.Dock="Right" Click="PinClick" Margin="8,0,3,0" ToolTip="Pin or unpin (Ctrl+D)" />
+                                <TextBlock x:Name="TaskTitle" Style="{StaticResource SectionHeading}" TextWrapping="Wrap" />
+                            </DockPanel>
+                            <TextBlock x:Name="Identity" Style="{StaticResource SupportText}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                            <TextBox x:Name="DirectoryText" Style="{StaticResource CopyableInfo}" Margin="0,6,0,0" />
+                            <TextBlock Text="NEXT STEPS" Style="{StaticResource ShelfCaption}" />
+                            <TextBox x:Name="Notes" Style="{StaticResource CopyableInfo}" />
+                            <TextBlock Text="RECOVERY" Style="{StaticResource ShelfCaption}" />
+                            <TextBlock x:Name="Recovery" Style="{StaticResource RowTitle}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="Description" Style="{StaticResource SupportText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            <TextBlock x:Name="Membership" Style="{StaticResource SupportText}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                            <StackPanel x:Name="HandoffPanel">
+                                <TextBlock Text="HANDOFF" Style="{StaticResource ShelfCaption}" />
+                                <TextBox x:Name="Handoff" Style="{StaticResource CopyableInfo}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
+        <TextBlock x:Name="Feedback" Grid.Row="3" Text="Enter  Resume     Space  Preview     F2  Edit     Ctrl+G  Group     F5  Refresh" Style="{StaticResource SupportText}" Margin="0,13,0,0" AutomationProperties.LiveSetting="Polite" />
+    </Grid>
+</Window>

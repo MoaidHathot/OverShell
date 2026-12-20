@@ -68,6 +68,37 @@ internal static partial class HerdSelfTest
             Check(id != tab.Id && first.AcceptsInput, "a new terminal ID is used without disturbing other work");
             saved = (await window.Shelf.ReadAsync()).Items.Single();
             Check(await window.ResumeWorkAsync(saved) == id && window.Tabs.Count == 2, "a second resume finds the existing process instead of duplicating it");
+            var now = DateTimeOffset.Now;
+            var ideas = new[] { "Filter pending work", "Preview performance", "Prepare release notes", "Compare restored sessions" }
+                .Select((title, i) => new SavedWork(Guid.NewGuid(), title, new Core.Settings.SavedTab { Id = "fixture" + i,
+                    ProfileId = first.Profile.Id, ProfileName = first.Profile.Name, WorkingDirectory = AppPaths.StateRoot,
+                    Harness = i == 3 ? null : "opencode", SessionId = i == 3 ? null : "ses_fixture" + i, Project = i == 3 ? "Terminal" : "OverShell" }, "main", now.AddDays(-3 - i))
+                { Tags = ["investigation"], Pinned = i == 0, Collections = ["OverShell 1.0"], Note = "Check the keyboard flow and compare the narrow layout." }).ToArray();
+            await window.Shelf.SaveAsync(ideas);
+            await window.Shelf.SetSearchAsync("Agent reviews", "#investigation @opencode");
+            window.Commands.TryExecute("shelf.manage");
+            var manager = await Dialog<ShelfWindow>();
+            Check(await TransferUntilAsync(() => manager.Rows.Items.Count == 5) && manager.Search.IsKeyboardFocusWithin, "manager opens with a searchable, project-grouped library");
+            Capture(manager, "saved-dark");
+            manager.Search.Text = "#investigation @opencode";
+            Check(manager.Rows.Items.Count == 3, "combined filters show matching conversations only");
+            _ = manager.Dispatcher.BeginInvoke(() => PreviewWindowKey(manager, Key.F2));
+            var edit = await Dialog<SaveWorkWindow>();
+            edit.WorkTitle.Text = "Edited task";
+            Click(edit.Save);
+            Check(await TransferUntilAsync(() => manager.TaskTitle.Text == "Edited task"), "editing updates the selected item in place");
+            window.ApplyAppearance("porcelain");
+            manager.Width = 470;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Capture(manager, "saved-tiled-light");
+            Click(manager.View);
+            Check(manager.Back.IsVisible && manager.Card.IsVisible, "the narrow inspector remains keyboard accessible");
+            PreviewWindowKey(manager, Key.Escape);
+            Check(manager.Rows.IsVisible && !manager.Back.IsVisible, "escape returns to results in narrow mode");
+            manager.Search.Text = "#nonexistent";
+            Check(!manager.ResumeAll.IsEnabled && !manager.View.IsEnabled, "no stale actions after filtering out all results");
+            manager.Close();
+            window.ApplyAppearance("rose");
         }
         finally
         {
