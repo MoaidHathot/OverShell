@@ -292,3 +292,69 @@ tools\Invoke-ConcurrentWorkload.ps1 -Exe $ui -UpgradeExe artifacts\latency-build
 The last command uses the earlier `.1` publish as the other executable. This
 short run used fixture agents and real shells and editors. The multi-day soak,
 physical suspend/resume and visible-desktop rendering checks remain separate gates.
+
+## Workspace chrome qualification
+
+Local `0.9.0-polish.1` (`adefdb1`), SHA-256
+`222CDA7AD61F8EF6A89F9E536407E872FCCE5AF2963A6DFE1B5351362C519BED`.
+All 12 published files matched their package entries. `dotnet dnx` selected that
+version and commit from the local feed in a separate package cache.
+
+* Release x64 with warnings as errors: **706 .NET tests passed**, none skipped.
+  Checks include contrast across the built-in palettes and overridden accents,
+  system color pairs, grouping and address resolution, floating placement and
+  bounds on a simulated negative-coordinate secondary display.
+* The private-desktop WPF suite passed **322 checks** in eight modes. The new
+  `workspacechrome` fixture drives real controls with a synthetic directory. It
+  checks selection after live reorder, keyboard search and activation, tiled
+  navigation, safe default focus, saving appearance without renaming, and the
+  original terminal PID. The separate 35-tab fixture uses live discovery.
+* WPF renders cover dark and light, modern and classic, comfortable, compact and
+  adaptive layouts, wide and tiled windows, and 100/125/150/175/200% raster scales.
+  The review caught truncated shortcut instructions and a stale narrow-window
+  Escape hint. Captures now render the full client presenter to avoid double
+  margins. Raster scaling is not a physical per-monitor DPI transition. Two
+  visible-desktop checks (DWM/on-screen pixels and native switcher pixels) skipped.
+* 12 DNX and 86 lifecycle checks passed. Worker PID 81556 survived moving between
+  `0.9.0-latency.3` and the new UI, rollback, disconnection, forced UI exit and
+  project moves. With the new host, one 50-terminal workload deck kept every
+  original ID/PID pair through ten actions including replacement with the earlier
+  UI and rollback. 29.63 active seconds; 85,251 lines and 82 fixture replies
+  including setup. This is a short regression run, not endurance qualification.
+
+### Matched interaction samples
+
+Same private desktop harness, 12 tabs, 20 warm rounds, adaptive WPF, both ending
+in software mode. p95 milliseconds to a WPF rendering callback, or timer delay.
+
+| Operation | latency.3 | polish.1 | Budget |
+|---|---:|---:|---:|
+| Tab switch | 3.80 | 4.50 | 50 |
+| Palette open | 124.24 | 87.78 | 100 |
+| Palette filter | 31.41 | 18.22 | 30 |
+| View change | 15.17 | 15.11 | 100 |
+| Dashboard navigation | 1.24 | 1.80 | 50 |
+| Global dashboard | 75.60 | 118.35 | 200 |
+| Dispatcher delay | 61.67 | 57.51 | 100 |
+
+The richer global dashboard took longer to open. UI CPU per round was 486.7 vs
+557.0 ms. Neither run missed a frame callback; **both had one dispatcher stall**
+over 100 ms. The new build peaked at 198.17 ms dispatcher delay and 227.47 ms
+palette open. Five-second idle host CPU samples were 0.62% vs 1.25% of a core.
+The candidate met p95 budgets but missed the zero-stall and below-1% idle gates.
+These are samples, not hardware input-to-pixel latencies or a causal comparison.
+
+Local evidence: `artifacts/selftest/polish/bench-before/` and
+`artifacts/selftest/polish-final/` (`wpf/workspacechrome/*.png`, `bench/`,
+`lifecycle/`, `dnx/`, `workload/`). Keep fixture state directories private.
+
+```powershell
+dotnet pack src\OverShell.App\OverShell.App.csproj -c Release -p:Platform=x64 -p:Version=0.9.0-polish.1 -p:ArtifactsPath="$PWD\artifacts\polish-build" -o artifacts\polish-feed -warnaserror
+$ui = 'artifacts\polish-build\publish\OverShell.App\release_win-x64\OverShell.exe'
+$previous = 'artifacts\latency-3-build\publish\OverShell.App\release_win-x64\OverShell.exe'
+tools\Invoke-QuickAccessTests.ps1 -Exe $ui -Modes workspacechrome,appearance,floats,aliases,quicknav,hints,switcherpreviews,resilience -Tag chrome-qa -Output artifacts\selftest\chrome-qa
+tools\Invoke-InteractionBench.ps1 -Exe $ui -Tabs 12 -Rounds 20
+tools\Invoke-ToolLaunchTests.ps1 -Source artifacts\polish-feed -Version 0.9.0-polish.1
+tools\Invoke-LiveSessionTests.ps1 -Exe $previous -UpgradeExe $ui
+tools\Invoke-ConcurrentWorkload.ps1 -Exe $ui -UpgradeExe $previous -Size Full -Seconds 1 -Seed 20261219
+```
