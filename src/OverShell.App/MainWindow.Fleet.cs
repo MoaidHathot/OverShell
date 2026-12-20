@@ -125,7 +125,7 @@ public partial class MainWindow : IInstanceDirectory
     public void Present(TerminalAddress address, bool floating = false)
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => Present(address, floating)); return; }
-        if (address.Generation == _live.Welcome.Generation)
+        if (HostConnected && address.Generation == _live.Welcome.Generation)
         {
             if (floating) FloatTabById(address.Id);
             else ShowPresentationResult(Presentations.ShowNormally(address.Id));

@@ -1,3 +1,5 @@
+using System.Windows;
+using OverShell.App.Chrome;
 using OverShell.App.Hosting;
 using OverShell.Core.Extensibility;
 using OverShell.Core.Settings;
@@ -7,6 +9,21 @@ namespace OverShell.App;
 public partial class MainWindow
 {
     private bool _checkingVersions;
+
+    internal bool ConfirmUpgrade(Window owner, DirectoryHost host, DirectoryInstance[] windows, string version)
+    {
+        if (windows.Length == 0 || host.Health.Protocol != LiveProtocol.Major)
+        {
+            ShowStatusMessage(windows.Length == 0 ? "No matching windows" : UiUpdates.Capabilities(host.Health));
+            return false;
+        }
+        var current = string.Join("\n", windows.Select(w => $"{w.Name} · {w.Version?.Split('+')[0] ?? "detached"} · {w.Tabs.Count} tabs"));
+        var details = $"{current}\n\nNew UI   {version}\nHost     {host.Health.Version.Split('+')[0]} · protocol {host.Health.Protocol}\n\n{UiUpdates.Capabilities(host.Health)}";
+        var title = windows.Length == 1 ? $"Replace UI for {windows[0].Name}?" : $"Replace {windows.Length} windows?";
+        var note = "The host keeps your processes running. Input switches only after the new terminal surfaces are ready.";
+        if (windows.Length > 1) note += " Each window switches independently.";
+        return new SessionPrompt(owner, title, note, details, "Replace UI").Ask() == SessionChoice.Proceed;
+    }
 
     private void RegisterUpdateCommands()
     {
@@ -57,7 +74,6 @@ public partial class MainWindow
         if (_checkingVersions) return;
         var policy = _settings.Updates;
         if (policy.PreferredVersion is not { } pin || !UpdateCatalog.Valid(pin)) return;
-        if (await _shell.Ui.AskAsync($"Apply pinned UI {pin} to {_live.Name}?", ["Cancel", "Apply version"]) != 1) return;
         _checkingVersions = true;
         try
         {
@@ -70,6 +86,14 @@ public partial class MainWindow
 
     private async Task LaunchVersionAsync(UiRelease release, string? instance, bool all)
     {
+        if (instance is not null || all)
+        {
+            var host = (await InspectAsync()).SingleOrDefault();
+            if (!IsVisible || !HostConnected) return;
+            if (host is null) { ShowStatusMessage("Cannot verify the current session host"); return; }
+            var windows = host.Instances.Where(i => i.UiPid.HasValue && (all || i.Generation == _live.Welcome.Generation)).ToArray();
+            if (!ConfirmUpgrade(CommandOwner(), host, windows, release.Version)) return;
+        }
         var start = UiUpdates.Package(release, _live.Launch.Pool, instance, _live.Welcome.Generation, all);
         ShowStatusMessage($"Resolving OverShell {release.Version}…");
         var error = await UiUpdates.RunPackageAsync(start);
@@ -81,7 +105,7 @@ public partial class MainWindow
         var host = (await InspectAsync()).SingleOrDefault();
         if (host is null || !IsVisible) return;
         var windows = host.Instances.Where(i => i.UiPid.HasValue).OrderBy(i => i.UiPid == Environment.ProcessId).ToArray();
-        if (await _shell.Ui.AskAsync($"Replace {windows.Length} UIs with {App.DisplayVersion}? {host.Health.Terminals} terminals will stay running.", ["Cancel", "Replace UIs"]) != 1) return;
+        if (!ConfirmUpgrade(CommandOwner(), host, windows, App.DisplayVersion)) return;
         foreach (var item in windows) ReplaceUI(host, item, false);
     }
 
@@ -90,8 +114,11 @@ public partial class MainWindow
         var host = (await InspectAsync()).SingleOrDefault();
         var item = host?.Instances.FirstOrDefault(i => i.Generation == _live.Welcome.Generation);
         if (host is null || item?.PreviousExecutable is not { } previous) { ShowStatusMessage("No previous UI on this live instance"); return; }
-        if (await _shell.Ui.AskAsync($"Switch back to {previous}?", ["Cancel", "Roll back UI"]) == 1) ReplaceUI(host, item, true);
+        if (new SessionPrompt(CommandOwner(), $"Roll back {item.Name}?", "Keep the live terminals and use the previous UI.", previous, "Roll back UI").Ask() == SessionChoice.Proceed)
+            ReplaceUI(host, item, true);
     }
+
+    private void Rollback_Click(object sender, RoutedEventArgs e) => Rollback();
 
     internal async void ReplaceUI(DirectoryHost host, DirectoryInstance instance, bool rollback)
     {

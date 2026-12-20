@@ -7,4 +7,8 @@ public sealed record HostHealth(int ProcessId, string Version, int Protocol, str
 {
     /// <summary>Current combined text budget, not a limit on total host memory. Unknown on older hosts.</summary>
     public long? HistoryLimitBytes { get; init; }
+    /// <summary>Null means the host predates capability reporting.</summary>
+    public HostCapabilities? Capabilities { get; init; }
 }
+
+public sealed record HostCapabilities(bool LiveShortcuts, bool LiveFloats, bool PanelGeometry, bool MoveReceipts);

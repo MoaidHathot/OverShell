@@ -323,7 +323,10 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             process.WorkingSet64, process.PrivateMemorySize64, spaces.Count(s => s.Owner is not null), count,
             spaces.Sum(s => s.Terminals.Sum(t => t.JournalBytes)), spaces.Sum(s => s.Owner?.Output.PendingBytes ?? 0), _storageError,
             Retiring: _retiring, DiskBytes: spaces.Sum(s => s.Terminals.Sum(t => t.DiskBytes)))
-        { HistoryLimitBytes = 2L * count * _policy.HistoryCapacity(count) };
+        {
+            HistoryLimitBytes = 2L * count * _policy.HistoryCapacity(count),
+            Capabilities = new(LiveShortcuts: true, LiveFloats: true, PanelGeometry: true, MoveReceipts: true),
+        };
     }
 
     private Packet List() => new("list", Instances: Recent.Select(s => s.Info).ToArray(), Version: App.InformationalVersion,
@@ -452,6 +455,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             space.Focus = ++_clock;
         }
         peer.Send(new("welcome", name, clone?.ActiveId ?? space.ActiveId, Version: App.InformationalVersion, Pid: Environment.ProcessId, Protocol: LiveProtocol.Major,
+            PreviousVersion: space.Transfer is null ? null : space.Owner?.Version,
             Launch: launch with { Name = name, Isolated = space.Isolated, Temporary = space.Temporary },
             Tabs: clone?.Tabs ?? space.Tabs, Layout: clone?.Layout ?? space.Layout, Ticket: space.Transfer?.Ticket, Generation: space.Generation));
         return true;
@@ -614,7 +618,10 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         var previous = source.Owner;
         // All ownership checks take _gate. Reserve the acknowledgement before
         // retiring the old controller; no subsequent input can pass us here.
-        if (!transfer.Candidate.Send(new("committed", source.Name, Ticket: transfer.Ticket, Pid: previous?.Pid)))
+        var prior = previous?.Executable;
+        var changed = prior is not null && !prior.Equals(transfer.Candidate.Executable, StringComparison.OrdinalIgnoreCase);
+        if (!transfer.Candidate.Send(new("committed", source.Name, Ticket: transfer.Ticket, Pid: previous?.Pid,
+            CanRollBack: transfer.Replacement && (changed || target.PreviousExecutable is not null))))
         {
             Abort(transfer, "Destination disconnected before commit");
             return;
@@ -622,7 +629,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         if (transfer.Replacement)
         {
             target.Control = null;
-            if (previous?.Executable is { } old && !old.Equals(transfer.Candidate.Executable, StringComparison.OrdinalIgnoreCase)) target.PreviousExecutable = old;
+            if (changed) target.PreviousExecutable = prior;
         }
         source.Transfer = target.Transfer = null;
         foreach (var terminal in transfer.Terminals)

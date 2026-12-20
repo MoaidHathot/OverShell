@@ -1265,6 +1265,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     protected override void OnClosed(EventArgs e)    {
         CloseTerminalPreview();
         _statusTimer.Stop();
+        _recoveryAttempt?.Cancel();
         Timings.Dispose();
         _reloadTimer?.Stop();
         _configWatcher?.Dispose();

@@ -114,7 +114,7 @@ public partial class InstanceManager : Window
         Checkpoint.Text = host.CheckpointError is null ? "" : $"Checkpoint error: {host.CheckpointError}";
         Checkpoint.Visibility = host.CheckpointError is null ? Visibility.Collapsed : Visibility.Visible;
         Details.Text = $"Host {host.Version}\nPID {host.ProcessId} · protocol {host.Protocol} · queued {host.PendingBytes:N0} B\n{host.Executable}\n" +
-            (instance.UiPid.HasValue ? $"UI {instance.Version} · PID {instance.UiPid}\n{instance.Executable}" : "No UI attached");
+            (instance.UiPid.HasValue ? $"UI {instance.Version} · PID {instance.UiPid}\n{instance.Executable}" : "No UI attached") + $"\n{Hosting.UiUpdates.Capabilities(host)}";
         ConnectButton.Content = instance.UiPid == Environment.ProcessId ? "Return to window" : instance.UiPid.HasValue ? "Switch to window" : "Reconnect";
         ConnectButton.IsEnabled = compatible && tabs.Count > 0;
         DisconnectButton.IsEnabled = compatible && instance.UiPid.HasValue;
@@ -253,7 +253,12 @@ public partial class InstanceManager : Window
 
     private void Upgrade(object sender, RoutedEventArgs e)
     {
-        if (Current is { } row) _main.ConnectTo(row.Host, row.Instance, true);
+        if (Current is { } row && _main.ConfirmUpgrade(this, row.Host, [row.Instance], App.DisplayVersion))
+        {
+            ReturnFocus = false;
+            Close();
+            _main.ConnectTo(row.Host, row.Instance, true);
+        }
     }
     private void Rollback(object sender, RoutedEventArgs e)
     {

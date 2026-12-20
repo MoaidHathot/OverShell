@@ -695,6 +695,7 @@ public partial class MainWindow
         }
 
         TxtMessage.Text = message;
+        RollbackAction.Visibility = Visibility.Collapsed;
 
         _statusMessageTimer ??= new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(8) };
         _statusMessageTimer.Stop();
@@ -717,7 +718,7 @@ public partial class MainWindow
         var link = _hoverLink is not null;
         var message = _statusMessageTimer?.IsEnabled == true;
         LinkHintPanel.Visibility = link ? Visibility.Visible : Visibility.Collapsed;
-        TxtMessage.Visibility = !link && message ? Visibility.Visible : Visibility.Collapsed;
+        MessageSlot.Visibility = !link && message ? Visibility.Visible : Visibility.Collapsed;
         TxtDetail.Visibility = !link && !message ? Visibility.Visible : Visibility.Collapsed;
     }
 

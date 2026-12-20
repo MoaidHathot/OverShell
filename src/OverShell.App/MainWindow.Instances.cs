@@ -131,7 +131,11 @@ public partial class MainWindow
             }
             else if (IsLoaded && Environment.TickCount64 - _handoffStarted >= 1000)
             {
-                HandoffProgress.Text = $"{(_incoming ? "Moving terminals" : "Replacing UI")} · {ready} of {_staged.Count} ready · input stays with the original window";
+                HandoffProgress.Text = $"{(_incoming ? "Moving terminals" : "Replacing UI")} · {ready} of {_staged.Count} ready";
+                var ui = _live.Welcome.PreviousVersion is { } prior && !_incoming ? $"{prior.Split('+')[0]} → {App.DisplayVersion}" : App.DisplayVersion;
+                HandoffDetail.Text = $"UI {ui}   ·   Host {_live.Welcome.Version?.Split('+')[0]}   ·   Input stays with the original window";
+                HandoffMeter.Maximum = Math.Max(1, _staged.Count);
+                HandoffMeter.Value = ready;
                 HandoffBar.Visibility = Visibility.Visible;
             }
         }
@@ -190,10 +194,17 @@ public partial class MainWindow
         return tab;
     }
 
-    private async void TerminateInstance()
+    private void TerminateInstance()
     {
-        if (_settings.Session.CloseAction(_live.Launch.Temporary, false, explicitEnd: true) == WindowCloseAction.Ask &&
-            await _shell.Ui.AskAsync($"Terminate all {Tabs.Count} terminals in {_live.Name}?", ["Cancel", "End processes"]) != 1) return;
+        if (_settings.Session.CloseAction(_live.Launch.Temporary, false, explicitEnd: true) == WindowCloseAction.Ask)
+        {
+            var choice = new Chrome.SessionPrompt(CommandOwner(), $"Terminate {_live.Name}?", "This ends the running processes in this workspace.",
+                $"{Tabs.Count} terminals · {Tabs.Count(t => t.State == Core.Agents.AgentState.Working)} working · {Tabs.Count(t => t.State == Core.Agents.AgentState.Blocked)} waiting",
+                "Terminate processes", "Disconnect instead", true).Ask();
+            if (!HostConnected || _handoff is not null || !IsVisible) return;
+            if (choice == Chrome.SessionChoice.Alternative) { Disconnect(); return; }
+            if (choice != Chrome.SessionChoice.Proceed) return;
+        }
         if (IsVisible && _handoff is null && !_superseded) CloseWithoutAsking();
     }
 
@@ -306,7 +317,8 @@ public partial class MainWindow
                 PublishLive();
                 SaveSession(force: true);
                 BringToFront();
-                ShowStatusMessage($"{_live.Name} · connected to {Tabs.Count} terminals · UI {App.DisplayVersion}");
+                ShowStatusMessage($"{_live.Name} · {Tabs.Count} terminals connected · UI {App.DisplayVersion} · host {_live.Welcome.Version?.Split('+')[0]}");
+                if (packet.CanRollBack == true) RollbackAction.Visibility = Visibility.Visible;
                 if (packet.Ticket == _live.Welcome.Ticket)
                 {
                     RestoreLiveFloats();
@@ -351,54 +363,11 @@ public partial class MainWindow
                 Body.IsEnabled = CaptionTabsHost.IsEnabled = BottomBar.IsEnabled = ViewSwitch.IsEnabled = Prompt.IsEnabled = false;
                 ForgetEndpointFile();
                 ShowStatusMessage($"Connection lost to {_live.Name}. Input paused.");
-                if (_settings.SessionHost.Reconnect && _live.Welcome.Generation is { } generation) RecoverConnection(generation);
-                else ShowRecovery();
+                if (_settings.SessionHost.Reconnect) RecoverConnection(automatic: true);
+                else RecoveryStatus("Your last screen is read-only. Retry to reach the original live session.");
                 break;
             case "error": ShowStatusMessage(packet.Error ?? "Session host error"); break;
         }
-    }
-
-    private void ShowDisconnectedBanner(System.Windows.Controls.Panel bars)
-    {
-        var pool = _live.Launch.Pool is { } name ? $" --host {name}" : "";
-        var warning = new System.Windows.Controls.TextBlock
-        {
-            Text = $"Disconnected · Input disabled. Reconnect: OverShell{pool} --attach {_live.Name}",
-            Padding = new Thickness(14, 8, 14, 8), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
-        };
-        warning.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "State.Error");
-        warning.SetResourceReference(System.Windows.Controls.TextBlock.BackgroundProperty, "Surface.Chrome");
-        bars.Children.Insert(0, warning);
-    }
-
-    private void ShowRecovery() => ShowStatusMessage($"No live connection. Use --attach {_live.Name} to retry, or --instance {_live.Name} for disk recovery.");
-
-    private async void RecoverConnection(string generation)
-    {
-        // Use a fresh renderer instead of duplicating history in the damaged one.
-        // A different host generation must never spawn replacement shells automatically.
-        var until = Environment.TickCount64 + 1000L * Math.Clamp(_settings.SessionHost.ReconnectSeconds, 5, 300);
-        var roots = new InstanceRoots(AppPaths.ResolveStateRoot(Environment.GetEnvironmentVariable).Path, _live.Launch.Pool);
-        var started = false;
-        while (IsVisible && Environment.TickCount64 < until)
-        {
-            await Task.Delay(500);
-            if (!IsVisible) return;
-            try
-            {
-                using var probe = await LiveClient.Open(roots, new(LaunchAction.List));
-                var match = probe.Welcome.Instances?.FirstOrDefault(i => i.Generation == generation);
-                if (match is null || !IsVisible) break;
-                if (match.UiPid is { } pid && pid != Environment.ProcessId && match.Tabs.Length > 0) { Disconnect(); return; }
-                if (!started && match.UiPid is null)
-                {
-                    StartWindow("--attach", match.Name, "--expect", generation);
-                    started = true;
-                }
-            }
-            catch (Exception ex) when (ex is IOException or TimeoutException or InvalidOperationException or OperationCanceledException or UnauthorizedAccessException) { }
-        }
-        if (IsVisible) ShowRecovery();
     }
 
     private async void TakeDesktop(int? previous)
@@ -458,11 +427,10 @@ public partial class MainWindow
         if (!IsVisible || pick?.Tag is not InstanceInfo instance) return;
         if (action == LaunchAction.Upgrade)
         {
-            if (await _shell.Ui.AskAsync($"Replace {instance.Name}'s UI with {App.DisplayVersion}? Its terminals keep running.", ["Cancel", "Replace UI"]) == 1)
-            {
-                if (instance.Generation is { } generation) StartWindow("--instance", instance.Name, "--upgrade", "--expect", generation);
-                else StartWindow("--instance", instance.Name, "--upgrade");
-            }
+            var host = (await InspectAsync()).SingleOrDefault();
+            var target = host?.Instances.FirstOrDefault(i => i.Generation == instance.Generation);
+            if (host is null || target is null) { ShowStatusMessage("The selected workspace is no longer available"); return; }
+            if (IsVisible && ConfirmUpgrade(CommandOwner(), host, [target], App.DisplayVersion)) ReplaceUI(host, target, false);
         }
         else if (move)
         {

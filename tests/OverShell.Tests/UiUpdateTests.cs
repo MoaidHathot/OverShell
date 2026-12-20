@@ -55,6 +55,17 @@ public class UiUpdateTests
     }
 
     [Fact]
+    public void Upgrade_preview_distinguishes_an_older_host_from_an_explicit_capability_report()
+    {
+        var host = new Core.Extensibility.HostHealth(10, "0.9.0-local", LiveProtocol.Major, "", DateTimeOffset.Now, 0, 0, 1, 3, 0, 0, null);
+        Assert.Contains("unverified", UiUpdates.Capabilities(host));
+        var partial = UiUpdates.Capabilities(host with { Capabilities = new(true, true, false, false) });
+        Assert.Contains("panel geometry", partial);
+        Assert.DoesNotContain("live shortcuts", partial);
+        Assert.Contains("Incompatible", UiUpdates.Capabilities(host with { Protocol = 42 }));
+    }
+
+    [Fact]
     public void Registration_ignores_unlisted_packages_and_does_not_launch_arbitrary_version_text()
     {
         using var page = JsonDocument.Parse("""[{"catalogEntry":{"version":"0.9.0","listed":false}},{"catalogEntry":{"version":"0.8.0","listed":true}}]""");

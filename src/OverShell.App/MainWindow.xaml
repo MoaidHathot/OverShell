@@ -196,12 +196,18 @@
 
             <!-- ============ Find bar (terminal.find) and prompt bar (prompt.toggle) ============ -->
             <StackPanel x:Name="BarsHost" Grid.Row="2">
-                <DockPanel x:Name="HandoffBar" Visibility="Collapsed" Background="{StaticResource Surface.Chrome}">
-                    <Button DockPanel.Dock="Right" Style="{StaticResource ChromeTextButton}" Content="Cancel transfer"
-                            Margin="8,4,12,4" Click="CancelHandoff_Click" />
-                    <TextBlock x:Name="HandoffProgress" VerticalAlignment="Center" Margin="14,4,0,4" TextTrimming="CharacterEllipsis"
-                               FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Primary}" />
-                </DockPanel>
+                <Border x:Name="HandoffBar" Visibility="Collapsed" Background="{StaticResource Surface.Chrome}" Padding="14,9,12,10">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource DialogButton}" Content="Cancel transfer"
+                                Margin="12,3,3,3" VerticalAlignment="Center" Click="CancelHandoff_Click" />
+                        <StackPanel>
+                            <TextBlock x:Name="HandoffProgress" Style="{StaticResource RowTitle}" AutomationProperties.LiveSetting="Polite" />
+                            <TextBlock x:Name="HandoffDetail" Style="{StaticResource SupportText}" Margin="0,2,0,6" TextWrapping="Wrap" />
+                            <ProgressBar x:Name="HandoffMeter" Height="3" BorderThickness="0" Minimum="0" Maximum="1" AutomationProperties.Name="Live terminals ready"
+                                         Foreground="{StaticResource State.Transferring}" Background="{StaticResource Surface.Pressed}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
                 <chrome:FindBar x:Name="Find" Visibility="Collapsed" />
                 <chrome:PromptBar x:Name="Prompt" Visibility="Collapsed" />
             </StackPanel>
@@ -284,16 +290,17 @@
                                FontSize="{StaticResource Font.Size.Small}" />
 
                     <!-- Transient message (command results, explain); takes the detail slot for a few seconds. -->
-                    <TextBlock x:Name="TxtMessage"
+                    <DockPanel x:Name="MessageSlot" Grid.Column="1" Margin="12,0" Visibility="Collapsed">
+                        <Button x:Name="RollbackAction" DockPanel.Dock="Right" Visibility="Collapsed" Style="{StaticResource ChromeTextButton}" Padding="8,1" VerticalAlignment="Center" Content="Roll back…" Click="Rollback_Click" />
+                        <TextBlock x:Name="TxtMessage"
                                AutomationProperties.LiveSetting="Polite" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
-                               Grid.Column="1"
-                               Margin="18,0"
+                               Margin="0,0,6,0"
                                VerticalAlignment="Center"
                                TextTrimming="CharacterEllipsis"
-                               Foreground="{StaticResource Text.Secondary}"
+                               Foreground="{StaticResource Text.Primary}"
                                FontFamily="{StaticResource Font.Ui}"
-                               FontSize="{StaticResource Font.Size.Small}"
-                               Visibility="Collapsed" />
+                               FontSize="{StaticResource Font.Size.Small}" />
+                    </DockPanel>
 
                     <!-- Link under the pointer while Ctrl is held; takes the detail slot. -->
                     <StackPanel x:Name="LinkHintPanel"
