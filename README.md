@@ -35,7 +35,17 @@ binaries with Azure Artifact Signing; the Windows Terminal control binaries arri
 same way from [our fork](https://github.com/MoaidHathot/terminal), and the ConPTY binaries carry
 Microsoft's signature. `overshell version` prints the version and where it runs from.
 
-**[OverShell 0.8.0](docs/RELEASE-0.8.0.md)** has a new look and colours you choose: a modern
+**[OverShell 0.9.0](https://github.com/MoaidHathot/OverShell/blob/v0.9.0/docs/RELEASE-0.9.0.md)**
+keeps terminals and agents running across window restarts and compatible UI upgrades.
+Use the global dashboard to find a waiting agent, the instance manager to inspect a
+workspace, and **F6** in the tab picker to change preview framing.
+
+**Closing a persistent window now disconnects it by default.** Use **Background**
+in the global dashboard to find it again. **End workspace…** stops its processes.
+See [live sessions and upgrades](https://github.com/MoaidHathot/OverShell/blob/v0.9.0/docs/GUIDE.md#live-instances-and-upgrades)
+and [report feedback](https://github.com/MoaidHathot/OverShell/issues/new).
+
+[OverShell 0.8.0](docs/RELEASE-0.8.0.md) introduced a new look and colours you choose: a modern
 style by default, twelve palettes with a picker that previews each one as you move
 (**Palette: Choose…** in the command palette), and palettes of your own in `palettes\`, applied
 while OverShell runs. See [0.7.6](docs/RELEASE-0.7.6.md) for tabs that survive a restart Windows
