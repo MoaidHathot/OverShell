@@ -11,12 +11,14 @@ namespace OverShell.App.Chrome;
 
 public partial class LaunchPicker : Window
 {
-    internal enum Operation { Connect, Main, New, Named, Manage, MoveTabs, Saved, Resume }
+    internal enum Operation { Connect, Main, New, Named, Manage, MoveTabs, Saved, Resume, Settings, Menu }
     internal sealed record Choice(Operation Action, string Section, string Title, string Detail, string? Hint = null,
         string? Glyph = null, WorkspaceMark? Mark = null, string? Pool = null, DirectoryInstance? Workspace = null, string? Keywords = null,
-        SavedWork? Work = null)
+        SavedWork? Work = null, bool CanEnd = false)
     {
         public string Tooltip => Workspace is null ? Detail : $"{Pool ?? "default"}/{Workspace.Name}\n{Detail}";
+        public bool Attached => Workspace?.UiPid is not null;
+        public string EndLabel => $"End workspace {Title}";
         public override string ToString() => $"{Title} · {Detail} · {Hint}";
     }
 
@@ -26,6 +28,9 @@ public partial class LaunchPicker : Window
     private readonly IInstanceDirectory? _current;
     private readonly int _moving;
     private readonly bool _allTabs;
+    private bool _managing, _loading, _closing;
+    private Choice? _pressed;
+    private bool Quick => _current is not null && _moving == 0;
     internal Choice? Picked { get; private set; }
     internal string[]? Selection { get; private set; }
 
@@ -44,36 +49,81 @@ public partial class LaunchPicker : Window
             Title = Heading.Text + " — OverShell";
             OpenButton.Content = moving == 0 ? "Choose" : "Move";
         }
-        Closed += (_, _) => _stop.Cancel();
-        Loaded += async (_, _) =>
+        if (Quick)
         {
-            Search.Focus();
-            OpenButton.IsEnabled = false;
-            try
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            AllowsTransparency = true;
+            Background = System.Windows.Media.Brushes.Transparent;
+            ShowInTaskbar = false;
+            Width = 426;
+            Height = 522;
+            Plate.BorderThickness = new Thickness(1);
+            Plate.SetResourceReference(Border.BorderBrushProperty, "Surface.Border");
+            Plate.SetResourceReference(Border.CornerRadiusProperty, "Radius.Panel");
+            Plate.SetResourceReference(Border.BackgroundProperty, "Surface.Raised");
+            Frame.Margin = new Thickness(15, 13, 15, 14);
+            Heading.SetResourceReference(StyleProperty, "SectionHeading");
+            HubButton.Visibility = MenuButton.Visibility = SettingsButton.Visibility = Visibility.Visible;
+            Keys.Visibility = CancelButton.Visibility = Visibility.Collapsed;
+            Choices.Cursor = Cursors.Hand;
+            Closing += (_, _) => _closing = true;
+            Deactivated += (_, _) => { if (!_managing && !_closing && IsVisible) Close(); };
+        }
+        Closed += (_, _) => _stop.Cancel();
+        Loaded += async (_, _) => { Search.Focus(); await Refresh(); };
+    }
+
+    internal void Anchor(Window owner, FrameworkElement button)
+    {
+        if (!Quick || WindowWorkArea.Read(owner) is not { } monitor) return;
+        var point = Window.GetWindow(button) == owner && button.IsVisible
+            ? button.PointToScreen(new Point(0, button.ActualHeight + 2))
+            : new Point(monitor.Owner.Left + 8 * monitor.Scale, monitor.Owner.Top + 48 * monitor.Scale);
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        var area = monitor.Flyout(point, Width, Height);
+        Left = area.Left;
+        Top = area.Top;
+        Width = area.Width;
+        Height = area.Height;
+    }
+
+    private async Task Refresh()
+    {
+        if (_loading || _stop.IsCancellationRequested) return;
+        _loading = true;
+        var previous = (Choices.SelectedItem as Choice)?.Workspace?.Generation;
+        OpenButton.IsEnabled = false;
+        try
+        {
+            var entries = _current is null ? await MainWindow.InventoryAsync(null, _settings.AllPools, _stop.Token)
+                : await _current.InspectAsync(_moving == 0 && _settings.AllPools, _stop.Token);
+            if (_stop.IsCancellationRequested) return;
+            _choices.Clear();
+            Populate(entries);
+            if (_moving == 0)
             {
-                var entries = current is null ? await MainWindow.InventoryAsync(null, settings.AllPools, _stop.Token)
-                    : await current.InspectAsync(moving == 0 && settings.AllPools, _stop.Token);
-                if (_stop.IsCancellationRequested) return;
-                Populate(entries);
-                if (moving == 0)
+                try
                 {
-                    try
-                    {
-                        var store = current is MainWindow main ? main.Shelf : WindowsShelf.Open(current?.CurrentPool);
-                        var index = await store.ReadAsync();
-                        if (_stop.IsCancellationRequested) return;
-                        var saved = index.Items.Where(i => !i.Archived).OrderByDescending(i => i.Pinned).ThenByDescending(i => i.SavedAt).ToArray();
-                        foreach (var item in saved.Take(3))
-                            _choices.Add(new(Operation.Resume, "Saved for later", item.Title, $"{item.Tab.Harness ?? item.Tab.ProfileName} · {item.Tab.WorkingDirectory}",
-                                "Resume", "\uE8A4", Keywords: $"{item.Note} {string.Join(' ', item.Tags)}", Work: item));
-                        _choices.Add(new(Operation.Saved, "Quick actions", "Saved for later…", "Review saved tasks and background terminals", saved.Length.ToString(), "\uE8A4"));
-                    }
-                    catch (Exception ex) when (ex is not OutOfMemoryException) { Summary.Text += $"  Saved work unavailable: {ex.Message}"; }
+                    var store = _current is MainWindow main ? main.Shelf : WindowsShelf.Open(_current?.CurrentPool);
+                    var index = await store.ReadAsync();
+                    if (_stop.IsCancellationRequested) return;
+                    var saved = index.Items.Where(i => !i.Archived).OrderByDescending(i => i.Pinned).ThenByDescending(i => i.SavedAt).ToArray();
+                    foreach (var item in saved.Take(3))
+                        _choices.Add(new(Operation.Resume, "Saved for later", item.Title, $"{item.Tab.Harness ?? item.Tab.ProfileName} · {item.Tab.WorkingDirectory}",
+                            "Resume", "\uE8A4", Keywords: $"{item.Note} {string.Join(' ', item.Tags)}", Work: item));
+                    _choices.Add(new(Operation.Saved, "Quick actions", "Saved for later…", "Review saved tasks and background terminals", saved.Length.ToString(), "\uE8A4"));
                 }
-                Render();
+                catch (Exception ex) when (ex is not OutOfMemoryException) { Summary.Text += $"  Saved work unavailable: {ex.Message}"; }
             }
-            catch (OperationCanceledException) { }
-        };
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { _choices.Clear(); Summary.Text = ex.Message; }
+        finally
+        {
+            _loading = false;
+            if (!_stop.IsCancellationRequested) Render(previous);
+        }
     }
 
     private void Populate(IReadOnlyList<DirectoryHost> hosts)
@@ -96,11 +146,12 @@ public partial class LaunchPicker : Window
             var waiting = instance.Tabs.Count(t => t.Waiting);
             var working = instance.Tabs.Count(t => t.State == "Working");
             var count = instance.Tabs.Count;
-            var detail = string.Join("  ·  ", new[] { host.Pool ?? "default", badge.Environment, instance.Temporary ? "Temporary" : instance.Isolated ? "Isolated" : null,
-                $"{count} terminal{(count == 1 ? "" : "s")}", waiting > 0 ? $"{waiting} waiting" : null, working > 0 ? $"{working} working" : null }.Where(s => !string.IsNullOrWhiteSpace(s)));
+            var detail = string.Join("  ·  ", new[] { host.Pool, badge.Environment, $"{count} terminal{(count == 1 ? "" : "s")}",
+                waiting > 0 ? $"{waiting} waiting" : null, working > 0 ? $"{working} working" : null,
+                instance.Temporary ? "Temporary" : instance.Isolated ? "Isolated" : null }.Where(s => !string.IsNullOrWhiteSpace(s)));
             var keywords = instance.Name + " " + string.Join(' ', instance.Tabs.Select(t => $"{t.Label} {t.Alias} {t.Project}"));
             _choices.Add(new(Operation.Connect, section, badge.ListTitle(instance.Name), detail, hint, Mark: WorkspaceMark.For(badge, host.Pool, instance.Name),
-                Pool: host.Pool, Workspace: instance, Keywords: keywords));
+                Pool: host.Pool, Workspace: instance, Keywords: keywords, CanEnd: !move && host.Health.Protocol == LiveProtocol.Major));
         }
         var total = _choices.Count;
         var caption = move ? _allTabs ? "Moving all tabs closes the source window." : "Terminals keep running during the move."
@@ -124,7 +175,7 @@ public partial class LaunchPicker : Window
         }
         if (_current is null || move) return;
         _choices.Add(new(Operation.MoveTabs, actions, "Move tabs…", "Choose live tabs and a destination", Glyph: "\uE8AB"));
-        _choices.Add(new(Operation.Manage, actions, "Manage workspaces…", "Appearance, preferred workspace and host health", Glyph: "\uE713"));
+        _choices.Add(new(Operation.Manage, actions, "Workspace Hub", "All terminals, saved work, preferences and hosts", Glyph: "\uE80F", Keywords: "manage workspaces"));
     }
 
     private int Rank(Choice row) => row switch
@@ -140,20 +191,40 @@ public partial class LaunchPicker : Window
         _ => 6,
     };
 
-    private void Render()
+    private void Render(string? previous = null)
     {
         var text = Search.Text.Trim();
-        var rows = _choices.Select(c => (Entry: c, Score: FuzzyMatcher.Score(text, c.Title, c.Detail, c.Hint, c.Section, c.Keywords)))
+        var rows = _choices.Where(c => !Quick || c.Action != Operation.Manage || text.Length != 0)
+            .Select(c => (Entry: c, Score: FuzzyMatcher.Score(text, c.Title, c.Detail, c.Hint, c.Section, c.Keywords)))
             .Where(r => r.Score.HasValue).OrderByDescending(r => r.Score).ThenBy(r => Rank(r.Entry)).Select(r => r.Entry).ToArray();
-        WorkspaceLists.Replace(Choices, rows, text.Length == 0 ? nameof(Choice.Section) : null, _ => false, false);
+        WorkspaceLists.Replace(Choices, rows, text.Length == 0 ? nameof(Choice.Section) : null, r => previous is not null && r.Workspace?.Generation == previous, false, previous is null);
         Empty.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        OpenButton.IsEnabled = Choices.SelectedItem is Choice;
+        UpdatePrimary();
     }
 
-    private void Filter(object sender, TextChangedEventArgs e) { if (IsLoaded) Render(); }
+    private void SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdatePrimary();
+    private void UpdatePrimary()
+    {
+        var item = Choices.SelectedItem as Choice;
+        OpenButton.IsEnabled = item is not null && !_managing && !_loading;
+        OpenButton.Content = _moving != 0 ? "Move" : item?.Action switch
+        {
+            Operation.Connect => item.Hint == "Current" ? "Return" : item.Hint,
+            Operation.New => "Create", Operation.Named or Operation.MoveTabs => "Continue", Operation.Resume => "Resume", _ => "Open",
+        };
+    }
+
+    private void Filter(object sender, TextChangedEventArgs e) { if (IsLoaded && !_loading) Render(); }
+    private void MenuClick(object sender, RoutedEventArgs e) => Complete(new(Operation.Menu, "", "", ""));
+    private void SettingsClick(object sender, RoutedEventArgs e) => Complete(new(Operation.Settings, "", "", ""));
+    private void HubClick(object sender, RoutedEventArgs e) => Complete(new(Operation.Manage, "", "", ""));
     private void Open(object sender, RoutedEventArgs e)
     {
-        if (Choices.SelectedItem is not Choice choice) return;
+        if (Choices.SelectedItem is Choice choice && !_loading) Complete(choice);
+    }
+    private void Complete(Choice choice)
+    {
+        if (_managing || !IsVisible) return;
         Picked = choice;
         string[] prefix = choice.Pool is null ? [] : ["--host", choice.Pool];
         Selection = choice.Action switch
@@ -167,14 +238,49 @@ public partial class LaunchPicker : Window
         };
         Close();
     }
-    private void PickRow(object sender, MouseButtonEventArgs e)
+    private void RowDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource is DependencyObject node && ItemsControl.ContainerFromElement(Choices, node) is ListBoxItem) Open(sender, e);
+        _pressed = (sender as FrameworkElement)?.DataContext as Choice;
+        if (!Quick && e.ClickCount == 2 && !_loading && _pressed is { } row) Complete(row);
     }
-    private void HandleKey(object sender, KeyEventArgs e)
+    private void RowUp(object sender, MouseButtonEventArgs e)
     {
+        var clicked = _pressed;
+        _pressed = null;
+        if (Quick && !_loading && clicked is not null && sender is FrameworkElement target && ReferenceEquals(target.DataContext, clicked)) Complete(clicked);
+    }
+
+    private void EndClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is Button { DataContext: Choice row }) End(row);
+    }
+    private async void End(Choice row)
+    {
+        if (_managing || _loading || row is not { CanEnd: true, Workspace: { } instance }) return;
+        _managing = true;
+        try
+        {
+            var message = await WorkspaceAction.ChangeAsync(this, _current, row.Pool, instance, row.Title, true, _stop.Token);
+            if (message is null || !IsVisible) return;
+            Feedback.Text = message;
+            Feedback.Visibility = Visibility.Visible;
+            await Refresh();
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            _managing = false;
+            if (IsVisible) { UpdatePrimary(); Search.Focus(); }
+        }
+    }
+    private async void HandleKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F5) { e.Handled = true; if (!_managing) await Refresh(); return; }
         if (Search.IsKeyboardFocusWithin && e.Key is Key.Down or Key.Up) WorkspaceLists.Step(Choices, e.Key == Key.Down ? 1 : -1);
         else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { Search.Focus(); Search.SelectAll(); }
+        else if (e.Key == Key.H && Quick && Keyboard.Modifiers == ModifierKeys.Control) HubClick(sender, e);
+        else if (e.Key == Key.Delete && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && Choices.SelectedItem is Choice row) End(row);
         else if (e.Key == Key.N && Keyboard.Modifiers == ModifierKeys.Control && _choices.FirstOrDefault(c => c.Action == Operation.New) is { } create)
         {
             Search.Clear();

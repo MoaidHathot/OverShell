@@ -199,13 +199,14 @@ internal static partial class HerdSelfTest
             await Settle();
 
             var switcher = new LaunchPicker(window.CurrentSettings.Instances, fixture) { Owner = window };
+            switcher.Anchor(window, window.WorkspaceButton);
             switcher.Show();
             await TransferUntilAsync(() => switcher.OpenButton.IsEnabled);
             await Settle();
             Capture(switcher, "switcher");
             Check(switcher.Choices.Items.Cast<LaunchPicker.Choice>().Any(c => c is { Workspace.Name: "archive", Hint: "Reconnect" }) &&
-                switcher.Choices.Items.Cast<LaunchPicker.Choice>().Any(c => c.Action == LaunchPicker.Operation.Manage),
-                "the switcher pairs background workspaces with management and creation actions");
+                switcher.HubButton.IsVisible && switcher.MenuButton.IsVisible && !switcher.ShowInTaskbar && switcher.WindowStyle == WindowStyle.None,
+                "the quick switcher exposes background work, Hub and the menu in a transient flyout");
             Press(switcher.Search, Key.Escape);
             Check(!switcher.IsVisible && switcher.Picked is null, "Escape from the switcher leaves the workspace untouched");
             var legacyMove = new LaunchPicker(window.CurrentSettings.Instances, fixture, moving: 2) { Owner = window };

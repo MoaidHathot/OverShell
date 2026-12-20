@@ -60,7 +60,11 @@ public partial class MainWindow : IInstanceDirectory
         };
     }
 
-    public async Task<string?> ManageAsync(InstanceRequest request, CancellationToken cancellation = default)
+    public Task<string?> ManageAsync(InstanceRequest request, CancellationToken cancellation = default) =>
+        SendManagementAsync(request, cancellation);
+
+    // The startup picker can manage a background workspace before any renderer exists.
+    internal static async Task<string?> SendManagementAsync(InstanceRequest request, CancellationToken cancellation)
     {
         try
         {
@@ -68,7 +72,8 @@ public partial class MainWindow : IInstanceDirectory
             using var client = await LiveClient.Open(roots, new(LaunchAction.List), cancellation: cancellation, management: request);
             return null;
         }
-        catch (Exception e) when (e is IOException or InvalidOperationException or TimeoutException or UnauthorizedAccessException or ArgumentException)
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { return "The host did not reply. Refresh to check the workspace."; }
+        catch (Exception e) when (e is IOException or InvalidOperationException or TimeoutException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
         { return e.Message; }
     }
 

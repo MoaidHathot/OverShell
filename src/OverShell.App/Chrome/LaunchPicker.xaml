@@ -2,26 +2,40 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Open workspace — OverShell" Style="{StaticResource WorkspaceWindow}" Width="558" Height="510"
         MinWidth="370" MinHeight="300" WindowStartupLocation="CenterScreen" PreviewKeyDown="HandleKey">
-    <DockPanel Margin="{DynamicResource Dialog.Padding}">
+    <Border x:Name="Plate" Background="{DynamicResource Surface.Base}">
+    <DockPanel x:Name="Frame" Margin="{DynamicResource Dialog.Padding}">
         <StackPanel DockPanel.Dock="Top">
-            <TextBlock x:Name="Heading" Text="Open workspace" Style="{StaticResource WindowHeading}" />
+            <DockPanel>
+                <Button x:Name="MenuButton" DockPanel.Dock="Right" Style="{StaticResource DialogIcon}" Content="&#xE712;" ToolTip="OverShell menu" AutomationProperties.Name="OverShell menu" Click="MenuClick" Visibility="Collapsed" />
+                <Button x:Name="SettingsButton" DockPanel.Dock="Right" Style="{StaticResource DialogIcon}" Margin="0,0,7,0" Content="&#xE713;" ToolTip="Settings" AutomationProperties.Name="Settings" Click="SettingsClick" Visibility="Collapsed" />
+                <TextBlock x:Name="Heading" Text="Open workspace" Style="{StaticResource WindowHeading}" VerticalAlignment="Center" />
+            </DockPanel>
             <TextBlock x:Name="Summary" Text="Reading session hosts…" Margin="0,5,0,0" Style="{StaticResource SupportText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
             <Grid Margin="0,14,0,10">
                 <TextBox x:Name="Search" Style="{StaticResource DialogSearch}" Tag="Find a workspace" TextChanged="Filter" AutomationProperties.Name="Find a workspace" />
                 <TextBlock Style="{StaticResource SearchGlyph}" />
             </Grid>
         </StackPanel>
-        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-            <Button DockPanel.Dock="Right" Style="{StaticResource DialogPrimary}" Content="Open" IsDefault="True" x:Name="OpenButton" Click="Open" Margin="8,0,0,0" />
-            <Button DockPanel.Dock="Right" Style="{StaticResource DialogButton}" IsCancel="True" Content="Cancel" />
-            <TextBlock Style="{StaticResource SupportText}" Text="↑ ↓  Select     Enter  Choose     Esc  Cancel" VerticalAlignment="Center" />
-        </DockPanel>
+        <StackPanel DockPanel.Dock="Bottom">
+            <TextBlock x:Name="Feedback" Visibility="Collapsed" Style="{StaticResource SupportText}" TextWrapping="Wrap" Margin="0,7,0,0" AutomationProperties.LiveSetting="Polite" />
+            <Border Height="1" Background="{DynamicResource Surface.Border}" Margin="0,10" />
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource DialogPrimary}" Content="Open" IsDefault="True" x:Name="OpenButton" Click="Open" Margin="8,0,0,0" />
+                <Button x:Name="CancelButton" DockPanel.Dock="Right" Style="{StaticResource DialogButton}" IsCancel="True" Content="Cancel" />
+                <Button x:Name="HubButton" DockPanel.Dock="Left" Style="{StaticResource DialogButton}" Content="Workspace Hub" Click="HubClick" Visibility="Collapsed" ToolTip="Workspace Hub (Ctrl+H)" />
+                <TextBlock x:Name="Keys" Style="{StaticResource SupportText}" Text="↑ ↓  Select     Enter  Choose     Esc  Cancel" VerticalAlignment="Center" />
+            </DockPanel>
+        </StackPanel>
         <Grid>
-            <ListBox x:Name="Choices" Style="{StaticResource WorkspaceList}" ItemContainerStyle="{StaticResource WorkspaceRow}" MouseDoubleClick="PickRow" AutomationProperties.Name="Workspaces">
+            <ListBox x:Name="Choices" Style="{StaticResource WorkspaceList}" ItemContainerStyle="{StaticResource WorkspaceRow}" SelectionChanged="SelectionChanged" AutomationProperties.Name="Workspaces">
                 <ListBox.GroupStyle><StaticResource ResourceKey="WorkspaceGroups" /></ListBox.GroupStyle>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <DockPanel ToolTip="{Binding Tooltip}">
+                            <Button x:Name="EndRow" DockPanel.Dock="Right" Click="EndClick" Margin="9,0,0,0" Padding="7,3" MinHeight="24" VerticalAlignment="Center" Focusable="False"
+                                    Style="{StaticResource DialogButton}" Foreground="{DynamicResource Text.Danger}" Content="End…"
+                                    ToolTip="Review and end this entire workspace (Ctrl+Shift+Delete)" AutomationProperties.Name="{Binding EndLabel}" />
+                            <DockPanel Background="Transparent" MouseLeftButtonDown="RowDown" MouseLeftButtonUp="RowUp">
                             <Grid Width="22" Margin="0,0,12,0" VerticalAlignment="Center">
                                 <ContentPresenter x:Name="Tile" Content="{Binding Mark}" ContentTemplate="{StaticResource WorkspaceMonogram}" />
                                 <TextBlock Text="{Binding Glyph}" FontFamily="{DynamicResource Font.Icons}" Foreground="{DynamicResource Text.Support}"
@@ -32,9 +46,19 @@
                                 <TextBlock Style="{StaticResource RowTitle}" Text="{Binding Title}" />
                                 <TextBlock Style="{StaticResource SupportText}" Text="{Binding Detail}" Margin="0,3,0,0" />
                             </StackPanel>
+                            </DockPanel>
                         </DockPanel>
                         <DataTemplate.Triggers>
                             <DataTrigger Binding="{Binding Mark}" Value="{x:Null}"><Setter TargetName="Tile" Property="Visibility" Value="Collapsed" /></DataTrigger>
+                            <DataTrigger Binding="{Binding CanEnd}" Value="False"><Setter TargetName="EndRow" Property="Visibility" Value="Collapsed" /></DataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding Attached}" Value="True" />
+                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="False" />
+                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="False" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="EndRow" Property="Visibility" Value="Collapsed" />
+                            </MultiDataTrigger>
                         </DataTemplate.Triggers>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
@@ -43,4 +67,5 @@
                        HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" />
         </Grid>
     </DockPanel>
+    </Border>
 </Window>

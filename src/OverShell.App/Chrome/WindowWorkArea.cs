@@ -40,6 +40,16 @@ internal readonly record struct WindowWorkArea(Rect Work, Rect Owner, double Sca
         return new Rect(x / Scale, y / Scale, width / Scale, height / Scale);
     }
 
+    /// <summary>Anchor is in screen pixels; return WPF units on the owner's monitor.</summary>
+    internal Rect Flyout(Point anchor, double desiredWidth, double desiredHeight)
+    {
+        var width = Math.Min(Work.Width, desiredWidth * Scale);
+        var height = Math.Min(Work.Height, desiredHeight * Scale);
+        var x = Math.Clamp(anchor.X, Work.Left, Work.Right - width);
+        var y = Math.Clamp(anchor.Y, Work.Top, Work.Bottom - height);
+        return new Rect(x / Scale, y / Scale, width / Scale, height / Scale);
+    }
+
     [StructLayout(LayoutKind.Sequential)] private struct NativeRect
     {
         public int Left, Top, Right, Bottom;

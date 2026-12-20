@@ -139,6 +139,48 @@ internal static partial class HerdSelfTest
             window.Commands.TryExecute("instance.window");
             var independent = await Workspace(i => i.Name.StartsWith("window-", StringComparison.Ordinal) && i.Name != numbered.Name && i.Tabs.Count == 1);
             Check(independent.Tabs[0].Address.Id != extra.Id && first.AcceptsInput, "New workspace window allocates an independent shell and leaves Main usable");
+
+            Check(await window.ManageAsync(InstanceRequest.ForWorkspace(null, attached, InstanceOperation.Disconnect)) is null, "hide the three-terminal workspace for direct termination");
+            await Workspace(i => i.Generation == attached.Generation && !i.UiPid.HasValue);
+            Check(!File.Exists(path), "the hidden workspace has no control endpoint");
+            var reappeared = 0;
+            using var watcher = new FileSystemWatcher(roots.For(attached.Name), "endpoint.json");
+            watcher.Created += (_, _) => Interlocked.Increment(ref reappeared);
+            watcher.Renamed += (_, _) => Interlocked.Increment(ref reappeared);
+            watcher.EnableRaisingEvents = true;
+            var ending = await Picker("instance.switch");
+            ending.Search.Text = "review";
+            ending.UpdateLayout();
+            var end = FindEnd(ending.Choices) ?? throw new InvalidOperationException("No end button for the hidden workspace");
+            static System.Windows.Controls.Button? FindEnd(DependencyObject parent)
+            {
+                if (parent is System.Windows.Controls.Button { Name: "EndRow", DataContext: LaunchPicker.Choice { Workspace.Name: "review" } } b) return b;
+                for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+                    if (FindEnd(VisualTreeHelper.GetChild(parent, i)) is { } button) return button;
+                return null;
+            }
+            async Task<SessionPrompt> AskEnd()
+            {
+                _ = window.Dispatcher.BeginInvoke(() => end.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)));
+                if (!await TransferUntilAsync(() => ending.OwnedWindows.OfType<SessionPrompt>().Any())) throw new InvalidOperationException("No end confirmation");
+                return ending.OwnedWindows.OfType<SessionPrompt>().Single();
+            }
+            var keep = await AskEnd();
+            Check(keep.Cancel.IsDefault && !keep.Alternative.IsVisible && keep.Summary.Text.Contains("3 terminals", StringComparison.Ordinal), "review lists all affected terminals and defaults to Cancel");
+            keep.Close();
+            Check((await Workspace(i => i.Generation == attached.Generation)).UiPid is null && ending.IsVisible, "cancelling End keeps the workspace hidden and switcher open");
+            var confirm = await AskEnd();
+            confirm.Proceed.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(await TransferUntilAsync(() => ending.Feedback.IsVisible && !ending.Choices.Items.Cast<LaunchPicker.Choice>().Any(c => c.Workspace?.Generation == attached.Generation)) &&
+                (await window.InspectAsync()).Single().Instances.All(i => i.Generation != attached.Generation), "confirmed End removes the exact background generation and refreshes the results");
+            static bool Stopped(int pid)
+            {
+                try { using var process = System.Diagnostics.Process.GetProcessById(pid); return process.HasExited; }
+                catch (ArgumentException) { return true; }
+            }
+            Check(await TransferUntilAsync(() => attached.Tabs.All(t => t.ProcessId is { } id && Stopped(id))), "only the three reviewed shell processes actually exit");
+            Check(reappeared == 0 && ending.Picked is null && first.AcceptsInput && !ending.OpenButton.IsEnabled, "End never reconnects, selects an unrelated result or displaces input in Main");
+            ending.Close();
         }
         finally
         {
