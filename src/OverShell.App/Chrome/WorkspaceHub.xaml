@@ -56,27 +56,47 @@
         <Grid.ColumnDefinitions><ColumnDefinition x:Name="RailWidth" Width="220" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
         <Border x:Name="Rail" Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Surface.Border}" BorderThickness="0,0,1,0" Padding="12,20,12,14">
             <DockPanel>
-                <Grid DockPanel.Dock="Top" Margin="9,0,0,12" Height="28">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <StackPanel x:Name="Brand" DockPanel.Dock="Top" Orientation="Horizontal" Margin="9,0,0,12" Height="28" ToolTip="Workspace Hub (Ctrl+B)">
                     <Image x:Name="Logo" Width="20" Height="20" SnapsToDevicePixels="True" RenderOptions.BitmapScalingMode="HighQuality" />
-                    <TextBlock Grid.Column="1" Text="Workspace Hub" Style="{StaticResource SectionHeading}" Margin="9,0,0,0" VerticalAlignment="Center" />
-                </Grid>
+                    <TextBlock x:Name="BrandTitle" Text="Workspace Hub" Style="{StaticResource SectionHeading}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
                 <TextBlock DockPanel.Dock="Bottom" x:Name="AppVersion" Margin="10,12,0,0" Style="{StaticResource SectionLabel}" />
-                <ListBox x:Name="Navigation" Style="{StaticResource WorkspaceList}" ItemContainerStyle="{StaticResource WorkspaceRow}" SelectionChanged="NavigateSelection" AutomationProperties.Name="Hub navigation">
+                <ListBox x:Name="Navigation" Style="{StaticResource WorkspaceList}" SelectionChanged="NavigateSelection" AutomationProperties.Name="Hub navigation">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource WorkspaceRow}">
+                            <Setter Property="ToolTip" Value="{Binding Tooltip}" />
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="Icons">
+                                    <Setter Property="Padding" Value="6,9" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
                     <ListBox.GroupStyle>
                         <GroupStyle><GroupStyle.HeaderTemplate><DataTemplate>
-                            <TextBlock Text="{Binding Name}" Style="{StaticResource SectionLabel}" Margin="11,16,0,6" />
+                            <Grid Margin="0,16,0,6">
+                                <TextBlock x:Name="Label" Text="{Binding Name}" Style="{StaticResource SectionLabel}" Margin="11,0,0,0" />
+                                <Border x:Name="Line" Height="1" Background="{DynamicResource Surface.Border}" Margin="8,0" Visibility="Collapsed" />
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="Icons">
+                                    <Setter TargetName="Label" Property="Visibility" Value="Collapsed" />
+                                    <Setter TargetName="Line" Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
                         </DataTemplate></GroupStyle.HeaderTemplate></GroupStyle>
                     </ListBox.GroupStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <DockPanel ToolTip="{Binding Tooltip}">
-                                <Grid Width="22" VerticalAlignment="Center" Margin="0,0,10,0">
+                            <DockPanel x:Name="Link">
+                                <Grid x:Name="Mark" Width="22" VerticalAlignment="Center" Margin="0,0,10,0">
                                     <ContentPresenter x:Name="Tile" Content="{Binding Mark}" ContentTemplate="{StaticResource WorkspaceMonogram}" />
                                     <TextBlock Text="{Binding Glyph}" FontFamily="{DynamicResource Font.Icons}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="15" Foreground="{DynamicResource Text.Primary}" />
+                                    <Ellipse x:Name="AttentionDot" Fill="{DynamicResource State.Warning}" Width="7" Height="7" Margin="0,-3,-3,0" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed" />
                                 </Grid>
                                 <TextBlock x:Name="Number" DockPanel.Dock="Right" Text="{Binding Count}" Style="{StaticResource SectionLabel}" Margin="5,0,0,0" VerticalAlignment="Center" />
-                                <StackPanel VerticalAlignment="Center">
+                                <StackPanel x:Name="Caption" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" />
                                     <TextBlock x:Name="Secondary" Text="{Binding Subtitle}" Style="{StaticResource SupportText}" FontSize="{DynamicResource Font.Size.Small}" Margin="0,2,0,0" />
                                 </StackPanel>
@@ -85,6 +105,19 @@
                                 <DataTrigger Binding="{Binding Mark}" Value="{x:Null}"><Setter TargetName="Tile" Property="Visibility" Value="Collapsed" /></DataTrigger>
                                 <DataTrigger Binding="{Binding Subtitle}" Value="{x:Null}"><Setter TargetName="Secondary" Property="Visibility" Value="Collapsed" /></DataTrigger>
                                 <DataTrigger Binding="{Binding Attention}" Value="True"><Setter TargetName="Number" Property="Foreground" Value="{DynamicResource State.Warning}" /></DataTrigger>
+                                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="Icons">
+                                    <Setter TargetName="Link" Property="HorizontalAlignment" Value="Center" />
+                                    <Setter TargetName="Mark" Property="Margin" Value="0" />
+                                    <Setter TargetName="Caption" Property="Visibility" Value="Collapsed" />
+                                    <Setter TargetName="Number" Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="Icons" />
+                                        <Condition Binding="{Binding Attention}" Value="True" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter TargetName="AttentionDot" Property="Visibility" Value="Visible" />
+                                </MultiDataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
@@ -95,7 +128,7 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <DockPanel Margin="0,0,0,13">
                 <Button x:Name="Back" Click="BackClick" Style="{StaticResource DialogIcon}" Content="&#xE72B;" ToolTip="Back (Alt+Left)" AutomationProperties.Name="Back" Visibility="Collapsed" Margin="3,3,9,3" VerticalAlignment="Center" />
-                <Button x:Name="NavigateButton" Style="{StaticResource DialogIcon}" Content="&#xE700;" Click="NavigationClick" Margin="3,3,9,3" Visibility="Collapsed" ToolTip="Sections and workspaces" AutomationProperties.Name="Hub navigation" VerticalAlignment="Center" />
+                <Button x:Name="NavigateButton" Style="{StaticResource DialogIcon}" Content="&#xE700;" Click="NavigationClick" Margin="3,3,9,3" Visibility="Collapsed" ToolTip="Sections and workspaces (Ctrl+B)" AutomationProperties.Name="Hub navigation" VerticalAlignment="Center" />
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="Create" Style="{StaticResource DialogPrimary}" Click="CreateClick" Margin="5,3,3,3" ToolTip="New workspace (Ctrl+N)" AutomationProperties.Name="New workspace">
                         <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="{DynamicResource Font.Icons}" VerticalAlignment="Center"/><TextBlock x:Name="NewLabel" Text="New workspace" Margin="8,0,0,0" /></StackPanel>
@@ -125,10 +158,21 @@
                         <RadioButton x:Name="SavedFilter" Content="Saved" Tag="Saved" Click="FilterClick" ToolTip="Live terminals with a saved entry (Alt+7)" />
                     </WrapPanel>
                     <WrapPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-                        <Button x:Name="OpenAction" Content="Open" Style="{StaticResource DialogPrimary}" Click="OpenClick" Margin="1,3,8,3" />
-                        <Button x:Name="FloatAction" Content="Float" ToolTip="Float (Shift+Enter)" Click="FloatClick" Margin="0,3,8,3" />
-                        <Button x:Name="GroupButton" Content="Group: State" Click="GroupClick" ToolTip="Group by… (Ctrl+G)" Margin="0,3,8,3" Padding="8,4" />
-                        <Button x:Name="ViewButton" Style="{StaticResource DialogIcon}" Content="&#xE8FD;" Click="ViewClick" ToolTip="List, compact or cards" AutomationProperties.Name="Presentation" Margin="0,3,8,3" />
+                        <Button x:Name="OpenAction" Content="Open" IsEnabled="False" Style="{StaticResource DialogPrimary}" Click="OpenClick" Margin="1,3,8,3" />
+                        <Button x:Name="EndHidden" Content="End…" Style="{StaticResource DialogDanger}" Click="EndClick" Margin="0,3,8,3" Visibility="Collapsed" AutomationProperties.Name="End entire background workspace" ToolTip="Review and end the entire background workspace (Ctrl+Shift+Delete)" />
+                        <Button x:Name="FloatAction" Content="Float" IsEnabled="False" ToolTip="Float (Shift+Enter)" Click="FloatClick" Margin="0,3,8,3" />
+                        <Button x:Name="GroupButton" Click="GroupClick" ToolTip="Group by… (Ctrl+G)" AutomationProperties.Name="Group terminals" Margin="0,3,8,3" Padding="8,4">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="GroupLabel" Text="Group: State  ▾" />
+                                <TextBlock x:Name="GroupIcon" Text="&#xE8F1;" FontFamily="{DynamicResource Font.Icons}" Visibility="Collapsed" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ViewButton" Click="ViewClick" ToolTip="List, compact or cards" AutomationProperties.Name="Presentation" Margin="0,3,8,3" Padding="8,4">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="ViewIcon" Text="&#xE8FD;" FontFamily="{DynamicResource Font.Icons}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="ViewLabel" Text="List  ▾" Margin="7,0,0,0" />
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="InfoButton" Style="{StaticResource DialogIcon}" Content="&#xE8A1;" Click="InfoClick" ToolTip="Toggle inspector (Ctrl+I)" AutomationProperties.Name="Toggle inspector" Margin="0,3,3,3" />
                     </WrapPanel>
                     <Grid>
@@ -155,29 +199,37 @@
                 <Border Grid.Column="1" x:Name="Inspector" Style="{StaticResource Well}" Padding="13" Margin="14,2,0,0">
                     <Grid>
                         <ContentControl Focusable="False" x:Name="WorkspacePage" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
-                        <ScrollViewer x:Name="TerminalPage" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <ScrollViewer x:Name="TerminalPage" Visibility="Collapsed" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False">
                             <StackPanel Margin="4,6,7,6">
-                                <TextBlock Text="TERMINAL" Style="{StaticResource SectionLabel}" />
-                                <TextBlock Text="{Binding SelectedItem.Title, ElementName=Rows}" Style="{StaticResource SectionHeading}" TextWrapping="Wrap" Margin="0,8,0,4" />
-                                <ContentPresenter Content="{Binding SelectedItem, ElementName=Rows}" ContentTemplate="{StaticResource TerminalSignal}" />
-                                <TextBlock x:Name="Activity" Style="{StaticResource SupportText}" TextWrapping="Wrap" Margin="0,12,0,0" />
-                                <TextBox x:Name="Details" Style="{StaticResource CopyableInfo}" Margin="0,12,0,0" AutomationProperties.Name="Copyable terminal details" />
-                                <Button x:Name="PreviewButton" Content="Preview terminal" Click="PreviewClick" HorizontalAlignment="Left" Margin="0,14,0,3" ToolTip="Show a read-only preview (Space)" />
+                                <DockPanel>
+                                    <TextBlock Text="{Binding SelectedItem.Age, ElementName=Rows}" DockPanel.Dock="Right" Style="{StaticResource SectionLabel}" Margin="7,0,0,0" VerticalAlignment="Center" />
+                                    <ContentPresenter Content="{Binding SelectedItem, ElementName=Rows}" ContentTemplate="{StaticResource TerminalSignal}" DockPanel.Dock="Right" />
+                                    <TextBlock Text="TERMINAL" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <TextBlock Text="{Binding SelectedItem.Title, ElementName=Rows}" Style="{StaticResource SectionHeading}" TextWrapping="Wrap" Margin="0,9,0,4" />
+                                <TextBlock x:Name="Activity" Style="{StaticResource SupportText}" TextWrapping="Wrap" />
+                                <TextBox x:Name="Details" Style="{StaticResource CopyableInfo}" Margin="0,14,0,0" AutomationProperties.Name="Copyable terminal details" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="PreviewButton" Content="Preview terminal" Click="PreviewClick" Margin="0,14,8,3" ToolTip="Show a read-only preview (Space)" />
+                                    <Button Content="{Binding FrameAction, ElementName=Preview}" Click="FrameClick" Visibility="{Binding Visibility, ElementName=Preview}" Margin="0,14,0,3" ToolTip="Change preview framing (F6)" />
+                                </StackPanel>
                                 <chrome:TerminalPreviewControl x:Name="Preview" Height="158" Visibility="Collapsed" Margin="0,9,0,0" />
                                 <StackPanel x:Name="WorkspaceBar">
                                     <Border Height="1" Margin="0,18,0,15" Background="{DynamicResource Surface.Border}" />
                                     <TextBlock Text="WORKSPACE" Style="{StaticResource SectionLabel}" />
                                     <DockPanel Margin="0,10,0,0">
+                                        <Button x:Name="ManageWorkspace" Content="Manage" Click="ManageClick" ToolTip="Workspace overview (Ctrl+M)" Margin="8,0,0,0" DockPanel.Dock="Right" VerticalAlignment="Center" />
                                         <ContentPresenter Content="{Binding SelectedItem.Mark, ElementName=Rows}" ContentTemplate="{StaticResource WorkspaceMonogram}" VerticalAlignment="Center" Margin="0,0,10,0" />
                                         <StackPanel>
                                             <TextBlock x:Name="WorkspaceKey" Style="{StaticResource RowTitle}" />
                                             <TextBlock x:Name="WorkspaceSummary" Style="{StaticResource SupportText}" FontSize="{DynamicResource Font.Size.Small}" Margin="0,2,0,0" />
                                         </StackPanel>
                                     </DockPanel>
+                                    <TextBlock x:Name="WorkspaceActivity" TextWrapping="Wrap" Style="{StaticResource SupportText}" Margin="0,12,0,0" />
                                     <WrapPanel Margin="0,14,0,0">
-                                        <Button x:Name="ManageWorkspace" Content="Manage" Click="ManageClick" ToolTip="Workspace overview (Ctrl+M)" Margin="0,0,8,8" />
-                                        <Button x:Name="DisconnectWorkspace" Content="Hide" Click="DisconnectClick" ToolTip="Hide the window and keep running" Margin="0,0,8,8" />
-                                        <Button x:Name="EndWorkspace" Content="End workspace…" Click="EndClick" Style="{StaticResource DialogDanger}" Margin="0,0,0,8" />
+                                        <Button x:Name="ReconnectWorkspace" Content="Reconnect" Click="ReconnectClick" Style="{StaticResource DialogPrimary}" Margin="0,0,8,8" />
+                                        <Button x:Name="DisconnectWorkspace" Content="Hide window" Click="DisconnectClick" ToolTip="Hide the window and keep running" Margin="0,0,8,8" />
+                                        <Button x:Name="EndWorkspace" Content="End workspace…" Click="EndClick" Style="{StaticResource DialogDanger}" Margin="0,0,0,8" ToolTip="Review every terminal in this workspace (Ctrl+Shift+Delete)" />
                                     </WrapPanel>
                                 </StackPanel>
                             </StackPanel>

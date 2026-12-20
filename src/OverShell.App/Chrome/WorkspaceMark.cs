@@ -6,7 +6,7 @@ using OverShell.Core.Settings;
 
 namespace OverShell.App.Chrome;
 
-/// <summary>Same mark in the caption, instance list, preview and global dashboard.</summary>
+/// <summary>The same mark in the caption, switcher and Workspace Hub.</summary>
 internal sealed record WorkspaceMark(string Glyph, Brush Fill)
 {
     public static WorkspaceMark For(InstanceBadge badge, string? pool, string name)

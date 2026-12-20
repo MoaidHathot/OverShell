@@ -151,14 +151,8 @@ internal static partial class HerdSelfTest
             var ending = await Picker("instance.switch");
             ending.Search.Text = "review";
             ending.UpdateLayout();
-            var end = FindEnd(ending.Choices) ?? throw new InvalidOperationException("No end button for the hidden workspace");
-            static System.Windows.Controls.Button? FindEnd(DependencyObject parent)
-            {
-                if (parent is System.Windows.Controls.Button { Name: "EndRow", DataContext: LaunchPicker.Choice { Workspace.Name: "review" } } b) return b;
-                for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-                    if (FindEnd(VisualTreeHelper.GetChild(parent, i)) is { } button) return button;
-                return null;
-            }
+            var end = FindAll<System.Windows.Controls.Button>(ending.Choices).Single(b => b is
+                { Name: "EndRow", IsVisible: true, DataContext: LaunchPicker.Choice { Workspace.Name: "review" } });
             async Task<SessionPrompt> AskEnd()
             {
                 _ = window.Dispatcher.BeginInvoke(() => end.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)));
@@ -181,6 +175,32 @@ internal static partial class HerdSelfTest
             Check(await TransferUntilAsync(() => attached.Tabs.All(t => t.ProcessId is { } id && Stopped(id))), "only the three reviewed shell processes actually exit");
             Check(reappeared == 0 && ending.Picked is null && first.AcceptsInput && !ending.OpenButton.IsEnabled, "End never reconnects, selects an unrelated result or displaces input in Main");
             ending.Close();
+
+            // The same host operation is reachable from a tiled Hub even when
+            // the inspector is folded away. An old review must not be reusable.
+            var target = await Workspace(i => i.Generation == numbered.Generation && i.UiPid.HasValue && i.Tabs[0].ProcessId.HasValue);
+            Check(await window.ManageAsync(InstanceRequest.ForWorkspace(null, target, InstanceOperation.Disconnect)) is null, "hide the second target for the narrow Hub");
+            await Workspace(i => i.Generation == target.Generation && !i.UiPid.HasValue);
+            var staleError = await window.ManageAsync(InstanceRequest.ForWorkspace(null, target, InstanceOperation.Terminate));
+            Check(staleError?.Contains("workspace changed", StringComparison.OrdinalIgnoreCase) == true && !Stopped(target.Tabs[0].ProcessId!.Value),
+                "the host rejects a stale review after the window's attachment changes");
+            window.Commands.TryExecute("instances.background");
+            var hub = await Dialog<WorkspaceHub>();
+            hub.Width = 452;
+            hub.Search.Text = $"{target.Name}:1";
+            Check(await TransferUntilAsync(() => hub.EndHidden.IsVisible && hub.EndHidden.IsEnabled &&
+                hub.Rows.SelectedItem is TerminalRow row && row.Tab.Address.Generation == target.Generation), "Background identifies exactly the reviewed workspace");
+            Capture(hub, "workspace-hub-hidden.png");
+            _ = hub.Dispatcher.BeginInvoke(() => hub.EndHidden.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)));
+            Check(await TransferUntilAsync(() => hub.OwnedWindows.OfType<SessionPrompt>().Any()), "End opens a review on the Hub");
+            var endReview = hub.OwnedWindows.OfType<SessionPrompt>().Single();
+            Check(endReview.Details.Text.Contains(target.Tabs[0].ProcessId.ToString()!, StringComparison.Ordinal) && !endReview.Alternative.IsVisible,
+                "review shows the real process being stopped and offers no reconnect");
+            endReview.Proceed.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(await TransferUntilAsync(() => hub.Rows.Items.Count == 0 && !hub.OpenAction.IsEnabled && Stopped(target.Tabs[0].ProcessId!.Value)) &&
+                (await window.InspectAsync()).Single().Instances.Any(i => i.Generation == independent.Generation) && first.AcceptsInput,
+                "Hub ends just the reviewed hidden process and leaves the other window and Main usable");
+            hub.Close();
         }
         finally
         {

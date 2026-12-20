@@ -27,37 +27,51 @@
             </DockPanel>
         </StackPanel>
         <Grid>
-            <ListBox x:Name="Choices" Style="{StaticResource WorkspaceList}" ItemContainerStyle="{StaticResource WorkspaceRow}" SelectionChanged="SelectionChanged" AutomationProperties.Name="Workspaces">
+            <ListBox x:Name="Choices" Style="{StaticResource WorkspaceList}" SelectionChanged="SelectionChanged" AutomationProperties.Name="Workspaces">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource WorkspaceRow}"><Setter Property="Padding" Value="0" /></Style>
+                </ListBox.ItemContainerStyle>
                 <ListBox.GroupStyle><StaticResource ResourceKey="WorkspaceGroups" /></ListBox.GroupStyle>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <DockPanel ToolTip="{Binding Tooltip}">
-                            <Button x:Name="EndRow" DockPanel.Dock="Right" Click="EndClick" Margin="9,0,0,0" Padding="7,3" MinHeight="24" VerticalAlignment="Center" Focusable="False"
+                            <Button x:Name="EndRow" DockPanel.Dock="Right" Click="EndClick" Margin="0,0,10,0" Padding="7,3" MinHeight="24" VerticalAlignment="Center" Focusable="False"
                                     Style="{StaticResource DialogButton}" Foreground="{DynamicResource Text.Danger}" Content="End…"
                                     ToolTip="Review and end this entire workspace (Ctrl+Shift+Delete)" AutomationProperties.Name="{Binding EndLabel}" />
-                            <DockPanel Background="Transparent" MouseLeftButtonDown="RowDown" MouseLeftButtonUp="RowUp">
-                            <Grid Width="22" Margin="0,0,12,0" VerticalAlignment="Center">
-                                <ContentPresenter x:Name="Tile" Content="{Binding Mark}" ContentTemplate="{StaticResource WorkspaceMonogram}" />
-                                <TextBlock Text="{Binding Glyph}" FontFamily="{DynamicResource Font.Icons}" Foreground="{DynamicResource Text.Support}"
-                                           FontSize="15" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                            <Grid Background="Transparent" MouseLeftButtonDown="RowDown">
+                                <DockPanel Margin="{DynamicResource Dialog.RowPadding}">
+                                    <Grid Width="22" Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <ContentPresenter x:Name="Tile" Content="{Binding Mark}" ContentTemplate="{StaticResource WorkspaceMonogram}" />
+                                        <TextBlock Text="{Binding Glyph}" FontFamily="{DynamicResource Font.Icons}" Foreground="{DynamicResource Text.Support}"
+                                                   FontSize="15" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                    </Grid>
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <TextBlock Text="{Binding Hint}" DockPanel.Dock="Right" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                            <TextBlock Style="{StaticResource RowTitle}" Text="{Binding Title}" />
+                                        </DockPanel>
+                                        <TextBlock Style="{StaticResource SupportText}" Text="{Binding Detail}" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <!-- The row action and End are siblings: a press/release on
+                                     End can never bubble into a reconnect or a double-click. -->
+                                <Button x:Name="SwitchRow" Click="SwitchClick" Focusable="False" AutomationProperties.Name="{Binding Title}">
+                                    <Button.Template><ControlTemplate TargetType="Button"><Border Background="Transparent" /></ControlTemplate></Button.Template>
+                                </Button>
                             </Grid>
-                            <TextBlock Text="{Binding Hint}" DockPanel.Dock="Right" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="8,0,0,0" />
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource RowTitle}" Text="{Binding Title}" />
-                                <TextBlock Style="{StaticResource SupportText}" Text="{Binding Detail}" Margin="0,3,0,0" />
-                            </StackPanel>
-                            </DockPanel>
                         </DockPanel>
                         <DataTemplate.Triggers>
                             <DataTrigger Binding="{Binding Mark}" Value="{x:Null}"><Setter TargetName="Tile" Property="Visibility" Value="Collapsed" /></DataTrigger>
+                            <DataTrigger Binding="{Binding Quick, RelativeSource={RelativeSource AncestorType=Window}}" Value="False"><Setter TargetName="SwitchRow" Property="Visibility" Value="Collapsed" /></DataTrigger>
                             <DataTrigger Binding="{Binding CanEnd}" Value="False"><Setter TargetName="EndRow" Property="Visibility" Value="Collapsed" /></DataTrigger>
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding CanEnd}" Value="True" />
                                     <Condition Binding="{Binding Attached}" Value="True" />
                                     <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="False" />
                                     <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="False" />
                                 </MultiDataTrigger.Conditions>
-                                <Setter TargetName="EndRow" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="EndRow" Property="Visibility" Value="Hidden" />
                             </MultiDataTrigger>
                         </DataTemplate.Triggers>
                     </DataTemplate>

@@ -13,11 +13,11 @@ public sealed record FleetListing(IReadOnlyList<DirectoryTab> Tabs, int Waiting,
     public static FleetListing Search(IReadOnlyList<DirectoryHost> hosts, string text, string? localPool, bool inbox, Func<DirectoryTab, string>? workspaceTitle)
     {
         var query = text.Trim();
+        int? Score(DirectoryTab tab) => tab.Score(query) ?? (workspaceTitle is null ? null : Core.Search.FuzzyMatcher.Score(query, workspaceTitle(tab)));
         var matches = FleetSearch.IsAddress(query) && !query.Contains(":\\", StringComparison.Ordinal)
             ? FleetSearch.Find(hosts, query, localPool)
-            : hosts.Tabs().Select(t => (Tab: t, Score: t.Score(query) ?? (workspaceTitle is null ? null : SearchScore(t)))).Where(m => m.Score.HasValue)
+            : hosts.Tabs().Select(t => (Tab: t, Score: Score(t))).Where(m => m.Score.HasValue)
                 .OrderByDescending(m => m.Score).Select(m => m.Tab);
-        int? SearchScore(DirectoryTab tab) => Core.Search.FuzzyMatcher.Score(query, workspaceTitle!(tab));
         if (inbox) matches = matches.Where(t => t.Waiting || t.Attention);
         var found = matches.ToArray();
         return new(found, found.Count(t => t.State == "Blocked"), found.Count(t => t.State == "Working"),

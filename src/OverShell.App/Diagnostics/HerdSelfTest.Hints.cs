@@ -160,7 +160,19 @@ internal static partial class HerdSelfTest
             window.Commands.TryExecute("instances.dashboard");
             var fleet = Application.Current.Windows.OfType<Chrome.WorkspaceHub>().Single();
             var liveRows = (ListBox)fleet.FindName("Rows");
-            Check(await TransferUntilAsync(() => liveRows.Items.Count == 35), "the global dashboard lists every terminal without loading previews");
+            Check(await TransferUntilAsync(() => liveRows.Items.Count == 35), "the Hub lists every terminal without loading previews");
+            liveRows.SelectedIndex = 26;
+            liveRows.ScrollIntoView(liveRows.SelectedItem);
+            var scroll = Chrome.WorkspaceLists.Viewer(liveRows)!;
+            Check(await TransferUntilAsync(() => scroll.VerticalOffset > 0), "the selected live row scrolls into view");
+            var position = scroll.VerticalOffset;
+            var selectedId = ((Chrome.TerminalRow)liveRows.SelectedItem).Tab.Address;
+            fleet.ManageWorkspace.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            PreviewWindowKey(fleet, Key.Escape);
+            if (fleet.Section == Chrome.HubSection.Workspace) PreviewWindowKey(fleet, Key.Escape);
+            Check(await TransferUntilAsync(() => fleet.Section == Chrome.HubSection.All && Math.Abs(scroll.VerticalOffset - position) < 1 &&
+                (liveRows.SelectedItem as Chrome.TerminalRow)?.Tab.Address == selectedId), "Back restores the scroll position and the selected address across 35 same-named terminals");
             var liveSearch = (TextBox)fleet.FindName("Search");
             liveSearch.Text = "not-a-running-terminal-98765";
             Check(liveRows.Items.Count == 0, "global terminal search clears stale results");

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using OverShell.Core.Extensibility;
 using OverShell.Core.Settings;
@@ -19,7 +20,7 @@ public partial class WorkspaceHub : Window
         string? Key = null, InstanceBadge? Badge = null, string? Pool = null, string? Name = null, bool Attention = false)
     {
         public WorkspaceMark? Mark => Badge is null ? null : WorkspaceMark.For(Badge, Pool, Name!);
-        public string Tooltip => Key is null ? Title : $"{Title}\n{Key}";
+        public string Tooltip => Key is null ? $"{Title}  ·  {Count}" : $"{Title}  ·  {Count} tab{(Count == "1" ? "" : "s")}\n{Key}  ·  {Subtitle}";
         public override string ToString() => $"{Title} {Subtitle} · {Count}";
     }
 
@@ -36,15 +37,16 @@ public partial class WorkspaceHub : Window
     private bool _ready, _loading, _refreshAgain, _navigating, _managing, _detail, _inspect = true;
     private Diagnostics.InteractionProbe.Scope _opening;
     private int? _savedCount;
+    private string? _savedSummary;
     private int _shelfRevision;
     private SavedWork[] _saved = [];
     private string _summary = "Reading session hosts…", _compactSummary = "Connecting…";
     private bool _showingKeys;
-    private bool Tiled => ActualWidth < 804;
+    private bool Tiled => ActualWidth < 860;
     private bool IsSaved => _location.Section == HubSection.Saved;
     private bool IsHosts => _location.Section == HubSection.Hosts;
     private bool IsWorkspace => _location.Section == HubSection.Workspace;
-    private bool ShowRail => ActualWidth >= 1000 || Tiled && ActualWidth >= 685 && !_detail;
+    private bool ShowRail => ActualWidth >= 640;
     internal HubSection Section => _location.Section;
     internal MainWindow Main { get; }
     internal bool ReturnFocus { get; private set; } = true;
@@ -62,6 +64,7 @@ public partial class WorkspaceHub : Window
         SizeChanged += (_, _) => { if (IsLoaded) { Layout(); UpdateInspector(); } };
         Browse.SizeChanged += (_, e) =>
         {
+            FitActions();
             if (IsLoaded && (e.PreviousSize.Width < 630) != (e.NewSize.Width < 630)) Render(true);
         };
         _timer.Tick += (_, _) => Refresh();
@@ -76,9 +79,7 @@ public partial class WorkspaceHub : Window
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         if (!existing) ChromeRendering.Show(this);
         Activate();
-        Navigate(new(section, generation, section == HubSection.Workspace ? _directory.CurrentPool : null), existing, query, floating, direct: true);
-        if (!IsSaved) RefreshSaved();
-        Refresh();
+        Navigate(new(section, generation, section == HubSection.Workspace ? _directory.CurrentPool : null), existing, query, floating, refresh: true);
     }
 
     internal void Exit(bool returnFocus)
@@ -87,9 +88,10 @@ public partial class WorkspaceHub : Window
         Close();
     }
 
-    internal void SetSavedCount(int count)
+    internal void SetSavedCount(int count, string? summary = null)
     {
         _savedCount = count;
+        _savedSummary = summary;
         BuildNavigation();
     }
 
@@ -142,7 +144,9 @@ public partial class WorkspaceHub : Window
 
     private void BuildNavigation()
     {
-        var spaces = _hosts.SelectMany(h => h.Instances.Select(i => (Host: h, Item: i, Badge: Main.CurrentSettings.Instances.Badge(h.Pool, i.Name)))).ToArray();
+        var prefs = Main.CurrentSettings.Instances;
+        var spaces = _hosts.Where(h => prefs.AllPools || h.Pool == _directory.CurrentPool)
+            .SelectMany(h => h.Instances.Select(i => (Host: h, Item: i, Badge: prefs.Badge(h.Pool, i.Name)))).ToArray();
         var count = spaces.Sum(s => s.Item.Tabs.Count);
         var waiting = spaces.Sum(s => s.Item.Tabs.Count(t => t.Waiting || t.Attention));
         var hidden = spaces.Count(s => !s.Item.UiPid.HasValue);
@@ -177,7 +181,7 @@ public partial class WorkspaceHub : Window
         var attention = waiting == 1 ? "1 needs attention" : $"{waiting} need attention";
         (_summary, _compactSummary) = !_ready ? ("Reading session hosts…", "Connecting…") : Section switch
         {
-            HubSection.Saved => ("Notes, transcripts and conversations", "Saved work"),
+            HubSection.Saved => (_savedSummary ?? "Notes, transcripts and conversations", _savedCount is { } n ? $"{n} saved" : "Your library"),
             HubSection.Hosts => ("Version, memory and session health", "Session health"),
             HubSection.Background => ($"{Count(hidden, "workspace")}  ·  {Count(spaces.Where(s => !s.Item.UiPid.HasValue).Sum(s => s.Item.Tabs.Count), "terminal")} without a window", Count(hidden, "hidden workspace")),
             HubSection.Inbox => ($"{attention}  ·  Oldest requests first", attention),
@@ -194,7 +198,7 @@ public partial class WorkspaceHub : Window
         Totals.ToolTip = _summary;
     }
 
-    private void Navigate(Location destination, bool remember = true, string? query = null, bool floating = false, Trail? restore = null, bool focus = true, bool direct = false)
+    private void Navigate(Location destination, bool remember = true, string? query = null, bool floating = false, Trail? restore = null, bool focus = true, bool refresh = false)
     {
         if (remember && _location != destination)
         {
@@ -215,7 +219,7 @@ public partial class WorkspaceHub : Window
         _showPreview = false;
         Preview.Tab = null;
         Preview.Visibility = Visibility.Collapsed;
-        Search.Text = restore?.Query ?? "";
+        Search.Text = restore?.Query ?? (IsSaved ? null : query) ?? "";
         Search.Tag = IsHosts ? "Find a host, version or executable" : "Find a terminal, project, alias or workspace:hint";
         (restore?.SavedOnly == true ? SavedFilter : (RadioButton)Filters.Children[(int)_filter]).IsChecked = true;
         SavedPage.Visibility = IsSaved ? Visibility.Visible : Visibility.Collapsed;
@@ -238,26 +242,39 @@ public partial class WorkspaceHub : Window
             Render(false, restore);
             if (IsWorkspace) Overview.SelectSection(restore?.Section ?? 0);
             if (focus) FocusPage();
-            if (!direct && old.Section == HubSection.Saved) RefreshSaved();
+            if (refresh || old.Section == HubSection.Saved) RefreshSaved();
         }
-        if (!direct && switchPools) Refresh();
+        if (refresh || switchPools) Refresh();
     }
 
     private void FocusPage()
     {
         if (IsSaved) { Library.FocusSearch(); return; }
         if (!_detail) { Search.Focus(); Search.SelectAll(); return; }
-        if (IsWorkspace) Overview.ConnectButton.Focus();
-        else if (IsHosts) Overview.Details.Focus();
-        else ManageWorkspace.Focus();
+        var target = IsWorkspace ? (Control)Overview.ConnectButton : IsHosts ? Overview.Details : ManageWorkspace;
+        if (target.Focus()) return;
+        Back.Focus();
+        // Newly inserted inspectors may still be waiting for a layout pass.
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (IsActive && _detail && Back.IsKeyboardFocused && target.IsVisible) target.Focus();
+        }, DispatcherPriority.Loaded);
     }
 
     private void NavigateSelection(object sender, SelectionChangedEventArgs e)
     {
-        if (!_navigating && Navigation.SelectedItem is Link link && link.Route != _location) Navigate(link.Route, focus: false);
+        if (!_navigating && Navigation.SelectedItem is Link link && link.Route != _location)
+            Navigate(link.Route, focus: Mouse.LeftButton == MouseButtonState.Pressed);
     }
 
     private void BackClick(object sender, RoutedEventArgs e) => GoBack();
+    internal void UpdateBack()
+    {
+        var visible = _detail || _trail.Count > 0 || IsSaved && SavedPage.Content is SavedWorkView { ShowingDetails: true };
+        Back.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        Heading.SetResourceReference(StyleProperty, ActualWidth < 475 && visible ? "SectionHeading" : "WindowHeading");
+    }
+
     private void GoBack()
     {
         if (IsSaved && Library.BackToList()) return;
@@ -271,10 +288,16 @@ public partial class WorkspaceHub : Window
     private void Layout()
     {
         if (!Tiled) _detail = false;
-        RailWidth.Width = new(ShowRail ? 220 : 0);
+        var slim = ActualWidth < 1050;
+        RailWidth.Width = new(!ShowRail ? 0 : slim ? 68 : 220);
+        Navigation.Tag = slim ? "Icons" : "Full";
+        Rail.Padding = slim ? new Thickness(7, 20, 7, 14) : new Thickness(12, 20, 12, 14);
+        Brand.HorizontalAlignment = slim ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        Brand.Margin = new Thickness(slim ? 0 : 11, 0, 0, 12);
+        BrandTitle.Visibility = AppVersion.Visibility = slim ? Visibility.Collapsed : Visibility.Visible;
         Rail.Visibility = ShowRail ? Visibility.Visible : Visibility.Collapsed;
         NavigateButton.Visibility = ShowRail ? Visibility.Collapsed : Visibility.Visible;
-        Back.Visibility = _detail || _trail.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateBack();
         NewLabel.Visibility = ActualWidth - RailWidth.Width.Value >= 620 ? Visibility.Visible : Visibility.Collapsed;
         Create.IsEnabled = Main.Commands.Find("instance.window")?.IsEnabled == true;
         var show = Tiled ? _detail : _inspect;
@@ -282,18 +305,19 @@ public partial class WorkspaceHub : Window
         Browse.Visibility = _detail ? Visibility.Collapsed : Visibility.Visible;
         InspectorWidth.Width = _detail ? new(1, GridUnitType.Star) : new(show ? Math.Clamp(ActualWidth * .34, 350, 408) : 0);
         Inspector.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show) _showPreview = false;
         Inspector.Margin = new(_detail ? 2 : 13, 2, 2, 0);
         UpdateSummary();
-        if (_showingKeys) ShowKeys();
+        if (_showingKeys && !IsSaved) ShowKeys();
     }
 
     private void ShowKeys()
     {
         var escape = _detail || _trail.Count > 0 ? "Esc  Back" : "Esc  Close";
-        Report(Tiled ? $"Ctrl+F  Search    Ctrl+I  Details    {escape}" : IsHosts
+        Report(Tiled ? $"Ctrl+B  Sections    Ctrl+I  Details    {escape}" : IsHosts
             ? $"Ctrl+F  Search    F5  Refresh    {escape}" : IsWorkspace
             ? $"Ctrl+1–4  Sections     Ctrl+F  Search     Shift+Enter  Float     {escape}"
-            : "Enter  Open     Shift+Enter  Float     Ctrl+M  Manage     Ctrl+I  Inspector     F5  Refresh");
+            : $"Enter  {OpenAction.Content}     Shift+Enter  {FloatAction.Content}     Ctrl+M  Manage     Ctrl+I  Inspector     Ctrl+B  Sections");
         _showingKeys = true;
     }
 
@@ -311,20 +335,38 @@ public partial class WorkspaceHub : Window
         Manage(() => WorkspaceAction.ChangeAsync(this, _directory, pool, instance, title, end, _stop.Token));
     }
     internal void Change(InstanceRequest request) => Manage(async () =>
-        await _directory.ManageAsync(request, _stop.Token) ?? "Workspace settings updated");
+    {
+        var error = await _directory.ManageAsync(request, _stop.Token);
+        return (error ?? "Workspace settings updated", error is not null);
+    });
 
-    private async void Manage(Func<Task<string?>> action)
+    private async void Manage(Func<Task<(string Message, bool Warning)?>> action)
     {
         if (_managing || !IsVisible) return;
         _managing = true;
         _timer.Stop();
         try
         {
-            var message = await action();
-            if (message is not null && IsVisible) Report(message);
+            var result = action();
+            if (!result.IsCompleted) LivePage.IsEnabled = false;
+            if (await result is { } feedback && IsVisible) Report(feedback.Message, feedback.Warning);
         }
         catch (OperationCanceledException) { }
         catch (Exception e) when (e is not OutOfMemoryException) { Report(e.Message, true); }
-        finally { _managing = false; if (IsVisible) Refresh(); }
+        finally
+        {
+            _managing = false;
+            var pending = !LivePage.IsEnabled;
+            LivePage.IsEnabled = true;
+            if (IsVisible)
+            {
+                if (pending && IsActive && !IsSaved && (!IsKeyboardFocusWithin || IsKeyboardFocused))
+                {
+                    if (_detail) Back.Focus();
+                    else Search.Focus();
+                }
+                Refresh();
+            }
+        }
     }
 }

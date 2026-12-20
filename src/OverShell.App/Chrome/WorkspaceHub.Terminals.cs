@@ -46,7 +46,12 @@ public partial class WorkspaceHub
     private void Render(bool preserve, Trail? restore = null)
     {
         if (IsSaved || _navigating || _replacing) return;
-        if (!preserve) { _terminalId = restore?.Terminal; _hostId = restore?.Host; }
+        if (!preserve)
+        {
+            var from = Current?.Tab.Address;
+            _terminalId = restore?.Terminal ?? (IsWorkspace && from?.Generation == _location.Generation && from?.Pool == _location.Pool ? from : null);
+            _hostId = restore?.Host;
+        }
         if (!_ready) return;
         var query = Search.Text.Trim();
         if (IsHosts)
@@ -80,7 +85,7 @@ public partial class WorkspaceHub
         WorkingFilter.Content = $"Working  {result.Working}";
         DoneFilter.Content = $"Done  {result.Done}";
         ErrorFilter.Content = $"Errors  {result.Errors}";
-        GroupButton.Content = query.Length > 0 ? "Best match" : $"Group: {_group}  ▾";
+        GroupLabel.Text = query.Length > 0 ? "Best match" : $"Group: {_group}  ▾";
         GroupButton.IsEnabled = query.Length == 0;
         var narrow = Browse.ActualWidth < 630;
         var now = DateTimeOffset.Now;
@@ -108,7 +113,7 @@ public partial class WorkspaceHub
         {
             _visible = rows;
             ReplaceRows(Rows, rows, group == FleetGrouping.None ? null : nameof(TerminalRow.Section),
-                r => r.Tab.Address == _terminalId, _terminalId is null, preserve, restore);
+                r => r.Tab.Address == _terminalId, _terminalId is null || !preserve && restore is null, preserve, restore);
         }
         UpdateInspector();
     }
@@ -126,7 +131,7 @@ public partial class WorkspaceHub
     }
     private void UpdateInspector()
     {
-        if (IsSaved || _replacing) return;
+        if (IsSaved || _replacing || _navigating) return;
         var scope = SelectedSpace();
         var selected = Current;
         var host = IsHosts && HostRows.SelectedItem is HostRow hostRow ? _hosts.FirstOrDefault(h => HostId.From(h) == hostRow.Id) : null;
@@ -134,13 +139,16 @@ public partial class WorkspaceHub
         if (!IsHosts && selected is not null && scope is not null) _terminalId = selected.Tab.Address;
         var available = IsHosts ? host is not null : selected is not null && scope is not null;
         var details = IsWorkspace && scope is not null || host is not null;
-        OpenAction.IsEnabled = FloatAction.IsEnabled = available;
+        OpenAction.IsEnabled = FloatAction.IsEnabled = available && (IsHosts || scope?.Host.Health.Protocol == Hosting.LiveProtocol.Major);
         InfoButton.IsEnabled = available || details || !Tiled || _detail;
-        DisconnectWorkspace.IsEnabled = EndWorkspace.IsEnabled = available && scope?.Host.Health.Protocol == Hosting.LiveProtocol.Major;
+        DisconnectWorkspace.IsEnabled = EndWorkspace.IsEnabled = EndHidden.IsEnabled = ReconnectWorkspace.IsEnabled = available && scope?.Host.Health.Protocol == Hosting.LiveProtocol.Major;
+        EndHidden.Visibility = !IsHosts && available && selected?.Disconnected == true && !Inspector.IsVisible ? Visibility.Visible : Visibility.Collapsed;
+        FitActions();
         OpenAction.Content = IsHosts ? "Details" : _floating ? "Float" : selected?.Disconnected == true ? "Reconnect" : "Open";
         FloatAction.Content = _floating ? "Open" : "Float";
         OpenAction.ToolTip = $"{OpenAction.Content} (Enter)";
         FloatAction.ToolTip = $"{FloatAction.Content} (Shift+Enter)";
+        if (_showingKeys) ShowKeys();
         NoSelection.Text = IsHosts ? "Select a host to inspect it." : IsWorkspace ? "Workspace unavailable." : "Select a terminal to inspect it.";
         NoSelection.Visibility = available || details ? Visibility.Collapsed : Visibility.Visible;
         TerminalPage.Visibility = available && !details ? Visibility.Visible : Visibility.Collapsed;
@@ -158,26 +166,44 @@ public partial class WorkspaceHub
         PreviewButton.Content = Preview.Tab is null ? "Preview terminal" : "Hide preview";
         if (!available || details || selected is null || scope is not { } active) return;
         var tab = selected.Tab;
-        Activity.Text = tab.Message ?? (tab.Harness is null ? "Shell" : tab.Harness);
-        Details.Text = $"{tab.Directory ?? tab.Project}\n{tab.Harness ?? "Shell"}  ·  PID {tab.ProcessId?.ToString() ?? "—"}  ·  {tab.Address.Id}".Trim();
+        Activity.Text = tab.Message ?? tab.Project ?? tab.Harness ?? "Shell";
+        Details.Text = $"{tab.Directory ?? tab.Project}\n{tab.Harness ?? "Shell"}  ·  PID {tab.ProcessId?.ToString() ?? "—"}\n{selected.Address}  ·  {tab.Address.Id}".Trim();
         var instance = active.Workspace;
         WorkspaceKey.Text = selected.Badge.ListTitle(instance.Name);
         var state = instance.UiPid is null ? "Background" : instance.UiPid == Environment.ProcessId ? "Current" : "Open";
-        WorkspaceSummary.Text = $"{active.Host.Pool ?? "default"}  ·  {state}  ·  {instance.Tabs.Count} terminal{(instance.Tabs.Count == 1 ? "" : "s")}";
+        WorkspaceSummary.Text = $"{active.Host.Pool ?? "default"}  ·  {state}  ·  {WorkspaceLists.Count(instance.Tabs.Count, "terminal")}";
         WorkspaceBar.ToolTip = $"{active.Host.Pool ?? "default"}/{instance.Name}\n{WorkspaceSummary.Text}";
+        var jobs = instance.Tabs.Count(t => t.State == "Working");
+        var needs = instance.Tabs.Count(t => t.Waiting || t.Attention);
+        WorkspaceActivity.Text = (jobs, needs) switch
+        {
+            (0, 0) => "No pending requests",
+            (_, 0) => $"{jobs} working",
+            _ => (jobs == 0 ? "" : $"{jobs} working  ·  ") + $"{needs} need{(needs == 1 ? "s" : "")} attention",
+        };
         DisconnectWorkspace.Visibility = instance.UiPid.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        ReconnectWorkspace.Visibility = instance.UiPid.HasValue ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void FitActions()
+    {
+        var width = Browse.ActualWidth - (EndHidden.Visibility == Visibility.Visible ? 70 : 0);
+        GroupIcon.Visibility = width < 392 ? Visibility.Visible : Visibility.Collapsed;
+        GroupLabel.Visibility = width < 392 ? Visibility.Collapsed : Visibility.Visible;
+        ViewLabel.Visibility = width >= 466 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Choose(bool alternate)
     {
         if (!OpenAction.IsEnabled) return;
-        if (IsHosts) { ToggleDetails(true); return; }
+        if (IsHosts) { ToggleDetails(true); Overview.Details.Focus(); return; }
         if (Current is not { } row) return;
         Exit(false);
         _directory.Present(row.Tab.Address, alternate != _floating);
     }
     private void OpenClick(object sender, RoutedEventArgs e) => Choose(false);
     private void FloatClick(object sender, RoutedEventArgs e) => Choose(true);
+    private void ReconnectClick(object sender, RoutedEventArgs e) => Choose(_floating);
     private void ManageClick(object sender, RoutedEventArgs e)
     {
         if (SelectedSpace() is not { } entry) return;
@@ -201,6 +227,7 @@ public partial class WorkspaceHub
         if (e.OriginalSource is DependencyObject node && ItemsControl.ContainerFromElement(HostRows, node) is ListBoxItem) ToggleDetails(true);
     }
     private void InfoClick(object sender, RoutedEventArgs e) => ToggleDetails();
+    private void FrameClick(object sender, RoutedEventArgs e) => Preview.ToggleFraming();
     private void PreviewClick(object sender, RoutedEventArgs e)
     {
         if (Current?.Local is null || IsHosts || IsWorkspace) return;
@@ -211,10 +238,11 @@ public partial class WorkspaceHub
     private void ToggleDetails(bool show = false)
     {
         if (!InfoButton.IsEnabled) return;
+        var hadFocus = Inspector.IsKeyboardFocusWithin;
         if (Tiled) _detail = show || !_detail;
         else _inspect = show || !_inspect;
         Layout();
         UpdateInspector();
-        if (Tiled) FocusPage();
+        if (Tiled || hadFocus && !_inspect) FocusPage();
     }
 }

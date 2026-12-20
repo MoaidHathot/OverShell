@@ -358,19 +358,30 @@ dnx OverShell -- --disconnect --instance main # leave the processes running
 dnx OverShell -- --attach main               # live only; never restart a shell
 ```
 
-Click the compact workspace mark or use `Ctrl+Alt+Shift+Space` to switch.
-Right-click it for workspace actions. `Ctrl+Alt+Shift+D`
-opens the global dashboard; `Ctrl+Alt+Shift+I` opens the instance manager. The
-dashboard lists terminals. **Background** finds those still running without a
-window. Select a terminal and use **Manage** to inspect its workspace or **End
-workspace…** to review and stop the whole set. The instance manager lists one
-row per workspace, with host health, preferences and upgrade controls. Set a
-workspace's display name, icon, color and environment under **Appearance**.
-`Ctrl+Shift+P` → `work:a` targets a tab across instances; `*:backend` searches all
-terminals. Search **All instances**, **Manage hosts** or **Upgrade** to supervise
-jobs, reconnect or roll a window back. Live replacement requires a compatible
-session host: windows started
-by pre-host versions can run alongside a new build, but cannot transfer their processes.
+### Switch workspaces and manage them in one place
+
+Click the OverShell logo or press `Ctrl+Alt+Shift+Space` for the quick switcher.
+Type a name, project or alias. Click a row or press Enter to switch or reconnect.
+Right-click the logo for the OverShell menu. The number or initials on the icon
+identify your workspace; choose **Setting: Workspace identity style** to change it.
+
+**To end a hidden workspace**, click **End…** next to **Reconnect**. Review the
+workspace address, terminals and jobs, then confirm **End workspace**. This stops
+the entire workspace directly through the host, without opening its window.
+Cancel is the default.
+
+| Shortcut | Destination |
+|---|---|
+| `Ctrl+Alt+Shift+D` | **Workspace Hub → All terminals**. Search across workspaces, check **Inbox** or review **Background**. |
+| `Ctrl+Alt+Shift+I` | **Workspace Hub → Current workspace**. Pin it, change its **Appearance**, set a default or review its host. |
+| `Ctrl+Alt+Shift+L` | **Workspace Hub → Saved for later**. Browse collections, read saved output and resume tasks. |
+| `Ctrl+Shift+3` | **Dashboard**. Preview cards for this window's tabs. |
+
+In the Hub, select a terminal and choose **Manage** (`Ctrl+M`). Back returns to
+your search and selection. In `Ctrl+Shift+P`, `work:a` targets a tab in `work`;
+`*:backend` searches all terminals. Search **Workspace Hub**, **Manage hosts** or
+**Upgrade** for more actions. Live replacement requires a compatible session host:
+windows started by pre-host versions can run alongside a new build, but cannot transfer their processes.
 See [live sessions](docs/GUIDE.md#live-instances-and-upgrades) for migration and limits.
 
 New hosts default to one Windows notification-area icon per pool. Right-click it

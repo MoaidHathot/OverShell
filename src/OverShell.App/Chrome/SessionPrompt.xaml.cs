@@ -9,17 +9,19 @@ public partial class SessionPrompt : Window
 {
     private SessionChoice _choice;
 
-    internal static SessionChoice ConfirmEnd(Window owner, string? pool, Core.Extensibility.DirectoryInstance workspace, string? title = null)
+    internal static SessionChoice ConfirmEnd(Window owner, string key, string title, bool attached,
+        IReadOnlyList<(string Hint, string Label, string State, int? Pid)> tabs)
     {
-        var key = $"{pool ?? "default"}/{workspace.Name}";
-        var tabs = workspace.Tabs;
         var count = tabs.Count == 1 ? "1 terminal" : $"all {tabs.Count} terminals";
-        var scope = workspace.UiPid.HasValue ? "Attached window" : "Running in the background";
-        var list = string.Join('\n', tabs.Select(t => $"{t.Hint}  {t.Label} · {t.State} · PID {t.ProcessId?.ToString() ?? "—"}"));
-        return new SessionPrompt(owner, $"End {title ?? key}?", $"This closes {count} in this workspace and may interrupt running jobs and agents." +
-            (workspace.UiPid.HasValue ? "" : " The workspace will not reconnect."),
-            $"{key} · {scope}\n{tabs.Count(t => t.State == "Working")} working · {tabs.Count(t => t.Waiting)} waiting\n\n{list}",
-            "End workspace", workspace.UiPid.HasValue ? "Hide instead" : null, true).Ask();
+        var scope = attached ? "Attached window" : "Running in the background";
+        var errors = tabs.Count(t => t.State == "Error");
+        var activity = $"{tabs.Count(t => t.State == "Working")} working · {tabs.Count(t => t.State == "Blocked")} waiting" +
+            (errors == 0 ? "" : $" · {WorkspaceLists.Count(errors, "error")}");
+        var list = string.Join('\n', tabs.Select(t => $"{t.Hint}  {t.Label} · {t.State} · PID {t.Pid?.ToString() ?? "—"}"));
+        return new SessionPrompt(owner, $"End {title}?", $"This closes {count} in this workspace and may interrupt running jobs and agents." +
+            (attached ? "" : " No window will open."),
+            $"{key} · {scope}\n{activity}\n\n{list}",
+            "End workspace", attached ? "Hide instead" : null, true).Ask();
     }
 
     internal SessionPrompt(Window owner, string heading, string summary, string details, string proceed,

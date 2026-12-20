@@ -108,6 +108,49 @@
         <Setter Property="Padding" Value="6" />
     </Style>
 
+    <Style TargetType="ContextMenu" x:Key="WorkspaceMenu">
+        <Setter Property="HasDropShadow" Value="False" />
+        <Setter Property="MaxWidth" Value="500" />
+        <Setter Property="MaxHeight" Value="540" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Border Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Surface.Border}" BorderThickness="1"
+                            CornerRadius="{DynamicResource Radius.Panel}" Padding="4" MinWidth="216">
+                        <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsPresenter />
+                        </ScrollViewer>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="MenuItem" x:Key="WorkspaceMenuItem">
+        <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Ui}" />
+        <Setter Property="FontSize" Value="{DynamicResource Font.Size.Body}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <Border x:Name="Face" Background="Transparent" CornerRadius="{DynamicResource Radius.Control}" Padding="10,6" Margin="0,1">
+                        <DockPanel>
+                            <TextBlock x:Name="Glyph" Text="{Binding Icon, RelativeSource={RelativeSource TemplatedParent}}" FontFamily="{DynamicResource Font.Icons}"
+                                       Width="16" Margin="0,0,9,0" VerticalAlignment="Center" />
+                            <TextBlock DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}" Margin="18,0,0,0" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource Text.Support}" FontSize="{DynamicResource Font.Size.Small}" />
+                            <TextBlock Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Icon" Value="{x:Null}"><Setter TargetName="Glyph" Property="Visibility" Value="Collapsed" /></Trigger>
+                        <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource Surface.Selected}" /></Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource Text.Support}" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="DialogField" TargetType="TextBox">
         <Setter Property="Background" Value="{DynamicResource Surface.Base}" />
         <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />

@@ -27,12 +27,12 @@ public partial class MainWindow
 
     private void RegisterUpdateCommands()
     {
-        _commands.Register("updates.check", "Upgrade: Check for updates and release notes…", "Instances", CheckUpdates,
+        _commands.Register("updates.check", "Upgrade: Check for updates and release notes…", "Workspaces", CheckUpdates,
             () => !_checkingVersions, "Browse available UI versions, try a build, pin it or upgrade this host's windows");
-        _commands.Register("updates.rollback", "Upgrade: Roll back this window…", "Instances", Rollback);
-        _commands.Register("updates.preferred", "Upgrade: Apply pinned version to this UI…", "Instances", ApplyPreferred,
+        _commands.Register("updates.rollback", "Upgrade: Roll back this window…", "Workspaces", Rollback);
+        _commands.Register("updates.preferred", "Upgrade: Apply pinned version to this UI…", "Workspaces", ApplyPreferred,
             () => UpdateCatalog.Valid(_settings.Updates.PreferredVersion) && !_checkingVersions);
-        _commands.Register("updates.all", "Upgrade: Replace all attached UIs on this host…", "Instances", UpgradeAll);
+        _commands.Register("updates.all", "Upgrade: Replace all attached UIs on this host…", "Workspaces", UpgradeAll);
     }
 
     internal async void CheckUpdates()

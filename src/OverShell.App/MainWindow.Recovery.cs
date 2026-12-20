@@ -26,7 +26,7 @@ public partial class MainWindow
             if (_recoveryAttempt is { } attempt) attempt.Cancel();
             else RecoverConnection(automatic: false);
         };
-        banner.Inspect.Click += (_, _) => ShowManager();
+        banner.Inspect.Click += (_, _) => ShowHub(HubSection.Hosts);
         banner.Copy.Click += (_, _) => CopyRecovery(command);
         banner.Review.Click += (_, _) => ReviewRecovery(Window.GetWindow(banner));
         _notices.Add(banner);

@@ -33,7 +33,9 @@ internal static class AppIcon
         var scale = PresentationSource.FromVisual(image) is not null ? VisualTreeHelper.GetDpi(image).DpiScaleX : 1.0;
         var wantPx = Math.Max(1, (int)Math.Round(dip * scale));
         var frame = decoder.Frames
-            .OrderBy(f => Math.Abs(f.PixelWidth - wantPx))
+            // Prefer a native size. If a resize is unavoidable, downsample.
+            .OrderBy(f => f.PixelWidth < wantPx && dip - f.PixelWidth / scale > 2)
+            .ThenBy(f => Math.Abs(f.PixelWidth - wantPx))
             .ThenByDescending(f => f.PixelWidth)
             .First();
 

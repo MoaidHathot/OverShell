@@ -3,6 +3,8 @@ using System.IO;
 using System.Windows;
 using OverShell.App.Hosting;
 using OverShell.Core;
+using OverShell.Core.Commands;
+using OverShell.Core.Extensibility;
 using OverShell.Core.Git;
 using OverShell.Core.Settings;
 
@@ -28,7 +30,7 @@ public partial class MainWindow
     private bool _healthWarning;
     private string? _lastLiveState;
     internal bool OwnsDesktop => _live.Name == InstanceLaunch.Main && _live.Launch.Pool is null && !_live.Launch.Isolated && (_handoff is null || _incoming) && !_superseded;
-    internal string InstanceDetail => $"Instance: {_live.Name}{(_live.Launch.Temporary ? " (temporary)" : _live.Launch.Isolated ? " (isolated)" : "")} · UI PID {Environment.ProcessId}\nSession host: {_live.Welcome.Version} (PID {_live.Welcome.Pid}, protocol {_live.Welcome.Protocol}, pool {_live.Launch.Pool ?? "default"})";
+    internal string InstanceDetail => $"Workspace: {WorkspaceKey}{(_live.Launch.Temporary ? " (temporary)" : _live.Launch.Isolated ? " (isolated)" : "")} · UI PID {Environment.ProcessId}\nSession host: {_live.Welcome.Version} (PID {_live.Welcome.Pid}, protocol {_live.Welcome.Protocol}, pool {_live.Launch.Pool ?? "default"})";
     private string WorkspaceTitle => _settings.Instances.Badge(_live.Launch.Pool, _live.Name).Title(_live.Name);
     private string WindowTitle(TerminalTab tab) => $"{tab.Label} — OverShell" + (OwnsDesktop ? "" : $" [{WorkspaceTitle}]");
     private bool Reconnecting => _live.Launch.CloneLayout is null && _live.Welcome.Tabs is { Length: > 0 };
@@ -52,9 +54,9 @@ public partial class MainWindow
         RegisterShelf();
         _shell.SettingsChanged += () => { if (OwnsDesktop) _live.Send(new("reload")); };
         Activated += (_, _) => _live.Send(new("focus"));
-        _commands.Register("instance.disconnect", "Workspace: Hide and keep running", "Instances", Disconnect,
+        _commands.Register("instance.disconnect", "Workspace: Hide and keep running", "Workspaces", Disconnect,
             () => _handoff is null, "Disconnect this window without ending terminals or agents");
-        _commands.Register("instance.copyAttach", "Workspace: Copy attach command", "Instances", async () =>
+        _commands.Register("instance.copyAttach", "Workspace: Copy attach command", "Workspaces", async () =>
         {
             var text = "OverShell " + string.Join(' ', LiveAttachArgs(_live.Name));
             try
@@ -64,20 +66,22 @@ public partial class MainWindow
             }
             catch (System.Runtime.InteropServices.ExternalException) { ShowStatusMessage($"Clipboard busy · {text}"); }
         });
-        _commands.Register("instance.terminate", "Workspace: End workspace…", "Instances", TerminateInstance, () => _handoff is null && !_superseded,
-            "Terminate this instance and all its terminals");
-        _commands.Register("instance.restart", "Instances: Restart UI", "Instances", () => StartWindow("--instance", _live.Name, "--upgrade"),
-            () => _handoff is null && !_superseded, "Reconnect this build to the same processes");
-        _commands.Register("instance.cancelTransfer", "Workspace: Cancel transfer", "Instances", CancelHandoff,
+        _commands.Register("instance.terminate", "Workspace: End workspace…", "Workspaces", TerminateInstance, () => _handoff is null && !_superseded,
+            "End this workspace and all its terminals");
+        _commands.Register("instance.cancelTransfer", "Workspace: Cancel transfer", "Workspaces", CancelHandoff,
             () => (_handoff is not null && !_commitSent || _outgoingSplit is not null) && HostConnected, "Keep the current owner of all terminals");
-        _commands.Register("instance.dev", "Instances: Open development environment", "Instances", () => StartWindow("--dev"));
-        _commands.Register("instance.temporary", "Instances: New temporary instance", "Instances", () => StartWindow("--temporary"));
-        _commands.Register("instance.clone", "Instances: Try this layout in a temporary instance", "Instances", () =>
+        void Register(string id, string title, string oldTitle, Action execute, Func<bool>? canExecute = null, string? description = null) =>
+            _commands.Register(new CommandDescriptor(id, title, "Workspaces", () => { execute(); return true; }, canExecute, description) { Keywords = [oldTitle] });
+        Register("instance.restart", "Workspace: Restart UI", "Instances: Restart UI", () => StartWindow("--instance", _live.Name, "--upgrade"),
+            () => _handoff is null && !_superseded, "Reconnect this build to the same processes");
+        Register("instance.dev", "Workspace: Open development environment", "Instances: Open development environment", () => StartWindow("--dev"));
+        Register("instance.temporary", "Workspace: New temporary workspace", "Instances: New temporary instance", () => StartWindow("--temporary"));
+        Register("instance.clone", "Workspace: Try this layout in a temporary workspace", "Instances: Try this layout in a temporary instance", () =>
         {
             PublishLive();
             StartWindow("--temporary", "--clone-layout", _live.Name);
         }, description: "Fresh shells in these directories; no agent or workspace commands replayed");
-        _commands.Register("instance.upgrade", "Upgrade: Replace an instance UI with this build…", "Instances", ChooseUpgrade,
+        Register("instance.upgrade", "Upgrade: Replace a workspace UI with this build…", "Upgrade: Replace an instance UI with this build…", ChooseUpgrade,
             description: $"Reconnect to the same running processes with UI {App.DisplayVersion}");
         Loaded += (_, _) =>
         {
@@ -206,12 +210,19 @@ public partial class MainWindow
     {
         if (_settings.Session.CloseAction(_live.Launch.Temporary, false, explicitEnd: true) == WindowCloseAction.Ask)
         {
-            var choice = new Chrome.SessionPrompt(CommandOwner(), $"End {WorkspaceTitle}?", "This ends the running processes in this workspace.",
-                $"{Tabs.Count} terminals · {Tabs.Count(t => t.State == Core.Agents.AgentState.Working)} working · {Tabs.Count(t => t.State == Core.Agents.AgentState.Blocked)} waiting",
-                "Terminate processes", "Disconnect instead", true).Ask();
+            var tabs = DisplayOrder.ToArray();
+            var reviewed = new WorkspaceScope(_live.Name, Environment.ProcessId, tabs.Select(t => t.Id).ToArray());
+            var hints = Core.Tabs.TabHints.Assign(reviewed.TabIds);
+            var choice = Chrome.SessionPrompt.ConfirmEnd(CommandOwner(), WorkspaceKey, WorkspaceTitle, true,
+                tabs.Select((t, i) => (hints[i].Text, t.DisplayLabel, t.State.ToString(), t.Session.ProcessId)).ToArray());
             if (!HostConnected || _handoff is not null || !IsVisible) return;
+            if (choice == Chrome.SessionChoice.Cancel) return;
+            if (!reviewed.Matches(_live.Name, Environment.ProcessId, Tabs.Select(t => t.Id)))
+            {
+                ShowStatusMessage("The workspace changed. Review its terminals again before closing.");
+                return;
+            }
             if (choice == Chrome.SessionChoice.Alternative) { Disconnect(); return; }
-            if (choice != Chrome.SessionChoice.Proceed) return;
         }
         if (IsVisible && _handoff is null && !_superseded) CloseWithoutAsking();
     }
@@ -259,7 +270,7 @@ public partial class MainWindow
                 if (ActiveTab is { } renamed) Title = WindowTitle(renamed);
                 ApplicationRestart.Apply(false);
                 ApplyRestart();
-                ShowStatusMessage($"Renamed instance to {_live.Name}");
+                ShowStatusMessage($"Renamed workspace to {_live.Name}");
                 break;
             case "pong":
                 _backgroundWorkspaces = packet.Health?.BackgroundWorkspaces;

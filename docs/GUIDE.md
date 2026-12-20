@@ -336,7 +336,7 @@ categories and ids; the bound chord is shown on the right). The defaults:
 | `Ctrl+Shift+D` | `tab.duplicate` | Another tab like this one: same profile, directory and group, next to it |
 | `Ctrl+Shift+Z` | `tab.reopenClosed` | Reopen the most recently closed tab, agent session included ([11](#11-sessions-restore-resume-and-history)) |
 | `Ctrl+Alt+Shift+S` | `shelf.save` | Save the current tab for later |
-| `Ctrl+Alt+Shift+L` | `shelf.manage` | Browse, edit and resume saved work |
+| `Ctrl+Alt+Shift+L` | `shelf.manage` | Workspace Hub → Saved for later |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | `tab.next` / `tab.previous` | The tab to the right / to the left as the strip shows them, wrapping at the ends (`switcherMode` below picks the most-recently-used switcher instead) |
 | `Ctrl+PgDn` / `Ctrl+PgUp` | `tab.next` / `tab.previous` | The same walk |
 | `Ctrl+Shift+K` then a key | herd mode | One leader, then single keys for everything you do to the herd (below) |
@@ -350,9 +350,9 @@ categories and ids; the bound chord is shown on the right). The defaults:
 | `Ctrl+Shift+E` | `tab.explain` | Why is this tab in this state |
 | `Ctrl+Shift+X` / `Ctrl+Shift+A` | `tab.detach` / `tab.attach` | Tear the tab off into its own window / bring it back |
 | `Ctrl+Shift+Space` | `palette.tabs` | Tab switcher with screen preview |
-| `Ctrl+Alt+Shift+Space` | `instance.switch` | Switch or reconnect within this host pool |
-| `Ctrl+Alt+Shift+D` | `instances.dashboard` | Search terminals across workspaces |
-| `Ctrl+Alt+Shift+I` | `instances.manage` | Manage hosts, windows and workspace appearance |
+| `Ctrl+Alt+Shift+Space` | `instance.switch` | Open the quick workspace switcher |
+| `Ctrl+Alt+Shift+D` | `instances.dashboard` | Workspace Hub → All terminals |
+| `Ctrl+Alt+Shift+I` | `instances.manage` | Workspace Hub → Current workspace |
 | `Ctrl+Shift+Q`, then a hint | `tab.hints.pick` | Pick by the small marker below a tab's status dot; Esc cancels |
 | `Ctrl+Shift+P` | `palette.commands` | Command palette |
 | `Ctrl+Shift+F` | `terminal.find` | Find in this tab's buffer, scrollback included (below) |
@@ -1256,9 +1256,11 @@ recent conversation. If the profile, directory or ID can't be used, review the
 details. F2 lets you correct a moved folder; **More → Open folder in a fresh
 shell** opens a plain PowerShell terminal without resuming an agent.
 
-**Your library.** Open `Ctrl+Alt+Shift+L`, `dnx OverShell -- --saved`, the workspace
-switcher, or the bookmark button on the global dashboard. The dashboard's
-**Saved** filter (`Alt+7`) shows live saved terminals. In the library, use
+**Your library.** Open **Workspace Hub → Saved for later** with `Ctrl+Alt+Shift+L`,
+`dnx OverShell -- --saved` or the quick switcher. **Collections** (`Alt+C`) lists
+your collections, saved searches and filters. Select **All saved** to reset them.
+The **Saved** filter (`Alt+7`) in **All terminals** shows only *live* saved terminals.
+In the library, use
 `Ctrl+F` to search, arrows to navigate, Enter to resume, Space on a row to
 preview, `F2` to edit, `Ctrl+D` to pin, `Ctrl+G` to group and `F5` to refresh.
 Use Ctrl/Shift selection or **Resume results** (`Ctrl+Enter`) for a group.
@@ -1273,7 +1275,7 @@ and `status:running`, `background`, `open`, `closed`, `pinned`, `resumable`,
 Recent means saved within seven days; Forgotten means no save or resume for
 30 days. From the command palette, type `saved #release @opencode` for matches.
 `--resume-saved ID[,ID...]` accepts IDs copied from **More**. One live match is
-focused; closed tasks start in a fresh workspace. Use the manager for mixed groups.
+focused; closed tasks start in a fresh workspace. Use **Saved for later** for mixed groups.
 
 Saved items survive full shutdown in `<state>/saved-work` independently of
 session history. Shared windows in one host pool share the library. Isolated
@@ -1330,8 +1332,8 @@ terminal's inherited control channel never falls back to another library.
 Run `dnx OverShell` again to return to the preferred or sole workspace. If its window is open, OverShell
 brings it forward. If you hid it, the new window connects to the same running
 terminals. If it's no longer running, normal session restore applies. To make a
-different workspace your destination, use **Make default** in the instance
-manager (`Ctrl+Alt+Shift+I`) or set `instances.defaultInstance` to a name like
+different workspace your destination, select it in **Workspace Hub** and choose
+**Appearance → Make default**, or set `instances.defaultInstance` to a name like
 `work` or `lab/work` (pool/name).
 
 Choose **Setting: When launching OverShell** in `Ctrl+Shift+P` to change the
@@ -1388,68 +1390,90 @@ Temporary windows normally terminate. Closing a single tab still ends that proce
 closing a tear-off brings its tab back.
 
 The command palette also offers **Workspace: Hide and keep running** and
-**Workspace: End workspace…** directly. **Instances: Restart UI** replaces only the renderer.
+**Workspace: End workspace…** directly. **Workspace: Restart UI** replaces only the renderer.
 `--attach NAME` refuses to start new processes when no session exists, whereas
 `--instance NAME` can restore from disk. A transport interruption triggers a bounded
 reconnect to exactly the original live generation. Host loss requires a cold launch.
 
 When disconnected, **Retry live connection** only looks for the original live
-workspace. **Inspect hosts** lists available windows. **Copy attach command**
+workspace. **Inspect hosts** opens the Hub's host diagnostics. **Copy attach command**
 includes the original generation when known. **Review saved session** displays
 saved labels and a timestamp. Copying its separate startup command does not run
 it. Starting from disk can launch new shells or resume agents.
 
-**Workspace identity and switching.** Click the mark beside the application icon or
-use `Ctrl+Alt+Shift+Space` → **Switch workspace**. Search names, projects or aliases.
-The switcher groups pinned, background and open workspaces, with quick actions to
-create and manage them. Right-click the mark for workspace actions. In `Ctrl+Shift+P`
-search **new window**, **open workspace**, **go to Main** or **move tabs**.
+#### The quick switcher
 
-Main gets an **M** and automatic windows get small numbers such as **2**.
-Numbers can be reused after a workspace ends. Use **Workspace: Copy attach command**
-for the exact live address. A dot indicates background work in this pool on hosts
-that report it. A temporary workspace is marked **TEMP**; the version indicator
-appears when UI and host versions differ. Hover for full details. **Setting:
-Workspace identity style** (`instances.identityStyle`) offers `auto` (compact when
-crowded), `icon`, `name`, `full` and `hidden`. `instances.showIdentity: false`
-also hides the mark; the switcher shortcut still works. In the manager's
-**Appearance** section, preview a display name, environment, monogram, palette
-swatch or custom `#RRGGBB` color. `Ctrl+S` saves to this window's configuration.
-The display name is independent of the real address used by commands.
+Click the OverShell logo or press `Ctrl+Alt+Shift+Space`. Type a workspace name,
+terminal label, project or alias. Click a row or use the arrows and Enter to switch
+or reconnect. `Ctrl+N` creates an independent window, `Ctrl+H` opens the Hub,
+`F5` refreshes and `Esc` dismisses the switcher. Right-click the logo for workspace
+and application commands. Hover to see activity, the address, and UI and host versions.
 
-**Supervise work.** The global dashboard (`Ctrl+Alt+Shift+D`) has one row per
-terminal, across workspaces and hosts. The instance manager (`Ctrl+Alt+Shift+I`)
-has one row per workspace. Your local Dashboard (`Ctrl+Shift+3`) shows preview
-cards for the current window. In `Ctrl+Shift+P`, search **Dashboard: All instances**,
-**Inbox: All instances**, **Jump to next waiting agent globally**, or **Show
-floating terminal from any instance**. Search the dashboard by project, label,
-alias or state. Enter opens the selection, Shift+Enter floats it. Disconnected
-workspaces reconnect. Set `instances.allPools` to `false` to restrict global
-search and the dashboard to this pool. **Instances: Manage hosts and windows**
-shows paths, versions, compatibility, memory, queues, PIDs and uptime. F5 refreshes.
-Use it to pin, color, set an icon, choose a default, rename or terminate an instance.
-Renaming retains its original state directory. `main` and temporary names are reserved.
-Retiring a host rejects new instances while allowing existing work to finish.
+**End a workspace without opening its window.** Click **End…** beside the
+background row or select it and press `Ctrl+Shift+Delete`. You can also use
+**Workspace Hub → Background → End workspace…**. Review the pool/name, terminal
+count, labels, states and process IDs. **Cancel** has initial focus. Confirming
+stops **every terminal in that workspace**, including running jobs, directly
+through its session host. It never reconnects the hidden window. If the workspace
+was renamed, attached, replaced or its set of tabs changed, refresh and review it
+again. For an attached workspace, **Hide instead** keeps its processes running.
+For just one saved terminal, see [Saved for later](#saved-for-later).
 
-**Find and close background work.** Choose **Background** in the global dashboard.
-The filter counts terminals; the heading counts workspaces. Select a terminal to
-see its workspace and terminal count. Hover for the full address. **Manage** opens that exact
-workspace in the instance manager. **Disconnect** closes only its window. **End
-workspace…** stops **every terminal in that workspace**, after confirmation. Use
-the **Workspace** menu in narrow windows, or right-click a row. Reconnect to
-inspect the terminal first if you aren't sure whether something is still running.
+#### Workspace Hub
 
-| Window | Keys |
+`Ctrl+Alt+Shift+D` opens **All terminals**. `Ctrl+Alt+Shift+I` takes you to the
+current workspace and `Ctrl+Alt+Shift+L` to **Saved for later** in the same Hub.
+Your local **Dashboard** (`Ctrl+Shift+3`) shows cards for this window's tabs.
+
+* **All terminals** searches across live workspaces by workspace name, project,
+  label, alias or state. `work:a` addresses a specific workspace; `*:backend`
+  searches all of them. Search ranks matches ahead of grouping. Choose **List**,
+  **Compact** or **Cards**. Only surfaces already owned by this UI can supply
+  read-only previews. Other windows and hidden workspaces show directory details
+  without reconnecting. Set `instances.allPools` to `false` to limit terminal
+  search, the switcher and Inbox to this pool.
+* **Inbox** includes waiting agents, errors and unseen results. **Background**
+  counts workspaces running without a window and groups their terminals by
+  workspace. Select a terminal for details or right-click for workspace actions.
+* **Workspaces** lists individual workspaces with pinned ones first. **Manage**
+  opens the selected terminal's workspace here. Back restores the original
+  search, filters, selection and scroll position. In **Appearance**, preview a
+  name, environment, icon or initials and a palette swatch or `#RRGGBB` color;
+  `Ctrl+S` saves. **Advanced** changes the actual address used by commands.
+  Renaming retains the state directory. Main, temporary and parked names are reserved.
+* **Hosts** reports versions, compatibility, tray status, paths, PIDs, memory,
+  queues and uptime. History usage measures the shared text budget, separately
+  from resident memory. **Retire host when idle** blocks new workspaces in that
+  pool while running terminals finish.
+
+| Where | Keys |
 |---|---|
-| Both | `Ctrl+F` focus search, arrows navigate from search, `Tab` / `Shift+Tab` move focus, `F5` refresh, `Esc` close or return to the narrow list |
-| All terminals | `Alt+1`–`6` filter All / Waiting / Working / Done / Errors / Background, `Ctrl+G` group by state, workspace, project or agent, `Ctrl+I` toggle copyable details, `Ctrl+M` manage the selected workspace, `Shift+F10` workspace actions |
-| Instance manager | `Ctrl+1`–`4` select Overview / Terminals / Appearance / Advanced. `Enter` on a workspace switches or reconnects; in a narrow window it first shows details. |
-| Terminal results | `Enter` open, `Shift+Enter` float. A qualified query such as `work:a` takes priority over grouping. |
+| Hub | `Ctrl+B` sections and workspaces, `Ctrl+F` search, arrows navigate from search, `Tab` / `Shift+Tab` move focus, `F5` refresh, `Alt+Left` / `Esc` go back, `Esc` at the root closes |
+| Terminal lists | `Alt+1`–`5` All / Waiting / Working / Done / Errors, `Alt+6` Background, `Alt+7` live saved terminals, `Ctrl+G` group, `Ctrl+I` toggle details |
+| Selected terminal | `Enter` open or reconnect, `Shift+Enter` float, `Ctrl+M` manage the workspace, `Shift+F10` workspace actions, `Ctrl+Shift+Delete` review ending the whole workspace |
+| Local terminal preview | `Space` on a row in All terminals or Inbox toggles the preview, `F6` changes framing |
+| Workspace | `Ctrl+1`–`4` Overview / Terminal / Appearance / Advanced. In a narrow window `Esc` returns to the terminal list. |
 
-State filters count matches within the search. The inbox also includes unseen
-completions. Working and waiting times appear when the host supplies the timing.
-Host history usage is the shared text budget, separate from resident memory.
-In the manager, **Advanced → End workspace…** has the same confirmation as the dashboard. It defaults to Cancel.
+In `Ctrl+Shift+P` search **Workspace Hub**, **Manage hosts**, **Jump to next
+waiting agent globally** or **Show floating terminal from any workspace**.
+Existing `instance.*`, `instances.*` and `shelf.*` keybinding IDs still work.
+
+#### Workspace identity
+
+Main uses the logo alone by default. Numbered windows have a small corner badge.
+Numbers can be reused after a workspace ends; **Workspace: Copy attach command**
+copies the exact live address. A highlighted chevron indicates background work in
+this pool on hosts that report it. **Setting: Workspace identity style** uses
+`instances.identityStyle`:
+
+| Value | Caption |
+|---|---|
+| `auto` | Integrated badge, custom names when they fit, environment or **TEMP** and a host-version mismatch indicator when space permits |
+| `integrated` | Number or initials on the logo (`icon` is an alias) |
+| `minimal` | A slim workspace color accent |
+| `separate` | Full-size workspace tile beside the logo |
+| `name` / `full` | Include the name, or name and environment, when space permits |
+| `hidden` | Just the application icon, as with `instances.showIdentity: false`. Click and right-click still work. |
 
 **Try and upgrade.** The incoming executable supplies the UI version. On a plain
 launch, `updates.onNewerLaunch` defaults to `ask` if the selected window is running
@@ -1459,7 +1483,7 @@ Remember a choice for future versions or use **Setting: When launching a newer
 version** (`ask`, `keep`, `upgrade`, `separate`). No metadata download is needed
 to compare the incoming and running versions. Explicit CLI requests win. A named
 launch reuses an already attached UI, even when DNX selected a newer version.
-Use `--upgrade --instance NAME` or, from the new UI, **Upgrade: Replace an instance
+Use `--upgrade --instance NAME` or, from the new UI, **Upgrade: Replace a workspace
 UI with this build…**. The host stages read-only connections, retaining the old
 controller until every new terminal surface is ready. An incompatible or failed
 handoff leaves the previous controller in place. The same command from a compatible
@@ -1552,8 +1576,8 @@ new hosts unless the shared configuration explicitly disables it. Windows can
 place the icon under the notification area's hidden-icons arrow. Left-click to
 focus a waiting tab or reconnect. Right-click for a per-pool menu: show a window,
 disconnect it, reconnect a background workspace, or end one after confirmation.
-An isolated UI asks before editing this shared setting. **Overview** in the
-instance manager shows the host's reported tray status. The menu runs inside the
+An isolated UI asks before editing this shared setting. **Workspace Hub → Hosts**
+shows the host's reported tray status. The menu runs inside the
 host, so a UI-only upgrade cannot add it to an earlier host. Native toast activation requires the
 `overshell://` handler. Each host watches the shared `settings.jsonc` for history,
 checkpoint and notification changes, even when every window is disconnected or
@@ -1584,11 +1608,11 @@ questions are informational until an integration supplies a live request. See
 
 ### Measuring responsiveness
 
-If the command palette or global dashboard pauses when opening, try **Setting:
+If the command palette or Workspace Hub pauses when opening, try **Setting:
 WPF rendering** in `Ctrl+Shift+P`. The `window.wpfRendering` choices apply live:
 
 * `adaptive` (default) starts with WPF's normal preference. If three of the last
-  four palette, picker or global dashboard `Show()` calls each take at least
+  four palette, picker or Workspace Hub `Show()` calls each take at least
   100 ms within one minute, the UI switches to software rendering for the rest
   of this run. This decision doesn't require enabling performance recording.
 * `system` always leaves the rendering choice to WPF.

@@ -58,7 +58,7 @@ public partial class MainWindow
     {
         _workspacePicker = picker;
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        PrepareWorkspaceWindow(picker, () => true);
+        PrepareWorkspaceWindow(picker, () => picker is not LaunchPicker { ReturnFocus: false });
         if (picker is LaunchPicker launch) launch.Anchor(picker.Owner, WorkspaceButton);
         picker.Closed += (_, _) => { _workspacePicker = null; finished.TrySetResult(); };
         ChromeRendering.Show(picker);
@@ -90,7 +90,7 @@ public partial class MainWindow
         {
             switch (choice.Action)
             {
-                case LaunchPicker.Operation.Manage: ShowHub(HubSection.All); break;
+                case LaunchPicker.Operation.Manage: _commands.TryExecute(picker.HubCommand); break;
                 case LaunchPicker.Operation.Settings: _commands.TryExecute("settings.change"); break;
                 case LaunchPicker.Operation.Menu: OpenWorkspaceMenu(); break;
                 case LaunchPicker.Operation.Saved: ShowShelf(); break;

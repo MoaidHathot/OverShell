@@ -172,6 +172,10 @@ internal static partial class HerdSelfTest
             Check(await TransferUntilAsync(() => window.CurrentSettings.AdaptiveDensity), "Enter selects adaptive density and applies it live");
             Check(window.HintFor("instances.manage") is not null && window.HintFor("instances.dashboard") is not null && window.HintFor("instance.switch") is not null,
                 "workspace commands resolve through the keyboard layer");
+            const ModifierKeys hubKeys = ModifierKeys.Control | ModifierKeys.Shift | ModifierKeys.Alt;
+            Check(window.BoundHubCommand(Key.Space, hubKeys) == "instance.switch" && window.BoundHubCommand(Key.D, hubKeys) == "instances.dashboard" &&
+                window.BoundHubCommand(Key.I, hubKeys) == "instances.manage" && window.BoundHubCommand(Key.L, hubKeys) == "shelf.manage" &&
+                window.BoundHubCommand(Key.S, hubKeys) is null, "only workspace navigation commands cross into the switcher and Hub");
             var launch = new LaunchPicker(window.CurrentSettings.Instances) { Owner = window };
             launch.Show();
             Check(await TransferUntilAsync(() => launch.OpenButton.IsEnabled) && launch.Search.IsKeyboardFocusWithin,
@@ -197,7 +201,9 @@ internal static partial class HerdSelfTest
             window.Commands.TryExecute("palette.commands");
             var palette = window.Palette!;
             foreach (var (query, expected) in new (string, string)[] { ("new window", "instance.window"), ("create workspace", "instance.new"),
-                ("switch workspace", "instance.switch"), ("move tabs", "instance.moveTabs"), ("main window", "instance.main") })
+                ("switch workspace", "instance.switch"), ("move tabs", "instance.moveTabs"), ("main window", "instance.main"),
+                ("dashboard: all instances", "instances.dashboard"), ("manage hosts and windows", "instances.manage"), ("instance manager", "instances.manage"),
+                ("end background workspace", "instances.background"), ("manage hosts", "instances.hosts") })
             {
                 ProfileInput(palette).Text = ">" + query;
                 Check(ProfileRows(palette).FirstOrDefault()?.Title == window.Commands.Find(expected)?.Title, $"palette search '{query}' leads to {expected}");
@@ -207,6 +213,15 @@ internal static partial class HerdSelfTest
             Capture(palette, "commands");
             Check(ProfileRows(palette).Count > 0 && palette.List.SelectedIndex >= 0, "the workspace commands are searchable from the keyboard");
             ProfileKey(palette, Key.Escape);
+            await Settle();
+
+            window.OpenWorkspaceMenu();
+            await Settle();
+            var appMenu = window.WorkspaceButton.ContextMenu!;
+            SaveVisual(appMenu, "workspace-menu.png");
+            Check(appMenu.IsOpen && appMenu.Items.OfType<MenuItem>().Any(i => Equals(i.Tag, "instance.terminate")) &&
+                appMenu.Items.OfType<MenuItem>().Any(i => Equals(i.Tag, "instances.dashboard")), "one menu exposes both application and current workspace actions");
+            appMenu.IsOpen = false;
             await Settle();
 
             var switcher = new LaunchPicker(window.CurrentSettings.Instances, fixture) { Owner = window };
@@ -220,11 +235,21 @@ internal static partial class HerdSelfTest
                 "the quick switcher exposes background work, Hub and the menu in a transient flyout");
             Press(switcher.Search, Key.Escape);
             Check(!switcher.IsVisible && switcher.Picked is null, "Escape from the switcher leaves the workspace untouched");
+            var single = new LaunchPicker(window.CurrentSettings.Instances, fixture) { Owner = window };
+            single.Show();
+            await TransferUntilAsync(() => single.OpenButton.IsEnabled);
+            await Settle();
+            var switches = FindAll<Button>(single.Choices).Where(b => b is { Name: "SwitchRow", IsVisible: true }).ToArray();
+            var attached = switches.First(b => b.DataContext is LaunchPicker.Choice { Workspace.Name: "dev" });
+            Click(attached);
+            Check(single.Selection is ["--attach", "dev", "--expect", "dev-generation"] && fixture.Managed is null,
+                "a quick row switches the clicked workspace without running the adjacent End action");
             var legacyMove = new LaunchPicker(window.CurrentSettings.Instances, fixture, moving: 2) { Owner = window };
             legacyMove.Show();
             await Settle();
-            Check(legacyMove.Choices.Items.Count == 3 && legacyMove.Choices.Items.Cast<LaunchPicker.Choice>().All(c => c.Action == LaunchPicker.Operation.Connect),
-                "a host without new-window staging offers existing destinations only");
+            Check(legacyMove.Choices.Items.Count == 3 && legacyMove.Choices.Items.Cast<LaunchPicker.Choice>().All(c => c.Action == LaunchPicker.Operation.Connect) &&
+                !FindAll<Button>(legacyMove.Choices).Any(b => b.IsVisible && b.Name is "EndRow" or "SwitchRow"),
+                "a move picker offers compatible destinations without switch or end buttons");
             legacyMove.Close();
             window.Commands.TryExecute("instance.moveTabs");
             var select = window.OwnedWindows.OfType<MoveTabsWindow>().Single();
@@ -257,13 +282,25 @@ internal static partial class HerdSelfTest
             fleet.Open(HubSection.Background);
             await Settle();
             Check(fleet.Rows.Items.Count == 1 && fleet.WorkspaceKey.Text == "archive" && !fleet.DisconnectWorkspace.IsVisible &&
-                fleet.EndWorkspace.IsVisible, "background filter reveals the disconnected workspace and explicit end action");
+                fleet.ReconnectWorkspace.IsVisible && fleet.EndWorkspace.IsVisible, "background filter pairs Reconnect with the explicit end action");
             Capture(fleet, "dashboard-background");
             fleet.ChooseView("Cards");
             await Settle();
             Check(!fleet.PreviewButton.IsVisible && FindAll<TerminalPreviewControl>(fleet).All(p => !p.HasDemand) && fixture.Presented is null,
                 "background cards show directory metadata without requesting a terminal surface or reconnecting");
             fleet.ChooseView("List");
+            fleet.Width = 920;
+            await Settle();
+            Check(fleet.Navigation.IsVisible && fleet.Inspector.IsVisible && fleet.Rail.ActualWidth < 80 && fleet.Rows.ActualWidth > 370,
+                "the icon rail keeps navigation, terminal results and inspector available together on a medium display");
+            Capture(fleet, "hub-medium");
+            fleet.Width = 452;
+            await Settle();
+            Check(fleet.OpenAction.Content as string == "Reconnect" && fleet.EndHidden.IsVisible && fleet.EndHidden.Focus(),
+                "tiled background results keep End accessible without opening a window or the inspector");
+            Capture(fleet, "hub-background-tiled");
+            fleet.Width = 1180;
+            await Settle();
             void EndFromFleet(bool accept)
             {
                 var reviewed = false;
@@ -272,6 +309,7 @@ internal static partial class HerdSelfTest
                     if (fleet.OwnedWindows.OfType<SessionPrompt>().FirstOrDefault() is not { } dialog) return;
                     reviewed = dialog.Details.Text.Contains("default/archive", StringComparison.Ordinal) && dialog.Summary.Text.Contains("1 terminal", StringComparison.Ordinal)
                         && dialog.Cancel.IsDefault && !dialog.Alternative.IsVisible;
+                    if (!accept) Capture(dialog, "hub-end-background");
                     if (accept && reviewed) Click(dialog.Proceed); else dialog.Close();
                 }, DispatcherPriority.ApplicationIdle);
                 Click(fleet.EndWorkspace);
@@ -346,7 +384,12 @@ internal static partial class HerdSelfTest
             link.Close();
 
             first.SendText(PreviewFixtureCommand(1));
-            window.Commands.TryExecute("instances.dashboard");
+            Click(window.WorkspaceButton);
+            var flyout = window.OwnedWindows.OfType<LaunchPicker>().Single();
+            Check(await TransferUntilAsync(() => flyout.HubButton.IsVisible && flyout.Search.IsKeyboardFocused), "the caption opens directly into the keyboard-ready flyout");
+            Click(flyout.HubButton);
+            Check(await TransferUntilAsync(() => !flyout.IsVisible && window.OwnedWindows.OfType<WorkspaceHub>().Any(w => w.Search.IsKeyboardFocused)),
+                "Workspace Hub in the switcher hands keyboard focus to All terminals");
             var hub = window.OwnedWindows.OfType<WorkspaceHub>().Single();
             Check(await TransferUntilAsync(() => hub.Rows.Items.Count == window.Tabs.Count && hub.PreviewButton.IsVisible) && !hub.Preview.HasDemand,
                 "a real local inventory has no preview demand until requested");
@@ -385,6 +428,10 @@ internal static partial class HerdSelfTest
             await Settle();
             Check(hostWindow.Rows.Items.Count == 4 && manager.TerminalCount.Text == "4" && manager.HistoryBar.Value is > 0 and < 1, "the Hub shows the pinned workspace, scoped terminals and host budget");
             Capture(hostWindow, "manager-overview");
+            hostWindow.Search.Text = "main:3";
+            Check(hostWindow.Rows.SelectedItem is TerminalRow { Tab.Address.Id: "main-3" } && hostWindow.OpenAction.IsEnabled,
+                "a new workspace search selects its first match even if the previous row fell out of the results");
+            hostWindow.Search.Clear();
             manager.TerminalTab.IsChecked = true;
             await Settle();
             Capture(hostWindow, "manager-terminals");
@@ -432,11 +479,14 @@ internal static partial class HerdSelfTest
                     window.CurrentSettings.Instances.Badge(null, "main").OnWindowClose is null, "a failed policy save leaves the workspace open and its policy unchanged");
             }
             MainWindow.AutoConfirmClose = true;
-            var prompt = new SessionPrompt(window, "Terminate Workbench?", "This ends the running processes in this workspace.",
-                "default/main\n4 terminals · 1 working · 1 waiting", "Terminate processes", "Disconnect instead", true);
-            prompt.Show();
+            if (!window.CurrentSettings.Session.ConfirmTerminate) throw new InvalidOperationException("Expected a confirmation in the fixture");
+            _ = window.Dispatcher.BeginInvoke(() => window.Commands.TryExecute("instance.terminate"));
+            if (!await TransferUntilAsync(() => window.OwnedWindows.OfType<SessionPrompt>().Any())) throw new InvalidOperationException("No current-workspace confirmation");
+            var prompt = window.OwnedWindows.OfType<SessionPrompt>().Single();
             await Settle();
-            Check(prompt.Cancel.IsDefault && prompt.Cancel.IsKeyboardFocused && !prompt.Proceed.IsDefault, "the destructive confirmation gives initial and default focus to Cancel");
+            Check(prompt.Cancel.IsDefault && prompt.Cancel.IsKeyboardFocused && !prompt.Proceed.IsDefault && prompt.Alternative.IsVisible &&
+                prompt.Details.Text.Contains("default/main", StringComparison.Ordinal) && prompt.Details.Text.Contains(originalPid.ToString()!, StringComparison.Ordinal),
+                "ending this window reviews the live processes, offers Hide instead, and defaults to Cancel");
             Capture(prompt, "terminate-light");
             prompt.Close();
             window.ApplyAppearance("rose");

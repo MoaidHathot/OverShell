@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -88,6 +89,15 @@ internal static partial class HerdSelfTest
             var manager = hub.Library;
             Check(await TransferUntilAsync(() => manager.Rows.Items.Count == 5) && manager.Search.IsKeyboardFocusWithin, "manager opens with a searchable, project-grouped library");
             Capture(hub, "saved-dark");
+            Click(manager.Filters);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            var collections = manager.Filters.ContextMenu!;
+            SaveVisual(collections, "saved-collections.png");
+            collections.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Agent reviews")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check(await TransferUntilAsync(() => manager.Rows.Items.Count == 3 && manager.CollectionTitle.Text == "Agent reviews" && manager.Search.IsKeyboardFocusWithin),
+                "the collections menu applies a saved search and returns focus to the library");
+            Click((RadioButton)manager.Facets.Children[0]);
+            Check(manager.Rows.Items.Count == 5, "All saved clears a collection without changing its contents");
             manager.Search.Text = "#investigation";
             manager.Rows.SelectedItems.Add(manager.Rows.Items[1]);
             var selection = manager.Rows.SelectedItems.Cast<WorkRow>().Select(r => r.Item.Id).ToHashSet();
@@ -117,9 +127,10 @@ internal static partial class HerdSelfTest
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Capture(hub, "saved-tiled-light");
             Click(manager.View);
-            Check(manager.Back.IsVisible && manager.Card.IsVisible, "the narrow inspector remains keyboard accessible");
+            Check(hub.Back.IsVisible && manager.Card.IsVisible, "the narrow inspector uses the Hub's shared back button");
+            Capture(hub, "saved-details-light");
             PreviewWindowKey(hub, Key.Escape);
-            Check(manager.Rows.IsVisible && !manager.Back.IsVisible, "escape returns to results in narrow mode");
+            Check(manager.Rows.IsVisible && !hub.Back.IsVisible, "escape returns to results in narrow mode");
             manager.Search.Text = "#nonexistent";
             Check(!manager.ResumeAll.IsEnabled && !manager.View.IsEnabled, "no stale actions after filtering out all results");
             hub.Close();

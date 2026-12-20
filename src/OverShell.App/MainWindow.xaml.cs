@@ -1201,7 +1201,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         OpenButtonMenu(button, menu);
     }
 
-    private static void OpenButtonMenu(Button button, ContextMenu menu)
+    internal static void OpenButtonMenu(Button button, ContextMenu menu)
     {
         button.ContextMenu = menu;
         menu.Closed += (_, _) =>

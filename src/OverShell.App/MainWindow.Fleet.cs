@@ -21,20 +21,27 @@ public partial class MainWindow : IInstanceDirectory
         void Route(string id, string label, HubSection section, string help, params string[] aliases) =>
             _commands.Register(new Core.Commands.CommandDescriptor(id, label, "Workspaces", () => { ShowHub(section); return true; },
                 Description: help) { Keywords = aliases });
-        Route("instances.dashboard", "Workspace Hub", HubSection.All, "All terminals, workspaces, saved work and hosts", "all instances", "all terminals", "global dashboard", "hub");
-        Route("instances.manage", "Workspace Hub: Current workspace", HubSection.Workspace, "Appearance, preferences and live terminals", "manage hosts and windows", "instance manager", "workspace preferences");
+        Route("instances.dashboard", "Workspace Hub", HubSection.All, "All terminals, workspaces, saved work and hosts", "all instances", "all terminals", "global dashboard", "dashboard: all instances", "hub");
+        Route("instances.manage", "Workspace Hub: Current workspace", HubSection.Workspace, "Appearance, preferences and live terminals", "instances: manage hosts and windows…", "manage hosts and windows", "instance manager", "workspace preferences", "workspace appearance");
         Route("instances.inbox", "Workspace Hub: Inbox", HubSection.Inbox, "Waiting agents and unseen results across workspaces", "inbox: all instances");
-        Route("instances.background", "Workspace Hub: Background", HubSection.Background, "Reconnect or end workspaces without opening their windows", "background workspaces");
+        Route("instances.background", "Workspace Hub: Background", HubSection.Background, "Reconnect or end hidden workspaces", "background workspaces", "end background workspace", "terminate workspace");
         Route("instances.hosts", "Workspace Hub: Hosts", HubSection.Hosts, "Host versions, resources, diagnostics and retirement", "manage hosts");
         Route("instances.search", "Search all running terminals", HubSection.All, "Search by workspace, label, project or alias");
-        _commands.Register("instances.float", "Show floating terminal from any workspace…", "Workspaces", () => ShowHub(HubSection.All, floating: true));
+        _commands.Register(new Core.Commands.CommandDescriptor("instances.float", "Show floating terminal from any workspace…", "Workspaces",
+            () => { ShowHub(HubSection.All, floating: true); return true; }) { Keywords = ["show floating terminal from any instance…"] });
         _commands.Register("instances.nextWaiting", "Jump to next waiting agent globally", "Workspaces", NextWaiting);
     }
 
-    private void ShowManager() => ShowHub(HostConnected ? HubSection.Workspace : HubSection.Hosts);
-
-    internal string? BoundHubCommand(Key key, ModifierKeys modifiers) =>
-        _keybindings.TryResolve(new(ToChordModifiers(modifiers), key.ToString()), out var id) ? id : null;
+    // Only workspace navigation chords follow the user into these windows.
+    // Text editing and local commands must never run a terminal shortcut.
+    internal string? BoundHubCommand(Key key, ModifierKeys modifiers)
+    {
+        if (modifiers == ModifierKeys.None) return null;
+        if (!_canonicalChords.TryGetValue((key, modifiers), out var chord)) chord = new(ToChordModifiers(modifiers), key.ToString());
+        if (!_keybindings.TryResolve(chord, out var id)) return null;
+        return id is "instances.dashboard" or "instances.manage" or "instances.inbox" or "instances.background" or "instances.search" or
+            "instances.float" or "instances.hosts" or "shelf.manage" or "instance.switch" ? id : null;
+    }
 
     internal TerminalTab? LocalSurface(TerminalAddress address) =>
         HostConnected && _handoff is null && address.Generation == _live.Welcome.Generation && address.Pool == _live.Launch.Pool
@@ -42,6 +49,7 @@ public partial class MainWindow : IInstanceDirectory
 
     private void ShowHub(HubSection section, bool floating = false, string? query = null)
     {
+        if (section == HubSection.Workspace && !HostConnected) section = HubSection.Hosts;
         var timing = Timings.Begin(Interaction.GlobalDashboard);
         if (_hub is null)
         {

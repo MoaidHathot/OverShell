@@ -10,12 +10,7 @@
     </UserControl.Resources>
     <Grid Margin="3,3,3,0">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <DockPanel Margin="0,0,0,12">
-            <Button x:Name="Filters" DockPanel.Dock="Right" MaxWidth="175" Content="All saved ▾" Click="FilterClick" ToolTip="Library filters and collections (Alt+C)" AutomationProperties.Name="Collections" />
-            <Button x:Name="Back" DockPanel.Dock="Left" Style="{StaticResource DialogIcon}" Content="&#xE72B;" Click="GoBack" Visibility="Collapsed" Margin="0,0,12,0" AutomationProperties.Name="Back to list" />
-            <TextBlock x:Name="Totals" Style="{StaticResource SupportText}" Text="Reading saved work…" VerticalAlignment="Center" Margin="0,0,8,0" />
-        </DockPanel>
-        <DockPanel Grid.Row="1" Margin="0,0,0,14" x:Name="Tools">
+        <DockPanel x:Name="Tools">
             <Button x:Name="GroupButton" DockPanel.Dock="Right" Click="GroupClick" Margin="10,0,0,0" ToolTip="Group by… (Ctrl+G)" />
             <Button DockPanel.Dock="Right" Style="{StaticResource DialogIcon}" Content="&#xE74E;" Click="SaveQuery" Margin="10,0,0,0" ToolTip="Save this search as a smart collection (Ctrl+S)" AutomationProperties.Name="Save this search" />
             <Grid>
@@ -23,12 +18,28 @@
                 <TextBlock Style="{StaticResource SearchGlyph}" />
             </Grid>
         </DockPanel>
+        <DockPanel x:Name="FilterBar" Grid.Row="1" Margin="0,10,0,6">
+            <Button x:Name="Filters" DockPanel.Dock="Right" MaxWidth="185" Padding="10,5" Margin="6,0,0,0" Click="FilterClick" AutomationProperties.Name="Filters and collections" IsEnabled="False">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{DynamicResource Font.Icons}" FontSize="10" VerticalAlignment="Center" Margin="8,0,0,0" />
+                    <TextBlock x:Name="CollectionTitle" Text="Collections" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+            </Button>
+            <WrapPanel x:Name="Facets" VerticalAlignment="Center">
+                <RadioButton Tag="" Content="All saved" Click="FacetClick" IsChecked="True" />
+                <RadioButton Tag="status:pinned" Content="Pinned" Click="FacetClick" />
+                <RadioButton Tag="status:background" Content="Background" Click="FacetClick" />
+                <RadioButton Tag="status:resumable" Content="Resumable" Click="FacetClick" />
+                <RadioButton Tag="status:attention" Content="Needs attention" Click="FacetClick" />
+                <RadioButton Tag="status:archived" Content="Archived" Click="FacetClick" />
+            </WrapPanel>
+        </DockPanel>
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions><ColumnDefinition x:Name="ResultsWidth" Width="*"/><ColumnDefinition x:Name="DetailsWidth" Width="1.03*"/></Grid.ColumnDefinitions>
             <DockPanel x:Name="Results">
                 <DockPanel DockPanel.Dock="Bottom" Margin="3,11,4,3">
-                    <Button x:Name="View" DockPanel.Dock="Right" Content="Details" Click="ViewClick" Margin="8,0,0,0" />
-                    <Button x:Name="ResumeAll" Content="Resume results" DockPanel.Dock="Right" Click="OpenAll" Margin="8,0,0,0" ToolTip="Review all matching items (Ctrl+Enter)" />
+                    <Button x:Name="View" DockPanel.Dock="Right" Content="Details" Click="ViewClick" Margin="8,0,0,0" IsEnabled="False" />
+                    <Button x:Name="ResumeAll" Content="Resume results" DockPanel.Dock="Right" Click="OpenAll" Margin="8,0,0,0" ToolTip="Review all matching items (Ctrl+Enter)" IsEnabled="False" />
                     <TextBlock x:Name="Count" Style="{StaticResource SupportText}" VerticalAlignment="Center" />
                 </DockPanel>
                 <Grid>
@@ -53,11 +64,13 @@
                             </DataTemplate.Triggers>
                         </DataTemplate></ListBox.ItemTemplate>
                     </ListBox>
-                    <TextBlock x:Name="Empty" Style="{StaticResource SupportText}" TextWrapping="Wrap" Margin="16,38" TextAlignment="Center" />
+                    <TextBlock x:Name="Empty" Style="{StaticResource SupportText}" Text="Reading saved work…" TextWrapping="Wrap" Margin="16,12" VerticalAlignment="Center" TextAlignment="Center" IsHitTestVisible="False" />
                 </Grid>
             </DockPanel>
             <Border x:Name="Inspector" Grid.Column="1" Style="{StaticResource Well}" Margin="14,0,0,0">
-                <DockPanel x:Name="Card">
+                <Grid>
+                <TextBlock x:Name="NoSelection" Style="{StaticResource SupportText}" Text="Select a task to see its notes and recovery options." VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                <DockPanel x:Name="Card" Visibility="Collapsed">
                     <WrapPanel DockPanel.Dock="Bottom" Margin="0,13,0,0">
                         <Button x:Name="Resume" Content="Resume" Style="{StaticResource DialogPrimary}" Click="OpenSelected" Margin="3,4,6,4" />
                         <Button x:Name="Edit" Content="Edit" Click="EditClick" Margin="3,4,6,4" ToolTip="Edit notes, tags and collections (F2)" />
@@ -89,8 +102,9 @@
                         </StackPanel>
                     </ScrollViewer>
                 </DockPanel>
+                </Grid>
             </Border>
         </Grid>
-        <TextBlock x:Name="Feedback" Grid.Row="3" Text="Enter  Resume     Space  Preview     F2  Edit     Ctrl+G  Group     F5  Refresh" Style="{StaticResource SupportText}" Margin="0,13,0,0" AutomationProperties.LiveSetting="Polite" />
+        <TextBlock x:Name="Feedback" Grid.Row="3" Style="{StaticResource SupportText}" Margin="0,13,0,0" AutomationProperties.LiveSetting="Polite" />
     </Grid>
 </UserControl>

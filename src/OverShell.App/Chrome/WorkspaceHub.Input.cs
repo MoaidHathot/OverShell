@@ -2,33 +2,13 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Threading;
 using OverShell.Core.Extensibility;
+using static OverShell.App.Chrome.WorkspaceMenus;
 
 namespace OverShell.App.Chrome;
 
 public partial class WorkspaceHub
 {
-    private ContextMenu MenuFor(FrameworkElement anchor, bool pointer = false) => new()
-    {
-        PlacementTarget = anchor,
-        Placement = pointer ? PlacementMode.MousePoint : PlacementMode.Bottom,
-        Style = (Style)FindResource("ShellContextMenu"),
-    };
-
-    private void Add(ContextMenu menu, string label, Action action, string? hint = null, bool danger = false)
-    {
-        var item = new MenuItem
-        {
-            Header = label.Replace("_", "__", StringComparison.Ordinal),
-            InputGestureText = hint ?? "", Style = (Style)FindResource("ShellMenuItem"),
-        };
-        if (danger) item.SetResourceReference(ForegroundProperty, "Text.Danger");
-        item.Click += (_, _) => { menu.IsOpen = false; Dispatcher.BeginInvoke(() => { if (IsVisible) action(); }, DispatcherPriority.Input); };
-        menu.Items.Add(item);
-    }
-    private void Separate(ContextMenu menu) => menu.Items.Add(new Separator { Style = (Style)FindResource("MenuSeparator") });
-
     private void NavigationClick(object sender, RoutedEventArgs e)
     {
         var menu = MenuFor(NavigateButton);
@@ -37,7 +17,7 @@ public partial class WorkspaceHub
         {
             if (previous is not null && previous != link.Section) Separate(menu);
             previous = link.Section;
-            Add(menu, link.Title, () => Navigate(link.Route), link.Subtitle ?? link.Count);
+            Add(menu, link.Title, () => Navigate(link.Route), link.Subtitle ?? link.Count, glyph: link.Glyph).ToolTip = link.Tooltip;
         }
         menu.IsOpen = true;
     }
@@ -45,17 +25,26 @@ public partial class WorkspaceHub
     private void MoreClick(object sender, RoutedEventArgs e)
     {
         var menu = MenuFor(More);
-        foreach (var id in new[] { "instance.window", "instance.new", "instance.moveTabs", "instance.temporary", "instance.closePolicy", "updates.check", "settings.change", "help.about" })
+        foreach (var id in new[] { "instance.switch", "instance.new", "instance.temporary", "updates.check", "settings.change", "help.about" })
         {
             if (Main.Commands.Find(id) is not { IsEnabled: true } command) continue;
-            if (id == "instance.closePolicy") Separate(menu);
+            if (id == "updates.check") Separate(menu);
             Add(menu, command.Title, () => RunCommand(command.Id), Main.HintFor(command.Id));
+        }
+        var here = Main.CurrentSettings.Instances.Badge(_directory.CurrentPool, _directory.CurrentName).ListTitle(_directory.CurrentName);
+        if (Main.HostConnected)
+        {
+            Separate(menu);
+            Add(menu, $"Current workspace  ·  {here}", null);
+            if (Main.Commands.Find("instance.moveTabs") is { IsEnabled: true }) Add(menu, "Move tabs to workspace…", () => RunCommand("instance.moveTabs"));
+            if (Main.Commands.Find("instance.closePolicy") is { IsEnabled: true }) Add(menu, "Close behavior…", () => RunCommand("instance.closePolicy"));
         }
         menu.IsOpen = true;
     }
 
     private void RunCommand(string id)
     {
+        if (_managing || Main.Commands.Find(id)?.IsEnabled != true) return;
         Exit(false);
         Main.Commands.TryExecute(id);
     }
@@ -73,7 +62,8 @@ public partial class WorkspaceHub
     internal void ChooseView(string name)
     {
         Rows.ItemTemplate = (DataTemplate)FindResource($"Terminal{name}");
-        ViewButton.Content = name switch { "Compact" => "\uE8EF", "Cards" => "\uECA5", _ => "\uE8FD" };
+        ViewIcon.Text = name switch { "Compact" => "\uE8EF", "Cards" => "\uECA5", _ => "\uE8FD" };
+        ViewLabel.Text = $"{name}  ▾";
         ViewButton.ToolTip = $"{name} · Change presentation";
         if (Rows.SelectedItem is { } row) Rows.ScrollIntoView(row);
     }
@@ -113,18 +103,24 @@ public partial class WorkspaceHub
         var modifiers = Keyboard.Modifiers;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         var ctrl = modifiers == ModifierKeys.Control;
-        var bound = modifiers == ModifierKeys.None ? null : Main.BoundHubCommand(key, modifiers);
         var browse = Search.IsKeyboardFocusWithin || ActiveList.IsKeyboardFocusWithin;
         if (key == Key.Escape || key == Key.Left && modifiers == ModifierKeys.Alt) GoBack();
         else if (key == Key.F5) RefreshClick(this, e);
-        else if (key == Key.N && ctrl && Create.IsEnabled) CreateClick(this, e);
-        else if (bound is "instances.dashboard" or "instances.manage" or "instances.inbox" or "instances.background" or "instances.hosts" or "shelf.manage" or "instance.switch")
+        else if (Main.BoundHubCommand(key, modifiers) is { } bound)
         {
             if (bound == "instance.switch") RunCommand(bound);
             else Main.Commands.TryExecute(bound);
         }
+        else if (key == Key.N && ctrl && Create.IsEnabled) CreateClick(this, e);
+        else if (key == Key.B && ctrl)
+        {
+            if (!ShowRail) NavigationClick(this, e);
+            else if (Navigation.IsKeyboardFocusWithin) FocusPage();
+            else if (Navigation.SelectedItem is { } link && Navigation.ItemContainerGenerator.ContainerFromItem(link) is ListBoxItem item) item.Focus();
+            else Navigation.Focus();
+        }
         else if (key == Key.Enter && Navigation.IsKeyboardFocusWithin) FocusPage();
-        else if (key == Key.F && ctrl) { _detail = false; Layout(); FocusPage(); }
+        else if (key == Key.F && ctrl) { if (_detail) ToggleDetails(); else FocusPage(); }
         else if (IsSaved) return; // let the saved-work page handle its own keys
         else if (key == Key.I && ctrl) ToggleDetails();
         else if (key == Key.M && ctrl && !IsHosts) ManageClick(this, e);
@@ -138,7 +134,7 @@ public partial class WorkspaceHub
         }
         else if (key is >= Key.D1 and <= Key.D7 && modifiers == ModifierKeys.Alt && !IsHosts)
         {
-            if (key == Key.D6) Navigate(new(HubSection.Background));
+            if (key == Key.D6) Navigate(new(HubSection.Background), query: Search.Text);
             else
             {
                 var option = key == Key.D7 ? SavedFilter : (RadioButton)Filters.Children[key - Key.D1];
@@ -148,7 +144,7 @@ public partial class WorkspaceHub
         }
         else if (key == Key.Delete && modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && !IsHosts && browse && !e.IsRepeat) EndClick(this, e);
         else if ((key == Key.Apps || key == Key.F10 && modifiers == ModifierKeys.Shift) && !IsHosts && browse) ShowActions(Rows);
-        else if (key == Key.Space && Rows.IsKeyboardFocusWithin) PreviewClick(this, e);
+        else if (key == Key.Space && modifiers == ModifierKeys.None && Rows.IsKeyboardFocusWithin) PreviewClick(this, e);
         else if (key == Key.F6 && Preview.IsVisible) Preview.ToggleFraming();
         else if (key == Key.Enter && browse) Choose(modifiers.HasFlag(ModifierKeys.Shift));
         else if (key is Key.Up or Key.Down && Search.IsKeyboardFocusWithin) WorkspaceLists.Step(ActiveList, key == Key.Down ? 1 : -1);

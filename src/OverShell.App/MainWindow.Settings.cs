@@ -1,9 +1,7 @@
 using System.IO;
 using System.Text.Json.Nodes;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Threading;
 using OverShell.App.Chrome;
 using OverShell.Core;
 using OverShell.Core.Commands;
@@ -68,41 +66,45 @@ public partial class MainWindow
     internal void OpenWorkspaceMenu()
     {
         var button = WorkspaceButton;
-        string[] commands = ["instance.switch", "instances.dashboard", "shelf.manage", "instance.main", "instance.window", "instance.new",
-            "instance.moveTab", "instance.moveTabs", "shelf.saveTabs", "instance.copyAttach", "instance.closePolicy", "updates.check",
-            "palette.commands", "settings.change", "help.guide", "help.about", "instance.disconnect", "instance.terminate"];
-        var menu = new ContextMenu
+        var menu = WorkspaceMenus.MenuFor(button);
+        void Command(string id, string icon, string? label = null)
         {
-            Style = (Style)FindResource("ShellContextMenu"),
-            PlacementTarget = button,
-            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
-        };
-        menu.Items.Add(new MenuItem { Header = $"OverShell {App.DisplayVersion}  ·  {WorkspaceTitle}", IsEnabled = false, Style = (Style)FindResource("ShellMenuItem") });
-        menu.Items.Add(new Separator { Style = (Style)FindResource("MenuSeparator") });
-        foreach (var id in commands)
+            if (_commands.Find(id) is not { } command) return;
+            label ??= command.Title.StartsWith("Workspace: ", StringComparison.Ordinal) ? command.Title[11..] : command.Title;
+            var item = WorkspaceMenus.Add(menu, label, () => _commands.TryExecute(id), HintFor(id), id == "instance.terminate", icon);
+            item.IsEnabled = command.IsEnabled;
+            item.Tag = id;
+        }
+        WorkspaceMenus.Add(menu, $"OverShell {App.DisplayVersion}  ·  {WorkspaceTitle}", null);
+        WorkspaceMenus.Separate(menu);
+        if (HostConnected)
         {
-            if (_commands.Find(id) is not { } command) continue;
-            if (!HostConnected && id != "instances.dashboard" && !id.StartsWith("help.", StringComparison.Ordinal)) continue;
-            if (id is "instance.main" or "instance.moveTab" or "palette.commands" or "instance.disconnect")
-                menu.Items.Add(new Separator { Style = (Style)FindResource("MenuSeparator") });
-            var item = new MenuItem
-            {
-                Header = command.Title.StartsWith("Workspace: ", StringComparison.Ordinal) ? command.Title[11..] : command.Title,
-                Tag = command.Id,
-                InputGestureText = HintFor(command.Id) ?? string.Empty,
-                Style = (Style)FindResource("ShellMenuItem"),
-                IsEnabled = command.IsEnabled,
-            };
-            item.Click += (_, _) =>
-            {
-                menu.IsOpen = false;
-                Dispatcher.BeginInvoke(() =>
-                {
-                    if (!HostConnected && id == "instances.dashboard") ShowManager();
-                    else _commands.TryExecute(command.Id);
-                }, DispatcherPriority.Input);
-            };
-            menu.Items.Add(item);
+            Command("instance.switch", "\uE8AB");
+            Command("instances.dashboard", "\uE80F");
+            Command("instances.manage", "\uE790", "Current workspace…");
+            Command("shelf.manage", "\uE8A4");
+            WorkspaceMenus.Separate(menu);
+            if (_live.Name != "main" || _live.Launch.Pool is not null) Command("instance.main", "\uE756");
+            Command("instance.window", "\uE710");
+            Command("instance.new", "\uE8AC", "Open or create by name…");
+            Command("instance.moveTab", "\uE8DE");
+            Command("instance.moveTabs", "\uE762");
+            Command("shelf.saveTabs", "\uE74E");
+            Command("instance.copyAttach", "\uE8C8");
+            Command("instance.closePolicy", "\uE9E9", "Close behavior…");
+        }
+        else Command("instances.hosts", "\uE968");
+        WorkspaceMenus.Separate(menu);
+        Command("palette.commands", "\uE721", "Command palette…");
+        Command("settings.change", SettingsGlyph, "Settings…");
+        if (HostConnected) Command("updates.check", "\uE895", "Check for updates…");
+        Command("help.guide", HelpGlyph, "User guide");
+        Command("help.about", "\uE946", "About OverShell");
+        if (HostConnected)
+        {
+            WorkspaceMenus.Separate(menu);
+            Command("instance.disconnect", "\uE738");
+            Command("instance.terminate", "\uE8BB");
         }
         OpenButtonMenu(button, menu);
     }
@@ -258,7 +260,8 @@ public partial class MainWindow
                     continue;
                 }
 
-                var isCurrent = string.Equals(knob.DisplayValue(choice.Json), current, StringComparison.OrdinalIgnoreCase) || ProfileChoiceIsCurrent(knob, choice.Json);
+                var isCurrent = string.Equals(knob.DisplayValue(choice.Json), current, StringComparison.OrdinalIgnoreCase) || ProfileChoiceIsCurrent(knob, choice.Json) ||
+                    knob.Path == "instances.identityStyle" && current.Equals("icon", StringComparison.OrdinalIgnoreCase) && choice.Json == "\"integrated\"";
                 var captured = choice;
                 items.Add(new PaletteItem
                 {

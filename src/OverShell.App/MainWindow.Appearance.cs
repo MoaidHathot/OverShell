@@ -224,7 +224,7 @@ public partial class MainWindow
     private void Workspace_Click(object sender, RoutedEventArgs e)
     {
         if (HostConnected) _commands.TryExecute("instance.switch");
-        else ShowManager();
+        else ShowHub(HubSection.Hosts);
     }
 
     private int? _backgroundWorkspaces;
@@ -238,7 +238,7 @@ public partial class MainWindow
         var background = _backgroundWorkspaces is { } n ? $"{n} in background  ·  " : "";
         TipBackground.Text = background + (_live.Launch.Pool ?? "default") + " pool";
         TipVersion.Text = $"OverShell {App.DisplayVersion}  ·  Host {_live.Welcome.Version?.Split('+')[0]}\n{WorkspaceKey}";
-        TipKeys.Text = $"Click to switch{(key is null ? "" : $" ({key})")}\nRight-click for the OverShell menu";
+        TipKeys.Text = (HostConnected ? $"Click to switch{(key is null ? "" : $" ({key})")}" : "Click to inspect session hosts") + "\nRight-click for the OverShell menu";
         try
         {
             var saved = (await Shelf.ReadAsync()).Items.Count(i => !i.Archived);
