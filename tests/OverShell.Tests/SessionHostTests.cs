@@ -40,6 +40,11 @@ public sealed class SessionHostTests : IAsyncLifetime
     private async Task<LiveClient> Open(string name, bool upgrade = false)
     {
         var client = await LiveClient.Open(_roots, new(upgrade ? LaunchAction.Upgrade : LaunchAction.Start, name), false, upgrade ? "next" : "old");
+        return Listen(client);
+    }
+
+    private LiveClient Listen(LiveClient client)
+    {
         _clients.Add(client);
         Assert.Equal("welcome", client.Welcome.Kind);
         var events = _events[client] = Channel.CreateUnbounded<Packet>();
@@ -517,6 +522,143 @@ public sealed class SessionHostTests : IAsyncLifetime
         await original.Until("retained-after-cancel");
         source.Finish(false);
         target.Finish(false);
+    }
+
+    [Fact]
+    public async Task Splitting_stages_only_the_selected_live_processes_then_changes_the_input_owner_once()
+    {
+        var source = await Open("main");
+        var a = await Start(source, "a");
+        var b = await Start(source, "b");
+        var c = await Start(source, "c");
+        var first = a.Session.Describe!();
+        var shortcut = new Core.Input.RuntimeBinding(Guid.NewGuid(), "a", new("ctrl+alt+f5", "tab.activate"), false);
+        source.Send(new("publish", "c", Tabs: [first with { Alias = "compile", Shortcuts = [shortcut], Saved = first.Saved with { Detached = true } },
+            b.Session.Describe!(), c.Session.Describe!()]));
+        source.Send(new("split", Ids: ["a", "c"], Generation: source.Welcome.Generation));
+        var offer = await Wait(source, "startSplit");
+        Assert.Equal(2, WorkspaceIdentity.Number(offer.Id!));
+        source.Send(new("list"));
+        var pending = await Wait(source, "list");
+        Assert.True(pending.Health?.Capabilities?.MoveToNewWindow);
+        Assert.Equal(0, pending.Health?.BackgroundWorkspaces);
+        Assert.Equal("main", Assert.Single(pending.Instances!).Name);
+        var claim = Claim(offer);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => LiveClient.Open(_roots, claim with { MoveTicket = null }, false));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => LiveClient.Open(_roots, claim with { MoveTicket = Guid.NewGuid().ToString("N") }, false));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => LiveClient.Open(_roots, claim with { Expected = "stale" }, false));
+        var target = Listen(await LiveClient.Open(_roots, claim, false));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => LiveClient.Open(_roots, claim, false));
+        Assert.Equal("c", target.Welcome.Text);
+        Assert.Collection(target.Welcome.Tabs!, t =>
+        {
+            Assert.Equal("a", t.Id);
+            Assert.Equal("compile", t.Alias);
+            Assert.Equal(shortcut.Id, Assert.Single(t.Shortcuts!).Id);
+            Assert.False(t.Saved.Detached);
+        }, t => Assert.Equal("c", t.Id));
+        var movedA = await Start(target, "a", true);
+        var movedC = await Start(target, "c", true);
+        Assert.False(movedA.Session.AcceptsInput);
+        Assert.False(movedC.Session.AcceptsInput);
+        Assert.True(a.Session.AcceptsInput);
+        a.Session.WriteInput("set split_fixture=preserved\recho still-here\r");
+        await movedA.Until("still-here");
+        target.Send(new("commit", Ticket: offer.Ticket));
+        await Wait(target, "committed");
+        await Wait(source, "moved");
+        Assert.False(a.Session.AcceptsInput);
+        Assert.False(c.Session.AcceptsInput);
+        Assert.True(b.Session.AcceptsInput);
+        Assert.True(movedA.Session.AcceptsInput);
+        Assert.True(movedC.Session.AcceptsInput);
+        Assert.Equal(a.Session.ProcessId, movedA.Session.ProcessId);
+        Assert.Equal(c.Session.ProcessId, movedC.Session.ProcessId);
+        movedA.Session.WriteInput("echo split-%split_fixture%\r");
+        await movedA.Until("split-preserved");
+        source.Send(new("cancelSplit", Ticket: offer.Ticket)); // stale cancellation after commit
+        source.Send(new("list"));
+        var after = (await Wait(source, "list")).Instances!;
+        Assert.Equal(2, after.Length);
+        Assert.Equal(["a", "c"], after.Single(i => i.Generation == offer.Generation).Tabs.Select(t => t.Id));
+        Assert.Equal("b", Assert.Single(after.Single(i => i.Name == "main").Tabs).Id);
+        target.Finish(false);
+        source.Finish(false);
+    }
+
+    private static InstanceLaunch Claim(Packet offer) =>
+        InstanceLaunch.Parse(["--attach", offer.Id!, "--expect", offer.Generation!, "--receive-tabs", offer.Ticket!]);
+
+    [Fact]
+    public async Task A_cancelled_or_failed_new_window_cannot_steal_input_or_overwrite_saved_work()
+    {
+        var source = await Open("main");
+        var original = await Start(source, "a");
+        var other = await Start(source, "b");
+        var saved = Path.Combine(Directory.CreateDirectory(_roots.For("saved")).FullName, "session.json");
+        File.WriteAllText(saved, "untouched");
+        var request = new Packet("split", "review", Ids: ["a", "b"], Generation: source.Welcome.Generation);
+        source.Send(request with { Id = "saved" });
+        Assert.Contains("saved work", (await Wait(source, "error")).Error);
+        Assert.Equal("untouched", File.ReadAllText(saved));
+        source.Send(request with { Ids = ["a", "missing"] });
+        await Wait(source, "error");
+        Assert.False(Directory.Exists(_roots.For("review")));
+        source.Send(request);
+        var first = await Wait(source, "startSplit");
+        source.Send(new("cancelSplit", Ticket: first.Ticket, Text: "launch failed"));
+        Assert.Equal("launch failed", (await Wait(source, "error")).Error);
+        await WaitUntilRetired();
+        source.Send(request);
+        var retry = await Wait(source, "startSplit");
+        Assert.NotEqual(first.Generation, retry.Generation);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => LiveClient.Open(_roots, Claim(first), false));
+        var target = Listen(await LiveClient.Open(_roots, Claim(retry), false));
+        var staged = await Start(target, "a", true);
+        target.Send(new("commit", Ticket: retry.Ticket)); // missing b
+        await Wait(target, "aborted");
+        await Wait(source, "error");
+        Assert.False(staged.Session.AcceptsInput);
+        await WaitUntilRetired();
+        source.Send(request);
+        var third = await Wait(source, "startSplit");
+        var abandoned = Listen(await LiveClient.Open(_roots, Claim(third), false));
+        await Start(abandoned, "b", true);
+        abandoned.Dispose();
+        await Wait(source, "error");
+        await WaitUntilRetired();
+        Assert.True(original.Session.AcceptsInput && other.Session.AcceptsInput);
+        original.Session.WriteInput("echo still-mine\r");
+        await original.Until("still-mine");
+        source.Send(new("list"));
+        Assert.Equal(2, Assert.Single((await Wait(source, "list")).Instances!).Tabs.Length);
+        source.Finish(false);
+
+        async Task WaitUntilRetired()
+        {
+            for (var i = 0; i < 100 && Directory.Exists(_roots.For("review")); i++) await Task.Delay(50);
+            Assert.False(Directory.Exists(_roots.For("review")));
+        }
+    }
+
+    [Fact]
+    public async Task Disconnecting_the_source_revokes_a_staged_new_window_and_keeps_its_shell_attachable()
+    {
+        var source = await Open("main");
+        var original = await Start(source, "build");
+        source.Send(new("split", Ids: ["build"], Generation: source.Welcome.Generation));
+        var offer = await Wait(source, "startSplit");
+        var target = Listen(await LiveClient.Open(_roots, Claim(offer), false));
+        var view = await Start(target, "build", true);
+        source.Finish(true);
+        await Wait(target, "aborted");
+        target.Send(new("commit", Ticket: offer.Ticket));
+        Assert.False(view.Session.AcceptsInput);
+        var restored = await Open("main");
+        var shell = await Start(restored, "build", true);
+        Assert.Equal(original.Session.ProcessId, shell.Session.ProcessId);
+        Assert.True(shell.Session.AcceptsInput);
+        restored.Finish(false);
     }
 
     [Fact]

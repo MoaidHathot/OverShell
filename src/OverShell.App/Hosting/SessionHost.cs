@@ -41,6 +41,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         public Transfer? Transfer;
         public PendingMove? Move;
         public bool Busy => Transfer is not null || Move is not null;
+        public bool Opening => Owner is null && Transfer is not null;
         public long Focus;
         public SessionSnapshot? Layout;
         public EndpointInfo? Control;
@@ -61,11 +62,11 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
 
     // For a replacement, From == To. A migration uses the same read-only staging
     // and commit handshake, but transfers a subset of the source's terminals.
-    private sealed class Transfer(Workspace from, Workspace to, Peer candidate, LiveTerminal[] terminals)
+    private sealed class Transfer(Workspace from, Workspace to, Peer? candidate, LiveTerminal[] terminals)
     {
         public Workspace From { get; } = from;
         public Workspace To { get; } = to;
-        public Peer Candidate { get; } = candidate;
+        public Peer? Candidate { get; set; } = candidate;
         public LiveTerminal[] Terminals { get; } = terminals;
         public string Ticket { get; } = Guid.NewGuid().ToString("N");
         public long Deadline { get; set; } = Environment.TickCount64 + 45000;
@@ -209,10 +210,11 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 }
                 if (space.NextCheckpoint <= now) Checkpoint(space);
             }
-            if (showTray && _instances.Values.MaxBy(s => s.Focus) is { } last)
+            if (showTray && _instances.Values.Where(s => !s.Opening).MaxBy(s => s.Focus) is { } last)
             {
                 var target = tray?.Space ?? last;
-                (_alerts ??= new(roots)).Tray(target.Name, target.Generation, tray?.Tab, _instances.Count, _instances.Values.Count(s => s.Owner is null));
+                (_alerts ??= new(roots)).Tray(target.Name, target.Generation, tray?.Tab, _instances.Values.Count(s => !s.Opening),
+                    _instances.Values.Count(s => s.Owner is null && !s.Opening));
                 if (_explainHide) { _alerts.ExplainHide(); _explainHide = false; }
             }
             else if (_alerts is not null) { _alerts.Dispose(); _alerts = null; }
@@ -294,7 +296,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException) { return null; }
     }
 
-    private IEnumerable<Workspace> Recent => _instances.Values.OrderByDescending(s => s.Focus);
+    private IEnumerable<Workspace> Recent => _instances.Values.Where(s => !s.Opening).OrderByDescending(s => s.Focus);
 
     private void BudgetHistory()
     {
@@ -334,9 +336,9 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             Retiring: _retiring, DiskBytes: spaces.Sum(s => s.Terminals.Sum(t => t.DiskBytes)))
         {
             HistoryLimitBytes = 2L * count * _policy.HistoryCapacity(count),
-            BackgroundWorkspaces = spaces.Count(s => s.Owner is null),
+            BackgroundWorkspaces = spaces.Count(s => s.Owner is null && !s.Opening),
             TrayStatus = !_notifications.TrayIcon ? "disabled" : !DesktopNotifications ? "private" : _alerts?.Registered == true ? "registered" : "unavailable",
-            Capabilities = new(LiveShortcuts: true, LiveFloats: true, PanelGeometry: true, MoveReceipts: true),
+            Capabilities = new(LiveShortcuts: true, LiveFloats: true, PanelGeometry: true, MoveReceipts: true) { MoveToNewWindow = true },
         };
     }
 
@@ -391,13 +393,30 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             throw new ArgumentException("Temporary instances are always newly allocated");
         if (launch.Action == LaunchAction.List) { peer.Send(List()); return false; }
         var legacyMain = probeLegacy && !_instances.ContainsKey(InstanceLaunch.Main) && SingleInstance.LegacyRunning;
-        var name = launch.Resolve(Recent.Select(s => s.Name).ToArray(), legacyMain || _instances.ContainsKey(InstanceLaunch.Main));
+        // Unclaimed transfers reserve their number but never win a reuse request.
+        var names = launch.Action == LaunchAction.Start ? _instances.Keys.ToArray() : Recent.Select(s => s.Name).ToArray();
+        var name = launch.Resolve(names, legacyMain || _instances.ContainsKey(InstanceLaunch.Main));
         if (launch.Links?.FirstOrDefault() is { } link && ProtocolRequest.Parse(link) is
             { Action: ProtocolAction.Focus or ProtocolAction.Float or ProtocolAction.Reply, Target: { } id })
             name = Recent.FirstOrDefault(s => s.Terminals.Any(t => t.Id == id))?.Name ?? name;
         if (name == InstanceLaunch.Main && legacyMain) throw new InvalidOperationException("The main session belongs to a pre-host build. Choose --instance <name>.");
         _instances.TryGetValue(name, out var space);
         if (launch.Expected is not null && launch.Expected != space?.Generation) throw new InvalidOperationException("The original instance is no longer live");
+        if (launch.MoveTicket is { } ticket)
+        {
+            if (launch.Action != LaunchAction.Attach || space is not { Opening: true, Transfer: { Candidate: null } offer } ||
+                space != offer.To || space.Generation != launch.Expected || ticket != offer.Ticket || offer.Deadline < Environment.TickCount64)
+                throw new InvalidOperationException("The workspace transfer is no longer available");
+            peer.Workspace = space;
+            offer.Candidate = peer;
+            // Stage exactly the live selection. Tear-offs and floated views are
+            // presentations owned by the source, not extra windows to restore.
+            var batch = offer.Terminals.Select(t => t.Describe()).Select(t => t with
+                { Floating = null, Saved = t.Saved with { Detached = false, Window = null } }).ToArray();
+            peer.Send(new("welcome", name, offer.From.ActiveId, Version: App.InformationalVersion, Pid: Environment.ProcessId, Protocol: LiveProtocol.Major,
+                Launch: launch with { Name = name, Isolated = space.Isolated }, Tabs: batch, Ticket: ticket, Generation: space.Generation));
+            return true;
+        }
         if (launch.Action == LaunchAction.Attach && (space is null || space.Terminals.Count == 0 ||
             launch.Expected is not null && space.Generation != launch.Expected))
             throw new InvalidOperationException($"No matching live instance '{name}'. No session was restored.");
@@ -430,31 +449,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             if (name == InstanceLaunch.Main || File.Exists(Path.Combine(roots.For(name), "session.json")))
                 throw new InvalidOperationException("Clone into a new name or use --temporary to protect the saved session");
         }
-        if (space is null)
-        {
-            if (_retiring) throw new InvalidOperationException("This host is retiring. Use a different --host pool or cancel retirement.");
-            var path = roots.For(name);
-            if (_retiringPaths.Contains(path)) throw new InvalidOperationException("The temporary instance is still shutting down");
-            if (launch.Temporary && Directory.Exists(path)) throw new InvalidOperationException("Temporary directory collision");
-            var folder = Directory.CreateDirectory(path);
-            FileStream lease;
-            try { lease = new FileStream(Path.Combine(folder.FullName, ".live.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (IOException e) { throw new InvalidOperationException("Another host owns this state directory. Choose a different instance name.", e); }
-            space = new Workspace(name, launch.Isolated || Directory.Exists(Path.Combine(folder.FullName, "instance-config")), launch.Temporary, lease);
-            try
-            {
-                // A later lease (including one from another Windows session) invalidates
-                // any outstanding cleanup request for this directory.
-                if (lease.Length > 0) lease.SetLength(0);
-                if (space.Temporary)
-                {
-                    lease.Write(System.Text.Encoding.ASCII.GetBytes(space.Generation));
-                    lease.Flush();
-                }
-            }
-            catch { lease.Dispose(); throw; }
-            _instances.Add(name, space);
-        }
+        space ??= CreateWorkspace(name, launch.Isolated, launch.Temporary);
         if (space.Busy) throw new InvalidOperationException("A transfer is in progress");
         peer.Workspace = space;
         if (space.Owner is not null)
@@ -472,6 +467,37 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             Launch: launch with { Name = name, Isolated = space.Isolated, Temporary = space.Temporary },
             Tabs: clone?.Tabs ?? space.Tabs, Layout: clone?.Layout ?? space.Layout, Ticket: space.Transfer?.Ticket, Generation: space.Generation));
         return true;
+    }
+
+    private Workspace CreateWorkspace(string name, bool isolated, bool temporary, bool forTransfer = false)
+    {
+        if (_retiring) throw new InvalidOperationException("This host is retiring. Use a different --host pool or cancel retirement.");
+        var path = roots.For(name);
+        if (_retiringPaths.Contains(path)) throw new InvalidOperationException("The workspace is still shutting down");
+        if (forTransfer && (name == InstanceLaunch.Main || _instances.ContainsKey(name) || Directory.Exists(path)))
+            throw new InvalidOperationException("That workspace already exists or has saved work. Open it first or choose a new name.");
+        if (temporary && Directory.Exists(path)) throw new InvalidOperationException("Temporary directory collision");
+        var folder = Directory.CreateDirectory(path);
+        var mode = forTransfer || temporary ? FileMode.CreateNew : FileMode.OpenOrCreate;
+        FileStream lease;
+        try { lease = new FileStream(Path.Combine(folder.FullName, ".live.lock"), mode, FileAccess.ReadWrite, FileShare.None); }
+        catch (IOException e) { throw new InvalidOperationException("Another host owns this state directory. Choose a different instance name.", e); }
+        try
+        {
+            var space = new Workspace(name, isolated || Directory.Exists(Path.Combine(folder.FullName, "instance-config")), temporary, lease);
+            // A later lease (including one from another Windows session) invalidates
+            // any outstanding cleanup request for this directory. A provisional
+            // workspace only schedules cleanup if its initial handoff aborts.
+            if (lease.Length > 0) lease.SetLength(0);
+            if (temporary || forTransfer)
+            {
+                lease.Write(System.Text.Encoding.ASCII.GetBytes(space.Generation));
+                lease.Flush();
+            }
+            _instances.Add(name, space);
+            return space;
+        }
+        catch { lease.Dispose(); throw; }
     }
 
     private bool Handle(Peer peer, Packet packet)
@@ -541,9 +567,13 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 {
                     var live = space.Terminals.FirstOrDefault(t => t.Id == tab.Id);
                     if (live is null || order.Contains(live)) continue;
-                    if (space.Transfer is { } pending && pending.From == space && pending.Terminals.Contains(live) && tab.Shortcuts is { } bindings &&
-                        !(live.Describe().Shortcuts ?? []).Select(b => b.Id).SequenceEqual(bindings.Select(b => b.Id)))
-                        Abort(pending, "The source's shortcuts changed during handoff. Try again.");
+                    if (space.Transfer is { } pending && pending.From == space && pending.Terminals.Contains(live))
+                    {
+                        var prior = live.Describe();
+                        if (tab.Shortcuts is { } bindings && !(prior.Shortcuts ?? []).Select(b => b.Id).SequenceEqual(bindings.Select(b => b.Id)))
+                            Abort(pending, "The source's shortcuts changed during handoff. Try again.");
+                        else if (tab.Alias != prior.Alias) Abort(pending, "A terminal alias changed during handoff. Try again.");
+                    }
                     live.Update(tab);
                     order.Add(live);
                 }
@@ -574,7 +604,10 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 space.Dirty = true;
                 _ = Task.Run(terminal.Dispose);
                 break;
-            case "move": PrepareMove(space, packet); break;
+            case "move" or "split": PrepareMove(space, packet); break;
+            case "cancelSplit" when transfer is not null && transfer.From == space && transfer.To.Opening && packet.Ticket == transfer.Ticket:
+                Abort(transfer, packet.Text ?? "New workspace cancelled");
+                break;
             case "end":
                 if (transfer is not null) Abort(transfer, "The window closed");
                 Remove(space);
@@ -602,18 +635,45 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
 
     private void PrepareMove(Workspace source, Packet packet)
     {
-        if (packet.Ticket != source.Move?.Ticket || source.Transfer is not null)
+        if (packet.Ticket != source.Move?.Ticket || source.Transfer is not null || packet.Kind == "split" && source.Move is not null)
         {
             source.Owner?.Send(new("error", Error: "Move request expired or another transfer is in progress"));
             return;
         }
         var ids = packet.Ids ?? [];
         var terminals = source.Terminals.Where(t => ids.Contains(t.Id)).ToArray();
+        if (terminals.Length == 0 || terminals.Length != ids.Length)
+        {
+            FinishMove(source, "The selected terminals are no longer available");
+            return;
+        }
+        if (packet.Kind == "split")
+        {
+            if (source.Generation != packet.Generation) { FinishMove(source, "The source workspace changed"); return; }
+            // Only the current controller can reserve the selection. Allocate
+            // under the same lock as normal opens and let that UI start its own
+            // build. Until commit the new name has no owner or visible listing.
+            Workspace reserved;
+            try
+            {
+                var name = new InstanceLaunch(Name: packet.Id) { Independent = true }.Resolve(_instances.Keys.ToArray(), true);
+                reserved = CreateWorkspace(name, source.Isolated, temporary: false, forTransfer: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+            {
+                FinishMove(source, e.Message);
+                return;
+            }
+            var opening = new Transfer(source, reserved, null, terminals);
+            source.Transfer = reserved.Transfer = opening;
+            if (source.Owner?.Send(new("startSplit", reserved.Name, Ticket: opening.Ticket, Generation: reserved.Generation)) != true)
+                Abort(opening, "Source disconnected before launching the new window");
+            return;
+        }
         if (packet.Id is null || !_instances.TryGetValue(packet.Id, out var destination) || destination == source ||
             packet.Generation is not null && destination.Generation != packet.Generation ||
             source.Move?.Caller is { } caller && (caller.Route?.Destination != packet.Id || caller.DestinationGeneration != packet.Generation) ||
-            destination.Busy || destination.Owner is not { } target ||
-            terminals.Length == 0 || terminals.Length != ids.Length)
+            destination.Busy || destination.Owner is not { } target)
         {
             FinishMove(source, "Destination unavailable, busy, or selection changed");
             return;
@@ -626,15 +686,15 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
 
     private void Commit(Transfer transfer)
     {
-        if (transfer.Attached.Count != transfer.Terminals.Length) { Abort(transfer, "Not all terminals attached"); return; }
+        if (transfer.Candidate is not { } candidate || transfer.Attached.Count != transfer.Terminals.Length) { Abort(transfer, "Not all terminals attached"); return; }
         var source = transfer.From;
         var target = transfer.To;
         var previous = source.Owner;
         // All ownership checks take _gate. Reserve the acknowledgement before
         // retiring the old controller; no subsequent input can pass us here.
         var prior = previous?.Executable;
-        var changed = prior is not null && !prior.Equals(transfer.Candidate.Executable, StringComparison.OrdinalIgnoreCase);
-        if (!transfer.Candidate.Send(new("committed", source.Name, Ticket: transfer.Ticket, Pid: previous?.Pid,
+        var changed = prior is not null && !prior.Equals(candidate.Executable, StringComparison.OrdinalIgnoreCase);
+        if (!candidate.Send(new("committed", source.Name, Ticket: transfer.Ticket, Pid: previous?.Pid,
             CanRollBack: transfer.Replacement && (changed || target.PreviousExecutable is not null))))
         {
             Abort(transfer, "Destination disconnected before commit");
@@ -654,7 +714,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             source.Terminals.Remove(terminal);
             target.Terminals.Add(terminal);
         }
-        target.Owner = transfer.Candidate;
+        target.Owner = candidate;
         if (source.Temporary != target.Temporary) BudgetHistory();
         if (!transfer.Replacement)
         {
@@ -667,11 +727,16 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         if (!transfer.Replacement) FinishMove(source, null);
     }
 
-    private static void Abort(Transfer transfer, string error)
+    private void Abort(Transfer transfer, string error)
     {
+        var discard = transfer.To.Opening;
         transfer.From.Transfer = transfer.To.Transfer = null;
-        foreach (var tab in transfer.Attached) tab.Unsubscribe(transfer.Candidate.Output);
-        transfer.Candidate.Send(new("aborted", Ticket: transfer.Ticket, Error: error));
+        if (transfer.Candidate is { } candidate)
+        {
+            foreach (var tab in transfer.Attached) tab.Unsubscribe(candidate.Output);
+            candidate.Send(new("aborted", Ticket: transfer.Ticket, Error: error));
+        }
+        if (discard) Remove(transfer.To, discardProvisional: true);
         FinishMove(transfer.From, error);
     }
 
@@ -683,7 +748,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         move.Caller.Send(new(error is null ? "ok" : "error", Error: error, MoveReceipts: true));
     }
 
-    private static void CancelMove(Workspace space, string error)
+    private void CancelMove(Workspace space, string error)
     {
         if (space.Move is null) return;
         if (space.Transfer is { } transfer) Abort(transfer, error);
@@ -708,7 +773,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         if (space.Terminals.Count == 0) Remove(space);
     }
 
-    private void Remove(Workspace space)
+    private void Remove(Workspace space, bool discardProvisional = false)
     {
         CancelMove(space, "The source window closed");
         _instances.Remove(space.Name);
@@ -719,7 +784,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         var cleanup = space.Checkpoint.Retire();
         if (!cleanup.IsCompleted) _checkpointCleanup.Add(cleanup);
         space.Lease.Dispose();
-        if (!space.Temporary) return;
+        if (!space.Temporary && !discardProvisional) return;
         var original = Path.GetDirectoryName(space.Lease.Name)!;
         _retiringPaths.Add(original);
         _ = Task.Run(async () =>

@@ -14,4 +14,8 @@ public sealed record HostHealth(int ProcessId, string Version, int Protocol, str
     public int? BackgroundWorkspaces { get; init; }
 }
 
-public sealed record HostCapabilities(bool LiveShortcuts, bool LiveFloats, bool PanelGeometry, bool MoveReceipts);
+public sealed record HostCapabilities(bool LiveShortcuts, bool LiveFloats, bool PanelGeometry, bool MoveReceipts)
+{
+    /// <summary>Can stage a new workspace directly from a live selection, without starting a default shell.</summary>
+    public bool MoveToNewWindow { get; init; }
+}

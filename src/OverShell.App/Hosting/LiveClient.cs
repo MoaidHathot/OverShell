@@ -65,6 +65,9 @@ internal sealed class LiveClient : IDisposable
             await LiveProtocol.Write(pipe, new("hello", Text: Environment.ProcessPath, Flag: inventory, Management: management, Launch: launch, Protocol: protocol, MoveReceipts: true,
                 Pid: Environment.ProcessId, Version: version ?? App.InformationalVersion), deadline.Token).ConfigureAwait(false);
             var welcome = await LiveProtocol.Read(pipe, deadline.Token).ConfigureAwait(false);
+            if (launch.MoveTicket is { } ticket && welcome.Kind != "error" && (welcome.Kind != "welcome" || welcome.Ticket != ticket ||
+                welcome.Generation != launch.Expected || welcome.Id != launch.Name || welcome.Tabs is not { Length: > 0 }))
+                throw new InvalidOperationException("The workspace transfer is no longer available");
             if (welcome.Kind == "route")
             {
                 if (welcome.Pid is { } pid) _ = AllowSetForegroundWindow(pid);

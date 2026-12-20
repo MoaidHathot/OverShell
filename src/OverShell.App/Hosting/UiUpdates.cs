@@ -12,13 +12,14 @@ internal static class UiUpdates
     {
         if (host.Protocol != LiveProtocol.Major) return $"Incompatible host protocol {host.Protocol}. Use a separate pool.";
         if (host.Capabilities is not { } features)
-            return "This host does not report capabilities. Live shortcuts, floating panels, panel geometry and CLI move confirmations are unverified.";
+            return "This host does not report capabilities. Shortcuts, floating panels, panel geometry and live move features are unverified.";
         var missing = new List<string>();
         if (!features.LiveShortcuts) missing.Add("live shortcuts");
         if (!features.LiveFloats) missing.Add("floating panels");
         if (!features.PanelGeometry) missing.Add("panel geometry");
         if (!features.MoveReceipts) missing.Add("CLI move confirmations");
-        return missing.Count == 0 ? "Host supports live shortcuts, floating panels, panel geometry and CLI move confirmations."
+        if (!features.MoveToNewWindow) missing.Add("moving directly into a new workspace");
+        return missing.Count == 0 ? "Host supports live shortcuts, floating panels, panel geometry, CLI move confirmations and moves into new workspaces."
             : $"Unavailable on this host: {string.Join(", ", missing)}.";
     }
 

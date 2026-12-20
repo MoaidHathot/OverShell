@@ -16,6 +16,9 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
 {
     public const string Main = "main";
     public bool Independent { get; init; }
+    // A private, single-use claim from the source window. Even a host which
+    // ignores this field sees a strict attach, never a request to start shells.
+    public string? MoveTicket { get; init; }
 
     public static string CheckedName(string value)
     {
@@ -41,7 +44,7 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
             return new(Name: CheckedName(pair[^1]), Pool: poolName);
         }
         LaunchAction? action = null;
-        string? name = null, pool = null, clone = null, destination = null, sourceTab = null, expected = null;
+        string? name = null, pool = null, clone = null, destination = null, sourceTab = null, expected = null, ticket = null;
         bool fresh = false, isolated = false, temporary = false, dev = false;
         var links = new List<string>();
         void Select(LaunchAction value)
@@ -59,6 +62,7 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
                 case "--instance": name = NameAfter(name); break;
                 case "--attach": Select(LaunchAction.Attach); name = NameAfter(name); break;
                 case "--expect": expected = NameAfter(expected); break;
+                case "--receive-tabs": ticket = NameAfter(ticket); break;
                 case "--host": pool = NameAfter(pool); break;
                 case "--dev": dev = true; break;
                 case "--clone-layout": clone = NameAfter(clone); break;
@@ -103,6 +107,8 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
             if (action is null or LaunchAction.Start) isolated = true;
         }
         if (expected is not null && action is not (LaunchAction.Attach or LaunchAction.Upgrade)) throw new ArgumentException("--expect requires --attach or --upgrade");
+        if (ticket is not null && (action != LaunchAction.Attach || expected is null || links.Count != 0 || !Guid.TryParseExact(ticket, "N", out _)))
+            throw new ArgumentException("Invalid workspace transfer request");
         if ((fresh || isolated || clone is not null) && action is not (null or LaunchAction.Start) || temporary && name is not null)
             throw new ArgumentException("--fresh, --isolated and --clone-layout need a new instance. --temporary needs an unnamed instance.");
         if (isolated && name == Main) throw new ArgumentException("Choose a name other than main for an isolated instance.");
@@ -114,7 +120,7 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
         else if (destination is not null) throw new ArgumentException("Use --to with --move-tab or --move-project.");
         if (action is null && name is null && !isolated && !fresh && clone is null) name = Main;
         return new(action ?? LaunchAction.Start, name, pool, fresh, isolated, temporary, clone, links.ToArray(), destination, sourceTab, expected)
-            { Independent = action == LaunchAction.Start && name is null };
+            { Independent = action == LaunchAction.Start && name is null, MoveTicket = ticket };
     }
 
     /// <summary>The host calls this under its instance lock. The most recently focused name is first.</summary>
