@@ -15,6 +15,7 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
     string? Destination = null, string? SourceTab = null, string? Expected = null)
 {
     public const string Main = "main";
+    public bool Independent { get; init; }
 
     public static string CheckedName(string value)
     {
@@ -26,10 +27,17 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
 
     public static InstanceLaunch Parse(IReadOnlyList<string> args, InstanceSettings? settings = null)
     {
-        if (args.Count == 0 && settings?.DefaultInstance is { Length: > 0 } preferred)
+        if (args.Count == 0)
         {
+            switch (settings?.OnLaunch?.ToLowerInvariant())
+            {
+                case "main": return new(Name: Main);
+                case "reuse": return new(LaunchAction.Reuse);
+                case "new": return new() { Independent = true };
+            }
+            if (settings?.DefaultInstance is not { Length: > 0 } preferred) return new(Name: Main);
             var pair = preferred.Split('/', 2);
-            var poolName = pair.Length == 1 || pair[0] == "default" ? null : CheckedName(pair[0]);
+            var poolName = pair.Length == 1 || pair[0].Equals("default", StringComparison.OrdinalIgnoreCase) ? null : CheckedName(pair[0]);
             return new(Name: CheckedName(pair[^1]), Pool: poolName);
         }
         LaunchAction? action = null;
@@ -104,7 +112,9 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
                 throw new ArgumentException("Moving tabs needs --instance SOURCE and a different destination (--to NAME or --merge-into NAME).");
         }
         else if (destination is not null) throw new ArgumentException("Use --to with --move-tab or --move-project.");
-        return new(action ?? LaunchAction.Start, name, pool, fresh, isolated, temporary, clone, links.ToArray(), destination, sourceTab, expected);
+        if (action is null && name is null && !isolated && !fresh && clone is null) name = Main;
+        return new(action ?? LaunchAction.Start, name, pool, fresh, isolated, temporary, clone, links.ToArray(), destination, sourceTab, expected)
+            { Independent = action == LaunchAction.Start && name is null };
     }
 
     /// <summary>The host calls this under its instance lock. The most recently focused name is first.</summary>
@@ -112,7 +122,7 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
     {
         if (Name is not null) return CheckedName(Name);
         if (Action != LaunchAction.Start && byRecency.Count > 0) return byRecency[0];
-        if (!mainBusy && !Temporary && !Isolated && CloneLayout is null) return Main;
+        if (!mainBusy && !Independent && !Temporary && !Isolated && CloneLayout is null) return Main;
         // Keep the unique suffix so a stale command never targets a recycled
         // display number. The number is allocated under the live host's lock.
         return (Temporary ? "temp-" : $"window-{WorkspaceIdentity.NextNumber(byRecency)}-") + Guid.NewGuid().ToString("N")[..12];

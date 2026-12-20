@@ -101,10 +101,13 @@ public partial class MainWindow : IInstanceDirectory
     }
 
     public Task<IReadOnlyList<DirectoryHost>> InspectAsync(bool allPools = false, CancellationToken cancellation = default) =>
+        InventoryAsync(_live.Launch.Pool, allPools, cancellation);
+
+    internal static Task<IReadOnlyList<DirectoryHost>> InventoryAsync(string? currentPool, bool allPools, CancellationToken cancellation) =>
         Task.Run<IReadOnlyList<DirectoryHost>>(async () =>
         {
             var root = AppPaths.ResolveStateRoot(Environment.GetEnvironmentVariable).Path;
-            var pools = new HashSet<string?>(StringComparer.OrdinalIgnoreCase) { _live.Launch.Pool };
+            var pools = new HashSet<string?>(StringComparer.OrdinalIgnoreCase) { currentPool };
             if (allPools)
             {
                 pools.Add(null);
@@ -118,7 +121,7 @@ public partial class MainWindow : IInstanceDirectory
                             catch (ArgumentException) { }
                         }
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _trace.Write(ex.Message); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Diagnostics.TraceLog.Agents.Write(ex.Message); }
             }
             var result = await Task.WhenAll(pools.Select(async pool =>
             {

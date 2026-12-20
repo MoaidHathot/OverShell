@@ -81,7 +81,8 @@
   // Only used by explicit update commands. localFeed is a folder of .nupkg files.
   "updates": { "preferredVersion": null, "prerelease": false, "localFeed": null },
   "instances": {
-    "defaultInstance": null, // bare launches prefer this workspace; --new-instance always allocates
+    "onLaunch": "smart", // smart | main | reuse | new | ask
+    "defaultInstance": null, // smart opens this workspace or Main; --new-instance opens a separate window
     "showIdentity": true, // workspace mark and switcher in the caption
     "identityStyle": "auto", // auto | icon | name | full | hidden
     "profiles": {}, // e.g. "default/work": { "displayName": "Workbench", "environment": "DEV", "pinned": true, "icon": "W", "color": "#76B5FA" }

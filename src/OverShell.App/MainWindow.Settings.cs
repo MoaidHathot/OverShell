@@ -182,7 +182,7 @@ public partial class MainWindow
             var order = 0;
             foreach (var knob in SettingsCatalog.Knobs)
             {
-                var snapshot = knob.Path == "notifications.trayIcon" ? shared : local;
+                var snapshot = SharedSetting(knob) ? shared : local;
                 var current = knob.DisplayValue(snapshot.Current(knob.Segments));
                 var score = FuzzyMatcher.Score(query.Text, knob.Title, knob.Path, knob.Description);
                 if (score is null)
@@ -220,7 +220,7 @@ public partial class MainWindow
             _palette.Close();
         }
 
-        var snapshot = knob.Path == "notifications.trayIcon" ? SettingsFiles.SharedSnapshot() : SettingsFiles.Snapshot();
+        var snapshot = SharedSetting(knob) ? SettingsFiles.SharedSnapshot() : SettingsFiles.Snapshot();
         var current = knob.DisplayValue(snapshot.Current(knob.Segments));
         var hint = knob.Kind switch
         {
@@ -266,11 +266,13 @@ public partial class MainWindow
             }
 
             return items;
-        }, literalQuery: true, context: knob.Path == "notifications.trayIcon" ? "Shared setting · applies to all hosts using this configuration" :
+        }, literalQuery: true, context: SharedSetting(knob) ? "Shared setting · applies to all hosts using this configuration" :
             knob.Path.StartsWith("profiles.", StringComparison.Ordinal) ? ProfileSourceDescription : null);
         if (knob.Path.StartsWith("profiles.", StringComparison.Ordinal)) _palette.ContextSource = () => ProfileSourceDescription;
         _palette.Closed += (_, _) => { _palette = null; RefocusOwner(owner); };
     }
+
+    private static bool SharedSetting(SettingKnob knob) => knob.Path is "notifications.trayIcon" or "instances.onLaunch";
 
     /// <summary>
     /// Writes the value into settings.jsonc. Nothing is applied here: the file watcher reloads
@@ -281,8 +283,8 @@ public partial class MainWindow
     internal bool ApplySetting(SettingKnob knob, string json)
     {
         var display = knob.DisplayValue(json);
-        var shared = IsolatedSettings && knob.Path == "notifications.trayIcon";
-        if (shared && new SessionPrompt(CommandOwner(), "Change the shared tray setting?",
+        var shared = IsolatedSettings && SharedSetting(knob);
+        if (shared && new SessionPrompt(CommandOwner(), "Change the shared setting?",
             "This window is isolated. The setting affects all session hosts using the shared configuration.",
             $"{SettingsFiles.SharedFile}\n{knob.Title}: {display}", "Save shared setting").Ask() != SessionChoice.Proceed) return false;
         string? error;

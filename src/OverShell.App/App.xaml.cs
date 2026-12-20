@@ -82,10 +82,19 @@ public partial class App : Application
         try
         {
             var config = (args.Length == 0 || args.Contains("--dev", StringComparer.OrdinalIgnoreCase)) && File.Exists(Core.AppPaths.SettingsFile)
-                ? Core.Settings.AppSettings.Load(Core.AppPaths.SettingsFile).Instances : null;
-            launch = InstanceLaunch.Parse(args, config);
+                ? Core.Settings.AppSettings.Load(Core.AppPaths.SettingsFile) : null;
+            // Ask before starting the detached-launch timeout. Cancelling this picker
+            // must not create a session, restore an agent or launch a second UI.
+            if (args.Length == 0 && config?.Instances.OnLaunch?.Equals("ask", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                if (PickLaunch(config) is not { } picked) { CompleteStartup(null); Shutdown(0); return; }
+                args = picked;
+            }
+            launch = InstanceLaunch.Parse(args, config?.Instances);
+            if (args.Length == 0 && launch is { Name: InstanceLaunch.Main, Pool: null } && SingleInstance.LegacyRunning)
+                launch = new() { Independent = true };
         }
-        catch (ArgumentException ex) { LaunchError(ex.Message); return; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { LaunchError(ex.Message); return; }
 
         // Only a potential long-lived window needs a twin. Management and batch
         // commands already have short-lived processes and keep their own stdout.
@@ -216,6 +225,23 @@ public partial class App : Application
                 CompleteStartup(window.HostConnected ? null : "Session host disconnected during startup");
         };
         window.Show();
+    }
+
+    private string[]? PickLaunch(Core.Settings.AppSettings settings)
+    {
+        var shutdown = ShutdownMode;
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        try
+        {
+            Chrome.SkinLoader.PrepareThemeForLiveRecolour();
+            Chrome.ThemeManager.LoadCatalog();
+            Chrome.StyleManager.Apply(settings);
+            Chrome.ThemeManager.Apply(settings);
+            var picker = new Chrome.LaunchPicker(settings.Instances);
+            picker.ShowDialog();
+            return picker.Selection;
+        }
+        finally { MainWindow = null; ShutdownMode = shutdown; }
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -702,7 +728,8 @@ public partial class App : Application
         out_.WriteLine();
         out_.WriteLine("OverShell - Overseer Shell. A Windows terminal that watches the AI coding agents in its tabs.");
         out_.WriteLine();
-        out_.WriteLine("  OverShell [--new-instance]                  open a new instance (default); the first owns main");
+        out_.WriteLine("  OverShell                                   open, focus or reconnect your preferred workspace or Main");
+        out_.WriteLine("  OverShell --new-instance                    open an independent workspace in a new window");
         out_.WriteLine("  OverShell --instance NAME                   open, focus or reconnect a named instance");
         out_.WriteLine("  OverShell --attach NAME                     reconnect only if live; never launch or restore shells");
         out_.WriteLine("  OverShell --dev                             development pool, named instance and isolated config");

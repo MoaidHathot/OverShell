@@ -115,6 +115,7 @@ public sealed record InstanceBadge(bool Pinned = false, string? Icon = null, str
 public sealed class InstanceSettings
 {
     public string? DefaultInstance { get; init; }
+    public string OnLaunch { get; init; } = "smart";
     public bool ShowIdentity { get; init; } = true;
     public string IdentityStyle { get; init; } = "auto";
     public Dictionary<string, InstanceBadge> Profiles { get; init; } = new(StringComparer.OrdinalIgnoreCase);
@@ -497,6 +498,10 @@ public sealed class AppSettings
             settings.Problems.Add($"dashboard.previewMode: unknown value '{settings.Dashboard.PreviewMode}'; using auto");
         if (settings.Dashboard.PreviewFraming?.ToLowerInvariant() is not ("smart" or "fit" or "readable"))
             settings.Problems.Add($"dashboard.previewFraming: unknown value '{settings.Dashboard.PreviewFraming}'; using smart");
+        if (settings.Instances.OnLaunch?.ToLowerInvariant() is not ("smart" or "main" or "reuse" or "new" or "ask"))
+            settings.Problems.Add("instances.onLaunch: expected smart, main, reuse, new or ask; using smart");
+        if (settings.Instances.IdentityStyle?.ToLowerInvariant() is not ("auto" or "icon" or "name" or "full" or "hidden"))
+            settings.Problems.Add("instances.identityStyle: expected auto, icon, name, full or hidden; using auto");
         if (settings.Session.OnWindowClose?.ToLowerInvariant() is not ("disconnect" or "ask" or "terminate"))
             settings.Problems.Add("session.onWindowClose: expected disconnect, ask or terminate; using disconnect");
         if (settings.Session.AutosaveMinutes < 0)

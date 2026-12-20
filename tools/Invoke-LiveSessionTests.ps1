@@ -141,8 +141,10 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     Wait-Check { @(Heartbeat).Count -ge 3 } 'a real child job is running'
     $terminalPid = [IO.File]::ReadAllText("$root\shell.txt").Trim()
     $jobId = @(Heartbeat)[0]
-    $other = Start-Ui @()
-    Wait-Check { (Get-ChildItem "$state\instances\id-window-*\endpoint.json").Count -eq 1 } 'a second plain launch opens independently'
+    $focus = Start-Ui @() $UpgradeExe
+    Check ($focus.WaitForExit(10000) -and $focus.ExitCode -eq 0 -and (Endpoint).pid -eq $main.Id) 'a plain launch focuses Main without creating another workspace'
+    $other = Start-Ui @('--new-instance')
+    Wait-Check { (Get-ChildItem "$state\instances\id-window-*\endpoint.json").Count -eq 1 } 'an explicit new window opens independently'
     Stop-Ui $other
     $work = Start-Ui @('--instance','dev','--isolated') $UpgradeExe
     $dev = "$state\instances\id-dev"

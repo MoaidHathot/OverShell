@@ -86,12 +86,18 @@ try {
     $r = Launch @('--attach','missing') -Batch
     Check ($r.stdout -match 'OverShell: No running host') "dnx.cmd displays the diagnostic (SDK wrapper exit $($r.code))"
     Check (!(Children)) 'failed attach allocated no session host'
-    $r = Launch @('--instance','main')
+    $r = Launch @()
     $first = (Endpoint).pid
     Check ($r.code -eq 0 -and [OverShellSelfTest.Desktop]::Windows($tag,$first).Count -gt 0) 'new window is loaded on the private desktop when DNX returns'
     $tab = (Tabs)[0].id
-    $r = Launch @('--instance','main')
-    Check ($r.code -eq 0 -and (Endpoint).pid -eq $first) 'routing to the existing UI succeeds'
+    $r = Launch @()
+    Check ($r.code -eq 0 -and (Endpoint).pid -eq $first) 'a second plain DNX launch focuses Main'
+    $originalUi = [Diagnostics.Process]::GetProcessById($first)
+    $r = Launch @('--disconnect','--instance','main')
+    Check ($r.code -eq 0 -and $originalUi.WaitForExit(12000)) 'Main is hidden and the launcher returns'
+    $r = Launch @()
+    Check ($r.code -eq 0 -and (Endpoint).pid -ne $first -and (Tabs)[0].id -eq $tab) 'a plain DNX launch reconnects hidden Main with the original terminal ID'
+    $first = (Endpoint).pid
     $r = Launch @('--attach','missing')
     Check ($r.code -eq 2 -and $r.stdout -match "No matching live instance 'missing'") 'a live host refusal reaches the launcher'
     $r = Launch @('--upgrade','--instance','main','--expect','stale')

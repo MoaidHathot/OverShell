@@ -68,11 +68,20 @@ public class InstanceLaunchTests
     }
 
     [Fact]
-    public void Default_launch_never_steals_a_live_workspace_and_reuse_picks_the_last_focused_one()
+    public void Default_launch_returns_to_main_while_explicit_new_and_reuse_keep_distinct_intents()
     {
         string[] live = ["work", "main"];
         Assert.Equal("main", InstanceLaunch.Parse([]).Resolve([], false));
-        Assert.DoesNotContain(InstanceLaunch.Parse([]).Resolve(live, true), live);
+        Assert.Equal("main", InstanceLaunch.Parse([]).Resolve(live, true));
+        Assert.Equal("main", InstanceLaunch.Parse(["--host", "lab"]).Resolve(live, true));
+        var prefs = new InstanceSettings { DefaultInstance = "lab/Dev" };
+        var preferred = InstanceLaunch.Parse([], prefs);
+        Assert.Equal(("lab", "dev"), (preferred.Pool, preferred.Name));
+        Assert.Equal("main", InstanceLaunch.Parse([], new() { OnLaunch = "main", DefaultInstance = "lab/dev" }).Name);
+        Assert.Equal("work", InstanceLaunch.Parse([], new() { OnLaunch = "reuse" }).Resolve(live, true));
+        Assert.NotEqual("main", InstanceLaunch.Parse([], new() { OnLaunch = "new" }).Resolve([], false));
+        Assert.NotEqual("main", InstanceLaunch.Parse(["--new-instance"], prefs).Resolve([], false));
+        Assert.Equal("chosen", InstanceLaunch.Parse(["--instance", "chosen"], prefs).Name);
         Assert.DoesNotContain(InstanceLaunch.Parse(["--new-instance"]).Resolve(live, true), live);
         Assert.Equal("work", InstanceLaunch.Parse(["--reuse"]).Resolve(live, true));
         Assert.Equal("work", InstanceLaunch.Parse(["overshell://new"]).Resolve(live, true));
