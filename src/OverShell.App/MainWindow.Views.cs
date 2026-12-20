@@ -21,7 +21,7 @@ namespace OverShell.App;
 public partial class MainWindow
 {
     /// <summary>The caption's application icon, in DIPs: the small-icon size, as a system caption draws it.</summary>
-    private const double CaptionIconDip = 16;
+    private const double CaptionIconDip = 20;
 
     private readonly TabStrip _tabStrip = new();
     private readonly HerdSidebar _sidebar = new();

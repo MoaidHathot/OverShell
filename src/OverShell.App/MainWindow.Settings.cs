@@ -59,36 +59,35 @@ public partial class MainWindow
             description: "Show and copy the running version, build, executable path, renderer and configuration locations");
     }
 
-    private void AppMenu_Click(object sender, RoutedEventArgs e) => CommandMenu((Button)sender, $"OverShell {App.DisplayVersion}",
-        ["palette.commands", "instance.switch", "instance.window", "shelf.manage", "instances.dashboard", "instances.manage", "settings.change", "help.guide", "help.about"]);
-
     private void WorkspaceMenu_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         e.Handled = true;
-        if (!HostConnected) { ShowManager(); return; }
-        CommandMenu(WorkspaceButton, WorkspaceTitle,
-            ["instance.switch", "instance.main", "instance.window", "instance.new", "instance.moveTab", "instance.moveTabs", "shelf.saveTabs", "shelf.manage", "instances.manage",
-             "instance.copyAttach", "instance.closePolicy", "instance.disconnect", "instance.terminate"]);
+        OpenWorkspaceMenu();
     }
 
-    private void CommandMenu(Button button, string heading, string[] commands)
+    internal void OpenWorkspaceMenu()
     {
+        var button = WorkspaceButton;
+        string[] commands = ["instance.switch", "instances.dashboard", "instances.manage", "shelf.manage", "instance.main", "instance.window", "instance.new",
+            "instance.moveTab", "instance.moveTabs", "shelf.saveTabs", "instance.copyAttach", "instance.closePolicy", "updates.check",
+            "palette.commands", "settings.change", "help.guide", "help.about", "instance.disconnect", "instance.terminate"];
         var menu = new ContextMenu
         {
             Style = (Style)FindResource("ShellContextMenu"),
             PlacementTarget = button,
             Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
-        menu.Items.Add(new MenuItem { Header = heading, IsEnabled = false, Style = (Style)FindResource("ShellMenuItem") });
+        menu.Items.Add(new MenuItem { Header = $"OverShell {App.DisplayVersion}  ·  {WorkspaceTitle}", IsEnabled = false, Style = (Style)FindResource("ShellMenuItem") });
         menu.Items.Add(new Separator { Style = (Style)FindResource("MenuSeparator") });
         foreach (var id in commands)
         {
             if (_commands.Find(id) is not { } command) continue;
-            if (button == WorkspaceButton && id is "instance.moveTab" or "instance.copyAttach" or "instance.disconnect")
+            if (!HostConnected && id != "instances.manage" && !id.StartsWith("help.", StringComparison.Ordinal)) continue;
+            if (id is "instance.main" or "instance.moveTab" or "palette.commands" or "instance.disconnect")
                 menu.Items.Add(new Separator { Style = (Style)FindResource("MenuSeparator") });
             var item = new MenuItem
             {
-                Header = button == WorkspaceButton && command.Title.StartsWith("Workspace: ", StringComparison.Ordinal) ? command.Title[11..] : command.Title,
+                Header = command.Title.StartsWith("Workspace: ", StringComparison.Ordinal) ? command.Title[11..] : command.Title,
                 Tag = command.Id,
                 InputGestureText = HintFor(command.Id) ?? string.Empty,
                 Style = (Style)FindResource("ShellMenuItem"),
@@ -97,7 +96,11 @@ public partial class MainWindow
             item.Click += (_, _) =>
             {
                 menu.IsOpen = false;
-                Dispatcher.BeginInvoke(() => _commands.TryExecute(command.Id), DispatcherPriority.Input);
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (!HostConnected && id == "instances.manage") ShowManager();
+                    else _commands.TryExecute(command.Id);
+                }, DispatcherPriority.Input);
             };
             menu.Items.Add(item);
         }

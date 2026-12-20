@@ -126,6 +126,22 @@ internal static partial class HerdSelfTest
 
         try
         {
+            Check(window.WorkspaceButton.IsVisible && !window.CornerBadge.IsVisible && !window.WorkspaceTile.IsVisible,
+                "plain Main has a single logo without a second monogram");
+            foreach (var mode in new[] { "auto", "minimal", "separate", "hidden", "icon", "integrated" })
+            {
+                var settings = Jsonc.Parse(original, out _)!.AsObject();
+                settings["instances"] = Jsonc.Parse("""{"profiles":{"default/main":{"icon":"2","color":"#9CDBB5"}}}""", out _);
+                settings["instances"]!["identityStyle"] = mode;
+                File.WriteAllText(AppPaths.SettingsFile, settings.ToJsonString());
+                window.ReloadConfiguration(all: false, settings: true);
+                window.UpdateLayout();
+                var compact = mode is "auto" or "icon" or "integrated";
+                Check(window.CornerBadge.IsVisible == compact && window.WorkspaceTile.IsVisible == (mode == "separate") &&
+                    window.AccentLine.IsVisible == (mode == "minimal") && window.CaptionIcon.IsVisible &&
+                    (!compact || window.WorkspaceButton.ActualWidth <= 51), $"{mode} caption identity: {window.WorkspaceButton.ActualWidth:F1} DIP, single logo target");
+                if (mode is "integrated" or "minimal" or "separate") SaveVisual(window.TitleBarSurface, $"caption-{mode}.png", (Brush)window.FindResource("Surface.Base"));
+            }
             Configure("modern", "comfortable");
             using (var menu = new Hosting.WorkspaceTrayMenu((await fixture.InspectAsync()).Single(), window.CurrentSettings.Instances))
             {

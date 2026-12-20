@@ -94,8 +94,8 @@
   "instances": {
     "onLaunch": "smart", // smart | main | reuse | new | ask
     "defaultInstance": null, // smart opens this workspace or Main; --new-instance opens a separate window
-    "showIdentity": true, // workspace mark and switcher in the caption
-    "identityStyle": "auto", // auto | icon | name | full | hidden
+    "showIdentity": true, // false leaves just the application icon
+    "identityStyle": "auto", // auto | integrated | minimal | separate | name | full | hidden (icon is an alias for integrated)
     "profiles": {}, // e.g. "default/work": { "displayName": "Workbench", "environment": "DEV", "pinned": true, "icon": "W", "color": "#76B5FA" }
     "allPools": true,
     "globalAddresses": true,

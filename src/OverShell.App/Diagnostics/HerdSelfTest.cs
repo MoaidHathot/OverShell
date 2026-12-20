@@ -2767,11 +2767,11 @@ internal static partial class HerdSelfTest
         Check(await TransferUntilAsync(() => window.About is null && ShortcutRouter.FocusedWindow() == first.TerminalHwnd && window.RoutedWindowCount == routedWindows),
             "Escape closes About, releases its input registration and restores terminal focus");
 
-        var appMenu = (System.Windows.Controls.Button)window.FindName("BtnAppMenu");
-        appMenu.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        var appMenu = window.WorkspaceButton;
+        window.OpenWorkspaceMenu();
         await Task.Delay(100);
         var menu = appMenu.ContextMenu!;
-        Check(menu.IsOpen && menu.Items.OfType<System.Windows.Controls.MenuItem>().Any(item => Equals(item.Header, $"OverShell {App.DisplayVersion}")),
+        Check(menu.IsOpen && menu.Items.OfType<System.Windows.Controls.MenuItem>().Any(item => item.Header is string text && text.StartsWith($"OverShell {App.DisplayVersion}", StringComparison.Ordinal)),
             "the app-icon menu displays the running version");
         menu.Items.OfType<System.Windows.Controls.MenuItem>().Single(item => Equals(item.Tag, "help.about"))
             .RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));

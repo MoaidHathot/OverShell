@@ -263,7 +263,7 @@ public partial class MainWindow
                 break;
             case "pong":
                 _backgroundWorkspaces = packet.Health?.BackgroundWorkspaces;
-                BackgroundDot.Visibility = _backgroundWorkspaces > 0 ? Visibility.Visible : Visibility.Collapsed;
+                WorkspaceCaret.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, _backgroundWorkspaces > 0 ? "State.Success" : "Text.Secondary");
                 if (_healthWarning) ShowStatusMessage("Session host is responding again");
                 _healthWarning = false;
                 break;
@@ -404,7 +404,7 @@ public partial class MainWindow
                 CancelKeyMode();
                 Title = $"Disconnected — {WorkspaceTitle} — OverShell";
                 _backgroundWorkspaces = null;
-                BackgroundDot.Visibility = Visibility.Collapsed;
+                WorkspaceCaret.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "Text.Secondary");
                 ShowDisconnectedBanner(BarsHost);
                 foreach (var tear in _tearOffs) ShowDisconnectedBanner(tear.Bars);
                 SetTerminalChromeEnabled(false);

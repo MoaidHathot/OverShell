@@ -526,8 +526,8 @@ public sealed class AppSettings
             settings.Problems.Add($"dashboard.previewFraming: unknown value '{settings.Dashboard.PreviewFraming}'; using smart");
         if (settings.Instances.OnLaunch?.ToLowerInvariant() is not ("smart" or "main" or "reuse" or "new" or "ask"))
             settings.Problems.Add("instances.onLaunch: expected smart, main, reuse, new or ask; using smart");
-        if (settings.Instances.IdentityStyle?.ToLowerInvariant() is not ("auto" or "icon" or "name" or "full" or "hidden"))
-            settings.Problems.Add("instances.identityStyle: expected auto, icon, name, full or hidden; using auto");
+        if (settings.Instances.IdentityStyle?.ToLowerInvariant() is not ("auto" or "integrated" or "minimal" or "separate" or "icon" or "name" or "full" or "hidden"))
+            settings.Problems.Add("instances.identityStyle: expected auto, integrated, minimal, separate, name, full or hidden; using auto");
         if (settings.Session.OnWindowClose?.ToLowerInvariant() is not ("disconnect" or "ask" or "terminate"))
             settings.Problems.Add("session.onWindowClose: expected disconnect, ask or terminate; using ask");
         foreach (var (key, profile) in settings.Instances.Profiles)

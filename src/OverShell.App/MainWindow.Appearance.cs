@@ -229,30 +229,37 @@ public partial class MainWindow
     }
 
     private int? _backgroundWorkspaces;
-    private void Workspace_ToolTipOpening(object sender, ToolTipEventArgs e)
+    private async void Workspace_ToolTipOpening(object sender, ToolTipEventArgs e)
     {
         var key = HintFor("instance.switch");
         var agents = Tabs.Count(t => t.IsAgent);
-        var background = _backgroundWorkspaces is { } n ? $" · {n} in background in this pool" : "";
-        WorkspaceButton.ToolTip = $"{WorkspaceTitle} · Switch workspace{(key is null ? "" : $"  ({key})")}\n" +
-            $"{Tabs.Count} terminal{(Tabs.Count == 1 ? "" : "s")} · {agents} agent{(agents == 1 ? "" : "s")}{background}\n" +
-            $"{InstanceDetail}\nUI: {App.DisplayVersion}\nRight-click for workspace actions";
+        TipTitle.Text = string.Join("  ·  ", new[] { WorkspaceTitle, WorkspaceScope.Text }.Where(s => s.Length > 0));
+        TipActivity.Text = $"{Tabs.Count} terminal{(Tabs.Count == 1 ? "" : "s")}  ·  {agents} agent{(agents == 1 ? "" : "s")}\n" +
+            $"{Tabs.Count(t => t.State == Core.Agents.AgentState.Working)} working  ·  {Tabs.Count(t => t.State == Core.Agents.AgentState.Blocked)} waiting";
+        var background = _backgroundWorkspaces is { } n ? $"{n} in background  ·  " : "";
+        TipBackground.Text = background + (_live.Launch.Pool ?? "default") + " pool";
+        TipVersion.Text = $"OverShell {App.DisplayVersion}  ·  Host {_live.Welcome.Version?.Split('+')[0]}\n{WorkspaceKey}";
+        TipKeys.Text = $"Click to switch{(key is null ? "" : $" ({key})")}\nRight-click for the OverShell menu";
+        try
+        {
+            var saved = (await Shelf.ReadAsync()).Items.Count(i => !i.Archived);
+            if (IsVisible) TipBackground.Text = $"{background}{saved} saved for later";
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { _trace.Write($"Workspace summary unavailable: {ex.Message}"); }
     }
 
     private void RefreshWorkspace()
     {
         var pool = _live.Launch.Pool;
         var badge = _settings.Instances.Badge(pool, _live.Name);
-        WorkspaceButton.Visibility = _settings.Instances.ShowIdentity && !string.Equals(_settings.Instances.IdentityStyle, "hidden", StringComparison.OrdinalIgnoreCase)
-            ? Visibility.Visible : Visibility.Collapsed;
-        WorkspaceTile.Content = WorkspaceMark.For(badge, pool, _live.Name);
+        var mark = WorkspaceMark.For(badge, pool, _live.Name);
+        TipMark.Content = WorkspaceTile.Content = CornerBadge.DataContext = mark;
+        AccentLine.Background = mark.Fill;
         WorkspaceName.Text = badge.Title(_live.Name);
         WorkspaceScope.Text = _live.Launch.Temporary ? "TEMP" : badge.Environment?.Trim() is { Length: > 0 } scope ? scope : pool ?? "";
         WorkspaceScope.SetResourceReference(TextBlock.ForegroundProperty, _live.Launch.Temporary ? "State.Warning" : "Text.Support");
-        WorkspaceVersion.Visibility = _live.Welcome.Version?.Split('+')[0] is { } version && version != App.DisplayVersion ? Visibility.Visible : Visibility.Collapsed;
-        WorkspaceButton.ToolTip = "Switch workspace";
         if (HostConnected && ActiveTab is { } active) Title = WindowTitle(active);
-        System.Windows.Automation.AutomationProperties.SetName(WorkspaceButton, $"Switch workspace, {WorkspaceName.Text} {WorkspaceScope.Text}");
+        System.Windows.Automation.AutomationProperties.SetName(WorkspaceButton, $"Switch workspace, {WorkspaceName.Text} {WorkspaceScope.Text}. Right-click for OverShell menu.");
         _tabStrip.AdaptiveDensity = _settings.AdaptiveDensity;
         FitChrome();
     }
@@ -261,14 +268,27 @@ public partial class MainWindow
     private void FitChrome()
     {
         var width = ActualWidth > 0 ? ActualWidth : Width;
-        var style = _settings.Instances.IdentityStyle?.ToLowerInvariant();
-        var automatic = style is not ("name" or "icon" or "full");
+        var style = _settings.Instances.ShowIdentity ? _settings.Instances.IdentityStyle?.ToLowerInvariant() : "hidden";
+        var automatic = style is not ("integrated" or "minimal" or "separate" or "icon" or "full" or "name" or "hidden");
         var badge = _settings.Instances.Badge(_live.Launch.Pool, _live.Name);
-        var crowded = automatic && CurrentLayout.TabsInCaption && Tabs.Count > 1 && (width - 380) / Tabs.Count < 145;
-        WorkspaceName.Visibility = width >= 730 && style != "icon" && (!automatic || !badge.Automatic(_live.Name) && !crowded)
+        var plainMain = _live.Name == "main" && _live.Launch.Pool is null && badge.Automatic(_live.Name) &&
+            string.IsNullOrWhiteSpace(badge.Icon) && string.IsNullOrWhiteSpace(badge.Color);
+        var crowded = CurrentLayout.TabsInCaption && Tabs.Count > 1 && (width - 380) / Tabs.Count < 145;
+        var corner = !plainMain && (automatic || style is "integrated" or "icon" or "full" or "name");
+        var extra = CornerBadge.DataContext is WorkspaceMark { Glyph.Length: > 1 };
+        Brand.Width = corner ? extra ? 35 : 29 : 24;
+        CaptionIcon.HorizontalAlignment = corner ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+        CaptionIcon.Margin = corner ? new Thickness(0, 0, 0, 4) : default;
+        CornerBadge.Visibility = corner ? Visibility.Visible : Visibility.Collapsed;
+        AccentLine.Visibility = style == "minimal" ? Visibility.Visible : Visibility.Collapsed;
+        WorkspaceTile.Visibility = style == "separate" ? Visibility.Visible : Visibility.Collapsed;
+        WorkspaceCaret.Visibility = style == "hidden" ? Visibility.Collapsed : Visibility.Visible;
+        WorkspaceName.Visibility = width >= 730 && (style is "full" or "name" || (automatic || style == "separate") && !badge.Automatic(_live.Name) && !crowded)
             ? Visibility.Visible : Visibility.Collapsed;
-        WorkspaceScope.Visibility = style is not ("icon" or "name") && WorkspaceScope.Text.Length > 0 &&
+        WorkspaceScope.Visibility = (automatic || style is "full" or "separate") && WorkspaceScope.Text.Length > 0 &&
             (_live.Launch.Temporary || width >= 930 && (!crowded || !string.IsNullOrWhiteSpace(badge.Environment))) ? Visibility.Visible : Visibility.Collapsed;
+        WorkspaceVersion.Visibility = (style is "full" or "separate" || automatic && !crowded && width >= 930) &&
+            _live.Welcome.Version?.Split('+')[0] is { } version && version != App.DisplayVersion ? Visibility.Visible : Visibility.Collapsed;
         TxtGrid.Visibility = width >= 720 ? Visibility.Visible : Visibility.Collapsed;
         TxtBranch.Visibility = width >= 900 ? Visibility.Visible : Visibility.Collapsed;
         StatusProfileRight.Visibility = _settings.ContextBar.InStatusBar && width >= 1040 ? Visibility.Visible : Visibility.Collapsed;
