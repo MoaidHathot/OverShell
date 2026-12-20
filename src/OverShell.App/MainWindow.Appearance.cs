@@ -298,6 +298,8 @@ public partial class MainWindow
             () => SetChoice("style", _settings.ClassicStyle ? "modern" : "classic"), description: "Live; settings.jsonc keeps the choice");
         _commands.Register("density.toggle", "Density: Switch between comfortable and compact", "Appearance",
             () => SetChoice("density", _settings.CompactDensity ? "comfortable" : "compact"), description: "Tab, caption and status bar heights");
+        _commands.Register("density.adaptive", "Density: Adaptive", "Appearance", () => SetChoice("density", "adaptive"),
+            description: "Simplify crowded tab strips and restore details when space returns");
         _commands.Register("terminalColors.toggle", "Terminal colours: Switch between the palette's and each profile's", "Appearance",
             () => SetChoice("terminalColors", _settings.PaletteTerminalColors ? "profile" : "palette"),
             description: "palette paints every terminal with the palette's scheme; profile keeps Windows Terminal's");

@@ -103,7 +103,13 @@ internal static partial class HerdSelfTest
 
         try
         {
-            Configure("modern", "adaptive");
+            Configure("modern", "comfortable");
+            window.Commands.TryExecute("palette.commands");
+            var density = window.Palette!;
+            ProfileInput(density).Text = ">density adaptive";
+            Check(ProfileRows(density).FirstOrDefault()?.Title == "Density: Adaptive", "adaptive density is directly discoverable in the command palette");
+            ProfileKey(density, Key.Return);
+            Check(await TransferUntilAsync(() => window.CurrentSettings.AdaptiveDensity), "Enter selects adaptive density and applies it live");
             Check(window.HintFor("instances.manage") is not null && window.HintFor("instances.dashboard") is not null && window.HintFor("instance.switch") is not null,
                 "workspace commands resolve through the keyboard layer");
             first.UserLabel = "OverShell";
