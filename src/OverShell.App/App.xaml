@@ -12,6 +12,7 @@
                 <ResourceDictionary Source="Theme/Tokens.xaml" />
                 <ResourceDictionary Source="Theme/Icons.xaml" />
                 <ResourceDictionary Source="Theme/Controls.xaml" />
+                <ResourceDictionary Source="Theme/Workspace.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

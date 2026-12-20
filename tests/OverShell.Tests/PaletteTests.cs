@@ -177,6 +177,34 @@ public class PaletteCatalogTests : IDisposable
     }
 
     [Fact]
+    public void New_chrome_roles_follow_the_accent_and_retain_legibility_across_all_palettes()
+    {
+        var catalog = PaletteCatalog.LoadDefaults();
+        foreach (var original in catalog.All)
+        {
+            foreach (var p in new[] { original, catalog.WithAccent(original, original["Surface.Raised"]), catalog.WithAccent(original, C("#777777")) })
+            {
+                void Check(string foreground, string surface, double minimum)
+                {
+                    var ratio = PaletteColor.Contrast(p[foreground].Over(p[surface]), p[surface]);
+                    Assert.True(ratio >= minimum, $"{p.Id}: {foreground} on {surface} is {ratio:F2}");
+                }
+                Check("Border.Focus", "Surface.Raised", 3);
+                Check("Border.Selected", "Surface.Selected", 3);
+                Check("Text.Support", "Surface.Selected", 4.5);
+                Check("Text.Danger", "Surface.Danger", 4.5);
+                Check("Accent.OnAccent", "Accent.Base", 4.5);
+                foreach (var role in new[] { "Disconnected", "Reconnecting", "Transferring", "Success", "Warning" })
+                    Check("State." + role, "Surface.Chrome", 4.5);
+            }
+        }
+        var custom = With(("custom", """{"extends":"rose","colors":{"surface.selected":"#334455","border.focus":"#FFFFFF"}}"""));
+        Assert.Empty(custom.Problems);
+        Assert.Equal(C("#334455"), custom.Find("custom")!["Surface.Selected"]);
+        Assert.Equal(PaletteColor.White, custom.Find("custom")!["Border.Focus"]);
+    }
+
+    [Fact]
     public void Three_colours_make_a_whole_palette()
     {
         var catalog = With(("mini", """{ "colors": { "background": "#202020", "foreground": "#F0F0F0", "accent": "#FF8800" } }"""));

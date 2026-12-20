@@ -1415,6 +1415,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         const int WmSettingChange = 0x001A;
         const int WmDwmCompositionChanged = 0x031E;
         const int WmDwmColorizationColorChanged = 0x0320;
+        const int WmSysColorChange = 0x0015;
 
         if (PresentationSource.FromVisual(this) is not HwndSource source)
         {
@@ -1430,7 +1431,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
             // Dark/light flipped ("ImmersiveColorSet"), or the accent changed: the theme
             // follows Windows live when settings.theme/accent say "system".
-            if (msg == WmDwmColorizationColorChanged || (msg == WmSettingChange && lParam != IntPtr.Zero && Marshal.PtrToStringUni(lParam) is "ImmersiveColorSet"))
+            if (msg is WmDwmColorizationColorChanged or WmSysColorChange || (msg == WmSettingChange && lParam != IntPtr.Zero && Marshal.PtrToStringUni(lParam) is "ImmersiveColorSet"))
             {
                 Dispatcher.BeginInvoke(() =>
                 {

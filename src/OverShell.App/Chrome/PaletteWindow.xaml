@@ -42,6 +42,7 @@
                            Text="&#xE721;" />
 
                 <TextBox x:Name="Input"
+                         AutomationProperties.Name="Filter or type a command"
                          Grid.Column="1"
                          Background="Transparent"
                          BorderThickness="0"
@@ -75,27 +76,9 @@
                      SelectionChanged="List_SelectionChanged"
                      MouseLeftButtonUp="List_MouseLeftButtonUp">
                 <ListBox.ItemContainerStyle>
-                    <Style TargetType="ListBoxItem">
-                        <Setter Property="Padding" Value="0" />
-                        <Setter Property="Margin" Value="0,1" />
+                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource WorkspaceRow}">
+                        <Setter Property="Padding" Value="10,6" />
                         <Setter Property="Focusable" Value="False" />
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="ListBoxItem">
-                                    <Border x:Name="Bg" Background="Transparent" CornerRadius="5" Padding="10,7">
-                                        <ContentPresenter />
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource Surface.Hover}" />
-                                        </Trigger>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource Surface.Hover}" />
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
                     </Style>
                 </ListBox.ItemContainerStyle>
 
@@ -112,7 +95,7 @@
                             <TextBlock Grid.Column="0" Text="{Binding Number}" Visibility="{Binding NumberVisibility}"
                                        MinWidth="22" Margin="0,0,8,0" VerticalAlignment="Center"
                                        FontFamily="{StaticResource Font.Mono}" FontSize="{StaticResource Font.Size.Small}"
-                                       Foreground="{StaticResource Text.Disabled}" />
+                                       Foreground="{StaticResource Text.Support}" />
                             <Border Grid.Column="1"
                                     Width="8" Height="8"
                                     CornerRadius="4"
@@ -138,7 +121,7 @@
                                 <TextBlock Text="{Binding Detail}"
                                            FontFamily="{StaticResource Font.Ui}"
                                            FontSize="{StaticResource Font.Size.Small}"
-                                           Foreground="{StaticResource Text.Secondary}"
+                                           Foreground="{StaticResource Text.Support}"
                                            TextTrimming="CharacterEllipsis"
                                            Visibility="{Binding DetailVisibility}" />
                             </StackPanel>
@@ -148,7 +131,7 @@
                                        VerticalAlignment="Center"
                                        FontFamily="{StaticResource Font.Mono}"
                                        FontSize="{StaticResource Font.Size.Small}"
-                                       Foreground="{StaticResource Text.Disabled}" />
+                                       Foreground="{StaticResource Text.Support}" />
                         </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>

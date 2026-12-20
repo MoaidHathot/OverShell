@@ -27,7 +27,7 @@
     </Style>
 
     <!-- A tab's state at a glance, for the context line: its profile colour for a shell, its agent's
-         state otherwise - a ring when it needs you, a pulse while it works. The same rules as the
+         state otherwise - a ring when it needs you, a single pulse as work starts. The same rules as the
          tab templates, which draw their own dots inside their layouts. -->
     <DataTemplate x:Key="StateDotTemplate">
         <Grid Width="14" Height="14">
@@ -39,8 +39,8 @@
                 <Setter TargetName="Dot" Property="Background" Value="{StaticResource State.Working}" />
                 <DataTrigger.EnterActions>
                     <BeginStoryboard x:Name="WorkingPulse">
-                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
-                            <DoubleAnimation Storyboard.TargetName="Dot" Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:0.9" />
+                        <Storyboard FillBehavior="Stop">
+                            <DoubleAnimation Storyboard.TargetName="Dot" Storyboard.TargetProperty="Opacity" From="0.45" To="1" Duration="{x:Static chrome:ChromeMotion.Activity}" />
                         </Storyboard>
                     </BeginStoryboard>
                 </DataTrigger.EnterActions>

@@ -7,6 +7,13 @@ using OverShell.Core.Settings;
 
 namespace OverShell.App.Chrome;
 
+/// <summary>Read by templates when created. Never animate terminal geometry or selection.</summary>
+public static class ChromeMotion
+{
+    public static Duration Activity => new(SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast
+        ? TimeSpan.FromMilliseconds(140) : TimeSpan.Zero);
+}
+
 /// <summary>WPF's render channel is shared by the owner and its windows. A slow
 /// SyncFlush in Window.Show can block input even before the new HWND activates.</summary>
 internal static class ChromeRendering

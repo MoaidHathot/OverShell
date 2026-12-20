@@ -108,6 +108,24 @@ public readonly record struct PaletteColor(byte A, byte R, byte G, byte B)
         return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
     }
 
+    /// <summary>Keep the original hue when possible. Used only to derive a missing
+    /// role, never to rewrite a palette author's explicit choice.</summary>
+    public PaletteColor ReadableOn(PaletteColor surface, double minimum = 4.5)
+    {
+        var color = Over(surface);
+        if (Contrast(color, surface) >= minimum) return color;
+        var end = Contrast(Black, surface) > Contrast(White, surface) ? Black : White;
+        var low = 0d;
+        var high = 1d;
+        for (var i = 0; i < 9; i++)
+        {
+            var mid = (low + high) / 2;
+            if (Contrast(color.Mix(end, mid), surface) < minimum) low = mid;
+            else high = mid;
+        }
+        return color.Mix(end, high);
+    }
+
     private static double Linear(byte channel)
     {
         var c = channel / 255.0;

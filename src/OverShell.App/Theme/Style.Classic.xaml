@@ -171,8 +171,8 @@
                 <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Working}" />
                 <DataTrigger.EnterActions>
                     <BeginStoryboard x:Name="WorkingPulse">
-                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
-                            <DoubleAnimation Storyboard.TargetName="StateDot" Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:0.9" />
+                        <Storyboard FillBehavior="Stop">
+                            <DoubleAnimation Storyboard.TargetName="StateDot" Storyboard.TargetProperty="Opacity" From="0.45" To="1" Duration="{x:Static chrome:ChromeMotion.Activity}" />
                         </Storyboard>
                     </BeginStoryboard>
                 </DataTrigger.EnterActions>
@@ -295,8 +295,8 @@
                 <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Working}" />
                 <DataTrigger.EnterActions>
                     <BeginStoryboard x:Name="WorkingPulse">
-                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
-                            <DoubleAnimation Storyboard.TargetName="StateDot" Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:0.9" />
+                        <Storyboard FillBehavior="Stop">
+                            <DoubleAnimation Storyboard.TargetName="StateDot" Storyboard.TargetProperty="Opacity" From="0.45" To="1" Duration="{x:Static chrome:ChromeMotion.Activity}" />
                         </Storyboard>
                     </BeginStoryboard>
                 </DataTrigger.EnterActions>
@@ -382,8 +382,8 @@
                 <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Working}" />
                 <DataTrigger.EnterActions>
                     <BeginStoryboard x:Name="WorkingPulse">
-                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
-                            <DoubleAnimation Storyboard.TargetName="StateDot" Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:0.9" />
+                        <Storyboard FillBehavior="Stop">
+                            <DoubleAnimation Storyboard.TargetName="StateDot" Storyboard.TargetProperty="Opacity" From="0.45" To="1" Duration="{x:Static chrome:ChromeMotion.Activity}" />
                         </Storyboard>
                     </BeginStoryboard>
                 </DataTrigger.EnterActions>

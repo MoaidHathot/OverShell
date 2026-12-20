@@ -19,6 +19,23 @@
     <sys:Double x:Key="Font.Size.Small">11</sys:Double>
     <sys:Double x:Key="Font.Size.Detail">10.5</sys:Double>
     <sys:Double x:Key="Font.Size.Icon">11</sys:Double>
+    <sys:Double x:Key="Font.Size.Heading">24</sys:Double>
+    <sys:Double x:Key="Font.Size.Section">16</sys:Double>
+    <sys:Double x:Key="Font.Size.Label">13</sys:Double>
+
+    <!-- Workspaces and dialogs. Keep interactive hit areas independent from the terminal grid. -->
+    <Thickness x:Key="Space.XS">4</Thickness>
+    <Thickness x:Key="Space.S">8</Thickness>
+    <Thickness x:Key="Space.M">12</Thickness>
+    <Thickness x:Key="Space.L">16</Thickness>
+    <Thickness x:Key="Space.XL">24</Thickness>
+    <CornerRadius x:Key="Radius.Small">4</CornerRadius>
+    <CornerRadius x:Key="Radius.Control">6</CornerRadius>
+    <CornerRadius x:Key="Radius.Panel">10</CornerRadius>
+    <Thickness x:Key="Dialog.Padding">24,20</Thickness>
+    <Thickness x:Key="Dialog.RowPadding">12,9</Thickness>
+    <Thickness x:Key="Dialog.ButtonPadding">13,6</Thickness>
+    <sys:Double x:Key="Dialog.ControlHeight">32</sys:Double>
 
     <!-- ============================ Metrics =========================== -->
 

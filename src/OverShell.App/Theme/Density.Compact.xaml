@@ -14,5 +14,10 @@
     <sys:Double x:Key="CaptionButton.Height">32</sys:Double>
     <Thickness x:Key="Herd.HeaderPadding">16,8,14,2</Thickness>
     <Thickness x:Key="Herd.RowPadding">10,5,10,5</Thickness>
+    <Thickness x:Key="Dialog.Padding">16,12</Thickness>
+    <Thickness x:Key="Dialog.RowPadding">10,6</Thickness>
+    <Thickness x:Key="Dialog.ButtonPadding">10,4</Thickness>
+    <sys:Double x:Key="Dialog.ControlHeight">28</sys:Double>
+    <sys:Double x:Key="Font.Size.Heading">21</sys:Double>
 
 </ResourceDictionary>

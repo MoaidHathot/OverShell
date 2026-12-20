@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Media;
 using OverShell.Core;
 using OverShell.Core.Appearance;
@@ -11,8 +12,7 @@ namespace OverShell.App.Chrome;
 /// own accent, or the one <c>settings.accent</c> asks for (the Windows accent in the variant that
 /// reads on the palette, or a <c>#RRGGBB</c>). The colours go under any skin through
 /// <see cref="SkinLoader.SetBase"/>, so a skin still wins and a change repaints live. High contrast
-/// is left to the palette with the system accent: the terminal body is the user's own scheme
-/// anyway, and inventing a contrast palette here would second-guess the one Windows applies.
+/// uses Windows' own chrome colours independently of the terminal scheme.
 /// </summary>
 internal static class ThemeManager
 {
@@ -81,6 +81,8 @@ internal static class ThemeManager
         }
 
         var colors = palette.ThemeColors().ToDictionary(c => c.Key, c => Color.FromArgb(c.Value.A, c.Value.R, c.Value.G, c.Value.B), StringComparer.Ordinal);
+        if (SystemTheme.HighContrast) ApplySystemContrast(colors, SystemColors.WindowColor, SystemColors.WindowTextColor,
+            SystemColors.HighlightColor, SystemColors.HighlightTextColor);
         var themeName = palette.IsLight ? "light" : "dark";
         SkinLoader.SetBase(themeName, colors);
         Palette = palette;
@@ -90,5 +92,23 @@ internal static class ThemeManager
         return $"palette {palette.Id}{(previewPalette is null ? string.Empty : " (preview)")} - {themeName}; theme setting '{settings.Theme}'"
             + $"{(settings.Theme?.Equals("system", StringComparison.OrdinalIgnoreCase) == true ? $", Windows apps {(SystemTheme.AppsUseLightTheme() ? "light" : "dark")}" : string.Empty)}"
             + $"; accent {inUse} from {accentSource}{(SystemTheme.HighContrast ? "; high contrast on" : string.Empty)}{(problem is null ? string.Empty : $"; {problem}")}";
+    }
+
+    // Preserve the system colour pairs. Rows keep the window/text pair, with a
+    // separate selection mark; a filled primary button uses the highlight pair.
+    internal static void ApplySystemContrast(Dictionary<string, Color> colors, Color background, Color foreground, Color highlight, Color onHighlight)
+    {
+        foreach (var key in colors.Keys.ToArray())
+        {
+            colors[key] = key switch
+            {
+                "Accent.Base" or "Accent.Muted" or "Danger.Base" => highlight,
+                "Accent.OnAccent" => onHighlight,
+                "Surface.Border" or "Keycap.Border" or "Segment.Border" => foreground,
+                "Keycap.Background" or "Segment.Background" or "Segment.Selected" or "Attention.Text" => background,
+                _ when key.StartsWith("Surface.", StringComparison.Ordinal) => background,
+                _ => foreground,
+            };
+        }
     }
 }

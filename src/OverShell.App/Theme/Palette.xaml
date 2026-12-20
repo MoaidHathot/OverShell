@@ -15,6 +15,11 @@
     <SolidColorBrush x:Key="Surface.Hover" Color="#FF262B34" />
     <SolidColorBrush x:Key="Surface.Pressed" Color="#FF2E343E" />
     <SolidColorBrush x:Key="Surface.Border" Color="#FF262A33" />
+    <SolidColorBrush x:Key="Surface.Selected" Color="#FF25334C" />
+    <SolidColorBrush x:Key="Surface.SelectedInactive" Color="#FF222C3D" />
+    <SolidColorBrush x:Key="Surface.Danger" Color="#FF382731" />
+    <SolidColorBrush x:Key="Border.Focus" Color="#FF82B2FF" />
+    <SolidColorBrush x:Key="Border.Selected" Color="#FF599BFF" />
 
     <!--
       Chrome surfaces used when a system backdrop is active. Fully transparent chrome
@@ -27,6 +32,8 @@
 
     <SolidColorBrush x:Key="Text.Primary" Color="#FFE8EAED" />
     <SolidColorBrush x:Key="Text.Secondary" Color="#FF9AA3B0" />
+    <SolidColorBrush x:Key="Text.Support" Color="#FFB0B9C7" />
+    <SolidColorBrush x:Key="Text.Danger" Color="#FFFF898D" />
     <SolidColorBrush x:Key="Text.Disabled" Color="#FF5C646F" />
 
     <SolidColorBrush x:Key="Accent.Base" Color="#FF4C8DFF" />
@@ -48,6 +55,11 @@
     <SolidColorBrush x:Key="State.Error" Color="#FFE5484D" />
     <SolidColorBrush x:Key="State.Idle" Color="#FF6B7480" />
     <SolidColorBrush x:Key="State.Exited" Color="#FF4A5058" />
+    <SolidColorBrush x:Key="State.Disconnected" Color="#FFFF898D" />
+    <SolidColorBrush x:Key="State.Reconnecting" Color="#FF82B2FF" />
+    <SolidColorBrush x:Key="State.Transferring" Color="#FF82B2FF" />
+    <SolidColorBrush x:Key="State.Success" Color="#FF3DD68C" />
+    <SolidColorBrush x:Key="State.Warning" Color="#FFF5A524" />
 
     <!-- The boxes around tab hints and key names (the modern style draws hints as keycaps). -->
     <SolidColorBrush x:Key="Keycap.Background" Color="#0DE8EAED" />

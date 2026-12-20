@@ -53,9 +53,9 @@
                 <TextBlock x:Name="TxtCopyStatus" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"
                            FontFamily="{StaticResource Font.Ui}" FontSize="12" Foreground="{StaticResource Text.Secondary}" />
                 <Button x:Name="BtnCopy" Grid.Column="1" Content="Copy details" Click="Copy_Click" Margin="0,0,10,0"
-                        Style="{StaticResource ChromeTextButton}" Focusable="True" />
+                        Style="{StaticResource DialogButton}" />
                 <Button x:Name="BtnClose" Grid.Column="2" Content="Close" Click="Close_Click" IsDefault="True"
-                        Style="{StaticResource ChromeAccentButton}" Focusable="True" />
+                        Style="{StaticResource DialogPrimary}" />
             </Grid>
         </StackPanel>
     </Border>
