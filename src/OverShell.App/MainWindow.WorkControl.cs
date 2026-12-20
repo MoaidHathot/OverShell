@@ -21,7 +21,7 @@ public partial class MainWindow : ISavedWorkLibrary
     {
         var entry = CaptureBookmark(tabId, await Shelf.ReadAsync());
         var index = await Shelf.SaveAsync([entry with { Handoff = handoff ?? entry.Handoff }]);
-        _library?.Refresh();
+        _hub?.RefreshSaved();
         return index.Items.Single(i => i.Id == entry.Id);
     }
 
@@ -44,7 +44,7 @@ public partial class MainWindow : ISavedWorkLibrary
             Live = (action, data, saved) => LiveWorkActionAsync(access, action, data, saved),
             Saved = item =>
             {
-                _library?.Refresh();
+                _hub?.RefreshSaved();
                 if (operation != "save_for_later" || !IsVisible) return;
                 _agentSave = item;
                 SavedNoticeTitle.Text = $"Saved for later  ·  {item.Title}";

@@ -17,7 +17,6 @@ public partial class MainWindow
     private bool _savingWork;
     private string? _collectTicket;
     private TaskCompletionSource? _collectResult;
-    private ShelfWindow? _library;
     private bool CanSave => HostConnected && _handoff is null && !_askingToClose && !_savingWork && TargetTab is not null;
 
     private void RegisterShelf()
@@ -42,22 +41,7 @@ public partial class MainWindow
             Description: "Browse, group, edit and resume saved terminals and conversations") { Keywords = ["saved", "shelf", "bookmarks", "saved for later", "manage saved"] });
     }
 
-    internal void ShowShelf(string? query = null)
-    {
-        if (_library is not null)
-        {
-            if (query is not null) _library.Search.Text = query;
-            if (_library.WindowState == WindowState.Minimized) _library.WindowState = WindowState.Normal;
-            _library.Activate();
-            _library.Refresh();
-            return;
-        }
-        var dialog = _library = new ShelfWindow(this);
-        PrepareWorkspaceWindow(dialog, () => !dialog.Opened);
-        dialog.Closed += (_, _) => _library = null;
-        if (query is not null) dialog.Search.Text = query;
-        ChromeRendering.Show(dialog);
-    }
+    internal void ShowShelf(string? query = null) => ShowHub(HubSection.Saved, query: query);
 
     internal async Task<(ShelfIndex Index, WorkRow[] Rows)> SavedRowsAsync()
     {
@@ -170,7 +154,7 @@ public partial class MainWindow
             else changes = changes.Select(i => i with { Output = null }).ToArray();
             if (!Current()) { ShowStatusMessage("Selection changed. Nothing was closed."); return; }
             await Shelf.SaveAsync(changes, captures);
-            _library?.Refresh();
+            _hub?.RefreshSaved();
             if (!Current()) { ShowStatusMessage("Saved. The selection changed, so the tabs were left open."); return; }
             if (dialog.After == "background")
             {

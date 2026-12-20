@@ -23,6 +23,7 @@ internal static partial class HerdSelfTest
         public string? CurrentPool => null;
         public TerminalAddress? Presented { get; private set; }
         public bool Reorder { get; set; }
+        public bool RecycleArchive { get; set; }
         public void Present(TerminalAddress address, bool floating = false) => Presented = address;
         public InstanceRequest? Managed { get; private set; }
         public Task<string?> ManageAsync(InstanceRequest request, CancellationToken cancellation = default)
@@ -53,6 +54,14 @@ internal static partial class HerdSelfTest
                     Row("dev", "2", "Performance traces", "Working", 74, "OpenCode", "Comparing paint times")),
                 Space("archive", null, Row("archive", "1", "Watch build", "Error", 0, null, "Build failed")),
                 Space("sandbox", 9080, Row("sandbox", "1", "Interactive shell", "Idle", 0, null, null))]);
+            if (RecycleArchive)
+            {
+                const string replacement = "other-generation";
+                var spaces = host.Instances.ToArray();
+                var tab = spaces[2].Tabs.Single();
+                spaces[2] = spaces[2] with { Generation = replacement, Tabs = [tab with { Address = tab.Address with { Generation = replacement } }] };
+                host = host with { Instances = spaces };
+            }
             return Task.FromResult<IReadOnlyList<DirectoryHost>>([host]);
         }
     }
@@ -115,6 +124,8 @@ internal static partial class HerdSelfTest
             options["density"] = density;
             options["style"] = style;
             options["palette"] = "rose";
+            // RenderTargetBitmap captures WPF drawings, not external composition layers.
+            options["dashboard"] = Jsonc.Parse("""{"previewMode":"styled"}""", out _);
             options["instances"] = Jsonc.Parse("""
                 {"profiles":{"default/main":{"displayName":"Workbench","icon":"W","color":"#76B5FA","environment":"DEV","pinned":true},
                   "default/dev":{"displayName":"Development","color":"#C4A7E7"}},"refreshMs":60000}
@@ -231,29 +242,35 @@ internal static partial class HerdSelfTest
             Press(select, Key.Escape);
             Check(select.Selection is null && window.Tabs.Count == 4, "cancelling the selection sends no move");
 
-            var fleet = new FleetWindow(window, fixture) { Owner = window };
-            fleet.Open(false);
+            var fleet = new WorkspaceHub(window, fixture) { Owner = window };
+            fleet.Open(HubSection.All);
             await Settle();
             Check(fleet.Rows.Items.Count == 8 && fleet.Search.IsKeyboardFocusWithin, "dashboard opens focused with all terminal rows");
             var dark = Capture(fleet, "dashboard-dark");
+            Check(fleet.Logo.Source is not null && fleet.Navigation.TranslatePoint(new Point(), fleet.Rail).Y < 80 && fleet.Totals.Text.EndsWith("1 host", StringComparison.Ordinal),
+                "the sidebar gives its space to navigation, with a compact logo and a single host");
             foreach (var scale in new[] { 1.25, 1.5, 1.75, 2d })
             {
                 var bitmap = Capture(fleet, $"dashboard-{(int)(scale * 100)}", scale);
                 Check(Math.Abs(bitmap.PixelWidth - dark.PixelWidth * scale) <= 2, $"dashboard renders at {scale:P0} output scale");
             }
-            fleet.BackgroundFilter.IsChecked = true;
-            Click(fleet.BackgroundFilter);
+            fleet.Open(HubSection.Background);
             await Settle();
-            Check(fleet.Rows.Items.Count == 1 && fleet.WorkspaceKey.Text == "default/archive" && !fleet.DisconnectWorkspace.IsVisible &&
+            Check(fleet.Rows.Items.Count == 1 && fleet.WorkspaceKey.Text == "archive" && !fleet.DisconnectWorkspace.IsVisible &&
                 fleet.EndWorkspace.IsVisible, "background filter reveals the disconnected workspace and explicit end action");
             Capture(fleet, "dashboard-background");
+            fleet.ChooseView("Cards");
+            await Settle();
+            Check(!fleet.PreviewButton.IsVisible && FindAll<TerminalPreviewControl>(fleet).All(p => !p.HasDemand) && fixture.Presented is null,
+                "background cards show directory metadata without requesting a terminal surface or reconnecting");
+            fleet.ChooseView("List");
             void EndFromFleet(bool accept)
             {
                 var reviewed = false;
                 window.Dispatcher.BeginInvoke(() =>
                 {
                     if (fleet.OwnedWindows.OfType<SessionPrompt>().FirstOrDefault() is not { } dialog) return;
-                    reviewed = dialog.Heading.Text.Contains("default/archive", StringComparison.Ordinal) && dialog.Summary.Text.Contains("1 terminal", StringComparison.Ordinal)
+                    reviewed = dialog.Details.Text.Contains("default/archive", StringComparison.Ordinal) && dialog.Summary.Text.Contains("1 terminal", StringComparison.Ordinal)
                         && dialog.Cancel.IsDefault && !dialog.Alternative.IsVisible;
                     if (accept && reviewed) Click(dialog.Proceed); else dialog.Close();
                 }, DispatcherPriority.ApplicationIdle);
@@ -265,8 +282,14 @@ internal static partial class HerdSelfTest
             EndFromFleet(true);
             Check(fixture.Managed is { Operation: InstanceOperation.Terminate, Generation: "archive-generation", Expected.TabIds: ["archive-1"] },
                 "confirm ends only the reviewed workspace in the fixture directory");
-            fleet.AllFilter.IsChecked = true;
-            Click(fleet.AllFilter);
+            fixture.RecycleArchive = true;
+            fleet.Refresh();
+            fleet.Refresh();
+            await Settle();
+            Check(fleet.Rows.Items.Count == 1 && fleet.Rows.SelectedIndex == -1 && !fleet.OpenAction.IsEnabled && !fleet.EndWorkspace.IsEnabled,
+                "a same-named replacement with the same tab ID never inherits the old selection or actions");
+            fixture.RecycleArchive = false;
+            Click(fleet.Back);
             fleet.Search.Focus();
             Press(fleet.Search, Key.Down);
             var selected = (TerminalRow)fleet.Rows.SelectedItem;
@@ -296,14 +319,59 @@ internal static partial class HerdSelfTest
             Press(fleet.Search, Key.Return);
             Check(fixture.Presented?.Id == "dev-1" && !fleet.IsVisible, "Enter resolves the live ID from the filtered list");
 
-            var link = new FleetWindow(window, fixture) { Owner = window };
-            link.Open(false);
+            var link = new WorkspaceHub(window, fixture) { Owner = window };
+            link.Open(HubSection.All);
+            link.Search.Text = "Workbench";
+            Check(link.Rows.Items.Count == 4 && link.Rows.Items.Cast<TerminalRow>().All(t => t.Tab.Address.Instance == "main"),
+                "friendly workspace search keeps the full live addresses");
             link.Search.Text = "archive:1";
             Click(link.ManageWorkspace);
             await Settle();
-            var linkedManager = window.OwnedWindows.OfType<InstanceManager>().Single();
-            Check(linkedManager.Address.Text.StartsWith("default/archive", StringComparison.Ordinal), "Manage opens the exact selected workspace instead of the first pinned item");
-            linkedManager.Close();
+            Check(link.IsVisible && link.Section == HubSection.Workspace && link.Overview.Address.Text.StartsWith("default/archive", StringComparison.Ordinal),
+                "Manage drills into the exact selected workspace without opening another manager");
+            Press(link, Key.Escape);
+            Check(link.Section == HubSection.All && link.Search.Text == "archive:1" && ((TerminalRow)link.Rows.SelectedItem).Tab.Address.Id == "archive-1",
+                "Back restores the search and selected live ID in the same Hub");
+            link.Open(HubSection.Inbox);
+            await Settle();
+            Check(link.Rows.Items.Count == 4 && link.Rows.Items.Cast<TerminalRow>().All(t => t.Tab.Waiting || t.Tab.Attention),
+                "Inbox shows only requests, errors and unseen results");
+            link.Open(HubSection.Hosts);
+            await Settle();
+            Check(link.HostRows.Items.Count == 1 && link.Overview.Technical.IsVisible && !link.Overview.WorkspaceActions.IsVisible &&
+                link.Overview.Details.Text.Contains("14016", StringComparison.Ordinal), "Hosts exposes copyable health for the selected host without workspace actions");
+            Capture(link, "hub-hosts");
+            link.Search.Text = "absent";
+            Check(!link.Overview.IsVisible && !link.OpenAction.IsEnabled, "filtering away the host removes its administrative actions");
+            link.Close();
+
+            first.SendText(PreviewFixtureCommand(1));
+            window.Commands.TryExecute("instances.dashboard");
+            var hub = window.OwnedWindows.OfType<WorkspaceHub>().Single();
+            Check(await TransferUntilAsync(() => hub.Rows.Items.Count == window.Tabs.Count && hub.PreviewButton.IsVisible) && !hub.Preview.HasDemand,
+                "a real local inventory has no preview demand until requested");
+            Click(hub.PreviewButton);
+            Check(await TransferUntilAsync(() => hub.Preview.HasDemand) && first.AcceptsInput && window.Tabs.Contains(hub.Preview.Tab!),
+                "a local preview reads the selected surface while its shell retains input");
+            Click(hub.InfoButton);
+            Check(!hub.Preview.HasDemand && !hub.Inspector.IsVisible, "collapsing the inspector releases the preview");
+            hub.ChooseView("Cards");
+            Check(await TransferUntilAsync(() => FindAll<TerminalPreviewControl>(hub.Rows).Any(p => p.HasDemand && p.HasDrawing && p.Tab == first)),
+                "Cards produces a styled drawing of the visible local terminal");
+            Capture(hub, "hub-local-cards");
+            hub.ChooseView("Compact");
+            await Settle();
+            Check(FindAll<TerminalPreviewControl>(hub).All(p => !p.HasDemand), "Compact releases all card demand");
+            foreach (var (command, section) in new (string, HubSection)[] { ("instances.inbox", HubSection.Inbox), ("instances.background", HubSection.Background),
+                ("instances.manage", HubSection.Workspace), ("instances.hosts", HubSection.Hosts), ("shelf.manage", HubSection.Saved), ("instances.search", HubSection.All) })
+            {
+                window.Commands.TryExecute(command);
+                await Settle();
+                Check(hub.Section == section && window.OwnedWindows.OfType<WorkspaceHub>().Single() == hub && hub.IsVisible,
+                    $"{command} reuses the original Hub and navigates to {section}");
+            }
+            hub.Close();
+            await Settle();
 
             Configure("modern", "comfortable");
             window.Commands.TryExecute("instance.closePolicy");
@@ -311,21 +379,23 @@ internal static partial class HerdSelfTest
             ProfileInput(policy).Text = "ask every time";
             Check(policy.InvokeSelected() && await TransferUntilAsync(() => window.CurrentSettings.Instances.Badge(null, "main").OnWindowClose == "ask"),
                 "the close-behavior picker overrides the global setting for this workspace");
-            var manager = new InstanceManager(window, fixture) { Owner = window };
-            manager.Show();
+            var hostWindow = new WorkspaceHub(window, fixture) { Owner = window };
+            hostWindow.Open(HubSection.Workspace, "main-generation");
+            var manager = hostWindow.Overview;
             await Settle();
-            Check(manager.Items.Items.Count == 4 && manager.Terminals.Items.Count == 4 && manager.HistoryBar.Value is > 0 and < 1, "manager shows the pinned workspace, terminal set and host budget");
-            Capture(manager, "manager-overview");
+            Check(hostWindow.Rows.Items.Count == 4 && manager.TerminalCount.Text == "4" && manager.HistoryBar.Value is > 0 and < 1, "the Hub shows the pinned workspace, scoped terminals and host budget");
+            Capture(hostWindow, "manager-overview");
             manager.TerminalTab.IsChecked = true;
             await Settle();
-            Capture(manager, "manager-terminals");
+            Capture(hostWindow, "manager-terminals");
             manager.AppearanceTab.IsChecked = true;
             manager.DisplayInput.Text = "Design systems";
             manager.ScopeInput.Text = "QA";
             manager.ColorInput.Text = "#F6C177";
+            hostWindow.Refresh();
             await Settle();
             Check(manager.PreviewName.Text.Contains("Design systems", StringComparison.Ordinal) && manager.Heading.Text == "Workbench", "appearance preview is independent of saved preferences");
-            Capture(manager, "manager-appearance");
+            Capture(hostWindow, "manager-appearance");
             Click(manager.SaveAppearance);
             Check(await TransferUntilAsync(() => window.WorkspaceName.Text == "Design systems" && window.WorkspaceScope.Text == "QA" && manager.Heading.Text == "Design systems"),
                 "the saved display identity reaches both the open manager and caption live");
@@ -334,24 +404,22 @@ internal static partial class HerdSelfTest
             manager.AdvancedTab.IsChecked = true;
             await Settle();
             Check(!manager.RenameButton.IsEnabled && manager.EndButton.Focusable, "main cannot be renamed and advanced controls are keyboard accessible");
-            Capture(manager, "manager-advanced");
+            Capture(hostWindow, "manager-advanced");
             window.Commands.TryExecute("instance.resetClose");
             Check(await TransferUntilAsync(() => window.CurrentSettings.Instances.Badge(null, "main") is { OnWindowClose: null, DisplayName: "Design systems" }),
                 "reset close behavior keeps the rest of the profile intact");
             Configure("classic", "compact");
             window.ApplyAppearance("porcelain");
-            manager.Width = 462;
+            hostWindow.Width = 462;
             await Settle();
-            Check(manager.Browse.IsVisible && manager.Search.Focus() && !manager.Panel.IsVisible, "tiled manager initially shows a searchable list");
-            manager.Search.Text = "archive";
-            Press(manager.Search, Key.Return);
-            manager.OverviewTab.IsChecked = true;
+            Check(hostWindow.Browse.IsVisible && hostWindow.Search.Focus() && !hostWindow.Inspector.IsVisible, "tiled Hub initially shows a searchable list");
+            hostWindow.Open(HubSection.Workspace, "archive-generation");
             await Settle();
-            Check(manager.Back.IsVisible && manager.ConnectButton.Content as string == "Reconnect" && !manager.DisconnectButton.IsEnabled, "the disconnected workspace shows the correct contextual actions");
-            Capture(manager, "manager-tiled-light");
+            Check(hostWindow.Back.IsVisible && manager.ConnectButton.Content as string == "Reconnect" && manager.EndButton.IsVisible && !manager.DisconnectButton.IsEnabled, "the background workspace shows Reconnect and End together");
+            Capture(hostWindow, "manager-tiled-light");
             Press(manager.ConnectButton, Key.Escape);
-            Check(manager.Search.IsVisible && manager.IsVisible, "Escape returns to workspace selection before closing the narrow manager");
-            manager.Close();
+            Check(hostWindow.Search.IsVisible && hostWindow.IsVisible, "Escape returns to the workspace list before closing the narrow Hub");
+            hostWindow.Close();
             MainWindow.AutoConfirmClose = false;
             // Simulate another editor holding a non-replaceable settings file.
             using (File.Open(AppPaths.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.Read))

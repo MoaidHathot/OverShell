@@ -6,33 +6,66 @@ using OverShell.Core.Shelf;
 
 namespace OverShell.App.Chrome;
 
-public partial class ShelfWindow : Window
+public partial class SavedWorkView : UserControl
 {
     private sealed record Category(string Section, string Title, string Query, int Count)
     {
         public override string ToString() => $"{Title}, {Count}";
     }
 
-    private readonly MainWindow _main;
+    private readonly WorkspaceHub _hub;
+    private MainWindow Main => _hub.Main;
     private WorkGroup _group = WorkGroup.Project;
     private WorkRow[] _all = [];
     private WorkRow[] _visible = [];
     private Category[] _categories = [];
     private string _query = "";
-    private bool _replacing, _details, _busy;
+    private Category? _category;
+    private bool _details, _busy, _replacing, _focusOnLoad;
     private int _refresh;
     private int _preview;
+    private WorkOutput? _output;
     private string? _text;
     private bool Narrow => ActualWidth < 745;
     private WorkRow[] Chosen => Rows.SelectedItems.Cast<WorkRow>().ToArray();
-    internal bool Opened { get; private set; }
-
-    internal ShelfWindow(MainWindow main)
+    internal SavedWorkView(WorkspaceHub hub)
     {
-        _main = main;
+        _hub = hub;
         InitializeComponent();
-        Loaded += (_, _) => { Layout(); Search.Focus(); Refresh(); };
-        Closed += (_, _) => _refresh++;
+        Loaded += (_, _) =>
+        {
+            if (!IsVisible) return;
+            Layout();
+            if (_focusOnLoad && _hub.IsActive && !IsKeyboardFocusWithin) FocusSearch();
+            Refresh();
+        };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) return;
+            ++_refresh;
+            ClearOutput();
+        };
+    }
+
+    internal void OpenLibrary(string? query, bool focus)
+    {
+        if (query is not null) { _category = null; _query = ""; Search.Text = query; }
+        _details = false;
+        // The first visit inserts a lazy child into the Hub's content presenter.
+        // It cannot take keyboard focus until it belongs to the visual tree.
+        _focusOnLoad = focus;
+        if (!IsLoaded) return;
+        Layout();
+        if (focus) FocusSearch();
+        Refresh();
+    }
+
+    internal void FocusSearch()
+    {
+        _details = false;
+        Layout();
+        Search.Focus();
+        Search.SelectAll();
     }
 
     internal async void Refresh()
@@ -40,7 +73,7 @@ public partial class ShelfWindow : Window
         var stamp = ++_refresh;
         try
         {
-            var (index, rows) = await _main.SavedRowsAsync();
+            var (index, rows) = await Main.SavedRowsAsync();
             if (!IsVisible || stamp != _refresh) return;
             _all = rows;
             var copies = rows.Where(r => !r.Item.Archived).ToArray();
@@ -60,55 +93,66 @@ public partial class ShelfWindow : Window
             Add("Quick filters", "Recent", "status:recent");
             Add("Quick filters", "Forgotten", "status:forgotten");
             _categories = rail.ToArray();
-            _replacing = true;
-            WorkspaceLists.Replace(Categories, _categories, nameof(Category.Section), c => c.Query == _query, true);
-            _replacing = false;
-            SelectCategory((Category)Categories.SelectedItem);
+            _hub.SetSavedCount(copies.Length);
+            SelectCategory(_categories.FirstOrDefault(c => c.Section == _category?.Section && c.Title == _category.Title) ?? _categories[0], preserve: true);
         }
         catch (Exception e) when (e is not OutOfMemoryException) { if (IsVisible && stamp == _refresh) Report(e.Message); }
     }
 
-    private void CategoryChanged(object sender, SelectionChangedEventArgs e)
+    private void SelectCategory(Category c, bool preserve = false)
     {
-        if (!_replacing && Categories.SelectedItem is Category c)
-        {
-            if (Search.Text.Length != 0) Search.Clear();
-            SelectCategory(c);
-        }
-    }
-
-    private void SelectCategory(Category c)
-    {
+        _category = c;
         _query = c.Query;
-        RemoveSearch.Visibility = c.Section == "Smart collections" ? Visibility.Visible : Visibility.Collapsed;
-        Render();
+        Filters.Content = c.Title + "  ▾";
+        Filters.ToolTip = $"{c.Title} · Library filters and collections (Alt+C)";
+        Render(preserve);
     }
 
     private void SearchChanged(object sender, TextChangedEventArgs e) { if (IsLoaded) Render(); }
-    private void Render()
+    private void Render(bool preserve = false)
     {
         var query = $"{_query} {Search.Text}".Trim();
-        var prior = (Rows.SelectedItem as WorkRow)?.Item.Id;
+        var prior = Chosen.Select(r => r.Item.Id).ToHashSet();
         _visible = ShelfListing.Search(_all, query, DateTimeOffset.Now, _group);
         GroupButton.Content = $"Group: {_group}  ▾";
-        WorkspaceLists.Replace(Rows, _visible, _group == WorkGroup.None ? null : nameof(WorkRow.Section), r => r.Item.Id == prior, false);
+        _replacing = true;
+        try
+        {
+            WorkspaceLists.Replace(Rows, _visible, _group == WorkGroup.None ? null : nameof(WorkRow.Section),
+                r => prior.Contains(r.Item.Id), preserve, !preserve || prior.Count == 0);
+            if (preserve && prior.Count > 1)
+                foreach (var row in _visible.Where(r => prior.Contains(r.Item.Id) && !ReferenceEquals(Rows.SelectedItem, r)))
+                    Rows.SelectedItems.Add(row);
+        }
+        finally { _replacing = false; }
         ResumeAll.IsEnabled = _visible.Length > 0;
         Empty.Text = _visible.Length != 0 ? "" : _all.Length == 0 ? "Nothing saved yet.\nRight-click a tab → Save for later…" : "No matches. Try another search or filter.";
         Empty.IsHitTestVisible = false;
         ShowSelected();
     }
 
-    private void RowChanged(object sender, SelectionChangedEventArgs e) => ShowSelected();
+    private void RowChanged(object sender, SelectionChangedEventArgs e) { if (!_replacing) ShowSelected(); }
+    private void ClearOutput()
+    {
+        _preview++;
+        _output = null;
+        OutputPanel.Visibility = Visibility.Collapsed;
+        _text = null;
+        Excerpt.Clear();
+    }
+
     private void ShowSelected()
     {
         var selected = Chosen;
         Count.Text = selected.Length > 1 ? $"{selected.Length} selected" : $"{_visible.Length} result{(_visible.Length == 1 ? "" : "s")}";
         View.IsEnabled = selected.Length > 0;
         Card.Visibility = selected.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        _preview++;
-        OutputPanel.Visibility = Visibility.Collapsed;
-        _text = null;
-        if (Rows.SelectedItem is not WorkRow row) return;
+        if (Rows.SelectedItem is not WorkRow row)
+        {
+            ClearOutput();
+            if (_details) { _details = false; Layout(); }
+            return;
+        }
         var work = row.Item;
         var many = selected.Length > 1;
         TaskTitle.Text = many ? $"{selected.Length} selected" : work.Title;
@@ -124,14 +168,21 @@ public partial class ShelfWindow : Window
         Handoff.Text = work.Handoff?.Display() ?? "";
         Pin.Content = selected.All(i => i.Item.Pinned) ? "Unpin" : "Pin";
         Resume.Content = many ? "Resume selected" : row.Background ? "Reconnect" : row.Live is not null ? "Switch" : "Resume";
-        if (!many && work.Output is { } output) LoadOutput(output, _preview);
+        // Rebuilding the live status for an unchanged selection must not tear
+        // down the Read button between mouse-down and click. A new capture has
+        // a new key, even when it's for the same task.
+        var output = many ? null : work.Output;
+        if (_output == output) return;
+        ClearOutput();
+        _output = output;
+        if (output is not null) LoadOutput(output, _preview);
     }
 
     private async void LoadOutput(WorkOutput output, int stamp)
     {
         try
         {
-            var text = await _main.Shelf.TextAsync(output);
+            var text = await Main.Shelf.TextAsync(output);
             if (stamp != _preview || !IsVisible) return;
             _text = text;
             Excerpt.Text = text.Length <= 600 ? text : "…" + text[^600..];
@@ -139,11 +190,14 @@ public partial class ShelfWindow : Window
             ReadOutput.Content = $"Read {output.Kind}  ·  {output.Characters:N0} chars{(output.Truncated ? " · trimmed" : "")}";
             OutputPanel.Visibility = Visibility.Visible;
         }
-        catch (Exception e) when (e is not OutOfMemoryException) { if (stamp == _preview) Report($"Saved output unavailable: {e.Message}"); }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            if (stamp == _preview) { _output = null; Report($"Saved output unavailable: {e.Message}"); }
+        }
     }
     private void OutputClick(object sender, RoutedEventArgs e)
     {
-        if (_text is not null && Rows.SelectedItem is WorkRow row) new SavedOutputWindow(this, row.Item, _text).ShowDialog();
+        if (_text is not null && Rows.SelectedItem is WorkRow row && row.Item.Output == _output) new SavedOutputWindow(_hub, row.Item, _text).ShowDialog();
     }
 
     private ContextMenu Popup(Button owner) => new() { PlacementTarget = owner, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, Style = (Style)FindResource("ShellContextMenu") };
@@ -168,32 +222,38 @@ public partial class ShelfWindow : Window
         var live = rows.Where(i => i.Live is not null).ToArray();
         if (live.Length > 0) Add(menu, "Close live terminals…", () =>
         {
-            if (new SessionPrompt(this, $"Close {live.Length} live terminal{(live.Length == 1 ? "" : "s")}?",
+            if (new SessionPrompt(_hub, $"Close {live.Length} live terminal{(live.Length == 1 ? "" : "s")}?",
                 "This can interrupt jobs. Saved copies remain at their last save point. OpenCode manages its own service.",
                 string.Join('\n', live.Select(r => $"{r.Title} · {r.Live!.State} · PID {r.Live.ProcessId}")), "Close terminals", destructive: true).Ask() == SessionChoice.Proceed)
-                Run(() => _main.StopSavedAsync(live));
+                Run(() => Main.StopSavedAsync(live));
         });
         if (rows.Length == 1 && work.Tab.WorkingDirectory is not null)
-            Add(menu, "Open folder in a fresh shell", () => Run(() => { _main.OpenSavedFolder(work); Opened = true; Close(); return Task.CompletedTask; }));
+            Add(menu, "Open folder in a fresh shell", () => Run(() => { Main.OpenSavedFolder(work); _hub.Exit(false); return Task.CompletedTask; }));
         var archive = !rows.All(i => i.Item.Archived);
         Add(menu, archive ? "Mark complete and archive" : "Restore from archive", () => Change(rows.Select(r => r.Item with { Archived = archive }).ToArray()));
         if (rows.Length == 1) Add(menu, "Remove from saved…", () =>
         {
-            if (new SessionPrompt(this, "Remove saved work?", "Removes the saved note and output. Live terminals and agent conversations are unaffected.",
-                work.Title, "Remove", destructive: true).Ask() == SessionChoice.Proceed) Run(() => _main.Shelf.RemoveAsync(work));
+            if (new SessionPrompt(_hub, "Remove saved work?", "Removes the saved note and output. Live terminals and agent conversations are unaffected.",
+                work.Title, "Remove", destructive: true).Ask() == SessionChoice.Proceed) Run(() => Main.Shelf.RemoveAsync(work));
         });
         menu.IsOpen = true;
     }
     private void GroupClick(object sender, RoutedEventArgs e)
     {
         var menu = Popup(GroupButton);
-        foreach (var group in Enum.GetValues<WorkGroup>()) Add(menu, group.ToString(), () => { _group = group; Render(); });
+        foreach (var group in Enum.GetValues<WorkGroup>()) Add(menu, group.ToString(), () => { _group = group; Render(true); });
         menu.IsOpen = true;
     }
     private void FilterClick(object sender, RoutedEventArgs e)
     {
         var menu = Popup(Filters);
-        foreach (var category in _categories) Add(menu, $"{category.Title}  ·  {category.Count}", () => Categories.SelectedItem = category);
+        foreach (var group in _categories.GroupBy(c => c.Section))
+        {
+            menu.Items.Add(new MenuItem { Header = group.Key, Style = (Style)FindResource("ShellMenuItem"), IsEnabled = false });
+            foreach (var category in group) Add(menu, $"{category.Title}  ·  {category.Count}", () => { Search.Clear(); SelectCategory(category); });
+        }
+        if (_category is { Section: "Smart collections" } current)
+            Add(menu, $"Remove collection: {current.Title}", () => { _category = null; Run(() => Main.Shelf.SetSearchAsync(current.Title, null)); });
         menu.IsOpen = true;
     }
 
@@ -201,13 +261,13 @@ public partial class ShelfWindow : Window
     {
         var rows = Chosen;
         if (rows.Length == 0) return;
-        var dialog = new SaveWorkWindow(this, rows.Select(r => r.Item).ToArray(), rows.Length == 1 ? rows[0].Detail : "Add labels and notes to the selection",
+        var dialog = new SaveWorkWindow(_hub, rows.Select(r => r.Item).ToArray(), rows.Length == 1 ? rows[0].Detail : "Add labels and notes to the selection",
             rows.Count(r => r.Kind == RecoveryKind.Conversation), null);
         dialog.ShowDialog();
         if (dialog.Result is { } items) Change(items);
     }
 
-    private void Change(SavedWork[] items) => Run(() => _main.Shelf.SaveAsync(items));
+    private void Change(SavedWork[] items) => Run(() => Main.Shelf.SaveAsync(items));
     private void PinClick(object sender, RoutedEventArgs e)
     {
         var rows = Chosen;
@@ -219,37 +279,30 @@ public partial class ShelfWindow : Window
     {
         var query = $"{_query} {Search.Text}".Trim();
         if (query.Length == 0) { Report("Enter a search or choose a filter first"); Search.Focus(); return; }
-        PaletteWindow.Prompt(this, $"Name this smart collection · {query}", "", name =>
+        PaletteWindow.Prompt(_hub, $"Name this smart collection · {query}", "", name =>
         {
-            if (!string.IsNullOrWhiteSpace(name)) Run(() => _main.Shelf.SetSearchAsync(name.Trim(), query));
+            if (!string.IsNullOrWhiteSpace(name)) Run(() => Main.Shelf.SetSearchAsync(name.Trim(), query));
         });
-    }
-    private void DeleteQuery(object sender, RoutedEventArgs e)
-    {
-        if (Categories.SelectedItem is not Category { Section: "Smart collections" } category) return;
-        _query = "";
-        Run(() => _main.Shelf.SetSearchAsync(category.Title, null));
     }
 
     private void OpenSelected(object sender, RoutedEventArgs e) => Open(Chosen);
     private void Together(WorkRow[] rows, bool separate)
     {
-        if (new SessionPrompt(this, separate ? "Resume in a new workspace?" : "Resume here?",
+        if (new SessionPrompt(_hub, separate ? "Resume in a new workspace?" : "Resume here?",
             "Open fresh shells for closed tasks and move any live tabs. Empty source windows will close.",
             string.Join('\n', rows.Select(i => $"{i.Title} · {i.Status}")), "Continue").Ask() != SessionChoice.Proceed) return;
-        Run(async () => { await _main.ResumeTogetherAsync(rows, separate); Opened = true; Close(); });
+        Run(async () => { await Main.ResumeTogetherAsync(rows, separate); _hub.Exit(false); });
     }
     private void OpenAll(object sender, RoutedEventArgs e) => Open(_visible);
     private void Open(WorkRow[] rows)
     {
         if (rows.Length == 0 || _busy) return;
-        if (rows.Length > 1 && new SessionPrompt(this, $"Resume {rows.Length} tasks?", "Live terminals will be reused. Closed tasks may launch shells and agents.",
+        if (rows.Length > 1 && new SessionPrompt(_hub, $"Resume {rows.Length} tasks?", "Live terminals will be reused. Closed tasks may launch shells and agents.",
             string.Join('\n', rows.Select(i => $"{i.Title} · {i.Status}")), "Resume").Ask() != SessionChoice.Proceed) return;
         Run(async () =>
         {
-            foreach (var row in rows) await _main.ResumeWorkAsync(row.Item);
-            Opened = true;
-            Close();
+            foreach (var row in rows) await Main.ResumeWorkAsync(row.Item);
+            _hub.Exit(false);
         });
     }
     private void DoubleClick(object sender, MouseButtonEventArgs e)
@@ -270,14 +323,9 @@ public partial class ShelfWindow : Window
     private void GoBack(object sender, RoutedEventArgs e) { _details = false; Layout(); Search.Focus(); }
     private void ViewClick(object sender, RoutedEventArgs e) { if (Chosen.Length != 0) { _details = true; Layout(); Resume.Focus(); } }
     private void Resized(object sender, SizeChangedEventArgs e) { if (IsLoaded) Layout(); }
-    private void RefreshClick(object sender, RoutedEventArgs e) => Refresh();
     private void Layout()
     {
-        var rail = ActualWidth >= 936;
         if (!Narrow) _details = false;
-        RailWidth.Width = new GridLength(rail ? 192 : 0);
-        Rail.Visibility = rail ? Visibility.Visible : Visibility.Collapsed;
-        Filters.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
         ResultsWidth.Width = new GridLength(_details ? 0 : 1, GridUnitType.Star);
         DetailsWidth.Width = new GridLength(Narrow && !_details ? 0 : 1.03, GridUnitType.Star);
         Inspector.Visibility = Narrow && !_details ? Visibility.Collapsed : Visibility.Visible;
@@ -287,17 +335,22 @@ public partial class ShelfWindow : Window
         Back.Visibility = _details ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    internal bool BackToList()
+    {
+        if (!_details) return false;
+        GoBack(this, new RoutedEventArgs());
+        return true;
+    }
+
     private void HandleKey(object sender, KeyEventArgs e)
     {
         var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
         var browsing = Rows.IsKeyboardFocusWithin || Search.IsKeyboardFocusWithin;
-        if (e.Key == Key.Escape) { if (_details) GoBack(this, e); else Close(); }
-        else if (e.Key == Key.F && ctrl) { GoBack(this, e); Search.SelectAll(); }
+        if (e.Key == Key.System && e.SystemKey == Key.C && Keyboard.Modifiers == ModifierKeys.Alt) FilterClick(this, e);
         else if (e.Key == Key.G && ctrl && !_details) GroupClick(this, e);
         else if (e.Key == Key.D && ctrl) PinClick(this, e);
         else if (e.Key == Key.S && ctrl) SaveQuery(this, e);
         else if (e.Key == Key.F2) EditClick(this, e);
-        else if (e.Key == Key.F5) Refresh();
         else if (e.Key == Key.Space && Rows.IsKeyboardFocusWithin) { if (_text is not null) OutputClick(this, e); else ViewClick(this, e); }
         else if (e.Key == Key.Enter && browsing) { if (ctrl) Open(_visible); else Open(Chosen); }
         else if (e.Key is Key.Down or Key.Up && Search.IsKeyboardFocusWithin) WorkspaceLists.Step(Rows, e.Key == Key.Down ? 1 : -1);

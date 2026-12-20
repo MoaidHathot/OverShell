@@ -321,7 +321,7 @@ public partial class MainWindow
                     var destination = packet.Id is { } to ? _settings.Instances.Badge(_live.Launch.Pool, to).Title(to) : "another workspace";
                     ShowStatusMessage(packet.Flag == true ? $"Saved for later · {moved.Length} running in the background"
                         : $"Moved {moved.Length} live tab{(moved.Length == 1 ? "" : "s")} to {destination}");
-                    _library?.Refresh();
+                    _hub?.RefreshSaved();
                 }
                 break;
             case "replaced":

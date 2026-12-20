@@ -11,40 +11,45 @@ namespace OverShell.App;
 
 public partial class MainWindow : IInstanceDirectory
 {
-    private FleetWindow? _fleet;
-    private InstanceManager? _manager;
+    private WorkspaceHub? _hub;
     private TerminalAddress? _lastWaiting;
     string IInstanceDirectory.CurrentName => _live.Name;
     string? IInstanceDirectory.CurrentPool => _live.Launch.Pool;
 
     private void RegisterFleetCommands()
     {
-        _commands.Register("instances.manage", "Instances: Manage hosts and windows…", "Instances", ShowManager,
-            description: "Workspace appearance, terminals, updates and host health");
-        _commands.Register("instances.dashboard", "Dashboard: All instances", "Instances", () => ShowFleet(false),
-            description: "Search live terminals and group by state, workspace, project or agent");
-        _commands.Register("instances.inbox", "Inbox: All instances", "Instances", () => ShowFleet(true));
-        _commands.Register("instances.search", "Search all running terminals", "Instances", () => ShowFleet(false));
-        _commands.Register("instances.float", "Show floating terminal from any instance…", "Instances", () => ShowFleet(false, true));
-        _commands.Register("instances.nextWaiting", "Jump to next waiting agent globally", "Instances", NextWaiting);
+        void Route(string id, string label, HubSection section, string help, params string[] aliases) =>
+            _commands.Register(new Core.Commands.CommandDescriptor(id, label, "Workspaces", () => { ShowHub(section); return true; },
+                Description: help) { Keywords = aliases });
+        Route("instances.dashboard", "Workspace Hub", HubSection.All, "All terminals, workspaces, saved work and hosts", "all instances", "all terminals", "global dashboard", "hub");
+        Route("instances.manage", "Workspace Hub: Current workspace", HubSection.Workspace, "Appearance, preferences and live terminals", "manage hosts and windows", "instance manager", "workspace preferences");
+        Route("instances.inbox", "Workspace Hub: Inbox", HubSection.Inbox, "Waiting agents and unseen results across workspaces", "inbox: all instances");
+        Route("instances.background", "Workspace Hub: Background", HubSection.Background, "Reconnect or end workspaces without opening their windows", "background workspaces");
+        Route("instances.hosts", "Workspace Hub: Hosts", HubSection.Hosts, "Host versions, resources, diagnostics and retirement", "manage hosts");
+        Route("instances.search", "Search all running terminals", HubSection.All, "Search by workspace, label, project or alias");
+        _commands.Register("instances.float", "Show floating terminal from any workspace…", "Workspaces", () => ShowHub(HubSection.All, floating: true));
+        _commands.Register("instances.nextWaiting", "Jump to next waiting agent globally", "Workspaces", NextWaiting);
     }
 
-    private void ShowManager() => OpenManager(null, this);
+    private void ShowManager() => ShowHub(HostConnected ? HubSection.Workspace : HubSection.Hosts);
 
-    internal void OpenManager(string? generation, IInstanceDirectory directory)
+    internal string? BoundHubCommand(Key key, ModifierKeys modifiers) =>
+        _keybindings.TryResolve(new(ToChordModifiers(modifiers), key.ToString()), out var id) ? id : null;
+
+    internal TerminalTab? LocalSurface(TerminalAddress address) =>
+        HostConnected && _handoff is null && address.Generation == _live.Welcome.Generation && address.Pool == _live.Launch.Pool
+            ? _tabsById.GetValueOrDefault(address.Id) : null;
+
+    private void ShowHub(HubSection section, bool floating = false, string? query = null)
     {
-        if (_manager is not null)
+        var timing = Timings.Begin(Interaction.GlobalDashboard);
+        if (_hub is null)
         {
-            if (generation is not null) _manager.SelectWorkspace(generation);
-            if (_manager.WindowState == WindowState.Minimized) _manager.WindowState = WindowState.Normal;
-            _manager.Activate();
-            return;
+            var hub = _hub = new WorkspaceHub(this);
+            PrepareWorkspaceWindow(hub, () => hub.ReturnFocus);
+            hub.Closed += (_, _) => _hub = null;
         }
-        var manager = _manager = new InstanceManager(this, directory);
-        if (generation is not null) manager.SelectWorkspace(generation);
-        PrepareWorkspaceWindow(manager, () => manager.ReturnFocus);
-        manager.Closed += (_, _) => _manager = null;
-        manager.Show();
+        _hub.Open(section, section == HubSection.Workspace ? _live.Welcome.Generation : null, query, floating, timing);
     }
 
     private void PrepareWorkspaceWindow(Window dialog, Func<bool> returnFocus)
@@ -81,18 +86,6 @@ public partial class MainWindow : IInstanceDirectory
     {
         if (upgrade) ReplaceUI(host, instance, false);
         else StartInPool(host.Pool, "--attach", instance.Name, "--expect", instance.Generation);
-    }
-
-    private void ShowFleet(bool inbox, bool floating = false)
-    {
-        var timing = Timings.Begin(Interaction.GlobalDashboard);
-        if (_fleet is null)
-        {
-            var fleet = _fleet = new FleetWindow(this);
-            PrepareWorkspaceWindow(fleet, () => fleet.ReturnFocus);
-            fleet.Closed += (_, _) => _fleet = null;
-        }
-        _fleet.Open(inbox, floating, timing);
     }
 
     private async void NextWaiting()

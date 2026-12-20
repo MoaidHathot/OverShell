@@ -10,6 +10,11 @@ namespace OverShell.App.Chrome;
 
 internal sealed record TerminalRow(DirectoryTab Tab, string Section, InstanceBadge Badge, string Connection, string Age, bool Narrow, bool Disconnected)
 {
+    // A directory entry grants no screen access. Only a surface already owned by
+    // this renderer can supply a preview, and only an explicit card requests it.
+    public TerminalTab? Local { get; init; }
+    public DashboardSettings? PreviewSettings { get; init; }
+    public string RemoteSummary => $"{Connection}  ·  {Tab.Directory ?? Tab.Project ?? Tab.Address.Instance}";
     public string Address => $"{(Tab.Address.Pool is null ? "" : Tab.Address.Pool + "/")}{(WorkspaceIdentity.Generated(Tab.Address.Instance) ? Badge.ListTitle(Tab.Address.Instance) : Tab.Address.Instance)}:{Tab.Hint}";
     public WorkspaceMark Mark => WorkspaceMark.For(Badge, Tab.Address.Pool, Tab.Address.Instance);
     public string Title => string.IsNullOrEmpty(Tab.Alias) ? Tab.Label : $"{Tab.Label}   @{Tab.Alias}";
@@ -22,6 +27,8 @@ internal sealed record TerminalRow(DirectoryTab Tab, string Section, InstanceBad
 
 internal static class WorkspaceLists
 {
+    internal static string Count(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "s")}";
+
     internal static string Elapsed(TimeSpan elapsed) => elapsed.TotalDays >= 1 ? $"{(int)elapsed.TotalDays}d {elapsed.Hours}h"
         : elapsed.TotalHours >= 1 ? $"{(int)elapsed.TotalHours}h {elapsed.Minutes}m" : elapsed.TotalMinutes >= 1 ? $"{(int)elapsed.TotalMinutes}m" : "<1m";
 
@@ -37,15 +44,15 @@ internal static class WorkspaceLists
 
     // The directory can change while the operator reads it. Restore by live ID,
     // never label or row number. Ignore queued callbacks for superseded views.
-    internal static void Replace<T>(ListBox list, T[] items, string? group, Func<T, bool> selected, bool preserve, bool selectFirst = true) where T : class
+    internal static void Replace<T>(ListBox list, T[] items, string? group, Func<T, bool> selected, bool preserve, bool selectFirst = true, double? restoreOffset = null) where T : class
     {
-        var offset = preserve ? Viewer(list)?.VerticalOffset : null;
+        var offset = restoreOffset ?? (preserve ? Viewer(list)?.VerticalOffset : null);
         var focused = list.IsKeyboardFocusWithin;
         var view = new ListCollectionView(items);
         if (group is not null) view.GroupDescriptions.Add(new PropertyGroupDescription(group));
         list.ItemsSource = view;
         list.SelectedItem = items.FirstOrDefault(selected) ?? (selectFirst ? view.Cast<T>().FirstOrDefault() : null);
-        if (!preserve && list.SelectedItem is { } item) list.ScrollIntoView(item);
+        if (offset is null && list.SelectedItem is { } item) list.ScrollIntoView(item);
         if (offset is null && !focused) return;
         list.Dispatcher.InvokeAsync(() =>
         {
@@ -56,7 +63,7 @@ internal static class WorkspaceLists
         }, DispatcherPriority.Loaded);
     }
 
-    private static ScrollViewer? Viewer(DependencyObject root)
+    internal static ScrollViewer? Viewer(DependencyObject root)
     {
         if (root is ScrollViewer viewer) return viewer;
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)

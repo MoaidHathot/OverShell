@@ -158,7 +158,7 @@ internal static partial class HerdSelfTest
             Check(extension.Hints.Count == 35 && extension.Hints[^1].Text.Length > 1, "crowded strips receive unambiguous multi-key overflow hints");
 
             window.Commands.TryExecute("instances.dashboard");
-            var fleet = Application.Current.Windows.OfType<Chrome.FleetWindow>().Single();
+            var fleet = Application.Current.Windows.OfType<Chrome.WorkspaceHub>().Single();
             var liveRows = (ListBox)fleet.FindName("Rows");
             Check(await TransferUntilAsync(() => liveRows.Items.Count == 35), "the global dashboard lists every terminal without loading previews");
             var liveSearch = (TextBox)fleet.FindName("Search");
@@ -168,9 +168,9 @@ internal static partial class HerdSelfTest
             fleet.Close();
             await TransferUntilAsync(() => window.IsActive);
             window.Commands.TryExecute("instances.manage");
-            var manager = Application.Current.Windows.OfType<Chrome.InstanceManager>().Single();
-            Check(await TransferUntilAsync(() => manager.Terminals.Items.OfType<Chrome.TerminalRow>().Any(r => r.Tab.Address.Id == second.Id)),
-                "the instance manager renders live process and terminal details");
+            var manager = Application.Current.Windows.OfType<Chrome.WorkspaceHub>().Single();
+            Check(await TransferUntilAsync(() => manager.Section == Chrome.HubSection.Workspace && manager.Rows.Items.OfType<Chrome.TerminalRow>().Any(r => r.Tab.Address.Id == second.Id)),
+                "the workspace inspector renders live process and terminal details");
             manager.Close();
             await TransferUntilAsync(() => window.IsActive);
 

@@ -41,6 +41,16 @@ public sealed class WorkspaceChromeTests
     }
 
     [Fact]
+    public void Friendly_names_help_free_text_search_without_reinterpreting_a_qualified_address()
+    {
+        var hosts = Snapshot();
+        var named = FleetListing.Search(hosts, "Workbench", "qa", false, _ => "Workbench");
+        Assert.Equal(hosts.Tabs().Select(t => t.Address), named.Tabs.Select(t => t.Address));
+        Assert.Empty(FleetListing.Search(hosts, "Workbench:a", "qa", false, _ => "Workbench").Tabs);
+        Assert.Equal("first", FleetListing.Search(hosts, "qa/work:a", "qa", false, _ => "Workbench").Tabs.First().Address.Generation);
+    }
+
+    [Fact]
     public void Dashboard_roles_keep_windows_high_contrast_pairs_without_overwriting_terminal_colors()
     {
         var colors = PaletteRoles.All.ToDictionary(r => r.Key, _ => Colors.Gray);
@@ -60,6 +70,8 @@ public sealed class WorkspaceChromeTests
         Assert.Equal(new System.Windows.Rect(-640, 0, 640, 360), result);
         var narrow = monitor.Picker(420, 200);
         Assert.True(new System.Windows.Rect(-640, 0, 640, 360).Contains(narrow));
+        Assert.Equal(new System.Windows.Rect(-426, 0, 426, 360), monitor.Flyout(new(-20, 680), 426, 522));
+        Assert.Equal(new System.Windows.Rect(-640, 60, 426, 200), monitor.Flyout(new(-1500, 120), 426, 200));
     }
 
     [Fact]

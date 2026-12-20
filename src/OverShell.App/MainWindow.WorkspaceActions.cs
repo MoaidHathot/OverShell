@@ -13,7 +13,7 @@ public partial class MainWindow
     private void RegisterWorkspaceActions()
     {
         void Register(string id, string title, Action action, string description, string[] keywords, Func<bool>? available = null) =>
-            _commands.Register(new CommandDescriptor(id, "Workspace: " + title, "Instances", () => { action(); return true; },
+            _commands.Register(new CommandDescriptor(id, "Workspace: " + title, "Workspaces", () => { action(); return true; },
                 () => HostConnected && _handoff is null && (available?.Invoke() ?? true), description) { Keywords = keywords });
 
         Register("instance.switch", "Switch or reconnect…", () => ChooseWorkspace(LaunchAction.Reuse),
@@ -90,7 +90,7 @@ public partial class MainWindow
         {
             switch (choice.Action)
             {
-                case LaunchPicker.Operation.Manage: ShowFleet(false); break;
+                case LaunchPicker.Operation.Manage: ShowHub(HubSection.All); break;
                 case LaunchPicker.Operation.Settings: _commands.TryExecute("settings.change"); break;
                 case LaunchPicker.Operation.Menu: OpenWorkspaceMenu(); break;
                 case LaunchPicker.Operation.Saved: ShowShelf(); break;

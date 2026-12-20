@@ -51,7 +51,7 @@ internal static partial class HerdSelfTest
             window.DispatchChord(Key.Escape, ModifierKeys.None);
             await Measure(Interaction.ViewChange, () => window.Commands.TryExecute("view.terminal"));
             await Measure(Interaction.GlobalDashboard, () => window.Commands.TryExecute("instances.dashboard"));
-            var fleet = Application.Current.Windows.OfType<FleetWindow>().Single();
+            var fleet = Application.Current.Windows.OfType<WorkspaceHub>().Single();
             if (fleet.Rows.Items.Count != count) throw new InvalidOperationException("Incomplete global inventory");
             fleet.Close();
             // Windows can refuse foreground activation on a non-input desktop.

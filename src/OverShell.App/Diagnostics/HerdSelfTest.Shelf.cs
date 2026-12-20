@@ -84,9 +84,18 @@ internal static partial class HerdSelfTest
             await window.Shelf.SaveAsync(ideas);
             await window.Shelf.SetSearchAsync("Agent reviews", "#investigation @opencode");
             window.Commands.TryExecute("shelf.manage");
-            var manager = await Dialog<ShelfWindow>();
+            var hub = await Dialog<WorkspaceHub>();
+            var manager = hub.Library;
             Check(await TransferUntilAsync(() => manager.Rows.Items.Count == 5) && manager.Search.IsKeyboardFocusWithin, "manager opens with a searchable, project-grouped library");
-            Capture(manager, "saved-dark");
+            Capture(hub, "saved-dark");
+            manager.Search.Text = "#investigation";
+            manager.Rows.SelectedItems.Add(manager.Rows.Items[1]);
+            var selection = manager.Rows.SelectedItems.Cast<WorkRow>().Select(r => r.Item.Id).ToHashSet();
+            window.Commands.TryExecute("instances.dashboard");
+            PreviewWindowKey(hub, Key.Escape);
+            Check(await TransferUntilAsync(() => hub.Section == HubSection.Saved && manager.Search.IsKeyboardFocusWithin) &&
+                manager.Search.Text == "#investigation" && selection.Count == 2 && selection.SetEquals(manager.Rows.SelectedItems.Cast<WorkRow>().Select(r => r.Item.Id)),
+                "leaving and returning to saved work preserves the query and selected tasks");
             manager.Search.Text = "#Backend";
             Check(await TransferUntilAsync(() => manager.ReadOutput.IsVisible), "selecting the saved shell loads its protected preview");
             _ = manager.Dispatcher.BeginInvoke(() => Click(manager.ReadOutput));
@@ -97,22 +106,23 @@ internal static partial class HerdSelfTest
             output.Close();
             manager.Search.Text = "#investigation @opencode";
             Check(manager.Rows.Items.Count == 3, "combined filters show matching conversations only");
-            _ = manager.Dispatcher.BeginInvoke(() => PreviewWindowKey(manager, Key.F2));
+            _ = manager.Dispatcher.BeginInvoke(() => manager.Search.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(manager), Environment.TickCount, Key.F2) { RoutedEvent = Keyboard.PreviewKeyDownEvent }));
             var edit = await Dialog<SaveWorkWindow>();
             edit.WorkTitle.Text = "Edited task";
             Click(edit.Save);
             Check(await TransferUntilAsync(() => manager.TaskTitle.Text == "Edited task"), "editing updates the selected item in place");
             window.ApplyAppearance("porcelain");
-            manager.Width = 470;
+            hub.Width = 470;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Capture(manager, "saved-tiled-light");
+            Capture(hub, "saved-tiled-light");
             Click(manager.View);
             Check(manager.Back.IsVisible && manager.Card.IsVisible, "the narrow inspector remains keyboard accessible");
-            PreviewWindowKey(manager, Key.Escape);
+            PreviewWindowKey(hub, Key.Escape);
             Check(manager.Rows.IsVisible && !manager.Back.IsVisible, "escape returns to results in narrow mode");
             manager.Search.Text = "#nonexistent";
             Check(!manager.ResumeAll.IsEnabled && !manager.View.IsEnabled, "no stale actions after filtering out all results");
-            manager.Close();
+            hub.Close();
             window.ApplyAppearance("rose");
             var live = window.Tabs.Single(t => t.Id == id);
             window.ActiveTab = live;

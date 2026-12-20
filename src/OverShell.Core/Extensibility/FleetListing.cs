@@ -7,13 +7,17 @@ public enum FleetGrouping { State, Workspace, Project, Agent, None }
 /// Labels are presentation only: navigation always uses the full live address.</summary>
 public sealed record FleetListing(IReadOnlyList<DirectoryTab> Tabs, int Waiting, int Working, int Done, int Errors)
 {
-    public static FleetListing Search(IReadOnlyList<DirectoryHost> hosts, string text, string? localPool, bool inbox)
+    public static FleetListing Search(IReadOnlyList<DirectoryHost> hosts, string text, string? localPool, bool inbox) =>
+        Search(hosts, text, localPool, inbox, null);
+
+    public static FleetListing Search(IReadOnlyList<DirectoryHost> hosts, string text, string? localPool, bool inbox, Func<DirectoryTab, string>? workspaceTitle)
     {
         var query = text.Trim();
         var matches = FleetSearch.IsAddress(query) && !query.Contains(":\\", StringComparison.Ordinal)
             ? FleetSearch.Find(hosts, query, localPool)
-            : hosts.Tabs().Select(t => (Tab: t, Score: t.Score(query))).Where(m => m.Score.HasValue)
+            : hosts.Tabs().Select(t => (Tab: t, Score: t.Score(query) ?? (workspaceTitle is null ? null : SearchScore(t)))).Where(m => m.Score.HasValue)
                 .OrderByDescending(m => m.Score).Select(m => m.Tab);
+        int? SearchScore(DirectoryTab tab) => Core.Search.FuzzyMatcher.Score(query, workspaceTitle!(tab));
         if (inbox) matches = matches.Where(t => t.Waiting || t.Attention);
         var found = matches.ToArray();
         return new(found, found.Count(t => t.State == "Blocked"), found.Count(t => t.State == "Working"),

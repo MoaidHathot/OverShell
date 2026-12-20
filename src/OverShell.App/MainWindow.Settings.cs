@@ -68,7 +68,7 @@ public partial class MainWindow
     internal void OpenWorkspaceMenu()
     {
         var button = WorkspaceButton;
-        string[] commands = ["instance.switch", "instances.dashboard", "instances.manage", "shelf.manage", "instance.main", "instance.window", "instance.new",
+        string[] commands = ["instance.switch", "instances.dashboard", "shelf.manage", "instance.main", "instance.window", "instance.new",
             "instance.moveTab", "instance.moveTabs", "shelf.saveTabs", "instance.copyAttach", "instance.closePolicy", "updates.check",
             "palette.commands", "settings.change", "help.guide", "help.about", "instance.disconnect", "instance.terminate"];
         var menu = new ContextMenu
@@ -82,7 +82,7 @@ public partial class MainWindow
         foreach (var id in commands)
         {
             if (_commands.Find(id) is not { } command) continue;
-            if (!HostConnected && id != "instances.manage" && !id.StartsWith("help.", StringComparison.Ordinal)) continue;
+            if (!HostConnected && id != "instances.dashboard" && !id.StartsWith("help.", StringComparison.Ordinal)) continue;
             if (id is "instance.main" or "instance.moveTab" or "palette.commands" or "instance.disconnect")
                 menu.Items.Add(new Separator { Style = (Style)FindResource("MenuSeparator") });
             var item = new MenuItem
@@ -98,7 +98,7 @@ public partial class MainWindow
                 menu.IsOpen = false;
                 Dispatcher.BeginInvoke(() =>
                 {
-                    if (!HostConnected && id == "instances.manage") ShowManager();
+                    if (!HostConnected && id == "instances.dashboard") ShowManager();
                     else _commands.TryExecute(command.Id);
                 }, DispatcherPriority.Input);
             };
