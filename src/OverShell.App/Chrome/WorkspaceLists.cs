@@ -8,12 +8,12 @@ using OverShell.Core.Settings;
 
 namespace OverShell.App.Chrome;
 
-internal sealed record TerminalRow(DirectoryTab Tab, string Section, InstanceBadge Badge, string Connection, string Age, bool Narrow)
+internal sealed record TerminalRow(DirectoryTab Tab, string Section, InstanceBadge Badge, string Connection, string Age, bool Narrow, bool Disconnected)
 {
     public string Address => $"{(Tab.Address.Pool is null ? "" : Tab.Address.Pool + "/")}{Tab.Address.Instance}:{Tab.Hint}";
     public WorkspaceMark Mark => WorkspaceMark.For(Badge, Tab.Address.Pool, Tab.Address.Instance);
     public string Title => string.IsNullOrEmpty(Tab.Alias) ? Tab.Label : $"{Tab.Label}   @{Tab.Alias}";
-    public string Detail => string.Join("  ·  ", new[] { Narrow ? Address : null, Tab.Harness ?? "Shell", Tab.Message ?? Tab.Directory ?? Tab.Project }.Where(s => !string.IsNullOrWhiteSpace(s)));
+    public string Detail => string.Join("  ·  ", new[] { Narrow ? Address : null, Narrow && Disconnected ? "Detached" : null, Tab.Harness ?? "Shell", Tab.Message ?? Tab.Directory ?? Tab.Project }.Where(s => !string.IsNullOrWhiteSpace(s)));
     public string StateLabel => Tab.State switch { "Blocked" => "Waiting", "Unknown" => Tab.Harness is null ? "Shell" : "Unknown", _ => Tab.State };
     public string Summary => $"{Address} · {Title} · {StateLabel} {Age}\n{Connection} · {Tab.Harness ?? "Shell"} · PID {Tab.ProcessId?.ToString() ?? "—"} · {Tab.Address.Id}\n{Tab.Directory}\n{Tab.Message}".Trim();
     public Visibility AddressVisibility => Narrow ? Visibility.Collapsed : Visibility.Visible;

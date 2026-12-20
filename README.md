@@ -321,6 +321,9 @@ dnx OverShell -- --attach main               # live only; never restart a shell
 
 Closing a persistent window **disconnects** by default. Close a tab to end that
 terminal or use **Instances: Terminate instance and all terminals** to end the set.
+Click the workspace mark or use `Ctrl+Alt+Shift+Space` to switch. `Ctrl+Alt+Shift+D`
+opens the global dashboard; `Ctrl+Alt+Shift+I` opens the instance manager. Set a
+workspace's display name, icon, color and environment under **Appearance**.
 `Ctrl+Shift+P` → `work:a` targets a tab across instances; `*:backend` searches all
 terminals. Search **All instances**, **Manage hosts** or **Upgrade** to supervise
 jobs, reconnect or roll a window back. Live replacement requires a compatible

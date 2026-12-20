@@ -14,6 +14,7 @@ public partial class SessionPrompt : Window
     {
         InitializeComponent();
         Owner = owner;
+        WindowWorkArea.Read(owner)?.Fit(this);
         Title = destructive ? "End processes — OverShell" : "OverShell";
         Heading.Text = heading;
         Summary.Text = summary;

@@ -69,8 +69,21 @@
                     <StackPanel x:Name="OverviewSection">
                         <Border Style="{StaticResource Well}">
                             <StackPanel>
-                                <TextBlock Text="WORKSPACE" Style="{StaticResource SectionLabel}" />
-                                <TextBlock x:Name="Counts" Style="{StaticResource SectionHeading}" Margin="0,6,0,4" TextWrapping="Wrap" />
+                                <UniformGrid Columns="3" Margin="0,0,0,14">
+                                    <StackPanel>
+                                        <TextBlock Text="Terminals" Style="{StaticResource SupportText}" />
+                                        <TextBlock x:Name="TerminalCount" Style="{StaticResource WindowHeading}" />
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock Text="Agents" Style="{StaticResource SupportText}" />
+                                        <TextBlock x:Name="AgentCount" Style="{StaticResource WindowHeading}" />
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock Text="Needs attention" Style="{StaticResource SupportText}" />
+                                        <TextBlock x:Name="AttentionCount" Style="{StaticResource WindowHeading}" />
+                                    </StackPanel>
+                                </UniformGrid>
+                                <Border Height="1" Background="{DynamicResource Surface.Border}" Margin="0,0,0,10" />
                                 <TextBlock x:Name="UiSummary" Style="{StaticResource SupportText}" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
@@ -133,9 +146,9 @@
                         <WrapPanel x:Name="Swatches">
                             <TextBox x:Name="ColorInput" Width="92" MaxLength="7" Tag="Auto" AutomationProperties.Name="Hex color" Margin="0,0,8,8" TextChanged="Preview_Changed" />
                         </WrapPanel>
-                        <CheckBox x:Name="Pinned" Content="Pin to the top of the workspace list" Foreground="{DynamicResource Text.Primary}" Margin="0,8,0,16" />
+                        <CheckBox x:Name="Pinned" Content="Pin to the top of the workspace list" Style="{StaticResource DialogCheck}" Margin="0,8,0,16" />
                         <WrapPanel>
-                            <Button Content="Save appearance" Style="{StaticResource DialogPrimary}" Click="SaveBadge" Margin="0,0,8,8" />
+                            <Button x:Name="SaveAppearance" Content="Save appearance" Style="{StaticResource DialogPrimary}" Click="SaveBadge" ToolTip="Save appearance (Ctrl+S)" Margin="0,0,8,8" />
                             <Button x:Name="DefaultButton" Content="Make default" Click="SetDefault" Margin="0,0,0,8" />
                         </WrapPanel>
                         <TextBlock x:Name="PreferenceScope" Style="{StaticResource SupportText}" TextWrapping="Wrap" />
@@ -157,6 +170,9 @@
                 </StackPanel>
             </ScrollViewer>
         </Grid>
-        <TextBlock x:Name="Status" Grid.Row="2" Margin="0,12,0,0" Foreground="{DynamicResource Text.Support}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <DockPanel Grid.Row="2" Margin="0,12,0,0">
+            <TextBlock x:Name="Keys" DockPanel.Dock="Right" Margin="10,0,0,0" Style="{StaticResource SupportText}" VerticalAlignment="Center" FontSize="{DynamicResource Font.Size.Small}" />
+            <TextBlock x:Name="Status" Style="{StaticResource SupportText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        </DockPanel>
     </Grid>
 </Window>

@@ -13,7 +13,7 @@
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
                 <Border Style="{StaticResource Well}" Padding="3" Margin="8,0">
                     <StackPanel Orientation="Horizontal">
-                        <RadioButton x:Name="DashboardChoice" Content="All" Style="{StaticResource DialogOption}" Click="Dashboard_Click" />
+                        <RadioButton x:Name="DashboardChoice" Content="Dashboard" Style="{StaticResource DialogOption}" Click="Dashboard_Click" />
                         <RadioButton x:Name="InboxChoice" Content="Inbox" Style="{StaticResource DialogOption}" Click="Inbox_Click" />
                     </StackPanel>
                 </Border>
@@ -28,7 +28,7 @@
             <TextBox x:Name="Search" Style="{StaticResource DialogSearch}" Tag="Search projects, agents, aliases or workspace:hint" TextChanged="Search_Changed" AutomationProperties.Name="Search all terminals" />
             <TextBlock Style="{StaticResource SearchGlyph}" />
         </Grid>
-        <WrapPanel Grid.Row="2" Margin="0,0,0,5" x:Name="Filters">
+        <WrapPanel Grid.Row="2" Margin="0,0,0,5" x:Name="Filters" ToolTip="Alt+1–5 to filter by state">
             <RadioButton x:Name="AllFilter" Style="{StaticResource DialogOption}" IsChecked="True" Tag="All" Click="Filter_Click" />
             <RadioButton x:Name="WaitingFilter" Style="{StaticResource DialogOption}" Tag="Waiting" Click="Filter_Click" />
             <RadioButton x:Name="WorkingFilter" Style="{StaticResource DialogOption}" Tag="Working" Click="Filter_Click" />
@@ -70,7 +70,16 @@
             <Button DockPanel.Dock="Right" x:Name="FloatAction" Style="{StaticResource DialogButton}" Content="Float" Click="Float_Click" ToolTip="Open floating (Shift+Enter)" Margin="0,0,8,0" />
             <Button x:Name="GroupButton" Click="Group_Click" Style="{StaticResource DialogButton}" Padding="9,4" ToolTip="Change grouping (Ctrl+G)" />
             <Button x:Name="InfoButton" Click="Info_Click" Style="{StaticResource DialogIcon}" Margin="8,0" Content="&#xE946;" ToolTip="Toggle details (Ctrl+I)" AutomationProperties.Name="Toggle details" />
-            <TextBlock x:Name="Instructions" Margin="6,0" VerticalAlignment="Center" Style="{StaticResource SupportText}" FontSize="{DynamicResource Font.Size.Small}" />
+            <StackPanel x:Name="Instructions" Margin="6,0" VerticalAlignment="Center" Orientation="Horizontal">
+                <Border Style="{StaticResource Keycap}"><TextBlock Style="{StaticResource KeycapText}" Text="Enter" /></Border>
+                <TextBlock x:Name="EnterHint" Style="{StaticResource SupportText}" FontSize="{DynamicResource Font.Size.Small}" Margin="6,0,14,0" />
+                <StackPanel x:Name="FloatHint" Orientation="Horizontal">
+                    <Border Style="{StaticResource Keycap}"><TextBlock Style="{StaticResource KeycapText}" Text="Shift+Enter" /></Border>
+                    <TextBlock Style="{StaticResource SupportText}" FontSize="{DynamicResource Font.Size.Small}" Text="Float" Margin="6,0,14,0" />
+                </StackPanel>
+                <Border Style="{StaticResource Keycap}"><TextBlock Style="{StaticResource KeycapText}" Text="Ctrl+F" /></Border>
+                <TextBlock Style="{StaticResource SupportText}" FontSize="{DynamicResource Font.Size.Small}" Text="Search" Margin="6,0,0,0" />
+            </StackPanel>
         </DockPanel>
     </Grid>
 </Window>

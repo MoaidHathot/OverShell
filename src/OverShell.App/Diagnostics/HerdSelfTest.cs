@@ -35,7 +35,7 @@ internal static partial class HerdSelfTest
 
     public static void Schedule(MainWindow window, TerminalTab firstTab)
     {
-        if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode != "interactions")
+        if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode is not ("interactions" or "workspacechrome"))
         {
             return;
         }
@@ -52,6 +52,9 @@ internal static partial class HerdSelfTest
             {
                 switch (Mode)
                 {
+                    case "workspacechrome":
+                        await RunWorkspaceChromeAsync(window, firstTab);
+                        break;
                     case "interactions":
                         await RunInteractionsAsync(window, firstTab);
                         break;

@@ -74,6 +74,7 @@ public partial class PaletteWindow : Window
 {
     private const double ListWidth = 620;
     private const double PreviewWidth = 340;
+    private readonly WindowWorkArea? _monitor;
 
     private readonly Func<PaletteQuery, IReadOnlyList<PaletteItem>> _source;
     private readonly Action<string>? _accept;
@@ -109,6 +110,7 @@ public partial class PaletteWindow : Window
     {
         InitializeComponent();
         Owner = owner;
+        _monitor = WindowWorkArea.Read(owner);
         _source = source;
         _accept = accept;
 
@@ -216,8 +218,26 @@ public partial class PaletteWindow : Window
             return;
         }
 
-        Left = owner.Left + ((owner.ActualWidth - Width) / 2);
-        Top = owner.Top + 72;
+        var preview = Preview.Visibility == Visibility.Visible;
+        var desired = preview ? ListWidth + PreviewWidth : ListWidth;
+        if (_monitor is { } monitor)
+        {
+            var hasContext = TxtContext.Visibility == Visibility.Visible;
+            var bounds = monitor.Picker(desired, 520 + (hasContext ? 120 : 0));
+            Width = bounds.Width;
+            Left = bounds.X;
+            Top = bounds.Y;
+            List.MaxHeight = Math.Clamp(bounds.Height - (hasContext ? 220 : 100), 70, 420);
+            Preview.MinHeight = Math.Min(List.MaxHeight, 220);
+            Preview.MaxHeight = List.MaxHeight;
+        }
+        else
+        {
+            Width = desired;
+            Left = owner.Left + ((owner.ActualWidth - Width) / 2);
+            Top = owner.Top + 72;
+        }
+        PreviewColumn.Width = new GridLength(preview ? Math.Clamp(Width - 390, 0, PreviewWidth) : 0);
     }
 
     private void Refresh(PaletteItem? selected = null)
@@ -239,9 +259,7 @@ public partial class PaletteWindow : Window
         TxtPrompt.Text = _promptGlyph ?? (query.CommandsMode ? "\uE756" : "\uE721"); // command prompt / search
 
         var preview = items.Any(i => i.PreviewTab is not null || i.Preview is not null);
-        PreviewColumn.Width = preview ? new GridLength(PreviewWidth) : new GridLength(0);
         Preview.Visibility = preview ? Visibility.Visible : Visibility.Collapsed;
-        Width = preview ? ListWidth + PreviewWidth : ListWidth;
         if (IsLoaded)
         {
             Place();

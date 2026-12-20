@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:chrome="clr-namespace:OverShell.App.Chrome">
 
     <!-- Explicit styles: terminal chrome deliberately keeps focus in the native surface.
          Dialog actions, filters and text fields have their own keyboard focus contract. -->
@@ -44,10 +45,11 @@
         <Setter Property="Padding" Value="{DynamicResource Space.L}" />
     </Style>
 
+    <chrome:WorkspaceInk x:Key="WorkspaceInk" />
     <DataTemplate x:Key="WorkspaceMonogram">
         <Border Background="{Binding Fill}" Width="22" Height="22" CornerRadius="{DynamicResource Radius.Control}" Padding="3">
             <Viewbox StretchDirection="DownOnly">
-                <TextBlock Text="{Binding Glyph}" Foreground="{Binding Ink}" FontSize="{DynamicResource Font.Size.Label}"
+                <TextBlock Text="{Binding Glyph}" Foreground="{Binding Fill.Color, Converter={StaticResource WorkspaceInk}}" FontSize="{DynamicResource Font.Size.Label}"
                            FontFamily="{DynamicResource Font.Ui}" FontWeight="SemiBold" />
             </Viewbox>
         </Border>
@@ -159,17 +161,49 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Face" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="{DynamicResource Radius.Control}" BorderThickness="1">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
+                    <Grid>
+                        <Border x:Name="Face" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="{DynamicResource Radius.Control}" BorderThickness="1">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <Border x:Name="Active" Margin="10,0,10,1" Height="2" VerticalAlignment="Bottom" CornerRadius="1" />
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource Surface.Hover}" /></Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Face" Property="Background" Value="{DynamicResource Surface.Selected}" />
+                            <Setter TargetName="Active" Property="Background" Value="{DynamicResource Border.Selected}" />
                             <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
                             <Setter Property="FontWeight" Value="SemiBold" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Border.Focus}" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="DialogCheck" TargetType="CheckBox">
+        <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <DockPanel Background="Transparent">
+                        <Grid Margin="3,3,10,3">
+                            <Border x:Name="Box" Width="16" Height="16" CornerRadius="{DynamicResource Radius.Small}" Background="{DynamicResource Surface.Chrome}" BorderThickness="1" BorderBrush="{DynamicResource Text.Support}">
+                                <TextBlock x:Name="Check" FontFamily="{DynamicResource Font.Icons}" FontSize="10" Text="&#xE73E;" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Accent.OnAccent}" Visibility="Hidden" />
+                            </Border>
+                            <Border x:Name="Focus" BorderThickness="2" CornerRadius="{DynamicResource Radius.Control}" Margin="-3" />
+                        </Grid>
+                        <ContentPresenter VerticalAlignment="Center" />
+                    </DockPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Accent.Base}" />
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent.Base}" />
+                            <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="BorderBrush" Value="{DynamicResource Border.Focus}" /></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Text.Primary}" /></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

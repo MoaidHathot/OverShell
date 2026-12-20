@@ -164,7 +164,7 @@ init` gives you the full default file, commented, as a starting point.
   "theme": "system",                 // system | dark | light
   "accent": "palette",               // palette | system | "#RRGGBB"
   "terminalColors": "profile",       // profile (each profile's scheme) | palette
-  "density": "comfortable",          // comfortable | compact
+  "density": "comfortable",          // comfortable | compact | adaptive
   "contextBar": { "visible": true, "placement": "bottom" },   // bottom | top
 
   // A ResourceDictionary under skins\<name>.xaml over all of the above; null for none.
@@ -347,6 +347,9 @@ categories and ids; the bound chord is shown on the right). The defaults:
 | `Ctrl+Shift+E` | `tab.explain` | Why is this tab in this state |
 | `Ctrl+Shift+X` / `Ctrl+Shift+A` | `tab.detach` / `tab.attach` | Tear the tab off into its own window / bring it back |
 | `Ctrl+Shift+Space` | `palette.tabs` | Tab switcher with screen preview |
+| `Ctrl+Alt+Shift+Space` | `instance.switch` | Switch or reconnect within this host pool |
+| `Ctrl+Alt+Shift+D` | `instances.dashboard` | Search terminals across workspaces |
+| `Ctrl+Alt+Shift+I` | `instances.manage` | Manage hosts, windows and workspace appearance |
 | `Ctrl+Shift+Q`, then a hint | `tab.hints.pick` | Pick by the small marker below a tab's status dot; Esc cancels |
 | `Ctrl+Shift+P` | `palette.commands` | Command palette |
 | `Ctrl+Shift+F` | `terminal.find` | Find in this tab's buffer, scrollback included (below) |
@@ -740,9 +743,11 @@ float acknowledges unread completion. Read-only hover previews do not acknowledg
 previewed tab. Native and in-window notifications offer **Open floating**.
 
 Live reconnect and UI replacement restore floating panels in the same workspace,
-including their owning windows and Return targets. An explicit focus link or new
+including their owning windows and Return targets. A host that supports panel
+geometry also remembers custom bounds and the expanded state. The panel stays
+inside the new owner even if it is smaller. An explicit focus link or new
 tab takes priority. A cold restart, clone or move to another workspace opens the
-terminal in regular view. Panel geometry and unsent drafts stay with the old UI.
+terminal in regular view. Unsent drafts stay with the old UI.
 
 **Return to interrupted work.** `Ctrl+Shift+H` (`navigation.return`) dismisses a current
 float, or returns to the tab/view/input context before an attention chain. For
@@ -1250,6 +1255,20 @@ workspace explicitly, or **Instances: Restart UI** to replace just the renderer.
 `--instance NAME` can restore from disk. A transport interruption triggers a bounded
 reconnect to exactly the original live generation. Host loss requires a cold launch.
 
+When disconnected, **Retry live connection** only looks for the original live
+workspace. **Inspect hosts** lists available windows. **Copy attach command**
+includes the original generation when known. **Review saved session** displays
+saved labels and a timestamp. Copying its separate startup command does not run
+it. Starting from disk can launch new shells or resume agents.
+
+**Workspace identity.** Click the mark beside the application icon or use
+`Ctrl+Alt+Shift+Space`. A temporary workspace is marked **TEMP**; the version
+indicator appears when UI and host versions differ. Hover for full details.
+Use `instances.showIdentity: false` for a quieter caption. In the manager's
+**Appearance** section, preview a display name, environment, monogram, palette
+swatch or custom `#RRGGBB` color. `Ctrl+S` saves to this window's configuration.
+The display name is independent of the real address used by commands.
+
 **Supervise work.** In `Ctrl+Shift+P`, search **Dashboard: All instances**,
 **Inbox: All instances**, **Jump to next waiting agent globally**, or **Show
 floating terminal from any instance**. Search the dashboard by project, label,
@@ -1261,6 +1280,18 @@ Use it to pin, color, set an icon, choose a default, rename or terminate an inst
 Renaming retains its original state directory. `main` and temporary names are reserved.
 Retiring a host rejects new instances while allowing existing work to finish.
 
+| Window | Keys |
+|---|---|
+| Both | `Ctrl+F` focus search, arrows navigate from search, `Tab` / `Shift+Tab` move focus, `F5` refresh, `Esc` close or return to the narrow list |
+| All terminals | `Alt+1`–`5` filter All / Waiting / Working / Done / Errors, `Ctrl+G` group by state, workspace, project or agent, `Ctrl+I` toggle copyable details |
+| Instance manager | `Ctrl+1`–`4` select Overview / Terminals / Appearance / Advanced. `Enter` on a workspace switches or reconnects; in a narrow window it first shows details. |
+| Terminal results | `Enter` open, `Shift+Enter` float. A qualified query such as `work:a` takes priority over grouping. |
+
+State filters count matches within the search. The inbox also includes unseen
+completions. Working and waiting times appear when the host supplies the timing.
+Host history usage is the shared text budget, separate from resident memory.
+Destructive operations are in **Advanced**. Their confirmation defaults to Cancel.
+
 **Try and upgrade.** The incoming executable supplies the UI version. A named
 launch reuses an already attached UI, even when DNX selected a newer version.
 Use `--upgrade --instance NAME` or, from the new UI, **Upgrade: Replace an instance
@@ -1269,6 +1300,11 @@ controller until every new terminal surface is ready. An incompatible or failed
 handoff leaves the previous controller in place. The same command from a compatible
 older build can switch the UI back. Pre-host releases cannot export existing live
 processes; leave those windows running and start new work in the new build.
+
+UI upgrade previews show current and target versions, affected workspaces and
+capabilities reported by the live host. **Unverified** means the host predates
+that reporting. A UI upgrade cannot install new host features. A longer handoff
+shows actual terminal readiness and offers cancellation before ownership changes.
 
 `--upgrade-all` waits for the results of all attached windows. Each window commits
 independently; a failure in one does not undo another's successful replacement.
@@ -1340,9 +1376,10 @@ uses isolated preferences. A failed live edit leaves the previous policy active.
     "reconnect": true, "reconnectSeconds": 30
   },
   "instances": {
+    "showIdentity": true,
     "defaultInstance": null, "developmentHost": "development", "developmentName": "dev",
     "refreshMs": 2000, "allPools": true, "globalAddresses": true,
-    "profiles": { "default/work": { "pinned": true, "color": "#76B5FA", "icon": "W" } }
+    "profiles": { "default/work": { "displayName": "Workbench", "environment": "DEV", "pinned": true, "color": "#76B5FA", "icon": "W" } }
   },
   "updates": { "localFeed": null, "prerelease": false, "preferredVersion": null },
   "notifications": { "backgroundToast": false, "trayIcon": false }
@@ -1519,7 +1556,7 @@ still has the last word. The defaults:
 "theme": "system",                                    // system (follow Windows) | dark | light
 "accent": "palette",                                  // palette | system | "#RRGGBB"
 "terminalColors": "profile",                          // profile | palette
-"density": "comfortable",                             // comfortable | compact
+"density": "comfortable",                             // comfortable | compact | adaptive
 "contextBar": { "visible": true, "placement": "bottom" },   // bottom | top
 "skin": null
 ```
@@ -1645,11 +1682,15 @@ The colours a palette sets (the same keys a skin overrides, written `Surface.Bas
 | `surface.chromeTranslucent`, `surface.statusTranslucent` | the same over the acrylic or mica backdrop |
 | `surface.raised` | selected rows, cards, menus and pickers |
 | `surface.hover`, `surface.pressed` | under the pointer; a pressed button |
+| `surface.selected`, `surface.selectedInactive`, `surface.danger` | active and inactive list selection, destructive actions |
+| `border.focus`, `border.selected` | keyboard focus rings and selection markers |
+| `text.support`, `text.danger` | secondary row content and destructive action labels |
 | `surface.border` | hairlines between regions |
 | `text.primary`, `text.secondary`, `text.disabled` | labels; secondary labels and idle icons; quiet text (details, ages) |
 | `accent.base`, `accent.muted`, `accent.onAccent` | selection, the active tab's line, focus; a pressed accent; text on the accent |
 | `danger.base` | the close button under the pointer |
 | `state.working`, `state.blocked`, `state.done`, `state.error`, `state.idle`, `state.exited` | an agent's state |
+| `state.disconnected`, `state.reconnecting`, `state.transferring`, `state.success`, `state.warning` | session and operation feedback |
 | `scroll.thumb`, `scroll.thumbHover`, `scroll.thumbActive` | the terminal's scroll bar |
 | `keycap.background`, `keycap.border`, `keycap.text` | the boxes around tab hints and key names |
 | `segment.background`, `segment.border`, `segment.selected`, `segment.selectedText` | the view switch |
@@ -1677,6 +1718,12 @@ between the status bar and the top**.
 `"density": "compact"` shortens the caption (42), the tabs (34) and the status bar (24) and
 tightens the sidebar's rows, with either style. Command: **Density: Switch between comfortable
 and compact**.
+
+Choose **Setting: Density** → **adaptive** to retain the comfortable heights
+and simplify crowded horizontal tabs. The label, state, hint and close action
+stay available; the second line and optional icons return when space allows.
+Chrome uses Windows system color pairs in high contrast. Activity indicators
+settle after a single brief pulse, disabled when Windows animations are off.
 
 ### Skins
 

@@ -53,6 +53,16 @@ public sealed class WorkspaceChromeTests
     }
 
     [Fact]
+    public void Owner_monitor_coordinates_bound_a_wide_picker_even_on_a_tiled_secondary_display()
+    {
+        var monitor = new WindowWorkArea(new(-1280, 0, 1280, 720), new(-1440, 266, 680, 442), 2);
+        var result = monitor.Picker(960, 520);
+        Assert.Equal(new System.Windows.Rect(-640, 0, 640, 360), result);
+        var narrow = monitor.Picker(420, 200);
+        Assert.True(new System.Windows.Rect(-640, 0, 640, 360).Contains(narrow));
+    }
+
+    [Fact]
     public void Badge_monograms_preserve_graphemes_and_workspace_addresses_remain_independent()
     {
         var prefs = new InstanceSettings();

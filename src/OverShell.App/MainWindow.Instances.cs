@@ -52,7 +52,8 @@ public partial class MainWindow
         Activated += (_, _) => _live.Send(new("focus"));
         _commands.Register("instance.disconnect", "Instances: Disconnect and keep running", "Instances", Disconnect,
             () => _handoff is null, $"Leave {_live.Name} running in the background. Reconnect with --instance {_live.Name}");
-        _commands.Register("instance.switch", "Instances: Switch or reconnect…", "Instances", () => ChooseInstance(LaunchAction.Reuse), description: InstanceDetail.Replace('\n', ' '));
+        _commands.Register("instance.switch", "Instances: Switch or reconnect…", "Instances", () => ChooseInstance(LaunchAction.Reuse),
+            description: "Focus a window or reconnect to a live workspace in this pool");
         _commands.Register("instance.terminate", "Instances: Terminate instance and all terminals", "Instances", TerminateInstance, () => _handoff is null && !_superseded);
         _commands.Register("instance.restart", "Instances: Restart UI", "Instances", () => StartWindow("--instance", _live.Name, "--upgrade"),
             () => _handoff is null && !_superseded, "Reconnect this build to the same processes");

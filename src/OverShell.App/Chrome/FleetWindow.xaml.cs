@@ -9,6 +9,7 @@ namespace OverShell.App.Chrome;
 public partial class FleetWindow : Window
 {
     private readonly MainWindow _main;
+    private readonly IInstanceDirectory _directory;
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Background);
     private readonly CancellationTokenSource _stop = new();
     private IReadOnlyList<DirectoryHost> _hosts = [];
@@ -20,12 +21,14 @@ public partial class FleetWindow : Window
     private bool _inbox, _floating, _loading;
     private Diagnostics.InteractionProbe.Scope _opening;
 
-    internal FleetWindow(MainWindow main)
+    internal FleetWindow(MainWindow main, IInstanceDirectory? directory = null)
     {
         _main = main;
+        _directory = directory ?? main;
         InitializeComponent();
         SizeChanged += (_, _) =>
         {
+            Instructions.Visibility = ActualWidth >= 710 ? Visibility.Visible : Visibility.Collapsed;
             if (_narrow == (ActualWidth < 660)) return;
             _narrow = ActualWidth < 660;
             RenderRows(true);
@@ -44,7 +47,8 @@ public partial class FleetWindow : Window
         _filter = FleetFilter.All;
         AllFilter.IsChecked = true;
         Heading.Text = inbox ? "Inbox" : "All terminals";
-        Instructions.Text = floating ? "Enter  Float   ·   Esc  Close" : "Enter  Open    Shift+Enter  Float    Ctrl+F  Search";
+        EnterHint.Text = floating ? "Float" : "Open";
+        FloatHint.Visibility = floating ? Visibility.Collapsed : Visibility.Visible;
         OpenAction.Style = (Style)FindResource(floating ? "DialogButton" : "DialogPrimary");
         FloatAction.Style = (Style)FindResource(floating ? "DialogPrimary" : "DialogButton");
         OpenAction.ToolTip = floating ? "Open in regular view" : "Open selected terminal (Enter)";
@@ -62,7 +66,7 @@ public partial class FleetWindow : Window
         _timer.Stop();
         try
         {
-            _hosts = await _main.InspectAsync(_main.CurrentSettings.Instances.AllPools, _stop.Token);
+            _hosts = await _directory.InspectAsync(_main.CurrentSettings.Instances.AllPools, _stop.Token);
             if (!_stop.IsCancellationRequested)
             {
                 _ready = true;
@@ -84,7 +88,7 @@ public partial class FleetWindow : Window
     {
         var query = Search.Text.Trim();
         var group = query.Length == 0 ? _group : FleetGrouping.None;
-        var result = FleetListing.Search(_hosts, query, ((IInstanceDirectory)_main).CurrentPool, _inbox);
+        var result = FleetListing.Search(_hosts, query, _directory.CurrentPool, _inbox);
         var owners = _hosts.SelectMany(h => h.Instances).ToDictionary(i => i.Generation);
         Totals.Text = !_ready ? "Reading session hosts…" : $"{owners.Count} workspace{(owners.Count == 1 ? "" : "s")}   ·   {_hosts.Count} host{(_hosts.Count == 1 ? "" : "s")}";
         AllFilter.Content = $"All  {result.Tabs.Count}";
@@ -100,7 +104,7 @@ public partial class FleetWindow : Window
             var instance = owners[t.Address.Generation];
             var badge = _main.CurrentSettings.Instances.Badge(t.Address.Pool, instance.Name);
             var connection = instance.UiPid is null ? "Disconnected" : instance.Temporary ? "Temporary" : badge.Environment?.Trim() is { Length: > 0 } label ? label : $"UI {instance.Version?.Split('+')[0]}";
-            return new TerminalRow(t, FleetListing.Section(t, group), badge, connection, WorkspaceLists.Age(t, now), _narrow);
+            return new TerminalRow(t, FleetListing.Section(t, group), badge, connection, WorkspaceLists.Age(t, now), _narrow, instance.UiPid is null);
         }).ToArray();
         Empty.Text = !_ready ? "Connecting…" : owners.Count == 0 ? "No live workspaces found. Press F5 to refresh." :
             query.Length > 0 ? "No matches. Try a shorter name, alias or project." : _filter != FleetFilter.All ? "No terminals in this state." :
@@ -122,7 +126,7 @@ public partial class FleetWindow : Window
     {
         var selected = Rows.SelectedItem as TerminalRow;
         OpenAction.IsEnabled = FloatAction.IsEnabled = InfoButton.IsEnabled = selected is not null;
-        OpenAction.Content = selected?.Connection == "Disconnected" ? "Reconnect" : "Open";
+        OpenAction.Content = selected?.Disconnected == true ? "Reconnect" : "Open";
         if (_visible.Length == 0) DetailsPanel.Visibility = Visibility.Collapsed;
     }
 
@@ -131,7 +135,7 @@ public partial class FleetWindow : Window
         if (Rows.SelectedItem is not TerminalRow selected) return;
         ReturnFocus = false;
         Close();
-        _main.Present(selected.Tab.Address, floating);
+        _directory.Present(selected.Tab.Address, floating);
     }
 
     private void Window_KeyDown(object sender, KeyEventArgs e)

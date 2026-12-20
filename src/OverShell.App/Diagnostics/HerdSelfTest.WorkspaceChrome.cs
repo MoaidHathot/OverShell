@@ -1,0 +1,233 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using OverShell.App.Chrome;
+using OverShell.Core;
+using OverShell.Core.Extensibility;
+
+namespace OverShell.App.Diagnostics;
+
+internal static partial class HerdSelfTest
+{
+    // Only synthetic rows reach the captures; no session discovery, management
+    // or remote presentation can escape this directory fixture.
+    private sealed class ChromeInventory : IInstanceDirectory
+    {
+        private readonly DateTimeOffset _now = DateTimeOffset.Now;
+        public string CurrentName => "main";
+        public string? CurrentPool => null;
+        public TerminalAddress? Presented { get; private set; }
+        public bool Reorder { get; set; }
+        public void Present(TerminalAddress address, bool floating = false) => Presented = address;
+        public Task<string?> ManageAsync(InstanceRequest request, CancellationToken cancellation = default) => throw new InvalidOperationException("Unexpected management operation");
+
+        public Task<IReadOnlyList<DirectoryHost>> InspectAsync(bool allPools = false, CancellationToken cancellation = default)
+        {
+            DirectoryTab Row(string name, string hint, string label, string state, int minutes, string? harness, string? note)
+            {
+                var address = new TerminalAddress(null, name, name + "-generation", name + "-" + hint);
+                return new(address, hint, label, null, "OverShell", @"D:\Projects\OverShell", harness, state,
+                    state is "Blocked" or "Done", state == "Blocked" ? _now.AddMinutes(-minutes) : null, note, 12040)
+                    { WorkingSince = state == "Working" ? _now.AddMinutes(-minutes) : null };
+            }
+            DirectoryInstance Space(string name, int? pid, params DirectoryTab[] tabs) =>
+                new(name, name + "-generation", pid, "0.9.0", name == "sandbox", name != "main", tabs, @"D:\Tools\OverShell.exe");
+            var health = new HostHealth(14016, "0.9.0", 1, @"D:\Tools\OverShell.exe", _now.AddHours(-76), 90596966, 0, 3, 8, 44223488, 0, null)
+                { HistoryLimitBytes = 134217728, Capabilities = new(true, true, true, true) };
+            var a = Row("main", "1", "Session recovery", "Blocked", Reorder ? 1 : 14, "OpenCode", "Review changes to three files");
+            var b = Row("main", "2", "Build and test", "Working", 12, "PowerShell", "Running integration tests");
+            var c = Row("main", "3", "Documentation", "Done", 0, "Claude", "Updated the migration guide");
+            var d = Row("main", "4", "Shell", "Idle", 0, null, null);
+            DirectoryHost host = new(null, health, [Space("main", Environment.ProcessId, a, b, c, d),
+                Space("dev", 3408, Row("dev", "1", "Terminal renderer", "Blocked", 4, "Claude", "Choose a rendering strategy"),
+                    Row("dev", "2", "Performance traces", "Working", 74, "OpenCode", "Comparing paint times")),
+                Space("archive", null, Row("archive", "1", "Watch build", "Error", 0, null, "Build failed")),
+                Space("sandbox", 9080, Row("sandbox", "1", "Interactive shell", "Idle", 0, null, null))]);
+            return Task.FromResult<IReadOnlyList<DirectoryHost>>([host]);
+        }
+    }
+
+    private static async Task RunWorkspaceChromeAsync(MainWindow window, TerminalTab first)
+    {
+        if (OnInputDesktop || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OVERSHELL_SELFTEST_INSTANCE")) ||
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OVERSHELL_CONFIG_DIR"))) throw new InvalidOperationException("Requires an isolated private desktop");
+        Log("=== selftest (workspacechrome) start ===");
+        var pass = true;
+        void Check(bool ok, string what) { pass &= ok; Log($"  {(ok ? "PASS" : "FAIL")}  {what}"); }
+        static Task Settle() => Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle).Task;
+        static void Press(UIElement element, Key key) => element.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
+            PresentationSource.FromVisual(element), Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        static void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        static BitmapSource Capture(Window target, string file, double scale = 1)
+        {
+            target.UpdateLayout();
+            // Render the client presenter. The inner grid already carries its
+            // layout offset, so adding its margins would crop the right and bottom.
+            var client = (FrameworkElement)VisualTreeHelper.GetParent((FrameworkElement)target.Content);
+            var size = new Rect(0, 0, client.ActualWidth, client.ActualHeight);
+            var drawing = new DrawingVisual();
+            using (var context = drawing.RenderOpen())
+            {
+                context.DrawRectangle(target.Background, null, size);
+                context.DrawRectangle(new VisualBrush(client) { Viewbox = size, ViewboxUnits = BrushMappingMode.Absolute }, null, size);
+            }
+            var bitmap = new RenderTargetBitmap((int)Math.Ceiling(size.Width * scale), (int)Math.Ceiling(size.Height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            bitmap.Render(drawing);
+            SaveBitmap(bitmap, file + ".png");
+            return bitmap;
+        }
+
+        var original = File.ReadAllText(AppPaths.SettingsFile);
+        var fixture = new ChromeInventory();
+        var created = new List<TerminalTab>();
+        var originalWidth = window.Width;
+        void Configure(string style, string density)
+        {
+            var options = Jsonc.Parse(original, out _)!.AsObject();
+            options["density"] = density;
+            options["style"] = style;
+            options["palette"] = "rose";
+            options["instances"] = Jsonc.Parse("""
+                {"profiles":{"default/main":{"displayName":"Workbench","icon":"W","color":"#76B5FA","environment":"DEV","pinned":true},
+                  "default/dev":{"displayName":"Development","color":"#C4A7E7"}},"refreshMs":60000}
+                """, out _);
+            File.WriteAllText(AppPaths.SettingsFile, options.ToJsonString());
+            window.ReloadConfiguration(all: false, settings: true);
+            window.ApplyAppearance();
+        }
+
+        try
+        {
+            Configure("modern", "adaptive");
+            Check(window.HintFor("instances.manage") is not null && window.HintFor("instances.dashboard") is not null && window.HintFor("instance.switch") is not null,
+                "workspace commands resolve through the keyboard layer");
+            first.UserLabel = "OverShell";
+            window.Width = 1180;
+            foreach (var label in new[] { "Terminal renderer", "Build and test", "Shell" })
+                created.Add(window.AddTab(first.Profile with { CommandLine = "cmd.exe /d /q", Name = "Shell" }, false, userLabel: label));
+            Check(await TransferUntilAsync(() => created.All(t => t.IsRunning) && window.WorkspaceName.Text == "Workbench"), "workspace preferences apply to the live caption");
+            var originalPid = first.Session.ProcessId;
+            SaveVisual(window.TitleBarSurface, "caption-wide.png", (Brush)window.FindResource("Surface.Base"));
+            window.Width = 580;
+            Check(await TransferUntilAsync(() => window.Strip.IsCrowded && !window.WorkspaceName.IsVisible && window.WorkspaceButton.IsVisible), "adaptive caption keeps the switcher and frees label space");
+            SaveVisual(window.TitleBarSurface, "caption-narrow.png", (Brush)window.FindResource("Surface.Base"));
+            window.Width = 1180;
+            Check(await TransferUntilAsync(() => !window.Strip.IsCrowded && window.WorkspaceName.IsVisible), "wide caption restores the full workspace and tab detail");
+            window.Commands.TryExecute("palette.commands");
+            var palette = window.Palette!;
+            ProfileInput(palette).Text = ">instances";
+            await Settle();
+            Capture(palette, "commands");
+            Check(ProfileRows(palette).Count > 0 && palette.List.SelectedIndex >= 0, "the workspace commands are searchable from the keyboard");
+            ProfileKey(palette, Key.Escape);
+            await Settle();
+
+            var fleet = new FleetWindow(window, fixture) { Owner = window };
+            fleet.Open(false);
+            await Settle();
+            Check(fleet.Rows.Items.Count == 8 && fleet.Search.IsKeyboardFocusWithin, "dashboard opens focused with all terminal rows");
+            var dark = Capture(fleet, "dashboard-dark");
+            foreach (var scale in new[] { 1.25, 1.5, 1.75, 2d })
+            {
+                var bitmap = Capture(fleet, $"dashboard-{(int)(scale * 100)}", scale);
+                Check(Math.Abs(bitmap.PixelWidth - dark.PixelWidth * scale) <= 2, $"dashboard renders at {scale:P0} output scale");
+            }
+            Press(fleet.Search, Key.Down);
+            var selected = (TerminalRow)fleet.Rows.SelectedItem;
+            Check(selected.Tab.Address.Id == "dev-1", "Down advances from search to the second waiting terminal");
+            fixture.Reorder = true;
+            Press(fleet.Search, Key.F5);
+            await Settle();
+            Check(((TerminalRow)fleet.Rows.SelectedItem).Tab.Address == selected.Tab.Address && fleet.Rows.SelectedIndex == 0, "refresh preserves the intended ID when attention order changes");
+            window.ApplyAppearance("porcelain");
+            await Settle();
+            var light = Capture(fleet, "dashboard-light");
+            var difference = CompareBitmaps(dark, light);
+            Check(difference.Differing > difference.Total / 2, "the open dashboard repaints on a live light palette switch");
+            fleet.WaitingFilter.IsChecked = true;
+            Click(fleet.WaitingFilter);
+            Check(fleet.Rows.Items.Count == 2, "waiting filter excludes ordinary shells and errors");
+            fleet.Search.Text = "main:1";
+            Check(fleet.Rows.Items.Count == 1 && ((TerminalRow)fleet.Rows.SelectedItem).Tab.Address.Id == "main-1", "qualified search and the state filter intersect");
+            fleet.Search.Text = "absent:1234";
+            Check(fleet.Rows.Items.Count == 0 && !fleet.OpenAction.IsEnabled && !fleet.FloatAction.IsEnabled, "empty search disables stale actions");
+            fleet.Search.Clear();
+            fleet.Width = 452;
+            await Settle();
+            Capture(fleet, "dashboard-tiled");
+            Check(fleet.OpenAction.IsVisible && fleet.Rows.ActualHeight > 120 && fleet.OpenAction.Focus(), "narrow dashboard keeps keyboard-accessible actions");
+            fleet.Search.Focus();
+            Press(fleet.Search, Key.Return);
+            Check(fixture.Presented?.Id == "dev-1" && !fleet.IsVisible, "Enter resolves the live ID from the filtered list");
+
+            Configure("modern", "comfortable");
+            var manager = new InstanceManager(window, fixture) { Owner = window };
+            manager.Show();
+            await Settle();
+            Check(manager.Items.Items.Count == 4 && manager.Terminals.Items.Count == 4 && manager.HistoryBar.Value is > 0 and < 1, "manager shows the pinned workspace, terminal set and host budget");
+            Capture(manager, "manager-overview");
+            manager.TerminalTab.IsChecked = true;
+            await Settle();
+            Capture(manager, "manager-terminals");
+            manager.AppearanceTab.IsChecked = true;
+            manager.DisplayInput.Text = "Design systems";
+            manager.ScopeInput.Text = "QA";
+            manager.ColorInput.Text = "#F6C177";
+            await Settle();
+            Check(manager.PreviewName.Text.Contains("Design systems", StringComparison.Ordinal) && manager.Heading.Text == "Workbench", "appearance preview is independent of saved preferences");
+            Capture(manager, "manager-appearance");
+            Click(manager.SaveAppearance);
+            Check(await TransferUntilAsync(() => window.WorkspaceName.Text == "Design systems" && window.WorkspaceScope.Text == "QA" && manager.Heading.Text == "Design systems"),
+                "the saved display identity reaches both the open manager and caption live");
+            Check(manager.Address.Text.StartsWith("default/main", StringComparison.Ordinal), "the saved display name never changes the workspace address");
+            manager.AdvancedTab.IsChecked = true;
+            await Settle();
+            Check(!manager.RenameButton.IsEnabled && manager.EndButton.Focusable, "main cannot be renamed and advanced controls are keyboard accessible");
+            Capture(manager, "manager-advanced");
+            Configure("classic", "compact");
+            window.ApplyAppearance("porcelain");
+            manager.Width = 462;
+            await Settle();
+            Check(manager.Browse.IsVisible && manager.Search.Focus() && !manager.Panel.IsVisible, "tiled manager initially shows a searchable list");
+            manager.Search.Text = "archive";
+            Press(manager.Search, Key.Return);
+            manager.OverviewTab.IsChecked = true;
+            await Settle();
+            Check(manager.Back.IsVisible && manager.ConnectButton.Content as string == "Reconnect" && !manager.DisconnectButton.IsEnabled, "the disconnected workspace shows the correct contextual actions");
+            Capture(manager, "manager-tiled-light");
+            Press(manager.ConnectButton, Key.Escape);
+            Check(manager.Search.IsVisible && manager.IsVisible, "Escape returns to workspace selection before closing the narrow manager");
+            manager.Close();
+            var prompt = new SessionPrompt(window, "Terminate Workbench?", "This ends the running processes in this workspace.",
+                "default/main\n4 terminals · 1 working · 1 waiting", "Terminate processes", "Disconnect instead", true);
+            prompt.Show();
+            await Settle();
+            Check(prompt.Cancel.IsDefault && prompt.Cancel.IsKeyboardFocused && !prompt.Proceed.IsDefault, "the destructive confirmation gives initial and default focus to Cancel");
+            Capture(prompt, "terminate-light");
+            prompt.Close();
+            window.ApplyAppearance("rose");
+            var recovery = new RecoveryNotice("main", "OverShell --attach main", false);
+            recovery.Update("Your last screen is read-only. Retry to reach the original live session.", false, false);
+            window.Bars.Children.Insert(0, recovery);
+            await Settle();
+            SaveVisual(recovery, "recovery.png");
+            Check(recovery.Retry.Focusable && recovery.Review.IsVisible, "the recovery notice separates live retry from disk review");
+            window.Bars.Children.Remove(recovery);
+            Check(first.Session.ProcessId == originalPid && first.IsRunning, "the original shell survives the full chrome exercise");
+        }
+        finally
+        {
+            foreach (var dialog in window.OwnedWindows.OfType<Window>().ToArray()) dialog.Close();
+            foreach (var tab in created.Where(window.Tabs.Contains)) window.CloseTab(tab);
+            window.Width = originalWidth;
+            File.WriteAllText(AppPaths.SettingsFile, original);
+            window.ReloadConfiguration(all: false, settings: true);
+        }
+        Log($"=== selftest (workspacechrome) result: {(pass ? "ALL PASS" : "FAILED")} ===");
+    }
+}

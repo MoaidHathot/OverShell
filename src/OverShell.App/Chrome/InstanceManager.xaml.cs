@@ -24,6 +24,7 @@ public partial class InstanceManager : Window
     }
 
     private readonly MainWindow _main;
+    private readonly IInstanceDirectory _directory;
     private readonly CancellationTokenSource _closed = new();
     private readonly SemaphoreSlim _writes = new(1, 1);
     private Entry[] _entries = [];
@@ -32,9 +33,10 @@ public partial class InstanceManager : Window
     private Entry? Current => Items.SelectedItem as Entry;
     internal bool ReturnFocus { get; private set; } = true;
 
-    internal InstanceManager(MainWindow main)
+    internal InstanceManager(MainWindow main, IInstanceDirectory? directory = null)
     {
         _main = main;
+        _directory = directory ?? main;
         InitializeComponent();
         AddSwatches();
         SizeChanged += (_, _) => Fit();
@@ -52,6 +54,7 @@ public partial class InstanceManager : Window
         DetailsScroll.Visibility = !_narrow || single ? Visibility.Visible : Visibility.Collapsed;
         Back.Visibility = single ? Visibility.Visible : Visibility.Collapsed;
         Browse.Visibility = _narrow && !single ? Visibility.Visible : Visibility.Collapsed;
+        Keys.Text = single ? "Esc  Back" : _narrow ? "Enter  Details    Esc  Close" : "Ctrl+F  Find     Ctrl+1–4  Section     F5  Refresh     Esc  Close";
         Panel.Margin = new Thickness(_narrow ? 4 : 22, 4, 4, 4);
     }
 
@@ -61,13 +64,13 @@ public partial class InstanceManager : Window
         _busy = true;
         try
         {
-            var hosts = await _main.InspectAsync(true, _closed.Token);
+            var hosts = await _directory.InspectAsync(true, _closed.Token);
             if (_closed.IsCancellationRequested) return;
             var prefs = _main.CurrentSettings.Instances;
             _preferred = prefs.DefaultInstance;
             _entries = hosts.SelectMany(h => h.Instances.Select(i => new Entry(h, i, prefs.Badge(h.Pool, i.Name)))).ToArray();
             Filter(true);
-            Status.Text = $"{hosts.Count} host{(hosts.Count == 1 ? "" : "s")} · {_entries.Length} workspace{(_entries.Length == 1 ? "" : "s")}    Ctrl+F  Find    F5  Refresh    Esc  {(_narrow && _details ? "Back" : "Close")}";
+            Status.Text = $"{hosts.Count} host{(hosts.Count == 1 ? "" : "s")} · {_entries.Length} workspace{(_entries.Length == 1 ? "" : "s")}";
         }
         catch (OperationCanceledException) { }
         finally { _busy = false; }
@@ -104,7 +107,10 @@ public partial class InstanceManager : Window
         Connection.SetResourceReference(TextBlock.ForegroundProperty, instance.UiPid.HasValue ? "State.Success" : "State.Warning");
         var agents = tabs.Count(t => t.Harness is not null);
         var attention = tabs.Count(t => t.Waiting || t.Attention);
-        Counts.Text = $"{tabs.Count} terminal{(tabs.Count == 1 ? "" : "s")}   ·   {agents} agent{(agents == 1 ? "" : "s")}   ·   {attention} need{(attention == 1 ? "s" : "")} attention";
+        TerminalCount.Text = tabs.Count.ToString();
+        AgentCount.Text = agents.ToString();
+        AttentionCount.Text = attention.ToString();
+        AttentionCount.SetResourceReference(TextBlock.ForegroundProperty, attention > 0 ? "State.Warning" : "Text.Primary");
         UiSummary.Text = instance.UiPid is { } pid ? $"UI {instance.Version?.Split('+')[0]}   ·   PID {pid}" : "No UI attached. Reconnect to the live terminals.";
         HostSummary.Text = $"{host.Version.Split('+')[0]}   ·   up {WorkspaceLists.Elapsed(DateTimeOffset.Now - host.Started)}   ·   {(compatible ? host.Retiring ? "Retiring" : "Compatible" : "Incompatible")}";
         Memory.Text = $"{host.WorkingSetBytes / 1048576d:N1} MiB resident   ·   {host.Terminals} terminal{(host.Terminals == 1 ? "" : "s")}   ·   {host.Windows} window{(host.Windows == 1 ? "" : "s")}";
@@ -134,7 +140,7 @@ public partial class InstanceManager : Window
         IconInput.Text = row.Badge.Icon ?? "";
         ColorInput.Text = row.Badge.Color ?? "";
         Preview();
-        Terminals.ItemsSource = tabs.Select(t => new TerminalRow(t, "", row.Badge, row.Connection, WorkspaceLists.Age(t, DateTimeOffset.Now), false)).ToArray();
+        Terminals.ItemsSource = tabs.Select(t => new TerminalRow(t, "", row.Badge, row.Connection, WorkspaceLists.Age(t, DateTimeOffset.Now), false, instance.UiPid is null)).ToArray();
         if (tabs.Count > 0) Terminals.SelectedIndex = 0;
         DetailsScroll.ScrollToTop();
     }
@@ -187,7 +193,7 @@ public partial class InstanceManager : Window
     {
         try
         {
-            var error = await _main.ManageAsync(new(row.Host.Pool, row.Instance.Generation, operation, name), _closed.Token);
+            var error = await _directory.ManageAsync(new(row.Host.Pool, row.Instance.Generation, operation, name), _closed.Token);
             await Refresh();
             Status.Text = error ?? $"{row.Key}: {operation} requested";
         }
@@ -279,7 +285,7 @@ public partial class InstanceManager : Window
         if (Terminals.SelectedItem is not TerminalRow row) return;
         ReturnFocus = false;
         Close();
-        _main.Present(row.Tab.Address, floating);
+        _directory.Present(row.Tab.Address, floating);
     }
     private void Terminal_DoubleClick(object sender, MouseButtonEventArgs e)
     {

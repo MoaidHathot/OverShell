@@ -19,8 +19,10 @@ public partial class MainWindow : IInstanceDirectory
 
     private void RegisterFleetCommands()
     {
-        _commands.Register("instances.manage", "Instances: Manage hosts and windows…", "Instances", ShowManager);
-        _commands.Register("instances.dashboard", "Dashboard: All instances", "Instances", () => ShowFleet(false));
+        _commands.Register("instances.manage", "Instances: Manage hosts and windows…", "Instances", ShowManager,
+            description: "Workspace appearance, terminals, updates and host health");
+        _commands.Register("instances.dashboard", "Dashboard: All instances", "Instances", () => ShowFleet(false),
+            description: "Search live terminals and group by state, workspace, project or agent");
         _commands.Register("instances.inbox", "Inbox: All instances", "Instances", () => ShowFleet(true));
         _commands.Register("instances.search", "Search all running terminals", "Instances", () => ShowFleet(false));
         _commands.Register("instances.float", "Show floating terminal from any instance…", "Instances", () => ShowFleet(false, true));
@@ -39,6 +41,7 @@ public partial class MainWindow : IInstanceDirectory
     private void PrepareWorkspaceWindow(Window dialog, Func<bool> returnFocus)
     {
         var owner = dialog.Owner = CommandOwner();
+        WindowWorkArea.Read(owner)?.Fit(dialog);
         var focus = Keyboard.FocusedElement;
         TrackInputWindow(dialog, routeCommands: false);
         dialog.SourceInitialized += (_, _) => WindowChromeInterop.StyleDialog(dialog);

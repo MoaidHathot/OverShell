@@ -224,6 +224,7 @@ public partial class MainWindow
         _keybindings = KeybindingMap.Load(File.Exists(AppPaths.KeybindingsFile) ? AppPaths.KeybindingsFile : null, _shell?.ExtensionDefaults,
             _runtimeShortcuts.Items.Where(i => !i.Global).Select(i => i.Binding));
         _tabStrip?.SetActionHints(HintFor("tab.new"), HintFor("tab.newWithProfile"));
+        if (IsLoaded) RefreshWorkspace();
         foreach (var problem in _keybindings.Problems)
         {
             _trace.Write($"keybindings: {problem}");

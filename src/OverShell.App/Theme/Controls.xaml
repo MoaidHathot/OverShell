@@ -167,9 +167,11 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{StaticResource Surface.Pressed}" />
+                            <Setter Property="Foreground" Value="{StaticResource Text.Primary}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource Accent.Muted}" />
+                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource Surface.Selected}" />
+                            <Setter Property="Foreground" Value="{StaticResource Text.Primary}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -264,12 +266,12 @@
                                        Margin="20,0,2,0"
                                        VerticalAlignment="Center"
                                        FontSize="{StaticResource Font.Size.Small}"
-                                       Foreground="{StaticResource Text.Disabled}" />
+                                       Foreground="{StaticResource Text.Support}" />
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsHighlighted" Value="True">
-                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource Surface.Hover}" />
+                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource Surface.Selected}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="{StaticResource Text.Disabled}" />

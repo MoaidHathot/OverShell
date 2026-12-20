@@ -154,12 +154,8 @@ internal sealed class TerminalPreviewWindow : Window
     public void Place(FrameworkElement? anchor = null)
     {
         if (Owner is not { } owner) return;
-        var ownerHandle = new WindowInteropHelper(owner).Handle;
-        var monitor = MonitorFromWindow(ownerHandle, 2);
-        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        if (!GetMonitorInfoW(monitor, ref info) || !GetWindowRect(ownerHandle, out var ownerRect)) return;
-        var work = info.Work.ToRect();
-        var dpi = GetDpiForWindow(ownerHandle) / 96d;
+        if (WindowWorkArea.Read(owner) is not { } monitor) return;
+        var (work, ownerRect, dpi) = monitor;
         var width = Math.Min(900 * dpi, work.Width * 0.85);
         var height = Math.Min(600 * dpi, work.Height * 0.85);
         Rect? near = null;
@@ -169,7 +165,7 @@ internal sealed class TerminalPreviewWindow : Window
             var end = anchor.PointToScreen(new Point(anchor.ActualWidth, anchor.ActualHeight));
             near = new Rect(start, end);
         }
-        var placed = PlaceWithin(work, ownerRect.ToRect(), near, new Size(width, height));
+        var placed = PlaceWithin(work, ownerRect, near, new Size(width, height));
         _ = SetWindowPos(new WindowInteropHelper(this).Handle, 0, (int)placed.X, (int)placed.Y, (int)placed.Width, (int)placed.Height, 0x0004 | 0x0010);
         _preview.InvalidatePlacement();
     }
@@ -197,16 +193,6 @@ internal sealed class TerminalPreviewWindow : Window
         return 3; // MA_NOACTIVATE: hover/click must not redirect keyboard input
     }
 
-    [StructLayout(LayoutKind.Sequential)] private struct NativeRect
-    {
-        public int Left, Top, Right, Bottom;
-        public readonly Rect ToRect() => new(Left, Top, Right - Left, Bottom - Top);
-    }
-    [StructLayout(LayoutKind.Sequential)] private struct MonitorInfo { public int Size; public NativeRect Monitor, Work; public uint Flags; }
-    [DllImport("user32.dll")] private static extern nint MonitorFromWindow(nint hwnd, uint flags);
-    [DllImport("user32.dll")] private static extern bool GetMonitorInfoW(nint monitor, ref MonitorInfo info);
-    [DllImport("user32.dll")] private static extern uint GetDpiForWindow(nint hwnd);
-    [DllImport("user32.dll")] private static extern bool GetWindowRect(nint hwnd, out NativeRect rect);
     [DllImport("user32.dll")] private static extern nint GetWindowLongPtrW(nint hwnd, int index);
     [DllImport("user32.dll")] private static extern nint SetWindowLongPtrW(nint hwnd, int index, nint value);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);
