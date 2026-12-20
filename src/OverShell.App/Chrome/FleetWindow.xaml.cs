@@ -6,14 +6,17 @@ using OverShell.Core.Extensibility;
 
 namespace OverShell.App.Chrome;
 
-internal sealed record FleetRow(string Address, string Title, string Detail, string State, DirectoryTab Tab);
-
 public partial class FleetWindow : Window
 {
     private readonly MainWindow _main;
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Background);
     private readonly CancellationTokenSource _stop = new();
     private IReadOnlyList<DirectoryHost> _hosts = [];
+    private TerminalRow[] _visible = [];
+    private FleetFilter _filter;
+    private FleetGrouping _group = FleetGrouping.State;
+    private bool _narrow, _ready;
+    internal bool ReturnFocus { get; private set; } = true;
     private bool _inbox, _floating, _loading;
     private Diagnostics.InteractionProbe.Scope _opening;
 
@@ -21,6 +24,12 @@ public partial class FleetWindow : Window
     {
         _main = main;
         InitializeComponent();
+        SizeChanged += (_, _) =>
+        {
+            if (_narrow == (ActualWidth < 660)) return;
+            _narrow = ActualWidth < 660;
+            RenderRows(true);
+        };
         _timer.Tick += (_, _) => Refresh();
         Closed += (_, _) => { _timer.Stop(); _stop.Cancel(); };
     }
@@ -30,12 +39,19 @@ public partial class FleetWindow : Window
         _opening = timing ?? _main.Timings.Begin(Interaction.GlobalDashboard);
         _inbox = inbox;
         _floating = floating;
-        Heading.Text = inbox ? "Global inbox" : "All terminals";
-        Instructions.Text = (floating ? "Enter: float" : "Enter: open") + "   ·   Shift+Enter: float   ·   Esc: close";
+        DashboardChoice.IsChecked = !inbox;
+        InboxChoice.IsChecked = inbox;
+        _filter = FleetFilter.All;
+        AllFilter.IsChecked = true;
+        Heading.Text = inbox ? "Inbox" : "All terminals";
+        Instructions.Text = floating ? "Enter  Float   ·   Esc  Close" : "Enter  Open    Shift+Enter  Float    Ctrl+F  Search";
+        OpenAction.Style = (Style)FindResource(floating ? "DialogButton" : "DialogPrimary");
+        FloatAction.Style = (Style)FindResource(floating ? "DialogPrimary" : "DialogButton");
+        OpenAction.ToolTip = floating ? "Open in regular view" : "Open selected terminal (Enter)";
         if (!IsVisible) ChromeRendering.Show(this);
         Activate();
         Search.Focus();
-        RenderRows();
+        RenderRows(false);
         Refresh();
     }
 
@@ -49,7 +65,8 @@ public partial class FleetWindow : Window
             _hosts = await _main.InspectAsync(_main.CurrentSettings.Instances.AllPools, _stop.Token);
             if (!_stop.IsCancellationRequested)
             {
-                RenderRows();
+                _ready = true;
+                RenderRows(true);
                 _opening.Dispose();
                 _opening = default;
             }
@@ -63,56 +80,109 @@ public partial class FleetWindow : Window
         }
     }
 
-    private void RenderRows()
+    private void RenderRows(bool preserve)
     {
-        var all = _hosts.Tabs().ToList();
-        Totals.Text = $"{_hosts.Count} hosts   ·   {_hosts.Sum(h => h.Instances.Count)} instances   ·   {all.Count} terminals   ·   {all.Count(t => t.State == "Working")} working   ·   {all.Count(t => t.Waiting)} waiting";
-        var states = _hosts.SelectMany(h => h.Instances).ToDictionary(i => i.Generation);
         var query = Search.Text.Trim();
-        var tabs = _inbox ? all.Inbox() : all.AsEnumerable();
-        var rows = tabs.Select(t => (Tab: t, Score: t.Score(query))).Where(x => x.Score.HasValue).OrderByDescending(x => x.Score)
-            .Select(x =>
-            {
-                var t = x.Tab;
-                var i = states[t.Address.Generation];
-                var pool = t.Address.Pool is null ? "" : t.Address.Pool + "/";
-                var suffix = i.UiPid is null ? "disconnected" : "UI " + i.Version?.Split('+')[0];
-                var age = t.Waiting && t.WaitingSince is { } since ? $" · {Math.Max(0, (int)(DateTimeOffset.Now - since).TotalMinutes)}m" : "";
-                return new FleetRow($"{pool}{i.Name}:{t.Hint}", t.Label, $"{suffix} · {t.Harness ?? "Shell"} · {t.Message ?? t.Directory}", t.State + age, t);
-            }).ToArray();
-        Empty.Text = _inbox && query.Length == 0 ? "Nothing waiting" : "No matching terminals";
+        var group = query.Length == 0 ? _group : FleetGrouping.None;
+        var result = FleetListing.Search(_hosts, query, ((IInstanceDirectory)_main).CurrentPool, _inbox);
+        var owners = _hosts.SelectMany(h => h.Instances).ToDictionary(i => i.Generation);
+        Totals.Text = !_ready ? "Reading session hosts…" : $"{owners.Count} workspace{(owners.Count == 1 ? "" : "s")}   ·   {_hosts.Count} host{(_hosts.Count == 1 ? "" : "s")}";
+        AllFilter.Content = $"All  {result.Tabs.Count}";
+        WaitingFilter.Content = $"Waiting  {result.Waiting}";
+        WorkingFilter.Content = $"Working  {result.Working}";
+        DoneFilter.Content = $"Done  {result.Done}";
+        ErrorFilter.Content = $"Errors  {result.Errors}";
+        GroupButton.Content = query.Length > 0 ? "Best match" : $"Group: {_group}  ▾";
+        GroupButton.IsEnabled = query.Length == 0;
+        var now = DateTimeOffset.Now;
+        var rows = result.Rows(_filter, group).Select(t =>
+        {
+            var instance = owners[t.Address.Generation];
+            var badge = _main.CurrentSettings.Instances.Badge(t.Address.Pool, instance.Name);
+            var connection = instance.UiPid is null ? "Disconnected" : instance.Temporary ? "Temporary" : badge.Environment?.Trim() is { Length: > 0 } label ? label : $"UI {instance.Version?.Split('+')[0]}";
+            return new TerminalRow(t, FleetListing.Section(t, group), badge, connection, WorkspaceLists.Age(t, now), _narrow);
+        }).ToArray();
+        Empty.Text = !_ready ? "Connecting…" : owners.Count == 0 ? "No live workspaces found. Press F5 to refresh." :
+            query.Length > 0 ? "No matches. Try a shorter name, alias or project." : _filter != FleetFilter.All ? "No terminals in this state." :
+            _inbox ? "You're caught up. Nothing needs attention." : "No terminals open.";
         Empty.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (Rows.ItemsSource is FleetRow[] previous && rows.SequenceEqual(previous)) return;
-        var identity = (Rows.SelectedItem as FleetRow)?.Tab.Address;
-        Rows.ItemsSource = rows;
-        Rows.SelectedItem = rows.FirstOrDefault(r => r.Tab.Address == identity) ?? rows.FirstOrDefault();
+        if (!_visible.SequenceEqual(rows))
+        {
+            var identity = (Rows.SelectedItem as TerminalRow)?.Tab.Address;
+            _visible = rows;
+            WorkspaceLists.Replace(Rows, rows, group == FleetGrouping.None ? null : nameof(TerminalRow.Section),
+                r => preserve && r.Tab.Address == identity, preserve, !preserve || identity is null);
+        }
+        UpdateActions();
+    }
+
+    private void Row_Selected(object sender, SelectionChangedEventArgs e) => UpdateActions();
+
+    private void UpdateActions()
+    {
+        var selected = Rows.SelectedItem as TerminalRow;
+        OpenAction.IsEnabled = FloatAction.IsEnabled = InfoButton.IsEnabled = selected is not null;
+        OpenAction.Content = selected?.Connection == "Disconnected" ? "Reconnect" : "Open";
+        if (_visible.Length == 0) DetailsPanel.Visibility = Visibility.Collapsed;
     }
 
     private void Choose(bool floating)
     {
-        if (Rows.SelectedItem is not FleetRow selected) return;
+        if (Rows.SelectedItem is not TerminalRow selected) return;
+        ReturnFocus = false;
         Close();
         _main.Present(selected.Tab.Address, floating);
     }
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
+        var modifiers = Keyboard.Modifiers;
+        if (modifiers == ModifierKeys.Alt && e.SystemKey is >= Key.D1 and <= Key.D5)
+        {
+            var option = (RadioButton)Filters.Children[e.SystemKey - Key.D1];
+            option.IsChecked = true;
+            Filter_Click(option, e);
+            e.Handled = true;
+            return;
+        }
         switch (e.Key)
         {
             case Key.Escape: Close(); break;
-            case Key.Return: Choose(_floating || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)); break;
-            case Key.Up or Key.Down when Rows.Items.Count > 0:
-                Rows.SelectedIndex = Math.Clamp(Rows.SelectedIndex + (e.Key == Key.Down ? 1 : -1), 0, Rows.Items.Count - 1);
-                Rows.ScrollIntoView(Rows.SelectedItem);
-                break;
+            case Key.F5: Refresh(); break;
+            case Key.F when modifiers == ModifierKeys.Control: Search.Focus(); Search.SelectAll(); break;
+            case Key.I when modifiers == ModifierKeys.Control && InfoButton.IsEnabled: Info_Click(this, e); break;
+            case Key.G when modifiers == ModifierKeys.Control && GroupButton.IsEnabled: Group_Click(this, e); break;
+            case Key.Return when Search.IsKeyboardFocusWithin || Rows.IsKeyboardFocusWithin: Choose(_floating || modifiers.HasFlag(ModifierKeys.Shift)); break;
+            case Key.Up or Key.Down when Search.IsKeyboardFocusWithin: WorkspaceLists.Step(Rows, e.Key == Key.Down ? 1 : -1); break;
             default: return;
         }
         e.Handled = true;
     }
     private void Dashboard_Click(object sender, RoutedEventArgs e) => Open(false);
     private void Inbox_Click(object sender, RoutedEventArgs e) => Open(true);
+    private void Filter_Click(object sender, RoutedEventArgs e)
+    {
+        _filter = Enum.Parse<FleetFilter>((string)((RadioButton)sender).Tag);
+        RenderRows(false);
+    }
+    private void Group_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = GroupButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Top, Style = (Style)FindResource("ShellContextMenu") };
+        foreach (var option in Enum.GetValues<FleetGrouping>())
+        {
+            var item = new MenuItem { Header = option.ToString(), InputGestureText = option == _group ? "✓" : "", Style = (Style)FindResource("ShellMenuItem") };
+            item.Click += (_, _) => { _group = option; RenderRows(true); };
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+    private void Info_Click(object sender, RoutedEventArgs e) => DetailsPanel.Visibility = DetailsPanel.IsVisible ? Visibility.Collapsed : Visibility.Visible;
+    private void Refresh_Click(object sender, RoutedEventArgs e) => Refresh();
     private void Open_Click(object sender, RoutedEventArgs e) => Choose(false);
     private void Float_Click(object sender, RoutedEventArgs e) => Choose(true);
-    private void Rows_DoubleClick(object sender, MouseButtonEventArgs e) => Choose(_floating);
-    private void Search_Changed(object sender, TextChangedEventArgs e) { if (IsLoaded) RenderRows(); }
+    private void Rows_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(Rows, source) is ListBoxItem) Choose(_floating);
+    }
+    private void Search_Changed(object sender, TextChangedEventArgs e) { if (IsLoaded) RenderRows(false); }
 }

@@ -16,6 +16,7 @@ public partial class MainWindow
     private readonly LiveClient _live;
     internal event Action<string?>? ReplacementFinished;
     internal bool HostConnected => !_superseded && _live.IsConnected;
+    internal bool IsolatedSettings => _live.Launch.Isolated;
     private string? _handoff;
     private long _handoffStarted;
     private readonly List<TerminalTab> _staged = [];

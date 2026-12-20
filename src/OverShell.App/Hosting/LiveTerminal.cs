@@ -153,7 +153,8 @@ internal sealed class LiveTerminal : IDisposable
             return new(address, hint, saved.Label ?? _latest?.SessionTitle ?? saved.SessionTitle ?? saved.TerminalTitle ?? _tab.Profile.Name,
                 _tab.Alias, saved.Project, _latest?.WorkingDirectory ?? saved.WorkingDirectory, _latest?.Harness ?? saved.Harness,
                 Describe().Status ?? "Unknown", previous is not null || _agent.NeedsAttention || !detached && _tab.Attention,
-                _agent.AttentionSince ?? previous?.Since ?? _tab.WaitingSince, previous is null ? _latest?.Message ?? _tab.Message : $"Before recovery: {previous.Title}", _session.ProcessId);
+                _agent.AttentionSince ?? previous?.Since ?? _tab.WaitingSince, previous is null ? _latest?.Message ?? _tab.Message : $"Before recovery: {previous.Title}", _session.ProcessId)
+            { WorkingSince = _agent.WorkingSince };
         }
     }
 

@@ -318,10 +318,12 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
     {
         using var process = System.Diagnostics.Process.GetCurrentProcess();
         var spaces = _instances.Values;
+        var count = spaces.Sum(s => s.Terminals.Count);
         return new(Environment.ProcessId, App.InformationalVersion, LiveProtocol.Major, Environment.ProcessPath ?? "", _started,
-            process.WorkingSet64, process.PrivateMemorySize64, spaces.Count(s => s.Owner is not null), spaces.Sum(s => s.Terminals.Count),
+            process.WorkingSet64, process.PrivateMemorySize64, spaces.Count(s => s.Owner is not null), count,
             spaces.Sum(s => s.Terminals.Sum(t => t.JournalBytes)), spaces.Sum(s => s.Owner?.Output.PendingBytes ?? 0), _storageError,
-            Retiring: _retiring, DiskBytes: spaces.Sum(s => s.Terminals.Sum(t => t.DiskBytes)));
+            Retiring: _retiring, DiskBytes: spaces.Sum(s => s.Terminals.Sum(t => t.DiskBytes)))
+        { HistoryLimitBytes = 2L * count * _policy.HistoryCapacity(count) };
     }
 
     private Packet List() => new("list", Instances: Recent.Select(s => s.Info).ToArray(), Version: App.InformationalVersion,

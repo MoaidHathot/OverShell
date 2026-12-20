@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Input;
 using OverShell.App.Chrome;
 using OverShell.App.Hosting;
 using OverShell.Core;
@@ -29,9 +30,22 @@ public partial class MainWindow : IInstanceDirectory
     private void ShowManager()
     {
         if (_manager is not null) { _manager.Activate(); return; }
-        _manager = new InstanceManager(this) { Owner = this };
-        _manager.Closed += (_, _) => _manager = null;
-        _manager.Show();
+        var manager = _manager = new InstanceManager(this);
+        PrepareWorkspaceWindow(manager, () => manager.ReturnFocus);
+        manager.Closed += (_, _) => _manager = null;
+        manager.Show();
+    }
+
+    private void PrepareWorkspaceWindow(Window dialog, Func<bool> returnFocus)
+    {
+        var owner = dialog.Owner = CommandOwner();
+        var focus = Keyboard.FocusedElement;
+        TrackInputWindow(dialog, routeCommands: false);
+        dialog.SourceInitialized += (_, _) => WindowChromeInterop.StyleDialog(dialog);
+        dialog.Closed += (_, _) =>
+        {
+            if (returnFocus() && owner.IsVisible) RefocusOwner(owner, focus);
+        };
     }
 
     public async Task<string?> ManageAsync(InstanceRequest request, CancellationToken cancellation = default)
@@ -57,8 +71,9 @@ public partial class MainWindow : IInstanceDirectory
         var timing = Timings.Begin(Interaction.GlobalDashboard);
         if (_fleet is null)
         {
-            _fleet = new FleetWindow(this) { Owner = this };
-            _fleet.Closed += (_, _) => _fleet = null;
+            var fleet = _fleet = new FleetWindow(this);
+            PrepareWorkspaceWindow(fleet, () => fleet.ReturnFocus);
+            fleet.Closed += (_, _) => _fleet = null;
         }
         _fleet.Open(inbox, floating, timing);
     }

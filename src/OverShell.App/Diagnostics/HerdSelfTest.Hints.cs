@@ -169,7 +169,7 @@ internal static partial class HerdSelfTest
             await TransferUntilAsync(() => window.IsActive);
             window.Commands.TryExecute("instances.manage");
             var manager = Application.Current.Windows.OfType<Chrome.InstanceManager>().Single();
-            Check(await TransferUntilAsync(() => ((TextBox)manager.FindName("Terminals")).Text.Contains(second.Id, StringComparison.Ordinal)),
+            Check(await TransferUntilAsync(() => manager.Terminals.Items.OfType<Chrome.TerminalRow>().Any(r => r.Tab.Address.Id == second.Id)),
                 "the instance manager renders live process and terminal details");
             manager.Close();
             await TransferUntilAsync(() => window.IsActive);

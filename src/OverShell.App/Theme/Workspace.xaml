@@ -181,7 +181,59 @@
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
         <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+        <Setter Property="VirtualizingPanel.IsVirtualizingWhenGrouping" Value="True" />
+        <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
         <Setter Property="KeyboardNavigation.TabNavigation" Value="Once" />
+    </Style>
+    <GroupStyle x:Key="WorkspaceGroups">
+        <GroupStyle.HeaderTemplate>
+            <DataTemplate>
+                <DockPanel Margin="8,12,8,6">
+                    <TextBlock Text="{Binding Name}" Style="{StaticResource SectionLabel}" Foreground="{DynamicResource Text.Primary}" />
+                    <TextBlock Text="{Binding ItemCount}" Style="{StaticResource SectionLabel}" Margin="7,0,10,0" />
+                    <Border Height="1" VerticalAlignment="Center" Background="{DynamicResource Surface.Border}" />
+                </DockPanel>
+            </DataTemplate>
+        </GroupStyle.HeaderTemplate>
+    </GroupStyle>
+    <DataTemplate x:Key="TerminalSignal">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock x:Name="Glyph" Text="○" Margin="0,0,6,0" Foreground="{DynamicResource Text.Support}" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding StateLabel}" Foreground="{DynamicResource Text.Primary}" />
+        </StackPanel>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Tab.State}" Value="Working">
+                <Setter TargetName="Glyph" Property="Text" Value="▶" />
+                <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource State.Reconnecting}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Tab.State}" Value="Blocked">
+                <Setter TargetName="Glyph" Property="Text" Value="◆" />
+                <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource State.Warning}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Tab.State}" Value="Error">
+                <Setter TargetName="Glyph" Property="Text" Value="!" />
+                <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource State.Disconnected}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Tab.State}" Value="Done">
+                <Setter TargetName="Glyph" Property="Text" Value="✓" />
+                <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource State.Success}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Tab.State}" Value="Exited"><Setter TargetName="Glyph" Property="Text" Value="–" /></DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+    <Style x:Key="CopyableInfo" TargetType="TextBox">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Text.Support}" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource Accent.Base}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Mono}" />
+        <Setter Property="FontSize" Value="{DynamicResource Font.Size.Small}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="IsReadOnly" Value="True" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Style.Triggers>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource Border.Focus}" /></Trigger>
+        </Style.Triggers>
     </Style>
     <Style x:Key="WorkspaceRow" TargetType="ListBoxItem">
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />

@@ -24,10 +24,10 @@ public partial class MainWindow
     internal IReadOnlyList<FloatingTerminalPanel> FloatingPanels => _floats.Select(e => e.Panel).ToArray();
     internal int RoutedWindowCount => _shortcuts.AdditionalWindowCount;
 
-    internal void TrackInputWindow(Window window)
+    internal void TrackInputWindow(Window window, bool routeCommands = true)
     {
         _inputWindowTargets[window] = TargetTab?.Id;
-        _shortcuts.AddWindow(window);
+        if (routeCommands) _shortcuts.AddWindow(window);
         window.Activated += (_, _) => UpdateViewed();
         window.Deactivated += (_, _) => ScheduleFloatFocusCheck();
         window.Closed += (_, _) => { _inputWindowTargets.Remove(window); ScheduleFloatFocusCheck(); };

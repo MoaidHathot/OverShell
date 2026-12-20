@@ -177,6 +177,8 @@ public partial class MainWindow
 
         UpdateCaptionHeight();
         RefreshWorkspace();
+        if (_manager is not null) WindowChromeInterop.StyleDialog(_manager);
+        if (_fleet is not null) WindowChromeInterop.StyleDialog(_fleet);
         ApplyContextBar();
         if (IsLoaded)
         {

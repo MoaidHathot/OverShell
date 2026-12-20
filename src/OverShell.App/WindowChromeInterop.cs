@@ -32,6 +32,8 @@ internal static class WindowChromeInterop
         UseImmersiveDarkMode = 20,
         WindowCornerPreference = 33,
         BorderColor = 34,
+        CaptionColor = 35,
+        TextColor = 36,
         SystemBackdropType = 38,
     }
 
@@ -255,6 +257,19 @@ internal static class WindowChromeInterop
         }
 
         return true;
+    }
+
+    /// <summary>Keep the native system menu, resize borders and snap affordances.</summary>
+    internal static void StyleDialog(Window dialog)
+    {
+        var handle = new WindowInteropHelper(dialog).Handle;
+        if (handle == 0) return;
+        Set(handle, Attribute.UseImmersiveDarkMode, Chrome.SkinLoader.CurrentTheme == "dark" ? 1 : 0);
+        Set(handle, Attribute.WindowCornerPreference, (int)CornerPreference.Round);
+        Set(handle, Attribute.CaptionColor, BrushColor("Surface.Base"));
+        Set(handle, Attribute.TextColor, BrushColor("Text.Primary"));
+        int BrushColor(string key) => !SystemParameters.HighContrast && dialog.TryFindResource(key) is SolidColorBrush { Color: var c }
+            ? c.R | c.G << 8 | c.B << 16 : -1;
     }
 
     private static void ClearFrameExtension(IntPtr handle)

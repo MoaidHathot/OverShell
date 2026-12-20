@@ -4,35 +4,56 @@ using System.Windows.Input;
 using System.Windows.Media;
 using OverShell.Core;
 using OverShell.Core.Extensibility;
+using OverShell.Core.Search;
 using OverShell.Core.Settings;
 
 namespace OverShell.App.Chrome;
 
 public partial class InstanceManager : Window
 {
-    private sealed record Entry(DirectoryHost Host, DirectoryInstance Instance, InstanceBadge Badge, Brush Accent)
+    private sealed record Entry(DirectoryHost Host, DirectoryInstance Instance, InstanceBadge Badge)
     {
         public string Key => $"{Host.Pool ?? "default"}/{Instance.Name}";
-        public string Title => $"{(Badge.Pinned ? "★ " : "")}{Badge.Icon} {Instance.Name}".Trim();
-        public string Subtitle => $"{Host.Pool ?? "default"} · {Instance.Tabs.Count} tabs · {(Instance.UiPid.HasValue ? "attached" : "disconnected")}";
+        public string Title => Badge.Title(Instance.Name);
+        public string Connection => Instance.UiPid == Environment.ProcessId ? "Current" : Instance.UiPid.HasValue ? "Connected" : "Disconnected";
+        public int Rank => Badge.Pinned ? 0 : Instance.Temporary ? 3 : Instance.UiPid.HasValue ? 1 : 2;
+        public string Section => Rank switch { 0 => "Pinned", 1 => "Connected", 2 => "Disconnected", _ => "Temporary" };
+        public string Subtitle => $"{Connection} · {Key}";
+        public WorkspaceMark Mark => WorkspaceMark.For(Badge, Host.Pool, Instance.Name);
+        public override string ToString() => $"{Title}, {Subtitle}";
     }
 
     private readonly MainWindow _main;
     private readonly CancellationTokenSource _closed = new();
     private readonly SemaphoreSlim _writes = new(1, 1);
-    private bool _busy;
-    private Entry Current => (Entry)Items.SelectedItem;
+    private Entry[] _entries = [];
+    private bool _busy, _narrow, _details;
+    private string? _preferred;
+    private Entry? Current => Items.SelectedItem as Entry;
+    internal bool ReturnFocus { get; private set; } = true;
 
     internal InstanceManager(MainWindow main)
     {
         _main = main;
         InitializeComponent();
-        Loaded += async (_, _) => await Refresh();
+        AddSwatches();
+        SizeChanged += (_, _) => Fit();
+        Loaded += async (_, _) => { Fit(); Search.Focus(); await Refresh(); };
         Closed += (_, _) => _closed.Cancel();
     }
 
-    private Brush Accent(string? color) => color is { Length: 7 } && color[0] == '#' && color[1..].All(char.IsAsciiHexDigit)
-        ? new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)) : (Brush)FindResource("Accent.Base");
+    private void Fit()
+    {
+        _narrow = ActualWidth < 754;
+        var single = _narrow && _details && Current is not null;
+        SidebarWidth.Width = !_narrow ? new GridLength(246) : single ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        Grid.SetColumnSpan(Sidebar, _narrow && !single ? 2 : 1);
+        Sidebar.Visibility = single ? Visibility.Collapsed : Visibility.Visible;
+        DetailsScroll.Visibility = !_narrow || single ? Visibility.Visible : Visibility.Collapsed;
+        Back.Visibility = single ? Visibility.Visible : Visibility.Collapsed;
+        Browse.Visibility = _narrow && !single ? Visibility.Visible : Visibility.Collapsed;
+        Panel.Margin = new Thickness(_narrow ? 4 : 22, 4, 4, 4);
+    }
 
     private async Task Refresh()
     {
@@ -40,50 +61,130 @@ public partial class InstanceManager : Window
         _busy = true;
         try
         {
-            var id = (Items.SelectedItem as Entry)?.Instance.Generation;
             var hosts = await _main.InspectAsync(true, _closed.Token);
+            if (_closed.IsCancellationRequested) return;
             var prefs = _main.CurrentSettings.Instances;
-            var entries = hosts.SelectMany(h => h.Instances.Select(i =>
-            {
-                var badge = prefs.Badge(h.Pool, i.Name);
-                return new Entry(h, i, badge, Accent(badge.Color));
-            })).OrderByDescending(i => i.Badge.Pinned).ThenBy(i => i.Key).ToArray();
-            Items.ItemsSource = entries;
-            Items.SelectedItem = entries.FirstOrDefault(i => i.Instance.Generation == id) ?? entries.FirstOrDefault();
-            Panel.IsEnabled = entries.Length > 0;
-            Status.Text = $"{hosts.Count} hosts · {entries.Length} instances · {DateTime.Now:T} · F5 refreshes";
+            _preferred = prefs.DefaultInstance;
+            _entries = hosts.SelectMany(h => h.Instances.Select(i => new Entry(h, i, prefs.Badge(h.Pool, i.Name)))).ToArray();
+            Filter(true);
+            Status.Text = $"{hosts.Count} host{(hosts.Count == 1 ? "" : "s")} · {_entries.Length} workspace{(_entries.Length == 1 ? "" : "s")}    Ctrl+F  Find    F5  Refresh    Esc  {(_narrow && _details ? "Back" : "Close")}";
         }
         catch (OperationCanceledException) { }
         finally { _busy = false; }
     }
 
-    private void Selected(object sender, SelectionChangedEventArgs args)
+    private void Filter(bool preserve)
     {
-        if (Items.SelectedItem is not Entry row) return;
-        var instance = row.Instance;
-        var host = row.Host.Health;
-        var up = DateTimeOffset.Now - host.Started;
-        Heading.Text = row.Key;
-        Details.Text = $"Host {host.Version} · PID {host.ProcessId} · protocol {host.Protocol} · {(host.Protocol == Hosting.LiveProtocol.Major ? "compatible" : "incompatible")}\n" +
-            $"{host.Executable}\nUp {up.TotalHours:F1} h · {host.Windows} windows · {host.Terminals} terminals\n" +
-            $"RAM {host.WorkingSetBytes >> 20} MiB · journal {host.JournalBytes >> 10} KiB · disk {host.DiskBytes >> 10} KiB · queued {host.PendingBytes} B\n" +
-            (instance.UiPid.HasValue ? $"UI {instance.Version} · PID {instance.UiPid}\n{instance.Executable}" : "No UI attached") +
-            (host.CheckpointError is null ? "" : $"\nCheckpoint error: {host.CheckpointError}");
-        NameInput.Text = instance.Name;
-        NameInput.IsEnabled = RenameButton.IsEnabled = !instance.Temporary && instance.Name != "main";
-        Retirement.Content = host.Retiring ? "Cancel retirement" : "Retire host when idle";
-        RollbackButton.IsEnabled = instance.UiPid is not null && instance.PreviousExecutable is not null;
-        DefaultButton.IsEnabled = !instance.Temporary;
-        DefaultButton.Content = _main.CurrentSettings.Instances.DefaultInstance == row.Key ? "Clear default" : "Make default";
-        Pinned.IsChecked = row.Badge.Pinned;
-        IconInput.Text = row.Badge.Icon ?? "";
-        ColorInput.Text = row.Badge.Color ?? "";
-        Terminals.Text = string.Join('\n', instance.Tabs.Select(t => $"{t.Hint,-4} {t.Address.Id} · PID {t.ProcessId} · {t.State} · {t.Label}"));
+        var id = Current?.Instance.Generation;
+        var query = Search.Text.Trim();
+        var rows = _entries.Select(r => (Row: r, Score: FuzzyMatcher.Score(query, r.Title, r.Key, r.Badge.Environment, r.Connection)))
+            .Where(r => r.Score.HasValue).OrderBy(r => r.Row.Rank).ThenByDescending(r => r.Score).ThenBy(r => r.Row.Key).Select(r => r.Row).ToArray();
+        WorkspaceLists.Replace(Items, rows, nameof(Entry.Section), r => preserve && r.Instance.Generation == id, preserve);
+        Browse.IsEnabled = rows.Length > 0;
+        Panel.Visibility = rows.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Empty.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Empty.Text = query.Length > 0 ? "No matching workspace" : "No active hosts. Press F5 to retry.";
+        if (rows.Length == 0) _details = false;
+        Fit();
     }
 
-    private async Task Change(InstanceOperation operation, string? name = null)
+    private void Selected(object sender, SelectionChangedEventArgs args)
     {
-        if (Items.SelectedItem is not Entry row) return;
+        if (Current is not { } row) return;
+        var instance = row.Instance;
+        var host = row.Host.Health;
+        var tabs = instance.Tabs;
+        var compatible = host.Protocol == Hosting.LiveProtocol.Major;
+        Heading.Text = row.Title;
+        Heading.ToolTip = row.Title;
+        Address.Text = string.Join("  ·  ", new[] { row.Key, row.Badge.Environment, instance.Temporary ? "Temporary" : instance.Isolated ? "Isolated" : "Shared" }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        Address.ToolTip = Address.Text;
+        ActiveMark.Content = row.Mark;
+        Connection.Text = row.Connection;
+        Connection.SetResourceReference(TextBlock.ForegroundProperty, instance.UiPid.HasValue ? "State.Success" : "State.Warning");
+        var agents = tabs.Count(t => t.Harness is not null);
+        var attention = tabs.Count(t => t.Waiting || t.Attention);
+        Counts.Text = $"{tabs.Count} terminal{(tabs.Count == 1 ? "" : "s")}   ·   {agents} agent{(agents == 1 ? "" : "s")}   ·   {attention} need{(attention == 1 ? "s" : "")} attention";
+        UiSummary.Text = instance.UiPid is { } pid ? $"UI {instance.Version?.Split('+')[0]}   ·   PID {pid}" : "No UI attached. Reconnect to the live terminals.";
+        HostSummary.Text = $"{host.Version.Split('+')[0]}   ·   up {WorkspaceLists.Elapsed(DateTimeOffset.Now - host.Started)}   ·   {(compatible ? host.Retiring ? "Retiring" : "Compatible" : "Incompatible")}";
+        Memory.Text = $"{host.WorkingSetBytes / 1048576d:N1} MiB resident   ·   {host.Terminals} terminal{(host.Terminals == 1 ? "" : "s")}   ·   {host.Windows} window{(host.Windows == 1 ? "" : "s")}";
+        HistoryBar.Visibility = host.HistoryLimitBytes is > 0 ? Visibility.Visible : Visibility.Collapsed;
+        HistoryBar.Value = host.HistoryLimitBytes is > 0 ? Math.Min(1d, (double)host.JournalBytes / host.HistoryLimitBytes.Value) : 0;
+        History.Text = $"History   {host.JournalBytes / 1048576d:N1} MiB" + (host.HistoryLimitBytes is > 0 ? $" of {host.HistoryLimitBytes / 1048576d:N1} MiB" : "") + $"    ·    {host.DiskBytes / 1048576d:N1} MiB on disk";
+        Checkpoint.Text = host.CheckpointError is null ? "" : $"Checkpoint error: {host.CheckpointError}";
+        Checkpoint.Visibility = host.CheckpointError is null ? Visibility.Collapsed : Visibility.Visible;
+        Details.Text = $"Host {host.Version}\nPID {host.ProcessId} · protocol {host.Protocol} · queued {host.PendingBytes:N0} B\n{host.Executable}\n" +
+            (instance.UiPid.HasValue ? $"UI {instance.Version} · PID {instance.UiPid}\n{instance.Executable}" : "No UI attached");
+        ConnectButton.Content = instance.UiPid == Environment.ProcessId ? "Return to window" : instance.UiPid.HasValue ? "Switch to window" : "Reconnect";
+        ConnectButton.IsEnabled = compatible && tabs.Count > 0;
+        DisconnectButton.IsEnabled = compatible && instance.UiPid.HasValue;
+        UpgradeButton.IsEnabled = compatible && instance.UiPid.HasValue;
+        RollbackButton.IsEnabled = compatible && instance.UiPid.HasValue && instance.PreviousExecutable is not null;
+        EndButton.IsEnabled = Retirement.IsEnabled = compatible;
+        Retirement.Content = host.Retiring ? "Cancel retirement" : "Retire host when idle";
+        NameInput.Text = instance.Name;
+        NameInput.IsEnabled = RenameButton.IsEnabled = compatible && !instance.Temporary && instance.Name != "main";
+        DefaultButton.IsEnabled = !instance.Temporary && !_main.IsolatedSettings;
+        DefaultButton.Content = IsDefault(row) ? "Clear default" : "Make default";
+        PreferenceScope.Text = _main.IsolatedSettings ? "Saved to this isolated configuration. Set the launch default from a shared window." : "These preferences apply to windows sharing this configuration.";
+        Pinned.IsChecked = row.Badge.Pinned;
+        DisplayInput.Tag = instance.Name;
+        DisplayInput.Text = row.Badge.DisplayName ?? "";
+        ScopeInput.Text = row.Badge.Environment ?? "";
+        IconInput.Text = row.Badge.Icon ?? "";
+        ColorInput.Text = row.Badge.Color ?? "";
+        Preview();
+        Terminals.ItemsSource = tabs.Select(t => new TerminalRow(t, "", row.Badge, row.Connection, WorkspaceLists.Age(t, DateTimeOffset.Now), false)).ToArray();
+        if (tabs.Count > 0) Terminals.SelectedIndex = 0;
+        DetailsScroll.ScrollToTop();
+    }
+
+    private bool IsDefault(Entry row) => string.Equals(_preferred, row.Key, StringComparison.OrdinalIgnoreCase) ||
+        row.Host.Pool is null && string.Equals(_preferred, row.Instance.Name, StringComparison.OrdinalIgnoreCase);
+
+    private void Section_Changed(object sender, RoutedEventArgs e)
+    {
+        if (AdvancedSection is null) return;
+        OverviewSection.Visibility = sender == OverviewTab ? Visibility.Visible : Visibility.Collapsed;
+        TerminalSection.Visibility = sender == TerminalTab ? Visibility.Visible : Visibility.Collapsed;
+        AppearanceSection.Visibility = sender == AppearanceTab ? Visibility.Visible : Visibility.Collapsed;
+        AdvancedSection.Visibility = sender == AdvancedTab ? Visibility.Visible : Visibility.Collapsed;
+        DetailsScroll.ScrollToTop();
+    }
+
+    private void AddSwatches()
+    {
+        for (var i = -1; i < Core.Appearance.PaletteRoles.TabAccentCount; i++)
+        {
+            var sample = new Border { CornerRadius = new CornerRadius(8), Width = 16, Height = 16 };
+            sample.SetResourceReference(Border.BackgroundProperty, i < 0 ? "Accent.Base" : Core.Appearance.PaletteRoles.TabAccentKey(i));
+            var name = i < 0 ? "Automatic workspace color" : $"Palette color {i + 1}";
+            var auto = i < 0;
+            var button = new Button { Content = auto ? "Auto" : sample, ToolTip = name, Padding = new Thickness(6), Margin = new Thickness(0, 0, 6, 8) };
+            System.Windows.Automation.AutomationProperties.SetName(button, name);
+            button.Click += (_, _) =>
+            {
+                if (auto) ColorInput.Clear();
+                else if (sample.Background is SolidColorBrush { Color: var c }) ColorInput.Text = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+            };
+            Swatches.Children.Add(button);
+        }
+    }
+
+    private InstanceBadge EditedBadge() => new(Pinned.IsChecked == true, IconInput.Text.Trim(), ColorInput.Text.Trim())
+        { DisplayName = DisplayInput.Text.Trim(), Environment = ScopeInput.Text.Trim() };
+
+    private void Preview_Changed(object sender, TextChangedEventArgs e) { if (IsLoaded) Preview(); }
+    private void Preview()
+    {
+        if (Current is not { } row) return;
+        var edit = EditedBadge();
+        PreviewMark.Content = WorkspaceMark.For(edit, row.Host.Pool, row.Instance.Name);
+        PreviewName.Text = edit.Title(row.Instance.Name) + (edit.Environment == "" ? "" : $"   ·   {edit.Environment}");
+    }
+
+    private async Task Change(Entry row, InstanceOperation operation, string? name = null)
+    {
         try
         {
             var error = await _main.ManageAsync(new(row.Host.Pool, row.Instance.Generation, operation, name), _closed.Token);
@@ -93,45 +194,130 @@ public partial class InstanceManager : Window
         catch (OperationCanceledException) { }
     }
 
-    private async void Preference(string[] path, object? value)
+    private async Task Preference(Entry row, InstanceBadge? badge)
     {
-        // Keep rapid changes from this window in click order, without blocking input.
         await _writes.WaitAsync();
         try
         {
             Status.Text = "Saving…";
-            var error = await SettingsFiles.SetAsync(path, Jsonc.Serialize(value), "OverShell");
-            if (IsVisible) Status.Text = error ?? "Saved. Refresh to see the updated list.";
+            var preferred = IsDefault(row) ? null : row.Key;
+            var error = badge is null
+                ? await SettingsFiles.SetAsync(["instances", "defaultInstance"], Jsonc.Serialize(preferred), "OverShell")
+                : await SettingsFiles.SetAsync(["instances", "profiles", row.Key], Jsonc.Serialize(badge), "OverShell");
+            if (!IsVisible) return;
+            if (error is not null) { Status.Text = error; return; }
+            if (badge is null)
+            {
+                _preferred = preferred;
+                if (Current is { } current) DefaultButton.Content = IsDefault(current) ? "Clear default" : "Make default";
+            }
+            else
+            {
+                _entries = _entries.Select(r => r.Key == row.Key ? r with { Badge = badge } : r).ToArray();
+                Filter(true);
+            }
+            Status.Text = $"Saved preferences for {row.Key}";
         }
         finally { _writes.Release(); }
     }
-    private void SaveBadge(object sender, RoutedEventArgs e)
+
+    private async void SaveBadge(object sender, RoutedEventArgs e)
     {
-        var color = ColorInput.Text.Trim();
-        if (color != "" && (color.Length != 7 || color[0] != '#' || !color[1..].All(char.IsAsciiHexDigit))) { Status.Text = "Use a hex color, for example #76B5FA"; return; }
-        Preference(["instances", "profiles", Current.Key], new InstanceBadge(Pinned.IsChecked == true, IconInput.Text.Trim(), color));
+        if (Current is not { } row) return;
+        var badge = EditedBadge();
+        if (badge.Color is { Length: > 0 } color && (color.Length != 7 || !Core.Appearance.PaletteColor.TryParse(color, out _)))
+        {
+            Status.Text = "Use a hex color, for example #76B5FA";
+            ColorInput.Focus();
+            return;
+        }
+        await Preference(row, badge);
     }
-    private void SetDefault(object sender, RoutedEventArgs e) => Preference(["instances", "defaultInstance"], _main.CurrentSettings.Instances.DefaultInstance == Current.Key ? null : Current.Key);
-    private async void Rename(object sender, RoutedEventArgs e) => await Change(InstanceOperation.Rename, NameInput.Text.Trim());
-    private async void Disconnect(object sender, RoutedEventArgs e) => await Change(InstanceOperation.Disconnect);
-    private async void Retire(object sender, RoutedEventArgs e) => await Change(Current.Host.Health.Retiring ? InstanceOperation.CancelRetirement : InstanceOperation.Retire);
+    private async void SetDefault(object sender, RoutedEventArgs e) { if (Current is { } row) await Preference(row, null); }
+    private async void Rename(object sender, RoutedEventArgs e) { if (Current is { } row) await Change(row, InstanceOperation.Rename, NameInput.Text.Trim()); }
+    private async void Disconnect(object sender, RoutedEventArgs e) { if (Current is { } row) await Change(row, InstanceOperation.Disconnect); }
+    private async void Retire(object sender, RoutedEventArgs e)
+    {
+        if (Current is { } row) await Change(row, row.Host.Health.Retiring ? InstanceOperation.CancelRetirement : InstanceOperation.Retire);
+    }
+
     private async void Terminate(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(this, $"End all {Current.Instance.Tabs.Count} terminals in {Current.Key}?", "Terminate instance", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
-            await Change(InstanceOperation.Terminate);
+        if (Current is not { } row) return;
+        var tabs = row.Instance.Tabs;
+        var choice = new SessionPrompt(this, $"Terminate {row.Title}?", "This ends the running processes in this workspace.",
+            $"{row.Key}\n{tabs.Count} terminals · {tabs.Count(t => t.State == "Working")} working · {tabs.Count(t => t.Waiting)} waiting",
+            "Terminate processes", row.Instance.UiPid.HasValue ? "Disconnect instead" : null, true).Ask();
+        if (choice != SessionChoice.Cancel) await Change(row, choice == SessionChoice.Proceed ? InstanceOperation.Terminate : InstanceOperation.Disconnect);
     }
-    private void Upgrade(object sender, RoutedEventArgs e) => _main.ConnectTo(Current.Host, Current.Instance, true);
+
+    private void Upgrade(object sender, RoutedEventArgs e)
+    {
+        if (Current is { } row) _main.ConnectTo(row.Host, row.Instance, true);
+    }
     private void Rollback(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(this, $"Switch {Current.Key} to {Current.Instance.PreviousExecutable}?", "Roll back UI", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
-            _main.ReplaceUI(Current.Host, Current.Instance, true);
+        if (Current is { Instance.PreviousExecutable: { } path } row &&
+            new SessionPrompt(this, $"Roll back {row.Title}?", "Reconnect the running terminals to the previous UI.", path, "Roll back UI").Ask() == SessionChoice.Proceed)
+            _main.ReplaceUI(row.Host, row.Instance, true);
     }
-    private void Versions(object sender, RoutedEventArgs e) { Close(); _main.CheckUpdates(); }
-    private void Connect(object sender, RoutedEventArgs e) => _main.ConnectTo(Current.Host, Current.Instance, false);
-    private async void RefreshClick(object sender, RoutedEventArgs e) => await Refresh();
-    private async void KeyPressed(object sender, KeyEventArgs e)
+    private void Versions(object sender, RoutedEventArgs e) { ReturnFocus = false; Close(); _main.CheckUpdates(); }
+    private void Connect(object sender, RoutedEventArgs e)
     {
-        if (e.Key == Key.Escape) Close();
-        if (e.Key == Key.F5) await Refresh();
+        if (Current is not { } row || !ConnectButton.IsEnabled) return;
+        ReturnFocus = row.Instance.UiPid == Environment.ProcessId;
+        Close();
+        if (!ReturnFocus) _main.ConnectTo(row.Host, row.Instance, false);
+    }
+    private void Present(bool floating)
+    {
+        if (Terminals.SelectedItem is not TerminalRow row) return;
+        ReturnFocus = false;
+        Close();
+        _main.Present(row.Tab.Address, floating);
+    }
+    private void Terminal_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement(Terminals, d) is ListBoxItem) Present(false);
+    }
+    private void Instance_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement(Items, d) is ListBoxItem) Browse_Click(this, e);
+    }
+    private void Browse_Click(object sender, RoutedEventArgs e)
+    {
+        if (Current is null) return;
+        if (!_narrow) { Connect(sender, e); return; }
+        _details = true;
+        Fit();
+        ConnectButton.Focus();
+    }
+    private void Back_Click(object sender, RoutedEventArgs e) { _details = false; Fit(); Search.Focus(); Search.SelectAll(); }
+    private void Search_Changed(object sender, TextChangedEventArgs e) { if (IsLoaded) Filter(false); }
+    private async void RefreshClick(object sender, RoutedEventArgs e) => await Refresh();
+    private void KeyPressed(object sender, KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case Key.Escape when _narrow && _details: Back_Click(this, e); break;
+            case Key.Escape: Close(); break;
+            case Key.F5: RefreshClick(this, e); break;
+            case Key.F when Keyboard.Modifiers == ModifierKeys.Control: Back_Click(this, e); break;
+            case >= Key.D1 and <= Key.D4 when Keyboard.Modifiers == ModifierKeys.Control && Current is not null:
+                _details = true;
+                Fit();
+                var tabs = new[] { OverviewTab, TerminalTab, AppearanceTab, AdvancedTab };
+                var tab = tabs[e.Key - Key.D1];
+                tab.IsChecked = true;
+                tab.Focus();
+                break;
+            case Key.Return when Terminals.IsKeyboardFocusWithin: Present(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)); break;
+            case Key.Return when Search.IsKeyboardFocusWithin || Items.IsKeyboardFocusWithin: Browse_Click(this, e); break;
+            case Key.Up or Key.Down when Search.IsKeyboardFocusWithin: WorkspaceLists.Step(Items, e.Key == Key.Down ? 1 : -1); break;
+            case Key.Return when NameInput.IsKeyboardFocusWithin && RenameButton.IsEnabled: Rename(sender, e); break;
+            case Key.S when Keyboard.Modifiers == ModifierKeys.Control && AppearanceSection.IsVisible: SaveBadge(this, e); break;
+            default: return;
+        }
+        e.Handled = true;
     }
 }

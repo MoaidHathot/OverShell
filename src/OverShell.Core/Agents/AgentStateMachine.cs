@@ -81,6 +81,8 @@ public sealed class AgentStateMachine
 
     public DateTimeOffset? AttentionSince { get; private set; }
 
+    public DateTimeOffset? WorkingSince => State == AgentState.Working ? _workingSince : null;
+
     public bool NeedsAttention => State is AgentState.Blocked or AgentState.Error || (State == AgentState.Done && Unread);
 
     /// <summary>0–1 when a determinate progress is known.</summary>
