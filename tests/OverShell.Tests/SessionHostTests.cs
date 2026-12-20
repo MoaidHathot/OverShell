@@ -419,6 +419,25 @@ public sealed class SessionHostTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Quarantine_releases_the_public_name_before_recursive_cleanup_and_keeps_a_reused_path()
+    {
+        var original = _folder.CreateSubdirectory("retry").FullName;
+        var marker = Path.Combine(original, ".live.lock");
+        File.WriteAllText(marker, "cancelled");
+        var gate = new Lock();
+        await SessionHost.RetireTemporaryAsync(original, "cancelled", gate, () =>
+        {
+            Assert.True(gate.IsHeldByCurrentThread);
+            Assert.False(Directory.Exists(original));
+            Assert.True(Directory.Exists(original + ".retired-cancelled"));
+            Directory.CreateDirectory(original);
+            File.WriteAllText(marker, "second-attempt");
+        });
+        Assert.Equal("second-attempt", File.ReadAllText(marker));
+        Assert.False(Directory.Exists(original + ".retired-cancelled"));
+    }
+
+    [Fact]
     public async Task Temporary_cleanup_retries_locked_files_without_deleting_a_new_lease()
     {
         var path = _folder.CreateSubdirectory("transient").FullName;

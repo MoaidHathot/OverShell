@@ -868,35 +868,59 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         _retiringPaths.Add(original);
         // Do not race a final checkpoint with directory retirement. Dispose
         // must drain this task outside _gate, just like checkpoint cleanup.
-        _checkpointCleanup.Add(Task.Run(async () =>
+        _checkpointCleanup.Add(RetireAsync());
+
+        async Task RetireAsync()
         {
+            var reserved = true;
             try
             {
                 await cleanup.ConfigureAwait(false);
-                await RetireTemporaryAsync(original, space.Generation).ConfigureAwait(false);
+                await RetireTemporaryAsync(original, space.Generation, _gate, () =>
+                {
+                    _retiringPaths.Remove(original);
+                    reserved = false;
+                }).ConfigureAwait(false);
             }
-            finally { lock (_gate) _retiringPaths.Remove(original); }
-        }));
+            finally
+            {
+                // A cancelled retirement may still own the name. A quarantined
+                // one must never clear a subsequent generation's reservation.
+                if (reserved) lock (_gate) _retiringPaths.Remove(original);
+            }
+        }
     }
 
-    internal static async Task RetireTemporaryAsync(string original, string generation)
+    internal static async Task RetireTemporaryAsync(string original, string generation, Lock? gate = null, Action? released = null)
     {
         // Wait for Windows to release the terminal's open files. Only delete a
         // quarantined directory whose lease still identifies this exact instance.
         var directory = original + ".retired-" + generation;
         var renamed = false;
+        var verified = false;
+        gate ??= new Lock();
         for (var i = 0; i < 20; i++)
         {
             try
             {
                 if (!renamed)
                 {
-                    if (File.ReadAllText(Path.Combine(original, ".live.lock")) != generation) return;
-                    Directory.Move(original, directory);
-                    if (File.ReadAllText(Path.Combine(directory, ".live.lock")) != generation) return;
-                    renamed = true;
+                    // The rename and release are one operation with respect to
+                    // CreateWorkspace. A retry need not wait for recursive IO.
+                    lock (gate)
+                    {
+                        if (File.ReadAllText(Path.Combine(original, ".live.lock")) != generation) return;
+                        Directory.Move(original, directory);
+                        renamed = true;
+                        released?.Invoke();
+                    }
                 }
-                Directory.Delete(directory, recursive: true);
+                if (!verified)
+                {
+                    if (File.ReadAllText(Path.Combine(directory, ".live.lock")) != generation) return;
+                    verified = true;
+                }
+                await Task.Run(() => Directory.Delete(directory, recursive: true)).ConfigureAwait(false);
                 return;
             }
             catch (Exception e) when (e is DirectoryNotFoundException or FileNotFoundException) { return; }
