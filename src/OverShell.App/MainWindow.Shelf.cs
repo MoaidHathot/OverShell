@@ -15,6 +15,8 @@ public partial class MainWindow
     private ShelfStore? _shelf;
     internal ShelfStore Shelf => _shelf ??= WindowsShelf.Open(_live.Launch.Pool, IsolatedSettings && !_live.Launch.Temporary ? AppPaths.StateRoot : null);
     private bool _savingWork;
+    private string? _collectTicket;
+    private TaskCompletionSource? _collectResult;
     private ShelfWindow? _library;
     private bool CanSave => HostConnected && _handoff is null && !_askingToClose && !_savingWork && TargetTab is not null;
 
@@ -127,7 +129,9 @@ public partial class MainWindow
             var items = tabs.Select(t => SnapshotWork(t, library)).ToArray();
             var exact = items.Count(i => ResumeWorkPlan(i).Mode != ResumeMode.None);
             var scope = tabs.Length == 1 ? $"{tabs[0].Harness ?? tabs[0].Profile.Name}  ·  {tabs[0].WorkingDirectory}" : WorkspaceTitle;
-            var dialog = new SaveWorkWindow(owner, items, scope, exact, _settings.Shelf.AfterSave?.ToLowerInvariant() ?? "open");
+            var canPark = (await InspectAsync()).SingleOrDefault()?.Health.Capabilities?.SavedTerminals == true;
+            if (!owner.IsVisible || !tabs.All(Tabs.Contains)) return;
+            var dialog = new SaveWorkWindow(owner, items, scope, exact, _settings.Shelf.AfterSave?.ToLowerInvariant() ?? "open", canPark);
             dialog.ShowDialog();
             if (dialog.Result is not { } changes) return;
             var busy = tabs.Where(Ongoing).ToHashSet();
@@ -156,6 +160,12 @@ public partial class MainWindow
             await Shelf.SaveAsync(changes, captures);
             _library?.Refresh();
             if (!Current()) { ShowStatusMessage("Saved. The selection changed, so the tabs were left open."); return; }
+            if (dialog.After == "background")
+            {
+                PublishLive();
+                if (!_live.Send(new("park", Ids: ids, Generation: _live.Welcome.Generation))) ShowStatusMessage("Saved. Parking failed; check your live terminals.");
+                return;
+            }
             if (dialog.After == "close")
             {
                 foreach (var t in tabs) CloseTab(t);
@@ -193,7 +203,8 @@ public partial class MainWindow
         string id;
         if (live is not null)
         {
-            Present(live.Address);
+            if (host.Instances.Any(i => i.Parked && i.Generation == live.Address.Generation)) await CollectAsync(live.Address);
+            else Present(live.Address);
             id = live.Address.Id;
         }
         else
@@ -212,5 +223,50 @@ public partial class MainWindow
         }
         await Shelf.SaveAsync([item with { LastOpened = DateTimeOffset.Now, LastTabId = id }]);
         return id;
+    }
+
+    private async Task CollectAsync(TerminalAddress address)
+    {
+        if (_collectResult is not null) throw new InvalidOperationException("Another transfer is still running");
+        _collectResult = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _collectTicket = Guid.NewGuid().ToString("N");
+        try
+        {
+            PublishLive();
+            if (!_live.Send(new("collect", address.Instance, Ids: [address.Id], Generation: address.Generation, Ticket: _collectTicket)))
+                throw new IOException("Could not reach the session host");
+            await _collectResult.Task.WaitAsync(ToolLaunch.StartupTimeout);
+        }
+        finally { _collectResult = null; _collectTicket = null; }
+    }
+
+    private void CompleteCollection(Packet packet)
+    {
+        if (_collectResult is null || packet.Ticket != _collectTicket) return;
+        if (packet.Kind == "committed") _collectResult.TrySetResult();
+        else _collectResult.TrySetException(new InvalidOperationException(packet.Error ?? "Transfer cancelled"));
+    }
+
+    internal async Task StopSavedAsync(WorkRow[] rows)
+    {
+        foreach (var row in rows)
+        {
+            if (row.Live?.Address is not { } address) continue;
+            var host = (await InspectAsync()).SingleOrDefault();
+            var instance = host?.Instances.FirstOrDefault(i => i.Generation == address.Generation);
+            if (host?.Health.Capabilities?.SavedTerminals != true || instance is null ||
+                !instance.Tabs.Any(t => t.Address == address && row.Item.Matches(t)))
+                throw new InvalidOperationException("The saved terminal moved or this host cannot stop it. Reconnect to review it.");
+            var request = InstanceRequest.ForWorkspace(host.Pool, instance, InstanceOperation.CloseSavedTab) with { Name = address.Id };
+            if (await ManageAsync(request) is { } error) throw new InvalidOperationException(error);
+            // Wait for an attached UI to close through its normal tab path before
+            // preparing a second request against the updated workspace scope.
+            for (var i = 0; ; i++)
+            {
+                if (!(await InspectAsync()).Tabs().Any(t => t.Address == address)) break;
+                if (i >= 40) throw new InvalidOperationException("Close was not confirmed. Refresh to check running work.");
+                await Task.Delay(100);
+            }
+        }
     }
 }

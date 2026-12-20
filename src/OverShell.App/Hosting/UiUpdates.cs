@@ -19,6 +19,7 @@ internal static class UiUpdates
         if (!features.PanelGeometry) missing.Add("panel geometry");
         if (!features.MoveReceipts) missing.Add("CLI move confirmations");
         if (!features.MoveToNewWindow) missing.Add("moving directly into a new workspace");
+        if (!features.SavedTerminals) missing.Add("background parking of saved tabs");
         return missing.Count == 0 ? "Host supports live shortcuts, floating panels, panel geometry, CLI move confirmations and moves into new workspaces."
             : $"Unavailable on this host: {string.Join(", ", missing)}.";
     }

@@ -114,6 +114,24 @@ internal static partial class HerdSelfTest
             Check(!manager.ResumeAll.IsEnabled && !manager.View.IsEnabled, "no stale actions after filtering out all results");
             manager.Close();
             window.ApplyAppearance("rose");
+            var live = window.Tabs.Single(t => t.Id == id);
+            window.ActiveTab = live;
+            var pid = live.Session.ProcessId;
+            window.Commands.TryExecute("shelf.save");
+            var park = await Dialog<SaveWorkWindow>();
+            Check(park.Park.IsVisible && park.Note.Text == saved.Note, "saving a reopened task carries its metadata and offers explicit parking");
+            park.Park.IsChecked = true;
+            Click(park.Save);
+            Check(await TransferUntilAsync(() => !window.Tabs.Contains(live)) && !live.AcceptsInput, "parking releases the controller without a second UI");
+            var parked = (await window.SavedRowsAsync()).Rows.Single(r => r.Item.Id == saved.Id);
+            Check(parked is { Background: true, Running: true } && parked.Live?.ProcessId == pid, "the library reports a parked process and its PID");
+            var restored = await window.ResumeWorkAsync(parked.Item);
+            Check(restored == id && window.Tabs.Single(t => t.Id == id) is { AcceptsInput: true } taken && taken.Session.ProcessId == pid,
+                "resume collects the running terminal into this window with its exact ID, PID and input");
+            var running = (await window.SavedRowsAsync()).Rows.Single(r => r.Item.Id == saved.Id);
+            await window.StopSavedAsync([running]);
+            Check(!window.Tabs.Any(t => t.Id == id) && first.AcceptsInput && (await window.Shelf.ReadAsync()).Items.Any(i => i.Id == saved.Id),
+                "explicit close targets just the saved terminal and retains its record");
         }
         finally
         {

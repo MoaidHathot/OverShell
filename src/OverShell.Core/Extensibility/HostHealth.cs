@@ -18,4 +18,5 @@ public sealed record HostCapabilities(bool LiveShortcuts, bool LiveFloats, bool 
 {
     /// <summary>Can stage a new workspace directly from a live selection, without starting a default shell.</summary>
     public bool MoveToNewWindow { get; init; }
+    public bool SavedTerminals { get; init; }
 }

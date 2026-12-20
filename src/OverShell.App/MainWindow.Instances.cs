@@ -244,6 +244,11 @@ public partial class MainWindow
         if (_superseded) return;
         switch (packet.Kind)
         {
+            case "closeSaved" when packet.Management?.Expected is { } reviewed && packet.Id is { } closeId:
+                if (_handoff is null && reviewed.Matches(_live.Name, Environment.ProcessId, Tabs.Select(t => t.Id)) &&
+                    _tabsById.TryGetValue(closeId, out var closing)) CloseTab(closing);
+                else ShowStatusMessage("Terminal selection changed; close cancelled");
+                break;
             case "terminate":
                 if (packet.Management?.Expected is { } expected && !expected.Matches(_live.Name, Environment.ProcessId, Tabs.Select(t => t.Id)))
                     ShowStatusMessage("The workspace changed. Termination cancelled.");
@@ -313,7 +318,9 @@ public partial class MainWindow
                     SaveSession(force: true);
                     PublishLive();
                     var destination = packet.Id is { } to ? _settings.Instances.Badge(_live.Launch.Pool, to).Title(to) : "another workspace";
-                    ShowStatusMessage($"Moved {moved.Length} live tab{(moved.Length == 1 ? "" : "s")} to {destination}");
+                    ShowStatusMessage(packet.Flag == true ? $"Saved for later · {moved.Length} running in the background"
+                        : $"Moved {moved.Length} live tab{(moved.Length == 1 ? "" : "s")} to {destination}");
+                    _library?.Refresh();
                 }
                 break;
             case "replaced":
@@ -348,8 +355,10 @@ public partial class MainWindow
                     RestoreLiveFloats();
                     ReplacementFinished?.Invoke(null);
                 }
+                CompleteCollection(packet);
                 break;
             case "aborted" when packet.Ticket == _handoff:
+                CompleteCollection(packet);
                 HandoffBar.Visibility = Visibility.Collapsed;
                 _trace.Write($"handoff: {packet.Error}");
                 if (_incoming && !StagingWindow)
@@ -366,7 +375,9 @@ public partial class MainWindow
                 _superseded = true;
                 Disconnect();
                 break;
+            case "aborted": CompleteCollection(packet); break;
             case "lost":
+                _collectResult?.TrySetException(new IOException("Session host disconnected"));
                 HandoffBar.Visibility = Visibility.Collapsed;
                 _trace.Write($"session host disconnected: {packet.Error}");
                 if (StagingWindow)
@@ -396,7 +407,7 @@ public partial class MainWindow
                 if (_settings.SessionHost.Reconnect) RecoverConnection(automatic: true);
                 else RecoveryStatus("Your last screen is read-only. Retry to reach the original live session.");
                 break;
-            case "error": ShowStatusMessage(packet.Error ?? "Session host error"); break;
+            case "error": CompleteCollection(packet); ShowStatusMessage(packet.Error ?? "Session host error"); break;
         }
     }
 

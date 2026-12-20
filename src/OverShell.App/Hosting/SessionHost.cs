@@ -44,6 +44,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         // Only a newly allocated target may be discarded on abort. An ordinary
         // workspace with a lost controller is never an uncommitted destination.
         public bool Opening;
+        public bool Parked;
         public long Focus;
         public SessionSnapshot? Layout;
         public EndpointInfo? Control;
@@ -70,7 +71,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         public Workspace To { get; } = to;
         public Peer? Candidate { get; set; } = candidate;
         public LiveTerminal[] Terminals { get; } = terminals;
-        public string Ticket { get; } = Guid.NewGuid().ToString("N");
+        public string Ticket { get; init; } = Guid.NewGuid().ToString("N");
         public long Deadline { get; set; } = Environment.TickCount64 + 45000;
         public HashSet<LiveTerminal> Attached { get; } = [];
         public bool Replacement => From == To;
@@ -342,7 +343,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             HistoryLimitBytes = 2L * count * _policy.HistoryCapacity(count),
             BackgroundWorkspaces = spaces.Count(s => s.Owner is null && !s.Opening),
             TrayStatus = !_notifications.TrayIcon ? "disabled" : !DesktopNotifications ? "private" : _alerts?.Registered == true ? "registered" : "unavailable",
-            Capabilities = new(LiveShortcuts: true, LiveFloats: true, PanelGeometry: true, MoveReceipts: true) { MoveToNewWindow = true },
+            Capabilities = new(LiveShortcuts: true, LiveFloats: true, PanelGeometry: true, MoveReceipts: true) { MoveToNewWindow = true, SavedTerminals = true },
         };
     }
 
@@ -355,7 +356,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         var hints = Core.Tabs.TabHints.Assign(ordered.Select(t => t.Id).ToArray());
         var tabs = ordered.Select((t, i) => t.SummaryFor(new(roots.Pool, space.Name, space.Generation, t.Id), hints[i].Text)).ToArray();
         return new DirectoryInstance(space.Name, space.Generation, space.Owner?.Pid, space.Owner?.Version,
-            space.Temporary, space.Isolated, tabs, space.Owner?.Executable, space.PreviousExecutable);
+            space.Temporary, space.Isolated, tabs, space.Owner?.Executable, space.PreviousExecutable) { Parked = space.Parked };
     }).ToArray());
 
     private void Manage(InstanceRequest request)
@@ -367,6 +368,22 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             throw new InvalidOperationException("The workspace changed. Refresh and review its terminals before retrying.");
         switch (request.Operation)
         {
+            case InstanceOperation.CloseSavedTab:
+                if (request.Expected is null || space.Terminals.FirstOrDefault(t => t.Id == request.Name) is not { } terminal)
+                    throw new InvalidOperationException("The reviewed terminal is no longer available");
+                if (space.Owner is { } controller)
+                {
+                    if (!controller.Send(new("closeSaved", terminal.Id, Management: request))) throw new InvalidOperationException("The window disconnected");
+                }
+                else if (space.Parked)
+                {
+                    space.Terminals.Remove(terminal);
+                    _ = Task.Run(terminal.Dispose);
+                    if (space.Terminals.Count == 0) Remove(space);
+                    else { space.Dirty = true; Checkpoint(space); BudgetHistory(); }
+                }
+                else throw new InvalidOperationException("Reconnect this workspace before closing a single terminal");
+                break;
             case InstanceOperation.Disconnect:
                 if (space.Owner?.Send(new("activate", Launch: new(LaunchAction.Disconnect))) != true)
                     throw new InvalidOperationException("Already disconnected");
@@ -376,7 +393,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 else if (!space.Owner.Send(new("terminate", Management: request))) throw new InvalidOperationException("The window disconnected. Refresh before retrying.");
                 break;
             case InstanceOperation.Rename:
-                if (space.Temporary) throw new InvalidOperationException("Temporary instances cannot be renamed");
+                if (space.Temporary || space.Parked) throw new InvalidOperationException("Temporary and parked instances cannot be renamed");
                 var name = InstanceLaunch.CheckedName(request.Name ?? "");
                 if (_instances.ContainsKey(name)) throw new InvalidOperationException("That instance already exists");
                 roots.Rename(space.Name, name);
@@ -463,6 +480,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         }
         else
         {
+            space.Parked = false;
             space.Owner = peer;
             space.Focus = ++_clock;
         }
@@ -608,7 +626,8 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 space.Dirty = true;
                 _ = Task.Run(terminal.Dispose);
                 break;
-            case "move" or "split": PrepareMove(space, packet); break;
+            case "move" or "split" or "park": PrepareMove(space, packet); break;
+            case "collect": Collect(space, peer, packet); break;
             case "cancelSplit" when transfer is not null && transfer.From == space && transfer.To.Opening && packet.Ticket == transfer.Ticket:
                 Abort(transfer, packet.Text ?? "New workspace cancelled");
                 break;
@@ -639,7 +658,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
 
     private void PrepareMove(Workspace source, Packet packet)
     {
-        if (packet.Ticket != source.Move?.Ticket || source.Transfer is not null || (packet.Kind == "split" && source.Move is not null))
+        if (packet.Ticket != source.Move?.Ticket || source.Transfer is not null || (packet.Kind != "move" && source.Move is not null))
         {
             source.Owner?.Send(new("error", Error: "Move request expired or another transfer is in progress"));
             return;
@@ -651,7 +670,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             FinishMove(source, "The selected terminals are no longer available");
             return;
         }
-        if (packet.Kind == "split")
+        if (packet.Kind is "split" or "park")
         {
             if (source.Generation != packet.Generation) { FinishMove(source, "The source workspace changed"); return; }
             // Only the current controller can reserve the selection. Allocate
@@ -660,12 +679,38 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             Workspace reserved;
             try
             {
-                var name = new InstanceLaunch(Name: packet.Id) { Independent = true }.Resolve(_instances.Keys.ToArray(), true);
+                var name = packet.Kind == "park" ? "park-" + Guid.NewGuid().ToString("N")[..12]
+                    : new InstanceLaunch(Name: packet.Id) { Independent = true }.Resolve(_instances.Keys.ToArray(), true);
                 reserved = CreateWorkspace(name, source.Isolated, temporary: false, forTransfer: true);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
             {
                 FinishMove(source, e.Message);
+                return;
+            }
+            if (packet.Kind == "park")
+            {
+                // There is deliberately no destination renderer. Queue the
+                // source receipt before relinquishing its input under _gate.
+                if (source.Owner is not { } owner || !owner.Send(new("moved", reserved.Name, Ids: ids, Flag: true)))
+                {
+                    Remove(reserved);
+                    return;
+                }
+                foreach (var terminal in terminals)
+                {
+                    terminal.Unsubscribe(owner.Output);
+                    terminal.Control = null;
+                    source.Terminals.Remove(terminal);
+                    reserved.Terminals.Add(terminal);
+                }
+                reserved.Opening = false;
+                reserved.Parked = true;
+                reserved.Dirty = source.Dirty = true;
+                if (source.Temporary) BudgetHistory();
+                Checkpoint(source);
+                Checkpoint(reserved);
+                if (DesktopNotifications && _notifications.TrayIcon) _explainHide = true;
                 return;
             }
             var opening = new Transfer(source, reserved, null, terminals);
@@ -685,6 +730,22 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         var transfer = new Transfer(source, destination, target, terminals);
         source.Transfer = destination.Transfer = transfer;
         if (!target.Send(new("offer", source.Name, Ticket: transfer.Ticket, Tabs: terminals.Select(t => t.Describe()).ToArray())))
+            Abort(transfer, "Destination disconnected before staging");
+    }
+
+    private void Collect(Workspace target, Peer peer, Packet packet)
+    {
+        if (packet.Ticket is not { } ticket || !Guid.TryParseExact(ticket, "N", out _) || packet.Id is null ||
+            !_instances.TryGetValue(packet.Id, out var source) || !source.Parked || source.Generation != packet.Generation ||
+            source.Busy || target.Busy || source == target || packet.Ids is not { Length: > 0 } ids ||
+            source.Terminals.Where(t => ids.Contains(t.Id)).ToArray() is not { Length: > 0 } terminals || terminals.Length != ids.Length)
+        {
+            peer.Send(new("error", Ticket: packet.Ticket, Error: "Parked work changed or is busy. Refresh and try again."));
+            return;
+        }
+        var transfer = new Transfer(source, target, peer, terminals) { Ticket = ticket };
+        source.Transfer = target.Transfer = transfer;
+        if (!peer.Send(new("offer", source.Name, Ticket: ticket, Tabs: terminals.Select(t => t.Describe()).ToArray())))
             Abort(transfer, "Destination disconnected before staging");
     }
 
@@ -730,6 +791,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         target.Focus = ++_clock;
         previous?.Send(new(transfer.Replacement ? "replaced" : "moved", target.Name, Ids: transfer.Terminals.Select(t => t.Id).ToArray()));
         if (!transfer.Replacement) FinishMove(source, null);
+        if (source.Parked && source.Terminals.Count == 0) Remove(source);
     }
 
     private void Abort(Transfer transfer, string error)
@@ -788,14 +850,20 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         var cleanup = space.Checkpoint.Retire();
         if (!cleanup.IsCompleted) _checkpointCleanup.Add(cleanup);
         space.Lease.Dispose();
-        if (!space.Temporary && !space.Opening) return;
+        if (!space.Temporary && !space.Opening && !space.Parked) return;
         var original = Path.GetDirectoryName(space.Lease.Name)!;
         _retiringPaths.Add(original);
-        _ = Task.Run(async () =>
+        // Do not race a final checkpoint with directory retirement. Dispose
+        // must drain this task outside _gate, just like checkpoint cleanup.
+        _checkpointCleanup.Add(Task.Run(async () =>
         {
-            try { await RetireTemporaryAsync(original, space.Generation).ConfigureAwait(false); }
+            try
+            {
+                await cleanup.ConfigureAwait(false);
+                await RetireTemporaryAsync(original, space.Generation).ConfigureAwait(false);
+            }
             finally { lock (_gate) _retiringPaths.Remove(original); }
-        });
+        }));
     }
 
     internal static async Task RetireTemporaryAsync(string original, string generation)

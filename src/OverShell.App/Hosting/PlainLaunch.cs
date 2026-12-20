@@ -12,7 +12,8 @@ internal static class PlainLaunch
         if (policy == "ask") return null;
         if (policy == "new") return ["--new-instance"];
         var requested = InstanceLaunch.Parse([], settings);
-        var live = host?.Instances ?? [];
+        // An intentional park is never an implicit request to unpark on launch.
+        IReadOnlyList<DirectoryInstance> live = host?.Instances.Where(i => !i.Parked).ToArray() ?? [];
         string[] prefix = requested.Pool is { } pool ? ["--host", pool] : [];
         var name = requested.Name ?? InstanceLaunch.Main;
         if (policy == "reuse" && live.Count > 0) name = live[0].Name;

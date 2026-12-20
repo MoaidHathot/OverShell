@@ -15,9 +15,12 @@ public sealed record DirectoryTab(TerminalAddress Address, string Hint, string L
 }
 
 public sealed record DirectoryInstance(string Name, string Generation, int? UiPid, string? Version, bool Temporary,
-    bool Isolated, IReadOnlyList<DirectoryTab> Tabs, string? Executable = null, string? PreviousExecutable = null);
+    bool Isolated, IReadOnlyList<DirectoryTab> Tabs, string? Executable = null, string? PreviousExecutable = null)
+{
+    public bool Parked { get; init; }
+}
 public sealed record DirectoryHost(string? Pool, HostHealth Health, IReadOnlyList<DirectoryInstance> Instances);
-public enum InstanceOperation { Rename, Disconnect, Terminate, Retire, CancelRetirement }
+public enum InstanceOperation { Rename, Disconnect, Terminate, Retire, CancelRetirement, CloseSavedTab }
 public sealed record InstanceRequest(string? Pool, string Generation, InstanceOperation Operation, string? Name = null)
 {
     /// <summary>Optional snapshot of exactly what the operator approved. A live

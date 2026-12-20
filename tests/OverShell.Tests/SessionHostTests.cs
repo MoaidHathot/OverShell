@@ -525,6 +525,45 @@ public sealed class SessionHostTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Parking_releases_input_and_collect_or_explicit_stop_is_bound_to_the_reviewed_terminal()
+    {
+        var source = await Open("main");
+        var a = await Start(source, "parked-a");
+        await Start(source, "parked-b");
+        var resident = await Start(source, "stays");
+        source.Send(new("park", Generation: "stale", Ids: ["parked-a"]));
+        await Wait(source, "error");
+        Assert.True(a.Session.AcceptsInput);
+        source.Send(new("park", Generation: source.Welcome.Generation, Ids: ["parked-a", "parked-b"]));
+        await Wait(source, "moved");
+        Assert.False(a.Session.AcceptsInput);
+        Assert.True(resident.Session.AcceptsInput);
+        using var inspect = await LiveClient.Open(_roots, new(LaunchAction.List), false, inventory: true);
+        var parked = inspect.Welcome.Directory!.Instances.Single(i => i.Parked);
+        Assert.Null(parked.UiPid);
+        var target = await Open("target");
+        var ticket = Guid.NewGuid().ToString("N");
+        target.Send(new("collect", parked.Name, Generation: parked.Generation, Ticket: ticket, Ids: ["parked-a"]));
+        Assert.Equal(ticket, (await Wait(target, "offer")).Ticket);
+        var attached = await Start(target, "parked-a", true);
+        Assert.False(attached.Session.AcceptsInput);
+        target.Send(new("commit", Ticket: ticket));
+        await Wait(target, "committed");
+        Assert.True(attached.Session.AcceptsInput);
+        Assert.Equal(a.Session.ProcessId, attached.Session.ProcessId);
+        var stale = InstanceRequest.ForWorkspace(null, parked, InstanceOperation.CloseSavedTab) with { Name = "parked-b" };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => LiveClient.Open(_roots, new(LaunchAction.List), false, management: stale));
+        using var refreshed = await LiveClient.Open(_roots, new(LaunchAction.List), false, inventory: true);
+        var current = refreshed.Welcome.Directory!.Instances.Single(i => i.Parked);
+        var request = InstanceRequest.ForWorkspace(null, current, InstanceOperation.CloseSavedTab) with { Name = "parked-b" };
+        using var end = await LiveClient.Open(_roots, new(LaunchAction.List), false, management: request);
+        target.Send(new("list"));
+        Assert.DoesNotContain((await Wait(target, "list")).Instances!, i => i.Name == parked.Name);
+        source.Finish(false);
+        target.Finish(false);
+    }
+
+    [Fact]
     public async Task Splitting_stages_only_the_selected_live_processes_then_changes_the_input_owner_once()
     {
         var source = await Open("main");

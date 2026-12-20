@@ -6,7 +6,8 @@ namespace OverShell.Core.Settings;
 public static class WorkspaceIdentity
 {
     public static bool Temporary(string name) => name.StartsWith("temp-", StringComparison.OrdinalIgnoreCase) && Suffix(name.AsSpan(5));
-    public static bool Generated(string name) => Temporary(name) || Number(name) is not null;
+    public static bool Parked(string name) => name.StartsWith("park-", StringComparison.OrdinalIgnoreCase) && Suffix(name.AsSpan(5));
+    public static bool Generated(string name) => Temporary(name) || Parked(name) || Number(name) is not null;
 
     public static int? Number(string name)
     {

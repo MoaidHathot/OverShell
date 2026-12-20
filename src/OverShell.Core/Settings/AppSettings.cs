@@ -104,7 +104,7 @@ public sealed record InstanceBadge(bool Pinned = false, string? Icon = null, str
     public bool Automatic(string name) => string.IsNullOrWhiteSpace(DisplayName) && (name == "main" || WorkspaceIdentity.Generated(name));
 
     public string Title(string name) => !string.IsNullOrWhiteSpace(DisplayName) ? DisplayName.Trim()
-        : name == "main" ? "Main" : WorkspaceIdentity.Temporary(name) ? "Temporary"
+        : name == "main" ? "Main" : WorkspaceIdentity.Temporary(name) ? "Temporary" : WorkspaceIdentity.Parked(name) ? $"Saved tabs · {name[^4..]}"
         : WorkspaceIdentity.Number(name) is { } number ? $"Window {number}" : name;
 
     public string ListTitle(string name) => string.IsNullOrWhiteSpace(DisplayName) && WorkspaceIdentity.Temporary(name)

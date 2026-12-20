@@ -159,6 +159,14 @@ public partial class ShelfWindow : Window
         if (rows.Length == 0) return;
         var menu = Popup(More);
         var work = rows[0].Item;
+        var live = rows.Where(i => i.Live is not null).ToArray();
+        if (live.Length > 0) Add(menu, "Close live terminals…", () =>
+        {
+            if (new SessionPrompt(this, $"Close {live.Length} live terminal{(live.Length == 1 ? "" : "s")}?",
+                "This can interrupt jobs. Saved copies remain at their last save point. OpenCode manages its own service.",
+                string.Join('\n', live.Select(r => $"{r.Title} · {r.Live!.State} · PID {r.Live.ProcessId}")), "Close terminals", destructive: true).Ask() == SessionChoice.Proceed)
+                Run(() => _main.StopSavedAsync(live));
+        });
         if (rows.Length == 1 && work.Tab.WorkingDirectory is not null)
             Add(menu, "Open folder in a fresh shell", () => Run(() => { _main.OpenSavedFolder(work); Opened = true; Close(); return Task.CompletedTask; }));
         var archive = !rows.All(i => i.Item.Archived);
