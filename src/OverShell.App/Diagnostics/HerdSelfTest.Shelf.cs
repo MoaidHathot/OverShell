@@ -132,10 +132,31 @@ internal static partial class HerdSelfTest
             await window.StopSavedAsync([running]);
             Check(!window.Tabs.Any(t => t.Id == id) && first.AcceptsInput && (await window.Shelf.ReadAsync()).Items.Any(i => i.Id == saved.Id),
                 "explicit close targets just the saved terminal and retains its record");
+            window.Commands.TryExecute("palette.commands");
+            var commands = window.Palette!;
+            ProfileInput(commands).Text = ">saved #investigation @opencode";
+            Check(await TransferUntilAsync(() => ProfileRows(commands).Count == 4) && ProfileRows(commands)[0].Title == "Edited task",
+                "command palette resolves saved tag and agent filters directly");
+            ProfileKey(commands, Key.Escape);
+            window.Commands.TryExecute("instance.switch");
+            var picker = await Dialog<LaunchPicker>();
+            Check(await TransferUntilAsync(() => picker.Choices.Items.Cast<LaunchPicker.Choice>().Any(c => c.Action == LaunchPicker.Operation.Saved && c.Hint == "5")),
+                "workspace switcher exposes the library and recent tasks");
+            PreviewWindowKey(picker, Key.Escape);
+            var group = (await window.SavedRowsAsync()).Rows.Where(r => r.Item.Id == saved.Id || r.Item.Id == ideas[^1].Id).ToArray();
+            await window.ResumeTogetherAsync(group, true);
+            var opened = (await window.InspectAsync()).Single().Instances.Single(i => i.Name != "main");
+            Check(opened.Tabs.Count == 2 && opened.UiPid.HasValue && window.Tabs.Count == 1, "a collection opens in a new process with no unwanted shell");
+            await window.ResumeWorkAsync((await window.Shelf.ReadAsync()).Items.Single(i => i.Id == saved.Id));
+            Check(window.Tabs.Count == 1, "resume of an item now in another workspace reuses it");
+            Check(await window.ManageAsync(InstanceRequest.ForWorkspace(null, opened, InstanceOperation.Terminate)) is null, "the disposable collection window closes cleanly");
+            File.WriteAllText(Path.Combine(AppPaths.StateRoot, "fixture-saved.json"), Jsonc.Serialize(new { saved.Id, directory }));
         }
         finally
         {
             foreach (var owned in window.OwnedWindows.OfType<Window>().ToArray()) owned.Close();
+            foreach (var other in (await window.InspectAsync()).SelectMany(h => h.Instances).Where(i => i.Name != "main"))
+                await window.ManageAsync(InstanceRequest.ForWorkspace(null, other, InstanceOperation.Terminate));
         }
         Log("=== selftest (shelf) result: ALL PASS ===");
     }

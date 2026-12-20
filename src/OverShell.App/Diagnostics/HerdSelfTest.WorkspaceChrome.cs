@@ -184,6 +184,7 @@ internal static partial class HerdSelfTest
 
             var switcher = new LaunchPicker(window.CurrentSettings.Instances, fixture) { Owner = window };
             switcher.Show();
+            await TransferUntilAsync(() => switcher.OpenButton.IsEnabled);
             await Settle();
             Capture(switcher, "switcher");
             Check(switcher.Choices.Items.Cast<LaunchPicker.Choice>().Any(c => c is { Workspace.Name: "archive", Hint: "Reconnect" }) &&

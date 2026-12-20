@@ -70,7 +70,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// <summary>A pointer that stays put is looked at again no more often than this.</summary>
     private static readonly TimeSpan HoverRefresh = TimeSpan.FromMilliseconds(150);
 
-    internal MainWindow(LiveClient client)
+    internal MainWindow(LiveClient client, Core.Shelf.SavedWork[]? savedWork = null)
     {
         _live = client;
         _handoff = client.Welcome.Ticket;
@@ -111,7 +111,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         InitializeInstances();
 
         // The saved session, else a single terminal — panes and extra tabs are opt-in.
-        var initialView = RestoreLive() ?? RestoreOrOpenDefault();
+        var initialView = RestoreLive() ?? (savedWork is { Length: > 0 } ? OpenSavedGroup(savedWork) : RestoreOrOpenDefault());
         ApplyView(initialView);
         WatchConfiguration();
         InitializeProfiles();

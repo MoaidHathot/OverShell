@@ -19,6 +19,8 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
     // A private, single-use claim from the source window. Even a host which
     // ignores this field sees a strict attach, never a request to start shells.
     public string? MoveTicket { get; init; }
+    public bool ShowShelf { get; init; }
+    public Guid[]? ResumeSaved { get; init; }
 
     public static string CheckedName(string value)
     {
@@ -46,6 +48,8 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
         LaunchAction? action = null;
         string? name = null, pool = null, clone = null, destination = null, sourceTab = null, expected = null, ticket = null;
         bool fresh = false, isolated = false, temporary = false, dev = false;
+        var shelf = false;
+        Guid[]? resume = null;
         var links = new List<string>();
         void Select(LaunchAction value)
         {
@@ -60,6 +64,14 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
             switch (arg.ToLowerInvariant())
             {
                 case "--instance": name = NameAfter(name); break;
+                case "--saved": shelf = true; break;
+                case "--resume-saved":
+                    if (resume is not null || ++i >= args.Count) throw new ArgumentException("--resume-saved needs one or more saved IDs");
+                    var parts = args[i].Split(',');
+                    if (parts.Length > 128 || parts.Any(x => !Guid.TryParse(x, out var id) || id == Guid.Empty))
+                        throw new ArgumentException("Expected 1–128 comma-separated saved IDs");
+                    resume = parts.Select(Guid.Parse).Distinct().ToArray();
+                    break;
                 case "--attach": Select(LaunchAction.Attach); name = NameAfter(name); break;
                 case "--expect": expected = NameAfter(expected); break;
                 case "--receive-tabs": ticket = NameAfter(ticket); break;
@@ -106,6 +118,9 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
             if (!temporary && action != LaunchAction.List) name ??= CheckedName(settings.DevelopmentName ?? "");
             if (action is null or LaunchAction.Start) isolated = true;
         }
+        if ((shelf || resume is not null) && (action is not null || isolated || temporary || clone is not null || fresh || dev || resume is not null && (shelf || name is not null)))
+            throw new ArgumentException("Use --saved [--instance NAME] or --resume-saved IDS, optionally with --host POOL");
+        if (resume is not null) { action = LaunchAction.Start; fresh = true; }
         if (expected is not null && action is not (LaunchAction.Attach or LaunchAction.Upgrade)) throw new ArgumentException("--expect requires --attach or --upgrade");
         if (ticket is not null && (action != LaunchAction.Attach || expected is null || links.Count != 0 || !Guid.TryParseExact(ticket, "N", out _)))
             throw new ArgumentException("Invalid workspace transfer request");
@@ -120,7 +135,7 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
         else if (destination is not null) throw new ArgumentException("Use --to with --move-tab or --move-project.");
         if (action is null && name is null && !isolated && !fresh && clone is null) name = Main;
         return new(action ?? LaunchAction.Start, name, pool, fresh, isolated, temporary, clone, links.ToArray(), destination, sourceTab, expected)
-            { Independent = action == LaunchAction.Start && name is null, MoveTicket = ticket };
+            { Independent = action == LaunchAction.Start && name is null, MoveTicket = ticket, ShowShelf = shelf, ResumeSaved = resume };
     }
 
     /// <summary>The host calls this under its instance lock. The most recently focused name is first.</summary>

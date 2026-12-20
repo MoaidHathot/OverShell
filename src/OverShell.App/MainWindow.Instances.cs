@@ -275,6 +275,7 @@ public partial class MainWindow
                 }
                 if (launch.Action == LaunchAction.Disconnect) { Disconnect(); break; }
                 if (launch.Action == LaunchAction.NewWindow) { NewTerminalWindow(); break; }
+                if (launch.ShowShelf) { BringToFront(); ShowShelf(); break; }
                 if (launch.Action == LaunchAction.NewTab) NewTab(_catalog.DefaultProfile);
                 if (launch.Links is { Length: > 0 } links) HandleArguments(links);
                 else BringToFront();

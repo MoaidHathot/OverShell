@@ -253,9 +253,14 @@ public partial class MainWindow
         var selectionOrder = DisplayOrder;
         var hints = TabHints.Assign(selectionOrder.Select(t => t.Id).ToArray());
         IReadOnlyList<DirectoryHost>? directory = null;
+        Core.Shelf.WorkRow[]? saved = null;
+        var loadingSaved = false;
         var closing = new CancellationTokenSource();
         IReadOnlyList<PaletteItem> Items(PaletteQuery query)
         {
+            if (query.CommandsMode && query.Text.StartsWith("saved ", StringComparison.OrdinalIgnoreCase) &&
+                !query.Text.StartsWith("saved for", StringComparison.OrdinalIgnoreCase))
+                return saved is null ? [] : SavedPalette(saved, query.Text[6..].Trim());
             if (query.CommandsMode && _settings.Instances.GlobalAddresses && FleetSearch.IsAddress(query.Text))
             {
                 if (directory is null) return [];
@@ -278,17 +283,31 @@ public partial class MainWindow
         string? pendingEnter = null;
         palette.EmptyEnter = () =>
         {
-            if (requested && directory is null && PaletteQuery.Parse(palette.Input.Text) is { CommandsMode: true } q && FleetSearch.IsAddress(q.Text))
+            if (loadingSaved && saved is null || requested && directory is null && PaletteQuery.Parse(palette.Input.Text) is { CommandsMode: true } q && FleetSearch.IsAddress(q.Text))
                 pendingEnter = palette.Input.Text;
         };
         void SearchChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
         {
             pendingEnter = null;
+            if (palette.Input.Text.TrimStart().TrimStart('>').TrimStart().StartsWith("saved ", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!loadingSaved) LoadSaved();
+                return;
+            }
             if (requested || !_settings.Instances.GlobalAddresses || !palette.Input.Text.Contains(':')) return;
             requested = true;
             LoadDirectory();
         }
         palette.Input.TextChanged += SearchChanged;
+        async void LoadSaved()
+        {
+            loadingSaved = true;
+            try { saved = (await SavedRowsAsync()).Rows; }
+            catch (Exception e) when (e is not OutOfMemoryException) { saved = []; if (palette.IsVisible) palette.SetContext(e.Message); }
+            if (!palette.IsVisible || closing.IsCancellationRequested) return;
+            palette.RefreshItems();
+            if (pendingEnter == palette.Input.Text && PaletteQuery.Parse(palette.Input.Text).Text.StartsWith("saved ", StringComparison.OrdinalIgnoreCase)) palette.InvokeSelected();
+        }
         async void LoadDirectory()
         {
             try

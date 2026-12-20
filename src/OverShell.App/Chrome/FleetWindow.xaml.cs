@@ -15,6 +15,7 @@ public partial class FleetWindow : Window
     private IReadOnlyList<DirectoryHost> _hosts = [];
     private TerminalRow[] _visible = [];
     private FleetFilter _filter;
+    private Core.Shelf.SavedWork[] _saved = [];
     private FleetGrouping _group = FleetGrouping.State;
     private bool _narrow, _ready;
     internal bool ReturnFocus { get; private set; } = true;
@@ -111,7 +112,8 @@ public partial class FleetWindow : Window
         GroupButton.Content = query.Length > 0 ? "Best match" : $"Group: {_group}  ▾";
         GroupButton.IsEnabled = query.Length == 0;
         var now = DateTimeOffset.Now;
-        var rows = result.Rows(_filter, group).Where(t => BackgroundFilter.IsChecked != true || owners[t.Address.Generation].UiPid is null).Select(t =>
+        var rows = result.Rows(_filter, group).Where(t => BackgroundFilter.IsChecked != true || owners[t.Address.Generation].UiPid is null)
+            .Where(t => SavedFilter.IsChecked != true || t.Address.Pool == _directory.CurrentPool && _saved.Any(s => s.Matches(t))).Select(t =>
         {
             var instance = owners[t.Address.Generation];
             var badge = _main.CurrentSettings.Instances.Badge(t.Address.Pool, instance.Name);
@@ -230,7 +232,7 @@ public partial class FleetWindow : Window
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
         var modifiers = Keyboard.Modifiers;
-        if (modifiers == ModifierKeys.Alt && e.SystemKey is >= Key.D1 and <= Key.D6)
+        if (modifiers == ModifierKeys.Alt && e.SystemKey is >= Key.D1 and <= Key.D7)
         {
             var option = (RadioButton)Filters.Children[e.SystemKey - Key.D1];
             option.IsChecked = true;
@@ -256,10 +258,17 @@ public partial class FleetWindow : Window
     }
     private void Dashboard_Click(object sender, RoutedEventArgs e) => Open(false);
     private void Inbox_Click(object sender, RoutedEventArgs e) => Open(true);
-    private void Filter_Click(object sender, RoutedEventArgs e)
+    private void Saved_Click(object sender, RoutedEventArgs e) { ReturnFocus = false; Close(); _main.ShowShelf(); }
+    private async void Filter_Click(object sender, RoutedEventArgs e)
     {
         Feedback.Visibility = Visibility.Collapsed;
         _filter = sender == BackgroundFilter ? FleetFilter.All : Enum.Parse<FleetFilter>((string)((RadioButton)sender).Tag);
+        if (sender == SavedFilter)
+        {
+            try { _saved = (await _main.Shelf.ReadAsync()).Items.Where(i => !i.Archived).ToArray(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Feedback.Text = ex.Message; Feedback.Visibility = Visibility.Visible; _saved = []; }
+            if (!IsVisible || SavedFilter.IsChecked != true) return;
+        }
         RenderRows(false);
     }
     private void Group_Click(object sender, RoutedEventArgs e)

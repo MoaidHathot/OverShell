@@ -60,14 +60,14 @@ public partial class MainWindow
     }
 
     private void AppMenu_Click(object sender, RoutedEventArgs e) => CommandMenu((Button)sender, $"OverShell {App.DisplayVersion}",
-        ["palette.commands", "instance.switch", "instance.window", "instances.dashboard", "instances.manage", "settings.change", "help.guide", "help.about"]);
+        ["palette.commands", "instance.switch", "instance.window", "shelf.manage", "instances.dashboard", "instances.manage", "settings.change", "help.guide", "help.about"]);
 
     private void WorkspaceMenu_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         e.Handled = true;
         if (!HostConnected) { ShowManager(); return; }
         CommandMenu(WorkspaceButton, WorkspaceTitle,
-            ["instance.switch", "instance.main", "instance.window", "instance.new", "instance.moveTab", "instance.moveTabs", "instances.manage",
+            ["instance.switch", "instance.main", "instance.window", "instance.new", "instance.moveTab", "instance.moveTabs", "shelf.saveTabs", "shelf.manage", "instances.manage",
              "instance.copyAttach", "instance.closePolicy", "instance.disconnect", "instance.terminate"]);
     }
 

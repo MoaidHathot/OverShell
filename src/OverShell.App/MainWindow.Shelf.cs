@@ -192,30 +192,71 @@ public partial class MainWindow
         catch (Exception e) when (e is not OutOfMemoryException) { ShowStatusMessage(e.Message); }
     }
 
-    internal async Task<string> ResumeWorkAsync(SavedWork item)
+    private async void ResumeFromPicker(SavedWork item)
+    {
+        try { await ResumeWorkAsync(item); }
+        catch (Exception e) when (e is not OutOfMemoryException) { ShowStatusMessage(e.Message); }
+    }
+
+    private IReadOnlyList<PaletteItem> SavedPalette(WorkRow[] rows, string query)
+    {
+        var options = ShelfListing.Search(rows, query, DateTimeOffset.Now).Take(40).Select(row => new PaletteItem
+        {
+            Title = row.Title, Glyph = "\uE8A4", Hint = row.Status,
+            Detail = $"{row.Agent} · {row.Item.Tab.WorkingDirectory} · {row.Labels}",
+            Preview = () => string.Join('\n', new[] { row.Item.Note, row.Item.Handoff?.Display(), row.Problem, row.Item.Tab.WorkingDirectory }.Where(x => x is not null)),
+            Invoke = () => ResumeFromPicker(row.Item), AlternateInvoke = () => ShowShelf(query),
+        }).ToList();
+        options.Add(new PaletteItem { Title = "Browse saved work…", Glyph = "\uE8A4", Detail = "Open the library with this search", Invoke = () => ShowShelf(query) });
+        return options;
+    }
+
+    private ResumePlan ValidateRecovery(SavedWork item)
+    {
+        if (item.Tab.WorkingDirectory is { Length: > 0 } path && !Directory.Exists(path)) throw new InvalidOperationException($"Directory not found: {path}");
+        var profile = _catalog.ResolveRestoredProfile(item.Tab.ProfileId, item.Tab.ProfileName, out var note);
+        if (profile is null || note is not null) throw new InvalidOperationException("The original profile is unavailable. Review the saved context first.");
+        var plan = ResumeWorkPlan(item);
+        if (plan.Mode == ResumeMode.None && _agents.Rules.DetectFromCommandline(RestoreCommandLine(profile)) is not null)
+            throw new InvalidOperationException("No exact agent recovery. Open the saved folder in a shell instead.");
+        return plan;
+    }
+
+    private string OpenSavedGroup(SavedWork[] items)
+    {
+        var plans = items.Select(ValidateRecovery).ToArray();
+        for (var i = 0; i < items.Length; i++)
+            OpenSavedTab(items[i].Tab with { ResumeCommand = null, Pending = null }, i == 0, plans[i], items[i].SavedAt);
+        return _settings.View;
+    }
+
+    internal async Task<string> ResumeWorkAsync(SavedWork item, bool moveHere = false)
     {
         using var reservation = Shelf.Reserve(item.Id);
         var index = await Shelf.ReadAsync();
         if (!index.Items.Any(i => i.Id == item.Id && i.Revision == item.Revision)) throw new InvalidOperationException("Saved work changed. Refresh and try again.");
         var host = (await InspectAsync()).SingleOrDefault() ?? throw new InvalidOperationException("Cannot verify live terminals. Retry the connection.");
         if (!IsVisible || !HostConnected || _handoff is not null) throw new InvalidOperationException("Window is unavailable");
-        var live = host.Instances.SelectMany(s => s.Tabs).FirstOrDefault(item.Matches);
+        var live = host.Instances.SelectMany(s => s.Tabs).OrderByDescending(t => t.Address.Id == item.LastTabId).FirstOrDefault(item.Matches);
         string id;
         if (live is not null)
         {
             if (host.Instances.Any(i => i.Parked && i.Generation == live.Address.Generation)) await CollectAsync(live.Address);
+            else if (moveHere && live.Address.Generation != _live.Welcome.Generation)
+            {
+                var origin = host.Instances.Single(i => i.Generation == live.Address.Generation);
+                if (origin.UiPid is null) await LaunchInPool(host.Pool, "--attach", origin.Name, "--expect", origin.Generation);
+                var roots = new InstanceRoots(AppPaths.ResolveStateRoot(Environment.GetEnvironmentVariable).Path, host.Pool);
+                using var receipt = await LiveClient.Open(roots, new(LaunchAction.MoveTab, origin.Name, host.Pool,
+                    Destination: _live.Name, SourceTab: live.Address.Id, Expected: origin.Generation));
+                if (receipt.Welcome.MoveReceipts != true) throw new InvalidOperationException("Move requested. Check the destination before retrying.");
+            }
             else Present(live.Address);
             id = live.Address.Id;
         }
         else
         {
-            if (item.Tab.WorkingDirectory is { Length: > 0 } path && !Directory.Exists(path)) throw new InvalidOperationException($"Directory not found: {path}");
-            var profile = _catalog.ResolveRestoredProfile(item.Tab.ProfileId, item.Tab.ProfileName, out var note);
-            if (profile is null || note is not null && profile.Id != item.Tab.ProfileId && profile.Name != item.Tab.ProfileName)
-                throw new InvalidOperationException("The original profile is unavailable. Review the saved context first.");
-            var plan = ResumeWorkPlan(item);
-            if (plan.Mode == ResumeMode.None && _agents.Rules.DetectFromCommandline(RestoreCommandLine(profile)) is not null)
-                throw new InvalidOperationException("No exact agent recovery. Open the saved folder in a shell instead.");
+            var plan = ValidateRecovery(item);
             var tab = OpenSavedTab(item.Tab with { ResumeCommand = null, Pending = null }, true, plan, item.SavedAt)
                 ?? throw new InvalidOperationException("No launchable profile");
             id = tab.Id;
@@ -223,6 +264,22 @@ public partial class MainWindow
         }
         await Shelf.SaveAsync([item with { LastOpened = DateTimeOffset.Now, LastTabId = id }]);
         return id;
+    }
+
+    internal async Task ResumeTogetherAsync(WorkRow[] rows, bool newWindow)
+    {
+        if (newWindow && !IsolatedSettings && rows.All(r => r.Live is null))
+        {
+            await LaunchInPool(_live.Launch.Pool, "--resume-saved", string.Join(',', rows.Select(r => r.Item.Id.ToString("N"))));
+            return;
+        }
+        var ids = new List<string>();
+        var host = (await InspectAsync()).SingleOrDefault();
+        if (newWindow && host?.Health.Capabilities?.MoveToNewWindow != true) throw new InvalidOperationException("This host cannot split to a new workspace. Open the destination first.");
+        foreach (var row in rows) ids.Add(await ResumeWorkAsync(row.Item, moveHere: true));
+        if (!newWindow) return;
+        PublishLive();
+        if (!_live.Send(new("split", Ids: ids.Distinct().ToArray(), Generation: _live.Welcome.Generation))) throw new IOException("Could not reach the session host");
     }
 
     private async Task CollectAsync(TerminalAddress address)

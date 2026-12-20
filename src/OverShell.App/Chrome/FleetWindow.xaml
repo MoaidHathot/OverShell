@@ -17,6 +17,7 @@
                         <RadioButton x:Name="InboxChoice" Content="Inbox" Style="{StaticResource DialogOption}" Click="Inbox_Click" />
                     </StackPanel>
                 </Border>
+                <Button Style="{StaticResource DialogIcon}" Content="&#xE8A4;" Margin="0,0,7,0" AutomationProperties.Name="Saved for later" ToolTip="Saved for later" Click="Saved_Click" />
                 <Button Style="{StaticResource DialogIcon}" Content="&#xE72C;" AutomationProperties.Name="Refresh" ToolTip="Refresh (F5)" Click="Refresh_Click" />
             </StackPanel>
             <StackPanel>
@@ -28,13 +29,14 @@
             <TextBox x:Name="Search" Style="{StaticResource DialogSearch}" Tag="Search projects, agents, aliases or workspace:hint" TextChanged="Search_Changed" AutomationProperties.Name="Search all terminals" />
             <TextBlock Style="{StaticResource SearchGlyph}" />
         </Grid>
-        <WrapPanel Grid.Row="2" Margin="0,0,0,5" x:Name="Filters" ToolTip="Alt+1–6 to filter terminals">
+        <WrapPanel Grid.Row="2" Margin="0,0,0,5" x:Name="Filters" ToolTip="Alt+1–7 to filter terminals">
             <RadioButton x:Name="AllFilter" Style="{StaticResource DialogOption}" IsChecked="True" Tag="All" Click="Filter_Click" />
             <RadioButton x:Name="WaitingFilter" Style="{StaticResource DialogOption}" Tag="Waiting" Click="Filter_Click" />
             <RadioButton x:Name="WorkingFilter" Style="{StaticResource DialogOption}" Tag="Working" Click="Filter_Click" />
             <RadioButton x:Name="DoneFilter" Style="{StaticResource DialogOption}" Tag="Done" Click="Filter_Click" />
             <RadioButton x:Name="ErrorFilter" Style="{StaticResource DialogOption}" Tag="Errors" Click="Filter_Click" />
             <RadioButton x:Name="BackgroundFilter" Style="{StaticResource DialogOption}" Tag="Background" Click="Filter_Click" ToolTip="Terminals in workspaces with no attached window (Alt+6)" />
+            <RadioButton x:Name="SavedFilter" Style="{StaticResource DialogOption}" Tag="All" Content="Saved" Click="Filter_Click" ToolTip="Live terminals with a saved entry (Alt+7)" />
         </WrapPanel>
         <ListBox x:Name="Rows" Grid.Row="3" Style="{StaticResource WorkspaceList}" ItemContainerStyle="{StaticResource WorkspaceRow}"
                  AutomationProperties.Name="Live terminals" SelectionChanged="Row_Selected" MouseDoubleClick="Rows_DoubleClick">

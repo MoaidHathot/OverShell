@@ -4,15 +4,17 @@ using System.Windows.Input;
 using OverShell.App.Hosting;
 using OverShell.Core.Extensibility;
 using OverShell.Core.Search;
+using OverShell.Core.Shelf;
 using OverShell.Core.Settings;
 
 namespace OverShell.App.Chrome;
 
 public partial class LaunchPicker : Window
 {
-    internal enum Operation { Connect, Main, New, Named, Manage, MoveTabs }
+    internal enum Operation { Connect, Main, New, Named, Manage, MoveTabs, Saved, Resume }
     internal sealed record Choice(Operation Action, string Section, string Title, string Detail, string? Hint = null,
-        string? Glyph = null, WorkspaceMark? Mark = null, string? Pool = null, DirectoryInstance? Workspace = null, string? Keywords = null)
+        string? Glyph = null, WorkspaceMark? Mark = null, string? Pool = null, DirectoryInstance? Workspace = null, string? Keywords = null,
+        SavedWork? Work = null)
     {
         public string Tooltip => Workspace is null ? Detail : $"{Pool ?? "default"}/{Workspace.Name}\n{Detail}";
         public override string ToString() => $"{Title} · {Detail} · {Hint}";
@@ -53,6 +55,21 @@ public partial class LaunchPicker : Window
                     : await current.InspectAsync(moving == 0 && settings.AllPools, _stop.Token);
                 if (_stop.IsCancellationRequested) return;
                 Populate(entries);
+                if (moving == 0)
+                {
+                    try
+                    {
+                        var store = current is MainWindow main ? main.Shelf : WindowsShelf.Open(current?.CurrentPool);
+                        var index = await store.ReadAsync();
+                        if (_stop.IsCancellationRequested) return;
+                        var saved = index.Items.Where(i => !i.Archived).OrderByDescending(i => i.Pinned).ThenByDescending(i => i.SavedAt).ToArray();
+                        foreach (var item in saved.Take(3))
+                            _choices.Add(new(Operation.Resume, "Saved for later", item.Title, $"{item.Tab.Harness ?? item.Tab.ProfileName} · {item.Tab.WorkingDirectory}",
+                                "Resume", "\uE8A4", Keywords: $"{item.Note} {string.Join(' ', item.Tags)}", Work: item));
+                        _choices.Add(new(Operation.Saved, "Quick actions", "Saved for later…", "Review saved tasks and background terminals", saved.Length.ToString(), "\uE8A4"));
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException) { Summary.Text += $"  Saved work unavailable: {ex.Message}"; }
+                }
                 Render();
             }
             catch (OperationCanceledException) { }
@@ -118,8 +135,9 @@ public partial class LaunchPicker : Window
         { Section: "Pinned" } => 2,
         { Section: "In the background" } => 3,
         { Section: "Open windows" } => 4,
-        { Section: "This window" } => 6,
-        _ => 5,
+        { Section: "Saved for later" } => 5,
+        { Section: "This window" } => 7,
+        _ => 6,
     };
 
     private void Render()
@@ -143,6 +161,8 @@ public partial class LaunchPicker : Window
             Operation.Connect => [.. prefix, "--attach", choice.Workspace!.Name, "--expect", choice.Workspace.Generation],
             Operation.Main => ["--instance", InstanceLaunch.Main],
             Operation.New => [.. prefix, "--new-instance"],
+            Operation.Saved => ["--saved"],
+            Operation.Resume => ["--resume-saved", choice.Work!.Id.ToString("N")],
             _ => null,
         };
         Close();

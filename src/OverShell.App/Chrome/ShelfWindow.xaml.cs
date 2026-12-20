@@ -159,6 +159,10 @@ public partial class ShelfWindow : Window
         if (rows.Length == 0) return;
         var menu = Popup(More);
         var work = rows[0].Item;
+        Add(menu, "Bring into this workspace…", () => Together(rows, false));
+        Add(menu, "Resume in a new workspace…", () => Together(rows, true));
+        if (rows.Length == 1) Add(menu, "Copy saved ID", () => Run(async () =>
+            await Input.ClipboardAccess.RetryAsync(() => { Clipboard.SetText(work.Id.ToString("N")); return true; })));
         var live = rows.Where(i => i.Live is not null).ToArray();
         if (live.Length > 0) Add(menu, "Close live terminals…", () =>
         {
@@ -226,6 +230,13 @@ public partial class ShelfWindow : Window
     }
 
     private void OpenSelected(object sender, RoutedEventArgs e) => Open(Chosen);
+    private void Together(WorkRow[] rows, bool separate)
+    {
+        if (new SessionPrompt(this, separate ? "Resume in a new workspace?" : "Resume here?",
+            "Open fresh shells for closed tasks and move any live tabs. Empty source windows will close.",
+            string.Join('\n', rows.Select(i => $"{i.Title} · {i.Status}")), "Continue").Ask() != SessionChoice.Proceed) return;
+        Run(async () => { await _main.ResumeTogetherAsync(rows, separate); Opened = true; Close(); });
+    }
     private void OpenAll(object sender, RoutedEventArgs e) => Open(_visible);
     private void Open(WorkRow[] rows)
     {

@@ -90,6 +90,8 @@ public partial class MainWindow
             switch (choice.Action)
             {
                 case LaunchPicker.Operation.Manage: ShowManager(); break;
+                case LaunchPicker.Operation.Saved: ShowShelf(); break;
+                case LaunchPicker.Operation.Resume when choice.Work is { } item: ResumeFromPicker(item); break;
                 case LaunchPicker.Operation.MoveTabs: _commands.TryExecute("instance.moveTabs"); break;
                 case LaunchPicker.Operation.Named: OpenNamedWorkspace(); break;
                 case LaunchPicker.Operation.Connect when choice.Workspace?.Generation == _live.Welcome.Generation: BringToFront(); break;

@@ -117,6 +117,9 @@ public class InstanceLaunchTests
 
     [Theory]
     [InlineData("--instance")]
+    [InlineData("--resume-saved wrong")]
+    [InlineData("--saved --upgrade")]
+    [InlineData("--resume-saved 8df124f9b8144acf91bd634f7d1224dc --instance work")]
     [InlineData("--instance ../foo")]
     [InlineData("--host c:/windows")]
     [InlineData("--instance work --temporary")]

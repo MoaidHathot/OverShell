@@ -17,6 +17,7 @@ public partial class App : Application
     private Guid? _launchReply;
     private Task _receipt = Task.CompletedTask;
     private bool _startingWindow, _launchFailed;
+    private ShelfStartup? _savedStart;
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -107,6 +108,11 @@ public partial class App : Application
         try
         {
             var roots = new InstanceRoots(Core.AppPaths.StateRoot, launch.Pool);
+            if (launch.ResumeSaved is not null)
+            {
+                _savedStart = new(WindowsShelf.Open(launch.Pool));
+                launch = _savedStart.PrepareAsync(launch, roots).GetAwaiter().GetResult();
+            }
             if (launch.Action is LaunchAction.UpgradeAll or LaunchAction.Rollback)
             {
                 using var snapshot = LiveClient.Open(roots, new(LaunchAction.List), inventory: true).GetAwaiter().GetResult();
@@ -131,7 +137,7 @@ public partial class App : Application
                 Shutdown(0);
                 return;
             }
-            launch = _client.Launch;
+            launch = _client.Launch with { ShowShelf = launch.ShowShelf };
             Core.AppPaths.SelectInstance(roots.For(_client.Name), roots.Configuration(_client.Name, Core.AppPaths.ConfigRoot, launch.Isolated));
         }
         catch (TimeoutException) when (launch.Action == LaunchAction.List)
@@ -204,7 +210,9 @@ public partial class App : Application
             Diagnostics.TraceLog.Agents.Write($"skin: {skinProblem}");
         }
 
-        var window = new MainWindow(_client);
+        MainWindow window;
+        try { window = new MainWindow(_client, _savedStart?.Items); }
+        catch (Exception ex) when (_savedStart is not null && ex is not OutOfMemoryException) { LaunchError(ex.Message); return; }
         MainWindow = window;
 
         // Sign-out or restart: WPF answers WM_QUERYENDSESSION by *scheduling* Shutdown, and
@@ -217,9 +225,16 @@ public partial class App : Application
         };
 
         if (_client.Welcome.Ticket is not null) window.ReplacementFinished += CompleteStartup;
-        window.Loaded += (_, _) =>
+        window.Loaded += async (_, _) =>
         {
             window.HandleArguments(launch.Links ?? []);
+            if (_savedStart is { Items.Length: > 0 } saved)
+            {
+                try { await saved.CompleteAsync(window); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { window.ShowStatusMessage($"Opened; could not update saved activity: {ex.Message}"); }
+            }
+            _savedStart?.Dispose();
+            if (launch.ShowShelf) window.ShowShelf();
             if (_startingWindow && _client.Welcome.Ticket is null)
                 CompleteStartup(window.HostConnected ? null : "Session host disconnected during startup");
         };
@@ -293,6 +308,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _savedStart?.Dispose();
         if (_startingWindow) CompleteStartup("Window closed before startup finished");
         if (_launchFailed) e.ApplicationExitCode = 2;
         _client?.Dispose();
@@ -782,6 +798,8 @@ public partial class App : Application
         out_.WriteLine("  OverShell --dev                             development pool, named instance and isolated config");
         out_.WriteLine("  OverShell --reuse                           focus the most recent instance or launch one");
         out_.WriteLine("  OverShell --new-tab | --new-window          new tab or separate terminal window in an existing UI");
+        out_.WriteLine("  OverShell --saved [--instance NAME]         open Saved for later");
+        out_.WriteLine("  OverShell --resume-saved ID[,ID...]         reopen saved tasks in a fresh window or focus a live tab");
         out_.WriteLine("  OverShell --instances                       list live instances, host/UI versions, tab IDs and PIDs");
         out_.WriteLine("  OverShell --disconnect [--instance NAME]    close the UI and keep all terminals running");
         out_.WriteLine("  OverShell --upgrade [--instance NAME]       replace a compatible UI with this executable");
