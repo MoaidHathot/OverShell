@@ -24,7 +24,12 @@ internal static partial class HerdSelfTest
         public TerminalAddress? Presented { get; private set; }
         public bool Reorder { get; set; }
         public void Present(TerminalAddress address, bool floating = false) => Presented = address;
-        public Task<string?> ManageAsync(InstanceRequest request, CancellationToken cancellation = default) => throw new InvalidOperationException("Unexpected management operation");
+        public InstanceRequest? Managed { get; private set; }
+        public Task<string?> ManageAsync(InstanceRequest request, CancellationToken cancellation = default)
+        {
+            Managed = request;
+            return Task.FromResult<string?>(null);
+        }
 
         public Task<IReadOnlyList<DirectoryHost>> InspectAsync(bool allPools = false, CancellationToken cancellation = default)
         {
@@ -143,6 +148,33 @@ internal static partial class HerdSelfTest
                 var bitmap = Capture(fleet, $"dashboard-{(int)(scale * 100)}", scale);
                 Check(Math.Abs(bitmap.PixelWidth - dark.PixelWidth * scale) <= 2, $"dashboard renders at {scale:P0} output scale");
             }
+            fleet.BackgroundFilter.IsChecked = true;
+            Click(fleet.BackgroundFilter);
+            await Settle();
+            Check(fleet.Rows.Items.Count == 1 && fleet.WorkspaceKey.Text == "default/archive" && !fleet.DisconnectWorkspace.IsVisible &&
+                fleet.EndWorkspace.IsVisible, "background filter reveals the disconnected workspace and explicit end action");
+            Capture(fleet, "dashboard-background");
+            void EndFromFleet(bool accept)
+            {
+                var reviewed = false;
+                window.Dispatcher.BeginInvoke(() =>
+                {
+                    if (fleet.OwnedWindows.OfType<SessionPrompt>().FirstOrDefault() is not { } dialog) return;
+                    reviewed = dialog.Heading.Text.Contains("default/archive", StringComparison.Ordinal) && dialog.Summary.Text.Contains("1 terminal", StringComparison.Ordinal)
+                        && dialog.Cancel.IsDefault && !dialog.Alternative.IsVisible;
+                    if (accept && reviewed) Click(dialog.Proceed); else dialog.Close();
+                }, DispatcherPriority.ApplicationIdle);
+                Click(fleet.EndWorkspace);
+                Check(reviewed, "end confirmation identifies the exact workspace and scope and defaults to cancel");
+            }
+            EndFromFleet(false);
+            Check(fixture.Managed is null, "cancel sends no management operation");
+            EndFromFleet(true);
+            Check(fixture.Managed is { Operation: InstanceOperation.Terminate, Generation: "archive-generation", Expected.TabIds: ["archive-1"] },
+                "confirm ends only the reviewed workspace in the fixture directory");
+            fleet.AllFilter.IsChecked = true;
+            Click(fleet.AllFilter);
+            fleet.Search.Focus();
             Press(fleet.Search, Key.Down);
             var selected = (TerminalRow)fleet.Rows.SelectedItem;
             Check(selected.Tab.Address.Id == "dev-1", "Down advances from search to the second waiting terminal");
@@ -170,6 +202,15 @@ internal static partial class HerdSelfTest
             fleet.Search.Focus();
             Press(fleet.Search, Key.Return);
             Check(fixture.Presented?.Id == "dev-1" && !fleet.IsVisible, "Enter resolves the live ID from the filtered list");
+
+            var link = new FleetWindow(window, fixture) { Owner = window };
+            link.Open(false);
+            link.Search.Text = "archive:1";
+            Click(link.ManageWorkspace);
+            await Settle();
+            var linkedManager = window.OwnedWindows.OfType<InstanceManager>().Single();
+            Check(linkedManager.Address.Text.StartsWith("default/archive", StringComparison.Ordinal), "Manage opens the exact selected workspace instead of the first pinned item");
+            linkedManager.Close();
 
             Configure("modern", "comfortable");
             var manager = new InstanceManager(window, fixture) { Owner = window };

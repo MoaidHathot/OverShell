@@ -232,7 +232,11 @@ public partial class MainWindow
         if (_superseded) return;
         switch (packet.Kind)
         {
-            case "terminate": CloseWithoutAsking(); break;
+            case "terminate":
+                if (packet.Management?.Expected is { } expected && !expected.Matches(_live.Name, Environment.ProcessId, Tabs.Select(t => t.Id)))
+                    ShowStatusMessage("The workspace changed. Termination cancelled.");
+                else CloseWithoutAsking();
+                break;
             case "renamed":
                 RefreshWorkspace();
                 if (ActiveTab is { } renamed) Title = WindowTitle(renamed);

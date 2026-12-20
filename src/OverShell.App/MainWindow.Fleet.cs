@@ -29,10 +29,19 @@ public partial class MainWindow : IInstanceDirectory
         _commands.Register("instances.nextWaiting", "Jump to next waiting agent globally", "Instances", NextWaiting);
     }
 
-    private void ShowManager()
+    private void ShowManager() => OpenManager(null, this);
+
+    internal void OpenManager(string? generation, IInstanceDirectory directory)
     {
-        if (_manager is not null) { _manager.Activate(); return; }
-        var manager = _manager = new InstanceManager(this);
+        if (_manager is not null)
+        {
+            if (generation is not null) _manager.SelectWorkspace(generation);
+            if (_manager.WindowState == WindowState.Minimized) _manager.WindowState = WindowState.Normal;
+            _manager.Activate();
+            return;
+        }
+        var manager = _manager = new InstanceManager(this, directory);
+        if (generation is not null) manager.SelectWorkspace(generation);
         PrepareWorkspaceWindow(manager, () => manager.ReturnFocus);
         manager.Closed += (_, _) => _manager = null;
         manager.Show();

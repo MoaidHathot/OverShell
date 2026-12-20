@@ -192,6 +192,39 @@ public sealed class SessionHostTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Confirmation_cannot_end_a_reconnected_or_changed_workspace_and_detached_end_is_scoped()
+    {
+        var owner = await Open("dev");
+        var original = await Start(owner, "build");
+        var other = await Open("other");
+        var untouched = await Start(other, "other-shell");
+        async Task<DirectoryInstance> InspectDev()
+        {
+            using var snapshot = await LiveClient.Open(_roots, new(LaunchAction.List), false, inventory: true);
+            return snapshot.Welcome.Directory!.Instances.Single(i => i.Name == "dev");
+        }
+        Task<LiveClient> End(DirectoryInstance snapshot) => LiveClient.Open(_roots, new(LaunchAction.List), false,
+            management: InstanceRequest.ForWorkspace(null, snapshot, InstanceOperation.Terminate));
+        var before = await InspectDev();
+        await Start(owner, "new-job");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => End(before));
+        owner.Finish(true);
+        var detached = await InspectDev();
+        Assert.Null(detached.UiPid);
+        var reattached = await Open("dev");
+        var resumed = await Start(reattached, "build", true);
+        Assert.Equal(original.Session.ProcessId, resumed.Session.ProcessId);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => End(detached));
+        reattached.Finish(true);
+        using var ended = await End(await InspectDev());
+        using var final = await LiveClient.Open(_roots, new(LaunchAction.List), false, inventory: true);
+        Assert.Equal("other", Assert.Single(final.Welcome.Directory!.Instances).Name);
+        untouched.Session.WriteInput("echo still-open\r");
+        await untouched.Until("still-open");
+        other.Finish(false);
+    }
+
+    [Fact]
     public async Task Strict_attach_never_restores_a_missing_or_replaced_instance()
     {
         var request = new InstanceLaunch(LaunchAction.Attach, "work");

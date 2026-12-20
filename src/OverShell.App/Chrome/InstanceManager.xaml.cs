@@ -30,8 +30,16 @@ public partial class InstanceManager : Window
     private Entry[] _entries = [];
     private bool _busy, _narrow, _details;
     private string? _preferred;
+    private string? _requestedGeneration;
     private Entry? Current => Items.SelectedItem as Entry;
     internal bool ReturnFocus { get; private set; } = true;
+
+    internal void SelectWorkspace(string generation)
+    {
+        _requestedGeneration = generation;
+        Search.Clear();
+        if (IsLoaded) _ = Refresh();
+    }
 
     internal InstanceManager(MainWindow main, IInstanceDirectory? directory = null)
     {
@@ -71,6 +79,26 @@ public partial class InstanceManager : Window
             _entries = hosts.SelectMany(h => h.Instances.Select(i => new Entry(h, i, prefs.Badge(h.Pool, i.Name)))).ToArray();
             Filter(true);
             Status.Text = $"{hosts.Count} host{(hosts.Count == 1 ? "" : "s")} · {_entries.Length} workspace{(_entries.Length == 1 ? "" : "s")}";
+            if (_requestedGeneration is { } requested)
+            {
+                _requestedGeneration = null;
+                var target = _entries.FirstOrDefault(r => r.Instance.Generation == requested);
+                Items.SelectedItem = target;
+                if (target is null)
+                {
+                    Panel.Visibility = Visibility.Collapsed;
+                    _details = false;
+                    Status.Text = "That workspace is no longer available. Select another workspace.";
+                }
+                else
+                {
+                    _details = true;
+                    Items.ScrollIntoView(target);
+                    OverviewTab.IsChecked = true;
+                }
+                Fit();
+                if (_narrow && target is not null) ConnectButton.Focus();
+            }
         }
         catch (OperationCanceledException) { }
         finally { _busy = false; }
@@ -94,6 +122,7 @@ public partial class InstanceManager : Window
     private void Selected(object sender, SelectionChangedEventArgs args)
     {
         if (Current is not { } row) return;
+        Panel.Visibility = Visibility.Visible;
         var instance = row.Instance;
         var host = row.Host.Health;
         var tabs = instance.Tabs;
@@ -193,7 +222,10 @@ public partial class InstanceManager : Window
     {
         try
         {
-            var error = await _directory.ManageAsync(new(row.Host.Pool, row.Instance.Generation, operation, name), _closed.Token);
+            var request = operation is InstanceOperation.Terminate or InstanceOperation.Disconnect
+                ? InstanceRequest.ForWorkspace(row.Host.Pool, row.Instance, operation)
+                : new InstanceRequest(row.Host.Pool, row.Instance.Generation, operation, name);
+            var error = await _directory.ManageAsync(request, _closed.Token);
             await Refresh();
             Status.Text = error ?? $"{row.Key}: {operation} requested";
         }
@@ -250,10 +282,7 @@ public partial class InstanceManager : Window
     private async void Terminate(object sender, RoutedEventArgs e)
     {
         if (Current is not { } row) return;
-        var tabs = row.Instance.Tabs;
-        var choice = new SessionPrompt(this, $"Terminate {row.Title}?", "This ends the running processes in this workspace.",
-            $"{row.Key}\n{tabs.Count} terminals · {tabs.Count(t => t.State == "Working")} working · {tabs.Count(t => t.Waiting)} waiting",
-            "Terminate processes", row.Instance.UiPid.HasValue ? "Disconnect instead" : null, true).Ask();
+        var choice = SessionPrompt.ConfirmEnd(this, row.Host.Pool, row.Instance);
         if (choice != SessionChoice.Cancel) await Change(row, choice == SessionChoice.Proceed ? InstanceOperation.Terminate : InstanceOperation.Disconnect);
     }
 

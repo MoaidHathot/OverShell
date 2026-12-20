@@ -164,7 +164,7 @@
                         <Button x:Name="Retirement" HorizontalAlignment="Left" Click="Retire" />
                         <TextBlock Text="Retirement blocks new workspaces in this pool until the host is idle. Running terminals stay open." Style="{StaticResource SupportText}" Margin="0,5,0,14" TextWrapping="Wrap" />
                         <Border BorderBrush="{DynamicResource Surface.Border}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
-                            <Button x:Name="EndButton" Content="Terminate instance…" Style="{StaticResource DialogDanger}" HorizontalAlignment="Left" Click="Terminate" />
+                            <Button x:Name="EndButton" Content="End workspace…" Style="{StaticResource DialogDanger}" HorizontalAlignment="Left" Click="Terminate" />
                         </Border>
                     </StackPanel>
                 </StackPanel>

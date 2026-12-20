@@ -346,6 +346,8 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         var space = _instances.Values.FirstOrDefault(s => s.Generation == request.Generation)
             ?? throw new InvalidOperationException("The selected instance is no longer running");
         if (space.Busy) throw new InvalidOperationException("Wait for the current transfer");
+        if (request.Expected is { } expected && !expected.Matches(space.Name, space.Owner?.Pid, space.Terminals.Select(t => t.Id)))
+            throw new InvalidOperationException("The workspace changed. Refresh and review its terminals before retrying.");
         switch (request.Operation)
         {
             case InstanceOperation.Disconnect:
@@ -354,7 +356,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 break;
             case InstanceOperation.Terminate:
                 if (space.Owner is null) Remove(space);
-                else space.Owner.Send(new("terminate"));
+                else if (!space.Owner.Send(new("terminate", Management: request))) throw new InvalidOperationException("The window disconnected. Refresh before retrying.");
                 break;
             case InstanceOperation.Rename:
                 if (space.Temporary) throw new InvalidOperationException("Temporary instances cannot be renamed");

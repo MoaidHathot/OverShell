@@ -9,6 +9,18 @@ public partial class SessionPrompt : Window
 {
     private SessionChoice _choice;
 
+    internal static SessionChoice ConfirmEnd(Window owner, string? pool, Core.Extensibility.DirectoryInstance workspace)
+    {
+        var key = $"{pool ?? "default"}/{workspace.Name}";
+        var tabs = workspace.Tabs;
+        var count = tabs.Count == 1 ? "1 terminal" : $"all {tabs.Count} terminals";
+        var scope = workspace.UiPid.HasValue ? "Attached window" : "Running in the background";
+        var list = string.Join('\n', tabs.Select(t => $"{t.Hint}  {t.Label} · {t.State} · PID {t.ProcessId?.ToString() ?? "—"}"));
+        return new SessionPrompt(owner, $"End {key}?", $"This stops {count} in this workspace, including their jobs and agents.",
+            $"{key} · {scope}\n{tabs.Count(t => t.State == "Working")} working · {tabs.Count(t => t.Waiting)} waiting\n\n{list}",
+            "End workspace", workspace.UiPid.HasValue ? "Disconnect instead" : null, true).Ask();
+    }
+
     internal SessionPrompt(Window owner, string heading, string summary, string details, string proceed,
         string? alternative = null, bool destructive = false)
     {

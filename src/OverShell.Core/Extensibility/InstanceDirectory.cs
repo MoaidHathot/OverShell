@@ -16,7 +16,24 @@ public sealed record DirectoryInstance(string Name, string Generation, int? UiPi
     bool Isolated, IReadOnlyList<DirectoryTab> Tabs, string? Executable = null, string? PreviousExecutable = null);
 public sealed record DirectoryHost(string? Pool, HostHealth Health, IReadOnlyList<DirectoryInstance> Instances);
 public enum InstanceOperation { Rename, Disconnect, Terminate, Retire, CancelRetirement }
-public sealed record InstanceRequest(string? Pool, string Generation, InstanceOperation Operation, string? Name = null);
+public sealed record InstanceRequest(string? Pool, string Generation, InstanceOperation Operation, string? Name = null)
+{
+    /// <summary>Optional snapshot of exactly what the operator approved. A live
+    /// generation alone doesn't indicate new tabs, a rename or a new controller.</summary>
+    public WorkspaceScope? Expected { get; init; }
+
+    public static InstanceRequest ForWorkspace(string? pool, DirectoryInstance instance, InstanceOperation operation) =>
+        new(pool, instance.Generation, operation)
+        {
+            Expected = new(instance.Name, instance.UiPid, instance.Tabs.Select(t => t.Address.Id).ToArray()),
+        };
+}
+
+public sealed record WorkspaceScope(string Name, int? UiPid, string[] TabIds)
+{
+    public bool Matches(string name, int? uiPid, IEnumerable<string> ids) =>
+        Name == name && UiPid == uiPid && TabIds is not null && TabIds.ToHashSet(StringComparer.Ordinal).SetEquals(ids);
+}
 
 /// <summary>Read-only inventory and explicit, ID-bound presentation. No session descriptors or control credentials.</summary>
 public interface IInstanceDirectory

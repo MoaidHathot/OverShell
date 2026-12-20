@@ -28,12 +28,13 @@
             <TextBox x:Name="Search" Style="{StaticResource DialogSearch}" Tag="Search projects, agents, aliases or workspace:hint" TextChanged="Search_Changed" AutomationProperties.Name="Search all terminals" />
             <TextBlock Style="{StaticResource SearchGlyph}" />
         </Grid>
-        <WrapPanel Grid.Row="2" Margin="0,0,0,5" x:Name="Filters" ToolTip="Alt+1–5 to filter by state">
+        <WrapPanel Grid.Row="2" Margin="0,0,0,5" x:Name="Filters" ToolTip="Alt+1–6 to filter terminals">
             <RadioButton x:Name="AllFilter" Style="{StaticResource DialogOption}" IsChecked="True" Tag="All" Click="Filter_Click" />
             <RadioButton x:Name="WaitingFilter" Style="{StaticResource DialogOption}" Tag="Waiting" Click="Filter_Click" />
             <RadioButton x:Name="WorkingFilter" Style="{StaticResource DialogOption}" Tag="Working" Click="Filter_Click" />
             <RadioButton x:Name="DoneFilter" Style="{StaticResource DialogOption}" Tag="Done" Click="Filter_Click" />
             <RadioButton x:Name="ErrorFilter" Style="{StaticResource DialogOption}" Tag="Errors" Click="Filter_Click" />
+            <RadioButton x:Name="BackgroundFilter" Style="{StaticResource DialogOption}" Tag="Background" Click="Filter_Click" ToolTip="Terminals in workspaces with no attached window (Alt+6)" />
         </WrapPanel>
         <ListBox x:Name="Rows" Grid.Row="3" Style="{StaticResource WorkspaceList}" ItemContainerStyle="{StaticResource WorkspaceRow}"
                  AutomationProperties.Name="Live terminals" SelectionChanged="Row_Selected" MouseDoubleClick="Rows_DoubleClick">
@@ -62,9 +63,26 @@
             </ListBox.ItemTemplate>
         </ListBox>
         <TextBlock Grid.Row="3" x:Name="Empty" Text="Connecting…" VerticalAlignment="Center" HorizontalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Text.Support}" />
-        <Border x:Name="DetailsPanel" Grid.Row="4" Style="{StaticResource Well}" Margin="0,6,0,0" Padding="10,6" Visibility="Collapsed">
-            <TextBox Style="{StaticResource CopyableInfo}" Text="{Binding SelectedItem.Summary, ElementName=Rows, Mode=OneWay}" MaxHeight="72" AutomationProperties.Name="Terminal details" />
-        </Border>
+        <StackPanel Grid.Row="4">
+            <Border x:Name="DetailsPanel" Style="{StaticResource Well}" Margin="0,6,0,0" Padding="10,6" Visibility="Collapsed">
+                <TextBox Style="{StaticResource CopyableInfo}" Text="{Binding SelectedItem.Summary, ElementName=Rows, Mode=OneWay}" MaxHeight="72" AutomationProperties.Name="Terminal details" />
+            </Border>
+            <Border x:Name="WorkspaceBar" Background="{DynamicResource Surface.Chrome}" CornerRadius="{DynamicResource Radius.Control}" Margin="0,8,0,0" Padding="12,7" Visibility="Collapsed">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+                        <Button x:Name="ManageWorkspace" Style="{StaticResource DialogButton}" Content="Manage" ToolTip="Show this workspace in the instance manager (Ctrl+M)" Click="Manage_Click" />
+                        <Button x:Name="DisconnectWorkspace" Style="{StaticResource DialogButton}" Margin="8,0,0,0" Content="Disconnect" ToolTip="Close the workspace window and keep its terminals running" Click="Disconnect_Click" />
+                        <Button x:Name="EndWorkspace" Style="{StaticResource DialogDanger}" Margin="8,0,0,0" Content="End workspace…" ToolTip="Review and stop all terminals in this workspace" Click="End_Click" />
+                        <Button x:Name="MoreActions" Style="{StaticResource DialogButton}" Content="Workspace ▾" Visibility="Collapsed" Click="Actions_Click" />
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="WorkspaceKey" Style="{StaticResource RowTitle}" />
+                        <TextBlock x:Name="WorkspaceSummary" Style="{StaticResource SupportText}" FontSize="{DynamicResource Font.Size.Small}" Margin="0,2,0,0" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <TextBlock x:Name="Feedback" Visibility="Collapsed" Margin="0,6,0,0" Style="{StaticResource SupportText}" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" />
+        </StackPanel>
         <DockPanel Grid.Row="5" Margin="0,12,0,0">
             <Button DockPanel.Dock="Right" x:Name="OpenAction" Style="{StaticResource DialogPrimary}" Content="Open" Click="Open_Click" ToolTip="Open selected terminal (Enter)" />
             <Button DockPanel.Dock="Right" x:Name="FloatAction" Style="{StaticResource DialogButton}" Content="Float" Click="Float_Click" ToolTip="Open floating (Shift+Enter)" Margin="0,0,8,0" />
