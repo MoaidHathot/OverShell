@@ -358,3 +358,27 @@ tools\Invoke-ToolLaunchTests.ps1 -Source artifacts\polish-feed -Version 0.9.0-po
 tools\Invoke-LiveSessionTests.ps1 -Exe $previous -UpgradeExe $ui
 tools\Invoke-ConcurrentWorkload.ps1 -Exe $ui -UpgradeExe $previous -Size Full -Seconds 1 -Seed 20261219
 ```
+
+## Preview and background workspace follow-up
+
+Local package `0.9.0-polish.2` (`7720f36`), SHA-256
+`2DB50189771202D0AC9DA679F8C6B3923C108B423F3CCBE1F680C5898A8FE5EB`.
+The 12 published files matched the package. Release x64 with warnings as errors
+passed 709 .NET tests. The host checks include rejecting an outdated confirmation
+after a tab is added or a detached workspace reconnects, and ending only a
+reviewed background workspace while another shell still accepts input.
+
+Private desktop evidence under `artifacts/selftest/polish-2-final/`:
+
+- `wpf/`: 170 passing checks in workspace chrome, tab switcher previews, dashboard
+  and enlarged previews, MRU and settings. The two visible pixel checks skipped.
+  The fixture exercises a real native popup menu against a synthetic inventory
+  without posting an icon to the user's Explorer. Actual tray placement, clicks
+  and Explorer restart remain visible-desktop checks.
+- `live/live-ecf83e116be34aab8d462e24bef09e74`: 86 checks with the `.1` host and
+  `.2` UI, including rollback and a continuous worker (PID 31520).
+- `dnx/launch-5ae190051668433fada8becfb14d50da`: 12 launch checks passed.
+- `measure/`: [framing and preview work](DASHBOARD-PREVIEWS.md#content-aware-framing-090-polish2).
+
+Tray functionality is part of the session host. An older host remains in place
+during a UI-only upgrade. Use an independent host pool to try the new menu.

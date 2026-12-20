@@ -1,5 +1,29 @@
 # Faithful dashboard previews
 
+## Content-aware framing (`0.9.0-polish.2`)
+
+The original full-grid fit remains available with `dashboard.previewFraming: "fit"`.
+`smart` fits printed cells when a shell has unused rows or columns and keeps the
+original grid for alternate screens and wide background bands. `readable` instead
+follows recent output at a larger scale and can clip earlier rows or the ends of
+long lines. The preview never changes the source font, input focus or terminal grid.
+
+Framing and rendering are separate. Live composition still owns the pixels. With
+smart/readable framing a visible live mirror samples cell extents on changes at
+the configured snapshot interval, keeping only dimensions. A styled consumer can
+share that source and additionally request a frozen drawing. The original
+zero-capture live path described below applies to **fit**. Benchmarks report
+`framingCaptures` separately from styled drawings.
+
+The private desktop fixture measured a 575 × 264 DIP tab preview with a 21 DIP
+row height for short output from a 123 × 35 PowerShell terminal. The full-grid
+case and the framed case are captured from the same styled source in
+`artifacts/selftest/polish-2-final/wpf/switcherpreviews/picker-{fit,output}.png`.
+With eight tabs (four visible mirrors) the packaged build recorded 32 framing
+samples during eight seconds of changing output, none during idle or hidden
+phases, and no styled drawings or UI Automation reads on that live path. Grid
+sizes matched before and after. Native pixel comparison needs a visible desktop.
+
 ## Goal and acceptance criteria
 
 Show the terminal's rendered content in dashboard cards, preserving its colours,
