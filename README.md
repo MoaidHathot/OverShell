@@ -35,7 +35,11 @@ binaries with Azure Artifact Signing; the Windows Terminal control binaries arri
 same way from [our fork](https://github.com/MoaidHathot/terminal), and the ConPTY binaries carry
 Microsoft's signature. `overshell version` prints the version and where it runs from.
 
-**[OverShell 0.10.0](https://github.com/MoaidHathot/OverShell/blob/v0.10.0/docs/RELEASE-0.10.0.md)**
+**[OverShell 0.10.1](https://github.com/MoaidHathot/OverShell/blob/v0.10.1/docs/RELEASE-0.10.1.md)**
+explains when Main belongs to a window from before 0.9.0. Keep that window
+open and use `dnx OverShell -- --new-instance` to work alongside it.
+
+[OverShell 0.10.0](https://github.com/MoaidHathot/OverShell/blob/v0.10.0/docs/RELEASE-0.10.0.md)
 adds **Saved for later**. Right-click a tab or press `Ctrl+Alt+Shift+S` to save
 its directory, notes, agent conversation reference and selected terminal output.
 Save & Close verifies the copy first. `Ctrl+Alt+Shift+L` opens your library,
@@ -44,8 +48,8 @@ as a new process; choose **Run in background** for exact live continuity.
 
 Plain launches return to existing work. Closing a persistent window asks whether
 to hide it or end it, unless you've already configured a preference. Learn about
-[saving work](https://github.com/MoaidHathot/OverShell/blob/v0.10.0/docs/GUIDE.md#saved-for-later),
-[live sessions and upgrades](https://github.com/MoaidHathot/OverShell/blob/v0.10.0/docs/GUIDE.md#live-instances-and-upgrades)
+[saving work](https://github.com/MoaidHathot/OverShell/blob/v0.10.1/docs/GUIDE.md#saved-for-later),
+[live sessions and upgrades](https://github.com/MoaidHathot/OverShell/blob/v0.10.1/docs/GUIDE.md#live-instances-and-upgrades)
 and [report feedback](https://github.com/MoaidHathot/OverShell/issues/new).
 
 [OverShell 0.8.0](docs/RELEASE-0.8.0.md) introduced a new look and colours you choose: a modern
@@ -349,7 +353,7 @@ dnx OverShell -- --resume-saved <id>         # use More → Copy saved ID
 dnx OverShell -- --reuse                     # most recently focused workspace
 dnx OverShell -- --dev                       # separate host, workspace and settings
 dnx OverShell -- --instances                 # see live names, tabs, versions and PIDs
-dnx OverShell -- --upgrade --instance main   # switch main to the selected UI build
+dnx OverShell -- --upgrade --instance main   # replace Main's UI on a compatible 0.9.0+ host
 dnx OverShell -- --disconnect --instance main # leave the processes running
 dnx OverShell -- --attach main               # live only; never restart a shell
 ```
