@@ -1403,6 +1403,9 @@ public partial class MainWindow
 /// </summary>
 internal static class SingleInstance
 {
+    internal const string LegacyMainNotice = "Main is open in an older OverShell window without a session host. " +
+        "Live upgrades require a workspace started in 0.9.0 or later. Keep the old window open and use --new-instance for a separate workspace.";
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool WaitNamedPipe(string name, uint timeout);
 

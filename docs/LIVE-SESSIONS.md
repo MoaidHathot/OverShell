@@ -124,7 +124,7 @@ dotnet publish src\OverShell.App\OverShell.App.csproj -c Release -p:Platform=x64
 tools\Invoke-LiveSessionTests.ps1 -Exe artifacts\bin\OverShell.App\release_win-x64\OverShell.exe -UpgradeExe artifacts\live-package\OverShell.exe
 ```
 
-Pass `-LegacyExe <pre-host OverShell.exe>` for the three additional coexistence
+Pass `-LegacyExe <pre-host OverShell.exe>` for the additional coexistence and upgrade refusal
 checks. Use separate build roots or publish directories for binaries that will be
 running concurrently. A running host owns its files until its last session ends.
 For actual use, see [the guide](GUIDE.md#live-instances-and-upgrades).

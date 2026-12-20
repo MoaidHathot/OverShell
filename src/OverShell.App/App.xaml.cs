@@ -126,7 +126,7 @@ public partial class App : Application
             _client = LiveClient.Open(roots, launch).GetAwaiter().GetResult();
             if (_client.Welcome.Kind != "welcome")
             {
-                if (_client.Welcome.Kind == "list") PrintInstances(_client.Welcome);
+                if (_client.Welcome.Kind == "list") PrintInstances(_client.Welcome, launch.Pool);
                 if (launch.Destination is not null && _client.Welcome.MoveReceipts != true)
                 {
                     var output = OpenCliOutput();
@@ -144,8 +144,17 @@ public partial class App : Application
         {
             var output = OpenCliOutput();
             output.WriteLine("No running session host in this pool.");
+            if (launch.Pool is null && SingleInstance.LegacyRunning) output.WriteLine(SingleInstance.LegacyMainNotice);
             output.Flush();
             Shutdown(0);
+            return;
+        }
+        // Passive requests never start a host. Without an existing host, its
+        // normal legacy Main check cannot run, so diagnose that case here.
+        catch (TimeoutException) when (launch.Pool is null && launch.Name is null or InstanceLaunch.Main &&
+            launch.Action is LaunchAction.Upgrade or LaunchAction.UpgradeAll or LaunchAction.Attach && SingleInstance.LegacyRunning)
+        {
+            LaunchError(SingleInstance.LegacyMainNotice);
             return;
         }
         catch (TimeoutException) when (launch.Action == LaunchAction.Attach)
@@ -155,7 +164,9 @@ public partial class App : Application
         }
         catch (TimeoutException)
         {
-            LaunchError("No running host responded in this pool. Check --instances and the --host name.");
+            var pool = launch.Pool is null ? "the default pool" : $"pool '{launch.Pool}'";
+            var list = launch.Pool is null ? "--instances" : $"--host {launch.Pool} --instances";
+            LaunchError($"No running host responded in {pool}. Check {list} for live workspaces.");
             return;
         }
         catch (OperationCanceledException)
@@ -347,10 +358,12 @@ public partial class App : Application
         }
     }
 
-    private static void PrintInstances(Packet packet)
+    private static void PrintInstances(Packet packet, string? pool)
     {
         var writer = OpenCliOutput();
         writer.WriteLine($"Session host {packet.Version} (PID {packet.Pid}, protocol {packet.Protocol})");
+        if (pool is null && packet.Instances?.Any(i => i.Name == InstanceLaunch.Main) != true && SingleInstance.LegacyRunning)
+            writer.WriteLine(SingleInstance.LegacyMainNotice);
         if (packet.Health is { } h)
             writer.WriteLine($"{h.Executable} · up {DateTimeOffset.Now - h.Started:dd\\.hh\\:mm\\:ss} · {h.Windows} windows · {h.Terminals} terminals · {h.WorkingSetBytes / 1048576} MiB resident · {h.JournalBytes / 1024} KiB history · {h.PendingBytes} bytes queued{(h.CheckpointError is null ? "" : " · checkpoint: " + h.CheckpointError)}");
         foreach (var instance in packet.Instances ?? [])
@@ -822,7 +835,7 @@ public partial class App : Application
         out_.WriteLine("  OverShell --resume-saved ID[,ID...]         reopen saved tasks in a fresh window or focus a live tab");
         out_.WriteLine("  OverShell --instances                       list live instances, host/UI versions, tab IDs and PIDs");
         out_.WriteLine("  OverShell --disconnect [--instance NAME]    close the UI and keep all terminals running");
-        out_.WriteLine("  OverShell --upgrade [--instance NAME]       replace a compatible UI with this executable");
+        out_.WriteLine("  OverShell --upgrade [--instance NAME]       replace a compatible UI on an existing session host (0.9.0+)");
         out_.WriteLine("  OverShell --upgrade-all                     replace every attached UI on the selected host");
         out_.WriteLine("  OverShell --rollback NAME                   return to the previous live UI executable");
         out_.WriteLine("  OverShell --instance SRC --move-tab ID --to DEST      move one running terminal");

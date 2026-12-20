@@ -421,7 +421,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         if (launch.Links?.FirstOrDefault() is { } link && ProtocolRequest.Parse(link) is
             { Action: ProtocolAction.Focus or ProtocolAction.Float or ProtocolAction.Reply, Target: { } id })
             name = Recent.FirstOrDefault(s => s.Terminals.Any(t => t.Id == id))?.Name ?? name;
-        if (name == InstanceLaunch.Main && legacyMain) throw new InvalidOperationException("The main session belongs to a pre-host build. Choose --instance <name>.");
+        if (name == InstanceLaunch.Main && legacyMain) throw new InvalidOperationException(SingleInstance.LegacyMainNotice);
         _instances.TryGetValue(name, out var space);
         if (launch.Expected is not null && launch.Expected != space?.Generation) throw new InvalidOperationException("The original instance is no longer live");
         if (launch.MoveTicket is { } ticket)

@@ -96,9 +96,18 @@ try {
         $envBlock.OVERSHELL_STATE_DIR = $oldState
         $old = Start-Ui @() (Resolve-Path -LiteralPath $LegacyExe).Path
         Wait-Check { (Endpoint $oldState).pid -eq $old.Id -and (Api '' $null $oldState).tabs.Count -gt 0 } 'legacy window is running'
+        $original = (Api '' $null $oldState).tabs[0].id
+        $upgrade = Start-Ui @('--upgrade','--instance','main') $UpgradeExe
+        Check ($upgrade.WaitForExit(10000) -and $upgrade.ExitCode -eq 2 -and !(WorkerProcesses)) 'an upgrade request cannot create a host over a legacy Main'
+        $trace = Join-Path $root 'overshell-agents.log'
+        Check ((Select-String -LiteralPath $trace -SimpleMatch 'Live upgrades require a workspace started in 0.9.0 or later' -Quiet)) 'the launcher explains the pre-host boundary when no default host exists'
+        $elsewhere = Start-Ui @('--host','absent','--upgrade','--instance','main') $UpgradeExe
+        Check ($elsewhere.WaitForExit(10000) -and $elsewhere.ExitCode -eq 2 -and (Select-String -LiteralPath $trace -SimpleMatch "No running host responded in pool 'absent'" -Quiet)) 'a named pool never blames the legacy Main in another pool'
         $parallel = Start-Ui @()
         Wait-Check { (Get-ChildItem "$oldState\instances\id-window-*\endpoint.json").Count -eq 1 } 'a pre-host window keeps ownership of main'
-        Check ((Endpoint $oldState).pid -eq $old.Id -and !$old.HasExited) 'new launch did not displace the legacy control endpoint'
+        $retry = Start-Ui @('--upgrade','--instance','main') $UpgradeExe
+        Check ($retry.WaitForExit(10000) -and $retry.ExitCode -eq 2) 'a side-by-side host cannot take over the pre-host Main'
+        Check ((Endpoint $oldState).pid -eq $old.Id -and !$old.HasExited -and (Api '' $null $oldState).tabs[0].id -eq $original) 'the legacy window still owns its original terminal and control endpoint'
         Stop-Ui $parallel
         Stop-Ui $old
         $envBlock.OVERSHELL_STATE_DIR = $state

@@ -1463,8 +1463,15 @@ Use `--upgrade --instance NAME` or, from the new UI, **Upgrade: Replace an insta
 UI with this build…**. The host stages read-only connections, retaining the old
 controller until every new terminal surface is ready. An incompatible or failed
 handoff leaves the previous controller in place. The same command from a compatible
-older build can switch the UI back. Pre-host releases cannot export existing live
-processes; leave those windows running and start new work in the new build.
+older build can switch the UI back.
+
+**Coming from 0.8.0 or earlier?** Those windows own their terminals directly.
+`--upgrade` needs an existing session host (introduced in 0.9.0), even when you
+run it from inside the old window. Keep the old window open and use
+`dnx OverShell -- --new-instance` to start new work alongside it. When you're
+finished with its live processes, use **Save session now** in the old window,
+close it normally, then use `dnx OverShell -- --instance main` for normal session
+restore. That starts new processes; it cannot transfer running jobs or variables.
 
 UI upgrade previews show current and target versions, affected workspaces and
 capabilities reported by the live host. **Unverified** means the host predates
