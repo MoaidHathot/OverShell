@@ -488,6 +488,8 @@ public sealed class AppSettings
             settings.Problems.Add("window.wpfRendering: expected adaptive, system or software; using adaptive");
         if (settings.Updates.PreferredVersion is { } pin && !UpdateCatalog.Valid(pin))
             settings.Problems.Add("updates.preferredVersion: expected a package version or null");
+        if (settings.Updates.OnNewerLaunch?.ToLowerInvariant() is not ("ask" or "upgrade" or "keep" or "separate"))
+            settings.Problems.Add("updates.onNewerLaunch: expected ask, upgrade, keep or separate; using ask");
         if (!OverShell.Core.Tabs.TabLabels.TryMode(settings.Tabs.LabelMode, out _))
             settings.Problems.Add($"tabs.labelMode: unknown value '{settings.Tabs.LabelMode}'; using session");
         if (settings.Tabs.AliasDisplay?.ToLowerInvariant() is not ("badge" or "primary" or "hidden"))

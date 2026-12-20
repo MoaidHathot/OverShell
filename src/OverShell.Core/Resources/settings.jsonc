@@ -78,8 +78,9 @@
   // under sessions\autosaves\ in the state root; Session autosaves opens one again.
   // autosaveDays is how long they stay: every one of the last hour, one an hour for a day,
   // one a day after that.
-  // Only used by explicit update commands. localFeed is a folder of .nupkg files.
-  "updates": { "preferredVersion": null, "prerelease": false, "localFeed": null },
+  // A newer launcher meeting an open window: ask | upgrade | keep | separate.
+  // The other settings apply to explicit update checks. localFeed is a folder of .nupkg files.
+  "updates": { "onNewerLaunch": "ask", "preferredVersion": null, "prerelease": false, "localFeed": null },
   "instances": {
     "onLaunch": "smart", // smart | main | reuse | new | ask
     "defaultInstance": null, // smart opens this workspace or Main; --new-instance opens a separate window

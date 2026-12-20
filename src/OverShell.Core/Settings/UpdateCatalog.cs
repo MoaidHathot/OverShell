@@ -9,6 +9,7 @@ namespace OverShell.Core.Settings;
 
 public sealed class UpdateSettings
 {
+    public string OnNewerLaunch { get; init; } = "ask";
     public string? PreferredVersion { get; init; }
     public bool Prerelease { get; init; }
     public string? LocalFeed { get; init; }

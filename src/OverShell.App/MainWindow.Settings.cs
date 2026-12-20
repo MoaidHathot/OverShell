@@ -274,7 +274,7 @@ public partial class MainWindow
         _palette.Closed += (_, _) => { _palette = null; RefocusOwner(owner); };
     }
 
-    private static bool SharedSetting(SettingKnob knob) => knob.Path is "notifications.trayIcon" or "instances.onLaunch";
+    private static bool SharedSetting(SettingKnob knob) => knob.Path is "notifications.trayIcon" or "instances.onLaunch" or "updates.onNewerLaunch";
 
     /// <summary>
     /// Writes the value into settings.jsonc. Nothing is applied here: the file watcher reloads

@@ -10,6 +10,26 @@ namespace OverShell.Tests;
 public class InstanceLaunchTests
 {
     [Fact]
+    public void Smart_launch_disambiguates_and_upgrade_policy_never_substitutes_a_generation()
+    {
+        DirectoryInstance Item(string name, int? pid) => new(name, name + "-gen", pid, "0.9.0+source", false, false,
+            [new(new(null, name, "gen", "id"), "1", name, null, null, null, null, "Idle", false, null, null, 123)]);
+        var main = Item("main", 10);
+        var work = Item("work", null);
+        DirectoryHost host = new(null, new(50, "0.9.0", 1, "", DateTimeOffset.Now, 0, 0, 1, 2, 0, 0, null), [work, main]);
+        Assert.Null(PlainLaunch.Route(new(), host));
+        Assert.Equal(["--attach", "work", "--expect", "work-gen"], PlainLaunch.Route(new(), host with { Instances = [work] })!);
+        Assert.Equal(["--attach", "work", "--expect", "work-gen"], PlainLaunch.Route(new() { DefaultInstance = "work" }, host)!);
+        var selected = PlainLaunch.Route(new() { OnLaunch = "main" }, host)!;
+        Assert.True(PlainLaunch.Newer("0.10.0", main));
+        Assert.False(PlainLaunch.Newer("0.10.0", work));
+        Assert.False(PlainLaunch.Newer("0.8.0", main));
+        var upgraded = InstanceLaunch.Parse(PlainLaunch.Apply("upgrade", host, main, selected));
+        Assert.Equal((LaunchAction.Upgrade, "main", "main-gen"), (upgraded.Action, upgraded.Name, upgraded.Expected));
+        Assert.True(InstanceLaunch.Parse(PlainLaunch.Apply("separate", host, main, selected)).Temporary);
+    }
+
+    [Fact]
     public void Toast_activation_requires_the_exact_generation_and_a_request_alert_is_not_repeated()
     {
         var ledger = new AttentionLedger();

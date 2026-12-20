@@ -85,14 +85,12 @@ public partial class App : Application
                 ? Core.Settings.AppSettings.Load(Core.AppPaths.SettingsFile) : null;
             // Ask before starting the detached-launch timeout. Cancelling this picker
             // must not create a session, restore an agent or launch a second UI.
-            if (args.Length == 0 && config?.Instances.OnLaunch?.Equals("ask", StringComparison.OrdinalIgnoreCase) == true)
+            if (args.Length == 0)
             {
-                if (PickLaunch(config) is not { } picked) { CompleteStartup(null); Shutdown(0); return; }
+                if (ResolvePlainLaunch(config ?? Core.Settings.AppSettings.LoadDefaults()) is not { } picked) { CompleteStartup(null); Shutdown(0); return; }
                 args = picked;
             }
             launch = InstanceLaunch.Parse(args, config?.Instances);
-            if (args.Length == 0 && launch is { Name: InstanceLaunch.Main, Pool: null } && SingleInstance.LegacyRunning)
-                launch = new() { Independent = true };
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { LaunchError(ex.Message); return; }
 
@@ -228,7 +226,57 @@ public partial class App : Application
         window.Show();
     }
 
-    private string[]? PickLaunch(Core.Settings.AppSettings settings)
+    private string[]? ResolvePlainLaunch(Core.Settings.AppSettings settings)
+    {
+        var prefs = settings.Instances;
+        var requested = InstanceLaunch.Parse([], prefs);
+        if (requested.Independent) return ["--new-instance"];
+        static Core.Extensibility.DirectoryHost? Inventory(string? pool) =>
+            OverShell.App.MainWindow.InventoryAsync(pool, false, CancellationToken.None).GetAwaiter().GetResult().SingleOrDefault();
+        var host = Inventory(requested.Pool);
+        var selection = PlainLaunch.Route(prefs, host);
+        if (selection is null)
+        {
+            selection = BeforeStartup(settings, () =>
+            {
+                var picker = new Chrome.LaunchPicker(prefs);
+                picker.ShowDialog();
+                return picker.Selection;
+            });
+            if (selection is null) return null;
+        }
+        var chosen = InstanceLaunch.Parse(selection);
+        if (chosen is { Name: InstanceLaunch.Main, Pool: null, Action: LaunchAction.Start } && SingleInstance.LegacyRunning)
+            return ["--new-instance"];
+        if (chosen.Action != LaunchAction.Attach) return selection;
+        if (chosen.Pool != requested.Pool) host = Inventory(chosen.Pool);
+        var target = host?.Instances.FirstOrDefault(i => i.Generation == chosen.Expected);
+        if (host is null || target is null || !PlainLaunch.Newer(DisplayVersion, target)) return selection;
+        var policy = settings.Updates.OnNewerLaunch?.ToLowerInvariant();
+        if (policy is not ("keep" or "upgrade" or "separate"))
+        {
+            var folder = new InstanceRoots(Core.AppPaths.StateRoot, host.Pool).For(target.Name);
+            var marker = Path.Combine(folder, ".last-ui-offer");
+            var key = $"{target.Generation}/{DisplayVersion}";
+            try { if (File.Exists(marker) && File.ReadAllText(marker) == key) return selection; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Diagnostics.TraceLog.Agents.Write(ex.Message); }
+            policy = BeforeStartup(settings, () =>
+            {
+                var dialog = new Chrome.NewerWindow(prefs.Badge(host.Pool, target.Name).ListTitle(target.Name), target, host.Health, DisplayVersion);
+                dialog.ShowDialog();
+                return dialog.Decision;
+            });
+            if (policy is null) return null;
+            if (policy != "upgrade")
+            {
+                try { File.WriteAllText(marker, key); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Diagnostics.TraceLog.Agents.Write(ex.Message); }
+            }
+        }
+        return PlainLaunch.Apply(policy, host, target, selection);
+    }
+
+    private T BeforeStartup<T>(Core.Settings.AppSettings settings, Func<T> pick)
     {
         var shutdown = ShutdownMode;
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -238,9 +286,7 @@ public partial class App : Application
             Chrome.ThemeManager.LoadCatalog();
             Chrome.StyleManager.Apply(settings);
             Chrome.ThemeManager.Apply(settings);
-            var picker = new Chrome.LaunchPicker(settings.Instances);
-            picker.ShowDialog();
-            return picker.Selection;
+            return pick();
         }
         finally { MainWindow = null; ShutdownMode = shutdown; }
     }

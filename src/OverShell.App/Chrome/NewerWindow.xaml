@@ -1,0 +1,16 @@
+<Window x:Class="OverShell.App.Chrome.NewerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource WorkspaceWindow}" Title="Choose a version — OverShell" Width="512" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen" ResizeMode="NoResize">
+    <StackPanel Margin="{DynamicResource Dialog.Padding}">
+        <TextBlock x:Name="Workspace" Style="{StaticResource SectionLabel}" />
+        <TextBlock x:Name="Versions" Style="{StaticResource WindowHeading}" Margin="0,6,0,10" />
+        <TextBlock x:Name="Detail" Style="{StaticResource SupportText}" TextWrapping="Wrap" Margin="0,0,0,14" />
+        <Button Style="{StaticResource DialogPrimary}" Tag="upgrade" Content="Update window and continue" Margin="3,4" Click="Decide" />
+        <Button x:Name="Keep" Style="{StaticResource DialogButton}" Tag="keep" Content="Continue with the current version" Margin="3,4" Click="Decide" />
+        <Button Style="{StaticResource DialogButton}" Tag="separate" Content="Try separately in a temporary workspace" Margin="3,4" Click="Decide" />
+        <CheckBox Style="{StaticResource DialogCheck}" x:Name="Remember" Content="Use this choice for future versions" Margin="0,14,0,2" />
+        <TextBlock x:Name="Problem" Style="{StaticResource SupportText}" TextWrapping="Wrap" />
+        <Button Style="{StaticResource DialogButton}" Content="Cancel" HorizontalAlignment="Right" Margin="3" IsCancel="True" />
+    </StackPanel>
+</Window>
