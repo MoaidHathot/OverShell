@@ -50,6 +50,8 @@ public interface IShell
 
     ITabPresentations Presentations { get; }
     IInstanceDirectory? Instances => null;
+    /// <summary>Local saved-work operations for trusted extensions on the UI thread.</summary>
+    ISavedWorkLibrary? SavedWork => null;
     IInteractionMetrics? Performance => null;
 
     ITab? FocusedTab { get; }

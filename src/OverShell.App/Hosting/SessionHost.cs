@@ -40,6 +40,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         public string? PreviousExecutable;
         public Transfer? Transfer;
         public PendingMove? Move;
+        public string? LocalMove;
         public bool Busy => Transfer is not null || Move is not null;
         // Only a newly allocated target may be discarded on abort. An ordinary
         // workspace with a lost controller is never an uncommitted destination.
@@ -626,7 +627,14 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 space.Dirty = true;
                 _ = Task.Run(terminal.Dispose);
                 break;
-            case "move" or "split" or "park": PrepareMove(space, packet); break;
+            case "move" or "split" or "park":
+                if (packet is { Kind: "move", Ticket: null, Text: { } receipt } && Guid.TryParseExact(receipt, "N", out _))
+                {
+                    if (space.Busy) { peer.Send(new("moveResult", Ticket: receipt, Error: "A transfer is already running")); break; }
+                    space.LocalMove = receipt;
+                }
+                PrepareMove(space, packet);
+                break;
             case "collect": Collect(space, peer, packet); break;
             case "cancelSplit" when transfer is not null && transfer.From == space && transfer.To.Opening && packet.Ticket == transfer.Ticket:
                 Abort(transfer, packet.Text ?? "New workspace cancelled");
@@ -808,6 +816,11 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
 
     private static void FinishMove(Workspace source, string? error)
     {
+        if (source.LocalMove is { } receipt)
+        {
+            source.LocalMove = null;
+            source.Owner?.Send(new("moveResult", Ticket: receipt, Error: error));
+        }
         if (error is not null) source.Owner?.Send(new("error", Error: error));
         if (source.Move is not { } move) return;
         source.Move = null;

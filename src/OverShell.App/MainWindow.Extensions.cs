@@ -91,6 +91,7 @@ public partial class MainWindow
         if (endpoint.Control is not null && _settings.Endpoint.Control) return;
         if (_settings.Endpoint.Control)
         {
+            endpoint.Work = (operation, args) => Dispatcher.InvokeAsync(() => HandleWorkControlAsync(operation, args)).Task.Unwrap();
             endpoint.Control = new OverShell.Core.Integrations.ShellControl(_shell);
             var binding = OverShell.Core.Integrations.EndpointInfo.Current(endpoint.BaseUrl, endpoint.Token);
             _live.Send(new("control", Control: binding));
@@ -107,6 +108,7 @@ public partial class MainWindow
         else
         {
             endpoint.Control = null;
+            endpoint.Work = null;
             _live.Send(new("control"));
             ForgetEndpointFile();
             _trace.Write("endpoint: control API off (endpoint.control)");

@@ -756,13 +756,17 @@ public partial class App : Application
         // A child retains its terminal's stable relay even when the terminal moves.
         // Outside a tab, explicitly select a workspace or use the main endpoint file.
         EndpointInfo? inherited = null;
+        string? pool = null;
+        var workspace = InstanceLaunch.Main;
         if (arguments.Length > 0)
         {
             var target = InstanceLaunch.Parse(arguments);
             if (target.Action != LaunchAction.Start || target.Isolated || target.Fresh || target.CloneLayout is not null)
                 throw new ArgumentException("MCP accepts --instance NAME and --host POOL");
             var roots = new InstanceRoots(Core.AppPaths.StateRoot, target.Pool);
-            Core.AppPaths.SelectInstance(roots.For(target.Name ?? InstanceLaunch.Main), Core.AppPaths.ConfigRoot);
+            pool = target.Pool;
+            workspace = target.Name ?? InstanceLaunch.Main;
+            Core.AppPaths.SelectInstance(roots.For(workspace), roots.Configuration(workspace, Core.AppPaths.ConfigRoot, false));
         }
         else if (Environment.GetEnvironmentVariable("OVERSHELL_TAB_ID") is { Length: > 0 } &&
             Uri.TryCreate(Environment.GetEnvironmentVariable("OVERSHELL_ENDPOINT"), UriKind.Absolute, out var url) &&
@@ -779,7 +783,16 @@ public partial class App : Application
             return 2;
         }
 
-        var server = McpServer.OverHttp(() => inherited ?? EndpointInfo.Read(Core.AppPaths.EndpointFile), InformationalVersion);
+        WorkControl? Offline()
+        {
+            // Never redirect an inherited, moving terminal to the user's Main library.
+            if (inherited is not null) return null;
+            var settings = Core.Settings.AppSettings.Load(Core.AppPaths.SettingsFile);
+            if (!settings.Endpoint.Control || settings.HasLoadError) return null;
+            var isolated = Directory.Exists(Path.Combine(Core.AppPaths.StateRoot, "instance-config"));
+            return new(WindowsShelf.Open(pool, isolated ? Core.AppPaths.StateRoot : null), new(settings.Shelf, workspace, isolated, false));
+        }
+        var server = McpServer.OverHttp(() => inherited ?? EndpointInfo.Read(Core.AppPaths.EndpointFile), InformationalVersion, Offline);
         using var input = Console.OpenStandardInput();
         using var output = Console.OpenStandardOutput();
         return server.RunAsync(input, output, CancellationToken.None).GetAwaiter().GetResult();

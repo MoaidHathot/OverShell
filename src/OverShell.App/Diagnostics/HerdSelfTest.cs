@@ -975,6 +975,53 @@ internal static partial class HerdSelfTest
                 var found = list?["result"]?["isError"] is null && listText.Contains($"\"id\": \"{first.Id}\"", StringComparison.Ordinal) &&
                     listText.Contains("\"label\": \"shell\"", StringComparison.Ordinal);
                 Check(found, "tools/call overshell_list_tabs reaches this window through endpoint.json and sees the fixture ID");
+                if (!OnInputDesktop && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OVERSHELL_SELFTEST_INSTANCE")) &&
+                    !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OVERSHELL_CONFIG_DIR")) && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OVERSHELL_STATE_DIR")))
+                {
+                    Task<JsonNode?> Tool(int id, string name, object arguments) => AskAsync(System.Text.Json.JsonSerializer.Serialize(
+                        new { jsonrpc = "2.0", id, method = "tools/call", @params = new { name = "overshell_" + name, arguments } }));
+                    static string? Summary(JsonNode? value) => value?["result"]?["content"]?[0]?["text"]?.GetValue<string>();
+                    Check((await Tool(6, "list_saved", new { }))?["result"]?["isError"]?.GetValue<bool>() == true, "saved tool calls are refused before opt-in even when invoked by name");
+                    var original = System.IO.File.ReadAllText(AppPaths.SettingsFile);
+                    try
+                    {
+                        var error = await SettingsFiles.SetAsync(["shelf", "mcp"], "\"manage\"", "fixture");
+                        window.ReloadConfiguration(false, settings: true);
+                        var enabled = await AskAsync("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\"}");
+                        Check(error is null && enabled!.ToJsonString().Contains("overshell_save_for_later", StringComparison.Ordinal) &&
+                            !enabled.ToJsonString().Contains("overshell_read_saved_output", StringComparison.Ordinal), "live discovery offers the opted-in tools but withholds transcript access");
+                        var saved = await Tool(8, "save_for_later", new { tab = first.Id, title = "MCP handoff", tags = "mcp, release", collections = "Test run",
+                            handoff = new { summary = "Working build", completed = "Tests", next = "Review the results" } });
+                        var record = (await window.Shelf.ReadAsync()).Items.Single();
+                        Check(first.AcceptsInput && record.Handoff?.Next == "Review the results" && window.SavedNotice.IsVisible && Summary(saved)?.Contains("kept open", StringComparison.Ordinal) == true,
+                            "a real MCP handoff reaches the library and leaves its calling shell open");
+                        var get = Summary(await Tool(9, "get_saved", new { id = record.Id }));
+                        Check(get?.Contains("Review the results", StringComparison.Ordinal) == true && get.Contains(first.Id, StringComparison.Ordinal), "the same session and structured context are readable by ID");
+                        Check(Summary(await Tool(10, "resume_saved", new { id = record.Id }))?.Contains(first.Id, StringComparison.Ordinal) == true, "MCP resume reuses a live ID");
+                        Check(Summary(await Tool(11, "get_resource_usage", new { }))?.Contains("workingSetBytes", StringComparison.Ordinal) == true, "MCP reports host resource use");
+                        Check((await Tool(12, "remove_saved", new { id = record.Id }))?["result"]?["isError"]?.GetValue<bool>() == true,
+                            "manage access alone cannot permanently delete saved work");
+                        Environment.SetEnvironmentVariable("OVERSHELL_SELFTEST", null);
+                        try
+                        {
+                            var movable = window.AddTab(first.Profile, false, userLabel: "MCP move fixture");
+                            Check(await TransferUntilAsync(() => movable.AcceptsInput), "the MCP move fixture is ready");
+                            var create = await Tool(13, "open_workspace", new { name = "mcp-review" });
+                            Check(Summary(create)?.Contains("mcp-review", StringComparison.Ordinal) == true, "workspace creation returns after the new UI loads");
+                            var workspace = JsonNode.Parse(Summary(await Tool(14, "get_workspace", new { name = "mcp-review" }))!)!;
+                            var moved = await Tool(15, "move_tabs", new { name = "mcp-review", generation = workspace["generation"]!.ToString(), tabs = new[] { movable.Id } });
+                            var transferred = (await window.InspectAsync()).Single().Instances.Single(i => i.Name == "mcp-review");
+                            Check(Summary(moved)?.Contains(movable.Id, StringComparison.Ordinal) == true && !window.Tabs.Contains(movable) &&
+                                transferred.Tabs.Any(t => t.Address.Id == movable.Id && t.ProcessId == movable.Session.ProcessId), "MCP acknowledges only after live ownership changes");
+                        }
+                        finally
+                        {
+                            foreach (var other in (await window.InspectAsync()).SelectMany(h => h.Instances).Where(i => i.Name == "mcp-review"))
+                                await window.ManageAsync(InstanceRequest.ForWorkspace(null, other, InstanceOperation.Terminate));
+                        }
+                    }
+                    finally { System.IO.File.WriteAllText(AppPaths.SettingsFile, original); window.ReloadConfiguration(false, settings: true); }
+                }
                 if (found)
                 {
                     var screen = await AskAsync(System.Text.Json.JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 4, method = "tools/call",

@@ -138,6 +138,7 @@ public sealed class ShelfSettings
     public int OutputChars { get; init; } = 131072;
     public string Mcp { get; init; } = "off";
     public bool McpOutput { get; init; }
+    public bool McpDestructive { get; init; }
 }
 
 public enum WindowCloseAction { Disconnect, Ask, Terminate }

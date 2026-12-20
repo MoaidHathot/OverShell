@@ -91,7 +91,7 @@ public sealed record EndpointInfo(string Url, string Token, int Pid, DateTimeOff
 /// for capabilities not offered get -32601, as the protocol says.
 /// </para>
 /// </summary>
-public sealed class McpServer
+public sealed partial class McpServer
 {
     public const string ProtocolVersion = "2025-06-18";
 
@@ -113,12 +113,17 @@ public sealed class McpServer
     /// A server whose transport is HTTP to the window <paramref name="endpoint"/> names -
     /// re-read at every call, so a restarted window is found without restarting the host.
     /// </summary>
-    public static McpServer OverHttp(Func<EndpointInfo?> endpoint, string version)
+    public static McpServer OverHttp(Func<EndpointInfo?> endpoint, string version, Func<WorkControl?>? offline = null)
     {
         var client = new HttpClient { Timeout = ShellControl.MaxWait + TimeSpan.FromSeconds(10) };
         return new McpServer(async (method, path, body, cancellation) =>
         {
             var info = endpoint();
+            if ((info is null || !info.IsAlive) && path.StartsWith("/v1/work/", StringComparison.Ordinal) && offline?.Invoke() is { } library)
+            {
+                var read = await library.RunAsync(path[9..], body ?? new()).ConfigureAwait(false);
+                return (read.Status, read.Body);
+            }
             if (info is null)
             {
                 throw new InvalidOperationException("OverShell is not running (no endpoint.json in its state folder) - start the window first.");
@@ -294,7 +299,7 @@ public sealed class McpServer
                     return Result(id, new JsonObject());
 
                 case "tools/list":
-                    return Result(id, new JsonObject { ["tools"] = Tools() });
+                    return Result(id, new JsonObject { ["tools"] = await AvailableTools(cancellation).ConfigureAwait(false) });
 
                 case "tools/call":
                 {
@@ -391,6 +396,11 @@ public sealed class McpServer
     {
         try
         {
+            if (name.StartsWith("overshell_", StringComparison.Ordinal) && WorkOperations.Contains(name[10..]))
+            {
+                var (status, body) = await _http("POST", "/v1/work/" + name[10..], arguments, cancellation).ConfigureAwait(false);
+                return status == 200 ? Text(Pretty(body)) : Failure(status, body);
+            }
             switch (name)
             {
                 case "overshell_set_alias":

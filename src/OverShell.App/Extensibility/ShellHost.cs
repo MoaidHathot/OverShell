@@ -60,6 +60,7 @@ internal sealed class ShellHost : IShell, IKeyBindings, IHostUi
     public Core.Tabs.ITabAddressing Addresses => _window.Addresses;
     public Core.Tabs.ITabPresentations Presentations => _window.Presentations;
     public IInstanceDirectory Instances => _window;
+    public ISavedWorkLibrary SavedWork => _window;
     public IInteractionMetrics Performance => _window.Timings.Metrics;
     public Core.Tabs.TabActionResult SetLifetime(string tabId, Core.Tabs.TabLifetime lifetime) => _window.SetTabLifetime(tabId, lifetime);
     public ITab? FocusedTab => _window.FocusedTerminalTab;

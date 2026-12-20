@@ -377,7 +377,12 @@ public partial class MainWindow
                 Disconnect();
                 break;
             case "aborted": CompleteCollection(packet); break;
+            case "moveResult" when packet.Ticket is { } receipt:
+                if (_moveReplies.Remove(receipt, out var reply)) reply.TrySetResult(packet.Error);
+                break;
             case "lost":
+                foreach (var pending in _moveReplies.Values) pending.TrySetResult("Session host disconnected");
+                _moveReplies.Clear();
                 _collectResult?.TrySetException(new IOException("Session host disconnected"));
                 HandoffBar.Visibility = Visibility.Collapsed;
                 _trace.Write($"session host disconnected: {packet.Error}");

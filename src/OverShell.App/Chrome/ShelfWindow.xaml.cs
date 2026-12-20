@@ -163,6 +163,8 @@ public partial class ShelfWindow : Window
         Add(menu, "Resume in a new workspace…", () => Together(rows, true));
         if (rows.Length == 1) Add(menu, "Copy saved ID", () => Run(async () =>
             await Input.ClipboardAccess.RetryAsync(() => { Clipboard.SetText(work.Id.ToString("N")); return true; })));
+        if (rows.Length == 1 && work.Handoff is { } handoff) Add(menu, "Copy agent handoff", () => Run(async () =>
+            await Input.ClipboardAccess.RetryAsync(() => { Clipboard.SetText(handoff.Display()); return true; })));
         var live = rows.Where(i => i.Live is not null).ToArray();
         if (live.Length > 0) Add(menu, "Close live terminals…", () =>
         {

@@ -199,6 +199,17 @@
 
             <!-- ============ Find bar (terminal.find) and prompt bar (prompt.toggle) ============ -->
             <StackPanel x:Name="BarsHost" Grid.Row="2">
+                <Border x:Name="SavedNotice" Visibility="Collapsed" Background="{DynamicResource Surface.Chrome}" Padding="14,9,12,10">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource DialogIcon}" Content="&#xE711;" Click="DismissSaved" AutomationProperties.Name="Dismiss saved work notice" />
+                        <Button DockPanel.Dock="Right" Style="{StaticResource DialogButton}" Content="Close tab…" Margin="8,0" Click="CloseBookmarked" />
+                        <Button DockPanel.Dock="Right" Style="{StaticResource DialogPrimary}" Content="Review" Margin="8,0,0,0" Click="ReviewSaved" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="SavedNoticeTitle" Style="{StaticResource RowTitle}" AutomationProperties.LiveSetting="Polite" />
+                            <TextBlock x:Name="SavedNoticeDetail" Style="{StaticResource SupportText}" MaxHeight="40" Margin="0,3,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
                 <Border x:Name="HandoffBar" Visibility="Collapsed" Background="{StaticResource Surface.Chrome}" Padding="14,9,12,10">
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Style="{StaticResource DialogButton}" Content="Cancel transfer"

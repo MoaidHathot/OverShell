@@ -88,7 +88,8 @@
     "output": "screen", // none | screen | scrollback | selection
     "outputChars": 131072, // per saved terminal; 1024–1048576
     "mcp": "off", // off | read | write | manage; opt in per configuration
-    "mcpOutput": false // separate permission for reading saved transcripts
+    "mcpOutput": false, // separate permission for reading saved transcripts
+    "mcpDestructive": false // with manage: remove archived entries or stop reviewed background work
   },
   "instances": {
     "onLaunch": "smart", // smart | main | reuse | new | ask

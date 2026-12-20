@@ -55,6 +55,7 @@ public sealed class IntegrationEndpoint : IDisposable
     /// was before, a place for reports and polls.
     /// </summary>
     public ShellControl? Control { get; set; }
+    public Func<string, JsonObject, Task<WorkResponse>>? Work { get; set; }
 
     /// <summary>For a hosted terminal, forward control requests to its current window only.
     /// Reports and command polling always terminate here, even with no attached UI.</summary>
@@ -190,6 +191,22 @@ public sealed class IntegrationEndpoint : IDisposable
         }
 
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments is ["v1", "work", var operation])
+        {
+            if (AttachedWindow is { } attached) return await ForwardAsync(attached, request, response).ConfigureAwait(false);
+            if (Control is not { } active || Work is not { } handler)
+                return await WriteAsync(response, 403, new JsonObject { ["error"] = "Workspace control unavailable" }).ConfigureAwait(false);
+            if (!active.IsConnected) return await WriteResultAsync(response, ControlResult.Disconnected).ConfigureAwait(false);
+            var args = new JsonObject();
+            if (operation != "capabilities" || request.HttpMethod != "GET")
+            {
+                if (request.HttpMethod != "POST" || await ReadBodyAsync(request).ConfigureAwait(false) is not { } input || Jsonc.Parse(input, out _) is not JsonObject obj)
+                    return await WriteAsync(response, 400, new JsonObject { ["error"] = "A JSON object is required" }).ConfigureAwait(false);
+                args = obj;
+            }
+            var answer = await handler(operation, args).ConfigureAwait(false);
+            return await WriteAsync(response, answer.Status, answer.Body).ConfigureAwait(false);
+        }
         var onTabs = segments.Length >= 2 && segments[0] == "v1" && segments[1] == "tabs";
         var tabKey = onTabs && segments.Length >= 3 ? Uri.UnescapeDataString(segments[2]) : null;
         var leaf = onTabs && segments.Length == 4 ? segments[3] : null;

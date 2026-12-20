@@ -27,6 +27,17 @@ public partial class MainWindow
         _commands.Register("shelf.saveTabs", "Save tabs for later…", "Saved work", () => SaveForLater(choose: true), () => CanSave, "Choose several tabs to save together");
         _commands.Register("shelf.saveProject", "Save project for later…", "Saved work", () => SaveForLater(project: true), () => CanSave && TargetTab?.WorkingDirectory is not null);
         _commands.Register("shelf.resume", "Resume saved work…", "Saved work", QuickSaved, description: "Return to a live tab or reopen saved work");
+        _commands.Register("shelf.handoff", "Saved work: Copy agent handoff request", "Saved work", async () =>
+        {
+            var id = TargetTab!.Id;
+            var request = $"Save this work for later with the OverShell MCP tool overshell_save_for_later, tab ID {id}. Include a concise handoff: summary, completed, remaining, files, validation and next. Omit sensitive values. Leave the terminal open.";
+            try
+            {
+                await Input.ClipboardAccess.RetryAsync(() => { Clipboard.SetText(request); return true; });
+                ShowStatusMessage("Handoff request copied · paste into your agent with Saved for later: MCP access set to Write or Manage");
+            }
+            catch (System.Runtime.InteropServices.ExternalException) { ShowStatusMessage("Clipboard busy. Try again."); }
+        }, () => CanSave && TargetTab?.IsAgent == true, "Copy a prompt for the current agent to save a structured summary and next steps");
         _commands.Register(new CommandDescriptor("shelf.manage", "Saved for later…", "Saved work", () => { ShowShelf(); return true; },
             Description: "Browse, group, edit and resume saved terminals and conversations") { Keywords = ["saved", "shelf", "bookmarks", "saved for later", "manage saved"] });
     }
