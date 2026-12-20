@@ -35,16 +35,17 @@ binaries with Azure Artifact Signing; the Windows Terminal control binaries arri
 same way from [our fork](https://github.com/MoaidHathot/terminal), and the ConPTY binaries carry
 Microsoft's signature. `overshell version` prints the version and where it runs from.
 
-**[OverShell 0.9.0](https://github.com/MoaidHathot/OverShell/blob/v0.9.0/docs/RELEASE-0.9.0.md)**
-keeps terminals and agents running across window restarts and compatible UI upgrades.
-Use the global dashboard to find a waiting agent, the instance manager to inspect a
-workspace, and **F6** in the tab picker to change preview framing.
+**[OverShell 0.10.0](https://github.com/MoaidHathot/OverShell/blob/v0.10.0/docs/RELEASE-0.10.0.md)**
+adds **Saved for later**. Right-click a tab or press `Ctrl+Alt+Shift+S` to save
+its directory, notes, agent conversation reference and selected terminal output.
+Save & Close verifies the copy first. `Ctrl+Alt+Shift+L` opens your library,
+with search, tags, collections and read-only transcripts. A closed shell reopens
+as a new process; choose **Run in background** for exact live continuity.
 
-In [0.9.0](https://github.com/MoaidHathot/OverShell/blob/v0.9.0/docs/GUIDE.md#live-instances-and-upgrades),
-closing a persistent window disconnects it by default. **In this checkout**, closing
-asks whether to **Hide and keep running** or **End workspace**. Run OverShell again
-to return to Main, or press `Ctrl+Shift+P` → **New workspace window** for a separate one.
-See [live sessions and upgrades](docs/GUIDE.md#live-instances-and-upgrades)
+Plain launches return to existing work. Closing a persistent window asks whether
+to hide it or end it, unless you've already configured a preference. Learn about
+[saving work](https://github.com/MoaidHathot/OverShell/blob/v0.10.0/docs/GUIDE.md#saved-for-later),
+[live sessions and upgrades](https://github.com/MoaidHathot/OverShell/blob/v0.10.0/docs/GUIDE.md#live-instances-and-upgrades)
 and [report feedback](https://github.com/MoaidHathot/OverShell/issues/new).
 
 [OverShell 0.8.0](docs/RELEASE-0.8.0.md) introduced a new look and colours you choose: a modern
@@ -320,16 +321,17 @@ Palantir recipe sets `--launch`) targets the instance that owns the tab.
 
 ### Open, hide and move live workspaces
 
-A plain `dnx OverShell` returns to **Main**, or the workspace you chose as the
-default in the instance manager. It focuses an open window, reconnects one you
-hid, or starts the workspace if needed. `Ctrl+Shift+P` → **Setting: When launching
-OverShell** also offers Main, most recent, new and ask every time.
+By default `dnx OverShell` returns to your preferred or sole workspace. It starts
+**Main** if none is running and offers a picker when there are several choices.
+`Ctrl+Shift+P` → **Setting: When launching OverShell** also offers Main, most recent,
+new and ask every time. When a newer build meets an older attached UI, choose to
+keep the window, update it in place or try the new version on a separate host.
 
 In `Ctrl+Shift+P`, search **new window**, **open workspace**, **move tab** or
 **move tabs**. Choose several live terminals with arrows and Space, then Enter
 to pick a destination. A new destination starts with exactly those tabs. Shells
 keep their process IDs and agents keep their pending questions. Direct moves
-into a new workspace need a host from this checkout. With a 0.9.0 host, open the
+into a new workspace need a 0.10.0 host. With a 0.9.0 host, open the
 destination first, then move the tabs into it.
 
 **X** asks by default. **Hide and keep running** leaves terminals and jobs live;
@@ -342,6 +344,8 @@ its terminal.
 ```powershell
 dnx OverShell -- --new-instance              # an independent workspace window
 dnx OverShell -- --instance work             # open or create a named workspace
+dnx OverShell -- --saved                     # browse Saved for later
+dnx OverShell -- --resume-saved <id>         # use More → Copy saved ID
 dnx OverShell -- --reuse                     # most recently focused workspace
 dnx OverShell -- --dev                       # separate host, workspace and settings
 dnx OverShell -- --instances                 # see live names, tabs, versions and PIDs

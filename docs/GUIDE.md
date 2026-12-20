@@ -335,6 +335,8 @@ categories and ids; the bound chord is shown on the right). The defaults:
 | `Ctrl+Shift+W` | `tab.close` | Close tab |
 | `Ctrl+Shift+D` | `tab.duplicate` | Another tab like this one: same profile, directory and group, next to it |
 | `Ctrl+Shift+Z` | `tab.reopenClosed` | Reopen the most recently closed tab, agent session included ([11](#11-sessions-restore-resume-and-history)) |
+| `Ctrl+Alt+Shift+S` | `shelf.save` | Save the current tab for later |
+| `Ctrl+Alt+Shift+L` | `shelf.manage` | Browse, edit and resume saved work |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | `tab.next` / `tab.previous` | The tab to the right / to the left as the strip shows them, wrapping at the ends (`switcherMode` below picks the most-recently-used switcher instead) |
 | `Ctrl+PgDn` / `Ctrl+PgUp` | `tab.next` / `tab.previous` | The same walk |
 | `Ctrl+Shift+K` then a key | herd mode | One leader, then single keys for everything you do to the herd (below) |
@@ -1057,8 +1059,8 @@ server over stdio, for an agent that should oversee the herd itself - from one o
 or from outside. Add it to the host's MCP servers:
 
 ```jsonc
-// opencode.json / claude's settings / any MCP host
-"mcp": { "overshell": { "type": "local", "command": ["OverShell.exe", "mcp"] } }
+// OpenCode V2: opencode.json or opencode.jsonc
+"mcp": { "servers": { "overshell": { "type": "local", "command": ["OverShell.exe", "mcp"] } } }
 ```
 
 (`overshell mcp` through the .NET tool shim, or the full path to `OverShell.exe` from a
@@ -1068,7 +1070,7 @@ zip.) The tools: `overshell_list_tabs`, `overshell_read_screen`, `overshell_send
 `overshell_return`, and `overshell_keep`. `overshell_spawn` accepts the creation fields
 above, including one-shot processes and scratch retention. The window must be running; a tool called while it is not says so
 instead of failing the host. Run `OverShell mcp` from a console by hand and it explains
-itself.
+itself. For optional saved-work tools, see [MCP and saved work](#mcp-and-saved-work).
 
 ## 8. Harness integrations
 
@@ -1231,9 +1233,101 @@ together, and walking forward out of history restores the draft you were editing
 
 ## 11. Sessions: restore, resume and history
 
+### Saved for later
+
+Right-click a tab → **Save for later…** or use `Ctrl+Alt+Shift+S`. The task
+title is filled in for you. Add next steps, comma-separated tags or collections
+if useful. `Ctrl+Enter` saves. For several tabs, use **Save tabs for later…**
+or **Save project for later…** from the command palette (`Ctrl+Shift+P`).
+Bulk edits add notes, tags and collections to the selected items.
+
+| After saving | What happens |
+|---|---|
+| **Close tab** (default) | Verify the saved copy and close through the normal tab-close path. Active work or partial recovery prompts first by default. |
+| **Keep open** | Save a bookmark; continue using the same tab. |
+| **Run in background** | Move the live processes into a background workspace. They continue to use CPU and memory. Resume brings them back. Requires a 0.10.0 host. |
+
+Closing a shell loses its running jobs, variables and unsaved application state.
+OverShell closes the terminal normally; OpenCode manages its own background
+service. A saved conversation references the agent's session ID and depends on
+the agent retaining that conversation. Use the integration in [§8](#8-harness-integrations)
+so the ID is known. Explicit saved work never falls back to the agent's most
+recent conversation. If the profile, directory or ID can't be used, review the
+details. F2 lets you correct a moved folder; **More → Open folder in a fresh
+shell** opens a plain PowerShell terminal without resuming an agent.
+
+**Your library.** Open `Ctrl+Alt+Shift+L`, `dnx OverShell -- --saved`, the workspace
+switcher, or the bookmark button on the global dashboard. The dashboard's
+**Saved** filter (`Alt+7`) shows live saved terminals. In the library, use
+`Ctrl+F` to search, arrows to navigate, Enter to resume, Space on a row to
+preview, `F2` to edit, `Ctrl+D` to pin, `Ctrl+G` to group and `F5` to refresh.
+Use Ctrl/Shift selection or **Resume results** (`Ctrl+Enter`) for a group.
+**More** offers actions to bring tasks here or into a new workspace. Live tabs
+move with their processes. Moving the last tab closes its empty source window.
+
+Search using plain text, `#release`, `@opencode`, `project:OverShell`,
+`directory:src`, `branch:main`, `workspace:work`, `collection:"Release one"`
+and `status:running`, `background`, `open`, `closed`, `pinned`, `resumable`,
+`context`, `snapshot`, `attention`, `recent`, `forgotten` or `archived` (use
+`status:` on each status). `Ctrl+S` saves the current search as a smart collection.
+Recent means saved within seven days; Forgotten means no save or resume for
+30 days. From the command palette, type `saved #release @opencode` for matches.
+`--resume-saved ID[,ID...]` accepts IDs copied from **More**. One live match is
+focused; closed tasks start in a fresh workspace. Use the manager for mixed groups.
+
+Saved items survive full shutdown in `<state>/saved-work` independently of
+session history. Shared windows in one host pool share the library. Isolated
+named windows have private libraries. Explicit saves from temporary windows
+go to their pool's persistent library. The index and output use Windows
+current-user data protection. They're local, not portable backups or protection
+from other programs running as you. Output may contain sensitive text: choose
+**None**, **Screen**, **Scrollback** (available buffer) or **Selection**. Saving
+again with **None** removes the previous saved transcript. Read saved output
+without executing it; F3/Shift+F3 navigate matches. The prompt filter recognizes
+PowerShell and cmd prompt lines in this text, never imports global command history.
+
+**Archive** keeps a completed item. **Remove** deletes its saved copy and output,
+not the conversation or live process. **Close live terminals** stops the selected
+terminals but keeps their last saved copies. Nothing expires automatically.
+
+```jsonc
+"shelf": {
+  "afterSave": "close", // close | open | background
+  "confirmPartial": true,
+  "output": "screen",   // none | screen | scrollback | selection
+  "outputChars": 131072,
+  "mcp": "off", "mcpOutput": false, "mcpDestructive": false
+}
+```
+
+### MCP and saved work
+
+Saved-work tools are opt-in, additional to the existing live controls. Set
+**Setting: Saved for later: MCP access** and refresh the client's tool catalog.
+These settings also govern the authenticated `/v1/work/` routes. Disabling
+`endpoint.control` disables them. The existing input, spawn and live screen
+tools remain separate; only connect clients you trust.
+
+| Access | Additional tools (each prefixed `overshell_`) |
+|---|---|
+| `read` | `list_saved`, `get_saved`, `list_collections` for the selected workspace |
+| `write` | `save_for_later`, `update_saved`, `archive_saved` |
+| `manage` | `resume_saved`, `list_workspaces`, `get_workspace`, `get_resource_usage`, `open_workspace`, `move_tabs` in the current shared pool. Isolated windows stay scoped to themselves. |
+| `mcpOutput: true` + read access | `read_saved_output` (paged, up to 16,000 characters per call) |
+| `mcpDestructive: true` + manage | `stop_saved` for a reviewed parked tab, `close_workspace` for an unchanged background workspace and `remove_saved` for an archived entry with its reviewed revision |
+
+Saving via MCP **always leaves the tab open**. Use **Saved work: Copy agent
+handoff request** to copy a prompt for your agent. It can pass `tab`, `title`,
+`note`, comma-separated `tags` and `collections`, and `handoff` with `summary`,
+`completed`, `remaining`, `files`, `validation` and `next`. The window offers
+review and explicit close. Handoffs are text you can copy for another agent;
+they never execute commands. From outside a terminal, `OverShell mcp --instance
+NAME` also supports authorized read-only lookup without an attached UI. A
+terminal's inherited control channel never falls back to another library.
+
 ### Live instances and upgrades
 
-Run `dnx OverShell` again to return to **Main**. If its window is open, OverShell
+Run `dnx OverShell` again to return to the preferred or sole workspace. If its window is open, OverShell
 brings it forward. If you hid it, the new window connects to the same running
 terminals. If it's no longer running, normal session restore applies. To make a
 different workspace your destination, use **Make default** in the instance
@@ -1245,7 +1339,7 @@ shared `instances.onLaunch` setting:
 
 | Value | Plain launch |
 |---|---|
-| `smart` (default) | Preferred workspace, otherwise Main |
+| `smart` (default) | Preferred workspace, otherwise the only workspace, a choice when several are live, or Main when none are live. Parked tabs do not force a choice. |
 | `main` | Main even when another workspace is preferred |
 | `reuse` | Most recently focused workspace in the default pool, or start one |
 | `new` | An independent workspace window |
@@ -1357,7 +1451,13 @@ completions. Working and waiting times appear when the host supplies the timing.
 Host history usage is the shared text budget, separate from resident memory.
 In the manager, **Advanced → End workspace…** has the same confirmation as the dashboard. It defaults to Cancel.
 
-**Try and upgrade.** The incoming executable supplies the UI version. A named
+**Try and upgrade.** The incoming executable supplies the UI version. On a plain
+launch, `updates.onNewerLaunch` defaults to `ask` if the selected window is running
+an older UI. Keep that window, upgrade it or try a separate temporary host. Keep
+and try separately dismiss this offer for this version and live generation.
+Remember a choice for future versions or use **Setting: When launching a newer
+version** (`ask`, `keep`, `upgrade`, `separate`). No metadata download is needed
+to compare the incoming and running versions. Explicit CLI requests win. A named
 launch reuses an already attached UI, even when DNX selected a newer version.
 Use `--upgrade --instance NAME` or, from the new UI, **Upgrade: Replace an instance
 UI with this build…**. The host stages read-only connections, retaining the old
@@ -1532,10 +1632,10 @@ a tab whose program Windows ended (exit code `0x40010004`, or any exit while Win
 out) is saved as it was just before — directory, label, agent and session id — so it comes
 back and its agent resumes. A shell you ended yourself (`exit`) still does not come back.
 
-**When closing would terminate working agents**, the question offers *Disconnect
-and keep running*, *Keep OverShell open* or *Close anyway*. A Windows sign-out
-does not ask. `"session": { "confirmCloseWithAgents":
-false }` turns the question off.
+**When closing would interrupt working agents**, the window offers Hide, End
+or Cancel, with a second confirmation before ending busy terminals. Windows
+sign-out does not ask. `session.confirmCloseWithAgents: false` disables the extra
+agent safeguard; it doesn't disable `session.onWindowClose: "ask"`.
 
 **Agents come back too.** A tab whose agent was running gets it resumed:
 
@@ -1873,6 +1973,8 @@ with a rendering mode the official control does not have; DESIGN.md §12.20 has 
 OverShell                                   # return to the preferred workspace or Main (§11)
 OverShell --new-instance                    # independent workspace window
 OverShell --instance work                   # open, focus or reconnect work
+OverShell --saved                           # browse Saved for later
+OverShell --resume-saved ID[,ID...]         # resume by saved ID
 OverShell --reuse                           # focus an existing instance or launch
 OverShell --instances                       # list live instances and terminals
 OverShell --fresh                           # the window without the last session (kept in the history)
