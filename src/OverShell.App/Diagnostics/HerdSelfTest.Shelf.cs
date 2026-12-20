@@ -43,6 +43,9 @@ internal static partial class HerdSelfTest
             var tab = window.AddTab(first.Profile with { StartingDirectory = AppPaths.StateRoot }, true, userLabel: "Investigate refresh failures");
             Check(await TransferUntilAsync(() => tab.AcceptsInput && tab.WorkingDirectory is not null), "the fixture shell owns input before saving");
             var directory = tab.WorkingDirectory;
+            tab.SendText("'saved-buffer-marker'; 1..100 | ForEach-Object { 'fixture-line-' + $_ }; 'last-output-line'\r");
+            Check(await TransferUntilAsync(() => tab.ScreenText.Contains("last-output-line", StringComparison.Ordinal) || tab.Agent.LastActivity is not null), "fixture output is flowing");
+            await Task.Delay(600);
             window.Commands.TryExecute("shelf.save");
             var cancel = await Dialog<SaveWorkWindow>();
             Check(cancel.End.IsChecked == true && cancel.Recovery.Text == "Context only", "save defaults to closing with explicit partial recovery");
@@ -54,6 +57,7 @@ internal static partial class HerdSelfTest
             dialog.Tags.Text = "release, #Backend, Release";
             dialog.Collections.Text = "OverShell 1.0";
             dialog.Note.Text = "Check token refresh after the retry";
+            dialog.Scrollback.IsChecked = true;
             Capture(dialog, "save-work");
             Click(dialog.Save);
             var confirm = await Dialog<SessionPrompt>();
@@ -61,6 +65,9 @@ internal static partial class HerdSelfTest
             Click(confirm.Proceed);
             Check(await TransferUntilAsync(() => !window.Tabs.Contains(tab)), "the verified save closes the selected tab");
             var saved = (await window.Shelf.ReadAsync()).Items.Single();
+            var transcript = await window.Shelf.TextAsync(saved.Output!);
+            Check(transcript.Contains("fixture-line-3", StringComparison.Ordinal) && transcript.Contains("fixture-line-100", StringComparison.Ordinal),
+                "protected scrollback survives closing and includes rows above the viewport");
             Check(saved.Tab.WorkingDirectory == directory && saved.Tags.SequenceEqual(["release", "Backend"]) && saved.Note == dialog.Note.Text,
                 "directory, labels and next steps survive a fresh read");
             var id = await window.ResumeWorkAsync(saved);
@@ -80,6 +87,14 @@ internal static partial class HerdSelfTest
             var manager = await Dialog<ShelfWindow>();
             Check(await TransferUntilAsync(() => manager.Rows.Items.Count == 5) && manager.Search.IsKeyboardFocusWithin, "manager opens with a searchable, project-grouped library");
             Capture(manager, "saved-dark");
+            manager.Search.Text = "#Backend";
+            Check(await TransferUntilAsync(() => manager.ReadOutput.IsVisible), "selecting the saved shell loads its protected preview");
+            _ = manager.Dispatcher.BeginInvoke(() => Click(manager.ReadOutput));
+            var output = await Dialog<SavedOutputWindow>();
+            output.Query.Text = "fixture-line-99";
+            Check(output.Output.IsReadOnly && output.Output.SelectedText == "fixture-line-99", "saved output is searchable and read only");
+            Capture(output, "saved-output");
+            output.Close();
             manager.Search.Text = "#investigation @opencode";
             Check(manager.Rows.Items.Count == 3, "combined filters show matching conversations only");
             _ = manager.Dispatcher.BeginInvoke(() => PreviewWindowKey(manager, Key.F2));

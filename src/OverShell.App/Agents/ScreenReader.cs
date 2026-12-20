@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Windows.Automation;
+using System.Windows.Automation.Text;
 
 namespace OverShell.App.Agents;
 
@@ -16,6 +17,18 @@ internal sealed class ScreenReader
 
     /// <summary>The viewport's rows, top to bottom, trailing blanks trimmed; null when the window is gone or refuses.</summary>
     public Task<IReadOnlyList<string>?> ReadRowsAsync(nint hwnd) => Task.Run(() => ReadRows(hwnd));
+
+    public Task<Core.Shelf.CapturedOutput> ReadBufferAsync(nint hwnd, int maximum) => Task.Run(() =>
+    {
+        if (hwnd == 0 || AutomationElement.FromHandle(hwnd).GetCurrentPattern(TextPattern.Pattern) is not TextPattern text)
+            throw new InvalidOperationException("Scrollback unavailable. Choose screen or no output.");
+        var range = text.DocumentRange;
+        var start = range.Clone();
+        range.MoveEndpointByRange(TextPatternRangeEndpoint.Start, range, TextPatternRangeEndpoint.End);
+        range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, -maximum - 1);
+        var clipped = range.CompareEndpoints(TextPatternRangeEndpoint.Start, start, TextPatternRangeEndpoint.Start) > 0;
+        return Core.Shelf.CapturedOutput.Tail(range.GetText(-1), "scrollback", maximum, clipped);
+    });
 
     public void Forget(nint hwnd) => _elements.TryRemove(hwnd, out _);
 

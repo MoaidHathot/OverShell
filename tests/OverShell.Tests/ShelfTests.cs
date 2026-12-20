@@ -62,6 +62,15 @@ public sealed class ShelfTests : IDisposable
     }
 
     [Fact]
+    public void Transcript_limits_trim_the_head_without_splitting_a_scalar_or_replaying_escapes()
+    {
+        var captured = CapturedOutput.Tail("\u001b[31m" + "🙂" + new string('a', 1023), "scrollback", 1024);
+        Assert.True(captured.Truncated);
+        Assert.Equal(new string('a', 1023), captured.Text);
+        Assert.Equal("prompt\nanswer", CapturedOutput.Tail("prompt\n\u001banswer\a", "screen", 1024).Text);
+    }
+
+    [Fact]
     public void Exact_recovery_uses_local_rules_never_saved_commands_or_last_session()
     {
         var rules = AgentRules.LoadDefaults();

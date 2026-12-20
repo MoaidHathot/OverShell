@@ -90,6 +90,20 @@ public partial class MainWindow
     private ResumePlan ResumeWorkPlan(SavedWork item) => item.Plan(RestoreCommandLine(ProfileFor(item.Tab)), _agents.Rules, _settings.Session.ResumeAgents);
     private static bool Ongoing(TerminalTab t) => BusyAgent(t) || t.IsRunning && (!t.IsAgent && t.LastProcessImages.Count > 0 || t.IsOneShot);
 
+    private async Task<CapturedOutput> CaptureOutputAsync(TerminalTab tab, string mode)
+    {
+        var limit = Math.Clamp(_settings.Shelf.OutputChars, 1024, 1048576);
+        var output = mode switch
+        {
+            "scrollback" => await _agents.Screen.ReadBufferAsync(tab.TerminalHwnd, limit).WaitAsync(TimeSpan.FromSeconds(8)),
+            "selection" => CapturedOutput.Tail(tab.SelectedText(), mode, limit),
+            _ => CapturedOutput.Tail(string.Join('\n', await _agents.Screen.ReadRowsAsync(tab.TerminalHwnd).WaitAsync(TimeSpan.FromSeconds(8))
+                ?? throw new IOException("Could not read the screen. Choose no output to save without it.")), mode, limit),
+        };
+        if (output.Text.Length == 0 && mode != "screen") throw new IOException($"No {mode} to save for {tab.DisplayLabel}. Select another output option.");
+        return output;
+    }
+
     private async void SaveForLater(bool choose = false, bool project = false)
     {
         if (!CanSave || TargetTab is not { } active) return;
@@ -128,7 +142,19 @@ public partial class MainWindow
                 if (new SessionPrompt(owner, $"Save and close {tabs.Length} tab{(tabs.Length == 1 ? "" : "s")}?", summary, details,
                     "Save and close", destructive: true).Ask() != SessionChoice.Proceed || !Current()) return;
             }
-            await Shelf.SaveAsync(changes);
+            var captures = new Dictionary<Guid, CapturedOutput>();
+            if (dialog.OutputKind != "none")
+            {
+                for (var n = 0; n < tabs.Length; n++)
+                {
+                    if (!Current()) { ShowStatusMessage("Selection changed. Nothing was closed."); return; }
+                    captures[changes[n].Id] = await CaptureOutputAsync(tabs[n], dialog.OutputKind);
+                }
+            }
+            else changes = changes.Select(i => i with { Output = null }).ToArray();
+            if (!Current()) { ShowStatusMessage("Selection changed. Nothing was closed."); return; }
+            await Shelf.SaveAsync(changes, captures);
+            _library?.Refresh();
             if (!Current()) { ShowStatusMessage("Saved. The selection changed, so the tabs were left open."); return; }
             if (dialog.After == "close")
             {

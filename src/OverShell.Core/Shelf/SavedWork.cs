@@ -18,7 +18,19 @@ public sealed record WorkHandoff(string Summary, string? Completed = null, strin
 }
 
 public sealed record WorkOutput(Guid Key, string Kind, int Characters, bool Truncated, DateTimeOffset At);
-public sealed record CapturedOutput(string Text, string Kind, bool Truncated = false);
+public sealed record CapturedOutput(string Text, string Kind, bool Truncated = false)
+{
+    // Display only. Drop escape/control sequences' control bytes, trim the
+    // oldest content first, and keep valid Unicode at the cut boundary.
+    public static CapturedOutput Tail(string raw, string kind, int maximum, bool clipped = false)
+    {
+        var limit = Math.Clamp(maximum, 1024, 1048576);
+        var clean = new string(raw.Where(c => c is '\r' or '\n' or '\t' || !char.IsControl(c)).ToArray()).TrimEnd();
+        var offset = Math.Max(0, clean.Length - limit);
+        if (offset > 0 && char.IsLowSurrogate(clean[offset])) offset++;
+        return new(clean[offset..], kind, clipped || offset > 0);
+    }
+}
 public sealed record SavedSearch(string Name, string Query);
 public sealed record ShelfIndex(SavedWork[] Items, SavedSearch[] Searches, int Version = 1);
 

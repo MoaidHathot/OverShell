@@ -21,6 +21,8 @@ public partial class ShelfWindow : Window
     private string _query = "";
     private bool _replacing, _details, _busy;
     private int _refresh;
+    private int _preview;
+    private string? _text;
     private bool Narrow => ActualWidth < 745;
     private WorkRow[] Chosen => Rows.SelectedItems.Cast<WorkRow>().ToArray();
     internal bool Opened { get; private set; }
@@ -103,6 +105,9 @@ public partial class ShelfWindow : Window
         Count.Text = selected.Length > 1 ? $"{selected.Length} selected" : $"{_visible.Length} result{(_visible.Length == 1 ? "" : "s")}";
         View.IsEnabled = selected.Length > 0;
         Card.Visibility = selected.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        _preview++;
+        OutputPanel.Visibility = Visibility.Collapsed;
+        _text = null;
         if (Rows.SelectedItem is not WorkRow row) return;
         var work = row.Item;
         var many = selected.Length > 1;
@@ -119,6 +124,26 @@ public partial class ShelfWindow : Window
         Handoff.Text = work.Handoff?.Display() ?? "";
         Pin.Content = selected.All(i => i.Item.Pinned) ? "Unpin" : "Pin";
         Resume.Content = many ? "Resume selected" : row.Background ? "Reconnect" : row.Live is not null ? "Switch" : "Resume";
+        if (!many && work.Output is { } output) LoadOutput(output, _preview);
+    }
+
+    private async void LoadOutput(WorkOutput output, int stamp)
+    {
+        try
+        {
+            var text = await _main.Shelf.TextAsync(output);
+            if (stamp != _preview || !IsVisible) return;
+            _text = text;
+            Excerpt.Text = text.Length <= 600 ? text : "…" + text[^600..];
+            Excerpt.ScrollToEnd();
+            ReadOutput.Content = $"Read {output.Kind}  ·  {output.Characters:N0} chars{(output.Truncated ? " · trimmed" : "")}";
+            OutputPanel.Visibility = Visibility.Visible;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { if (stamp == _preview) Report($"Saved output unavailable: {e.Message}"); }
+    }
+    private void OutputClick(object sender, RoutedEventArgs e)
+    {
+        if (_text is not null && Rows.SelectedItem is WorkRow row) new SavedOutputWindow(this, row.Item, _text).ShowDialog();
     }
 
     private ContextMenu Popup(Button owner) => new() { PlacementTarget = owner, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, Style = (Style)FindResource("ShellContextMenu") };
@@ -252,7 +277,7 @@ public partial class ShelfWindow : Window
         else if (e.Key == Key.S && ctrl) SaveQuery(this, e);
         else if (e.Key == Key.F2) EditClick(this, e);
         else if (e.Key == Key.F5) Refresh();
-        else if (e.Key == Key.Space && Rows.IsKeyboardFocusWithin) ViewClick(this, e);
+        else if (e.Key == Key.Space && Rows.IsKeyboardFocusWithin) { if (_text is not null) OutputClick(this, e); else ViewClick(this, e); }
         else if (e.Key == Key.Enter && browsing) { if (ctrl) Open(_visible); else Open(Chosen); }
         else if (e.Key is Key.Down or Key.Up && Search.IsKeyboardFocusWithin) WorkspaceLists.Step(Rows, e.Key == Key.Down ? 1 : -1);
         else return;

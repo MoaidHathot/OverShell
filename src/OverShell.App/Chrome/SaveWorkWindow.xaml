@@ -44,6 +44,14 @@
                     </StackPanel>
                 </Border>
                 <StackPanel x:Name="Actions">
+                    <TextBlock Text="TERMINAL OUTPUT" Style="{StaticResource SectionLabel}" Margin="0,14,0,4" />
+                    <WrapPanel>
+                        <RadioButton x:Name="None" GroupName="output" Style="{StaticResource DialogOption}" Content="None" />
+                        <RadioButton x:Name="Screen" GroupName="output" Style="{StaticResource DialogOption}" Content="Screen" />
+                        <RadioButton x:Name="Scrollback" GroupName="output" Style="{StaticResource DialogOption}" Content="Scrollback" />
+                        <RadioButton x:Name="Selected" GroupName="output" Style="{StaticResource DialogOption}" Content="Selection" />
+                    </WrapPanel>
+                    <TextBlock x:Name="Limit" Style="{StaticResource SupportText}" TextWrapping="Wrap" Margin="0,4,0,0" />
                     <TextBlock Text="AFTER SAVING" Style="{StaticResource SectionLabel}" Margin="0,16,0,5" />
                     <WrapPanel>
                         <RadioButton x:Name="End" GroupName="after" IsChecked="True" Style="{StaticResource DialogOption}" Content="Close tab" Checked="Changed" />

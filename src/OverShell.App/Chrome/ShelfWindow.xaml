@@ -94,6 +94,11 @@
                             <TextBlock x:Name="Recovery" Style="{StaticResource RowTitle}" TextWrapping="Wrap" />
                             <TextBlock x:Name="Description" Style="{StaticResource SupportText}" TextWrapping="Wrap" Margin="0,4,0,0" />
                             <TextBlock x:Name="Membership" Style="{StaticResource SupportText}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                            <StackPanel x:Name="OutputPanel" Visibility="Collapsed">
+                                <TextBlock Text="SAVED OUTPUT" Style="{StaticResource ShelfCaption}" />
+                                <TextBox x:Name="Excerpt" MaxHeight="118" Style="{StaticResource CopyableInfo}" />
+                                <Button x:Name="ReadOutput" HorizontalAlignment="Left" Margin="3,9,0,3" Click="OutputClick" />
+                            </StackPanel>
                             <StackPanel x:Name="HandoffPanel">
                                 <TextBlock Text="HANDOFF" Style="{StaticResource ShelfCaption}" />
                                 <TextBox x:Name="Handoff" Style="{StaticResource CopyableInfo}" />

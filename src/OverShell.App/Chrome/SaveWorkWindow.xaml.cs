@@ -9,6 +9,7 @@ public partial class SaveWorkWindow : Window
     private readonly SavedWork[] _items;
     internal SavedWork[]? Result { get; private set; }
     internal string After => Park.IsChecked == true ? "background" : Stay.IsChecked == true ? "open" : "close";
+    internal string OutputKind => Selected.IsChecked == true ? "selection" : Scrollback.IsChecked == true ? "scrollback" : Screen.IsChecked == true ? "screen" : "none";
 
     internal SaveWorkWindow(Window owner, SavedWork[] items, string scope, int resumable, string? after, bool canPark = false)
     {
@@ -46,6 +47,10 @@ public partial class SaveWorkWindow : Window
         }
         else
         {
+            var settings = ((MainWindow)Application.Current.MainWindow).CurrentSettings.Shelf;
+            var option = settings.Output?.ToLowerInvariant() switch { "screen" => Screen, "scrollback" => Scrollback, "selection" => Selected, _ => None };
+            option.IsChecked = true;
+            Limit.Text = $"Private to your Windows account  ·  Last {Math.Clamp(settings.OutputChars, 1024, 1048576):N0} characters per tab";
             if (after == "background" && canPark) Park.IsChecked = true;
             else if (after != "close") Stay.IsChecked = true;
             Refresh();
