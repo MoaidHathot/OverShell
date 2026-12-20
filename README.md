@@ -40,9 +40,11 @@ keeps terminals and agents running across window restarts and compatible UI upgr
 Use the global dashboard to find a waiting agent, the instance manager to inspect a
 workspace, and **F6** in the tab picker to change preview framing.
 
-**Closing a persistent window now disconnects it by default.** Use **Background**
-in the global dashboard to find it again. **End workspace…** stops its processes.
-See [live sessions and upgrades](https://github.com/MoaidHathot/OverShell/blob/v0.9.0/docs/GUIDE.md#live-instances-and-upgrades)
+In [0.9.0](https://github.com/MoaidHathot/OverShell/blob/v0.9.0/docs/GUIDE.md#live-instances-and-upgrades),
+closing a persistent window disconnects it by default. **In this checkout**, closing
+asks whether to **Hide and keep running** or **End workspace**. Run OverShell again
+to return to Main, or press `Ctrl+Shift+P` → **New workspace window** for a separate one.
+See [live sessions and upgrades](docs/GUIDE.md#live-instances-and-upgrades)
 and [report feedback](https://github.com/MoaidHathot/OverShell/issues/new).
 
 [OverShell 0.8.0](docs/RELEASE-0.8.0.md) introduced a new look and colours you choose: a modern
@@ -316,12 +318,31 @@ Shift+Enter down; the match is the terminal's selection, the others on screen ar
 `overshell://focus/<tab>` is registered for your user at start; a clicked toast (the
 Palantir recipe sets `--launch`) targets the instance that owns the tab.
 
-### Try a new build without interrupting agents
+### Open, hide and move live workspaces
 
-Each plain launch opens an independent instance. The first uses `main`. Use
-`--reuse` to focus the most recent instance, or `--instance work` for a stable name.
+A plain `dnx OverShell` returns to **Main**, or the workspace you chose as the
+default in the instance manager. It focuses an open window, reconnects one you
+hid, or starts the workspace if needed. `Ctrl+Shift+P` → **Setting: When launching
+OverShell** also offers Main, most recent, new and ask every time.
+
+In `Ctrl+Shift+P`, search **new window**, **open workspace**, **move tab** or
+**move tabs**. Choose several live terminals with arrows and Space, then Enter
+to pick a destination. A new destination starts with exactly those tabs. Shells
+keep their process IDs and agents keep their pending questions. Direct moves
+into a new workspace need a host from this checkout. With a 0.9.0 host, open the
+destination first, then move the tabs into it.
+
+**X** asks by default. **Hide and keep running** leaves terminals and jobs live;
+**End workspace** stops them. **Remember my choice** applies to this workspace.
+To change it, use **Workspace: Close behavior for this workspace…** or set the
+default with **Setting: When closing a window**. An existing explicit setting
+such as `"onWindowClose": "disconnect"` still applies. Closing a single tab ends
+its terminal.
 
 ```powershell
+dnx OverShell -- --new-instance              # an independent workspace window
+dnx OverShell -- --instance work             # open or create a named workspace
+dnx OverShell -- --reuse                     # most recently focused workspace
 dnx OverShell -- --dev                       # separate host, workspace and settings
 dnx OverShell -- --instances                 # see live names, tabs, versions and PIDs
 dnx OverShell -- --upgrade --instance main   # switch main to the selected UI build
@@ -329,9 +350,8 @@ dnx OverShell -- --disconnect --instance main # leave the processes running
 dnx OverShell -- --attach main               # live only; never restart a shell
 ```
 
-Closing a persistent window **disconnects** by default. Close a tab to end that
-terminal or use **Instances: Terminate instance and all terminals** to end the set.
-Click the workspace mark or use `Ctrl+Alt+Shift+Space` to switch. `Ctrl+Alt+Shift+D`
+Click the compact workspace mark or use `Ctrl+Alt+Shift+Space` to switch.
+Right-click it for workspace actions. `Ctrl+Alt+Shift+D`
 opens the global dashboard; `Ctrl+Alt+Shift+I` opens the instance manager. The
 dashboard lists terminals. **Background** finds those still running without a
 window. Select a terminal and use **Manage** to inspect its workspace or **End

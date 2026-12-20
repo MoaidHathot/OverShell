@@ -205,7 +205,7 @@ init` gives you the full default file, commented, as a starting point.
     "resumeWithoutId": true,         // ...else the tool's "most recent session" form (opencode --continue)
     "restoreWindows": true,          // main window and tear-offs back where they were
     "showPreviousScreen": "interrupted", // after a crash, the last screen as a dim preamble: interrupted | always | never
-    "onWindowClose": "disconnect",  // disconnect | ask | terminate
+    "onWindowClose": "ask",         // ask | disconnect | terminate
     "confirmTerminate": true,        // explicit end-instance command
     "confirmCloseWithAgents": true,  // when closing would terminate working agents
     "restartWithWindows": false      // ask Windows to start OverShell again after a restart or sign-out
@@ -1233,15 +1233,33 @@ together, and walking forward out of history restores the draft you were editing
 
 ### Live instances and upgrades
 
-The first launch uses `main` and the existing session file. Additional launches
-create independent `window-…` instances. A name is case-insensitive, 1–64 ASCII
-letters, digits, hyphens or underscores, starting with a letter or digit. Find
-names, versions, tab IDs and process IDs with `OverShell --instances` or the
-**Instances: Switch or reconnect…** command. With DNX, put `--` before the options.
+Run `dnx OverShell` again to return to **Main**. If its window is open, OverShell
+brings it forward. If you hid it, the new window connects to the same running
+terminals. If it's no longer running, normal session restore applies. To make a
+different workspace your destination, use **Make default** in the instance
+manager (`Ctrl+Alt+Shift+I`) or set `instances.defaultInstance` to a name like
+`work` or `lab/work` (pool/name).
+
+Choose **Setting: When launching OverShell** in `Ctrl+Shift+P` to change the
+shared `instances.onLaunch` setting:
+
+| Value | Plain launch |
+|---|---|
+| `smart` (default) | Preferred workspace, otherwise Main |
+| `main` | Main even when another workspace is preferred |
+| `reuse` | Most recently focused workspace in the default pool, or start one |
+| `new` | An independent workspace window |
+| `ask` | Search live workspaces or open a new window. Escape cancels before any session starts. |
+
+Explicit options win. With DNX, put `--` before them. `--new-instance` opens an
+independent workspace; `--new-window` creates a terminal in a separate tear-off
+that still belongs to the existing workspace. Names are case-insensitive, 1–64
+ASCII letters, digits, hyphens or underscores, starting with a letter or digit.
+`OverShell --instances` shows routing names, versions, tab IDs and process IDs.
 
 ```powershell
-dnx OverShell                               # independent unless a default is configured
-dnx OverShell -- --new-instance              # override a configured default
+dnx OverShell                                # return to the preferred workspace or Main
+dnx OverShell -- --new-instance              # independent workspace window
 dnx OverShell -- --reuse                     # focus the most recent, or launch
 dnx OverShell -- --instance work             # open, focus or reconnect work
 dnx OverShell -- --new-tab --instance work
@@ -1257,11 +1275,26 @@ dnx OverShell -- --rollback work             # previous executable for this live
 dnx OverShell -- --upgrade-all               # replace connected windows in this pool
 ```
 
-**Disconnect** is the default when closing a persistent window. Terminals, jobs
-and the host stay running. `session.onWindowClose` accepts `disconnect`, `ask` or
-`terminate`. Temporary windows normally terminate. Closing an individual tab still
-ends its process. Use **Instances: Terminate instance and all terminals** to end a
-workspace explicitly, or **Instances: Restart UI** to replace just the renderer.
+**Closing a window.** By default **X** or `Alt+F4` on a persistent workspace asks:
+
+* **Hide and keep running** (`H`, or Enter initially) disconnects just the window.
+  The host, shells, jobs and agents continue. Use the switcher or tray to reconnect.
+* **End workspace** (`E`, then Enter) stops all of this workspace's processes.
+  Working or waiting agents require an extra confirmation by default.
+* **Cancel** (`Esc`) keeps the window and its terminals as they were.
+
+Leave **Remember my choice for this workspace** unchecked to be asked again.
+**Workspace: Close behavior for this workspace…** changes the choice; **Workspace:
+Reset close behavior** returns to the default. **Setting: When closing a window**
+changes `session.onWindowClose` (`ask`, `disconnect` or `terminate`). An existing
+explicit value, including `disconnect` in settings written by 0.9.0, still applies.
+Choose **Ask every time** to turn the prompt on. Workspace overrides live at
+`instances.profiles["pool/name"].onWindowClose`, keyed by address, not display name.
+Temporary windows normally terminate. Closing a single tab still ends that process;
+closing a tear-off brings its tab back.
+
+The command palette also offers **Workspace: Hide and keep running** and
+**Workspace: End workspace…** directly. **Instances: Restart UI** replaces only the renderer.
 `--attach NAME` refuses to start new processes when no session exists, whereas
 `--instance NAME` can restore from disk. A transport interruption triggers a bounded
 reconnect to exactly the original live generation. Host loss requires a cold launch.
@@ -1272,10 +1305,20 @@ includes the original generation when known. **Review saved session** displays
 saved labels and a timestamp. Copying its separate startup command does not run
 it. Starting from disk can launch new shells or resume agents.
 
-**Workspace identity.** Click the mark beside the application icon or use
-`Ctrl+Alt+Shift+Space`. A temporary workspace is marked **TEMP**; the version
-indicator appears when UI and host versions differ. Hover for full details.
-Use `instances.showIdentity: false` for a quieter caption. In the manager's
+**Workspace identity and switching.** Click the mark beside the application icon or
+use `Ctrl+Alt+Shift+Space` → **Switch workspace**. Search names, projects or aliases.
+The switcher groups pinned, background and open workspaces, with quick actions to
+create and manage them. Right-click the mark for workspace actions. In `Ctrl+Shift+P`
+search **new window**, **open workspace**, **go to Main** or **move tabs**.
+
+Main gets an **M** and automatic windows get small numbers such as **2**.
+Numbers can be reused after a workspace ends. Use **Workspace: Copy attach command**
+for the exact live address. A dot indicates background work in this pool on hosts
+that report it. A temporary workspace is marked **TEMP**; the version indicator
+appears when UI and host versions differ. Hover for full details. **Setting:
+Workspace identity style** (`instances.identityStyle`) offers `auto` (compact when
+crowded), `icon`, `name`, `full` and `hidden`. `instances.showIdentity: false`
+also hides the mark; the switcher shortcut still works. In the manager's
 **Appearance** section, preview a display name, environment, monogram, palette
 swatch or custom `#RRGGBB` color. `Ctrl+S` saves to this window's configuration.
 The display name is independent of the real address used by commands.
@@ -1296,7 +1339,7 @@ Retiring a host rejects new instances while allowing existing work to finish.
 
 **Find and close background work.** Choose **Background** in the global dashboard.
 The filter counts terminals; the heading counts workspaces. Select a terminal to
-see its full workspace address and terminal count. **Manage** opens that exact
+see its workspace and terminal count. Hover for the full address. **Manage** opens that exact
 workspace in the instance manager. **Disconnect** closes only its window. **End
 workspace…** stops **every terminal in that workspace**, after confirmation. Use
 the **Workspace** menu in narrow windows, or right-click a row. Reconnect to
@@ -1342,15 +1385,28 @@ preview packages. An update pin doesn't override versions chosen externally by D
 The previous UI executable must still exist for rollback. Batch upgrades commit
 individually, so one failing window doesn't stop the others from running.
 
-**Move work.** Search **Instances** for Move tab, Move project or Merge. Both
-windows must be open on the same host. A project means the same Git root, or the
-same working directory outside Git. Duplicate destination aliases or shortcut
-conflicts cancel the batch. Moving the final tab closes the empty source window.
+**Move work.** In `Ctrl+Shift+P` choose **Workspace: Move tabs to workspace…**.
+The current tab starts checked. Use arrows and Space to toggle rows, `Ctrl+F`
+to filter, and `Ctrl+A` in the list to select or clear the visible rows. Filtering
+keeps checked tabs even when they're hidden. Press Enter to choose a destination.
+
+* **New workspace window** (`Ctrl+N` in the destination picker) or **New named
+  workspace…** starts with only the selected live tabs. No default terminal is
+  created. A new name must have no existing workspace or saved state.
+* Pick an existing workspace in the same pool to add the tabs to it. A hidden
+  destination reconnects first. A 0.9.0 host supports existing destinations only:
+  open a window first or use a new host pool for direct moves to new windows.
+* For a single tab, use its right-click menu or **Workspace: Move tab to workspace…**.
+  **Move project** selects tabs at the same Git root or working directory outside Git.
+  **Merge** moves the entire workspace. The source window closes when empty.
+
+These commands transfer live processes, including their aliases, runtime shortcuts
+and unanswered agent requests. Duplicate aliases or shortcut conflicts cancel the batch.
 For longer moves or upgrades, the receiving window shows the ready count and
 **Cancel transfer** until it requests ownership. The original window retains
 input during staging. CLI moves wait for the result and report a rejected move;
 with an older host or source UI, the launcher warns when it can only confirm
-delivery of the request. CLI equivalents:
+delivery of the request. CLI moves between two attached windows:
 
 ```powershell
 OverShell --instances
@@ -1404,10 +1460,10 @@ uses isolated preferences. A failed live edit leaves the previous policy active.
     "reconnect": true, "reconnectSeconds": 30
   },
   "instances": {
-    "showIdentity": true,
+    "onLaunch": "smart", "showIdentity": true, "identityStyle": "auto",
     "defaultInstance": null, "developmentHost": "development", "developmentName": "dev",
     "refreshMs": 2000, "allPools": true, "globalAddresses": true,
-    "profiles": { "default/work": { "displayName": "Workbench", "environment": "DEV", "pinned": true, "color": "#76B5FA", "icon": "W" } }
+    "profiles": { "default/work": { "displayName": "Workbench", "environment": "DEV", "pinned": true, "color": "#76B5FA", "icon": "W", "onWindowClose": "disconnect" } }
   },
   "updates": { "localFeed": null, "prerelease": false, "preferredVersion": null },
   "notifications": { "backgroundToast": false, "trayIcon": true }
@@ -1814,7 +1870,9 @@ with a rendering mode the official control does not have; DESIGN.md §12.20 has 
 ## 14. Command line
 
 ```
-OverShell                                   # a new instance (see §11 for live sessions)
+OverShell                                   # return to the preferred workspace or Main (§11)
+OverShell --new-instance                    # independent workspace window
+OverShell --instance work                   # open, focus or reconnect work
 OverShell --reuse                           # focus an existing instance or launch
 OverShell --instances                       # list live instances and terminals
 OverShell --fresh                           # the window without the last session (kept in the history)

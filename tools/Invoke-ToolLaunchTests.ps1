@@ -19,7 +19,12 @@ $state = [IO.Directory]::CreateDirectory("$root\state").FullName
 $packages = "$root\.nuget\packages"
 $fixture = "$root\profiles.json"
 [IO.File]::WriteAllText($fixture, '{"defaultProfile":"QA","profiles":{"list":[{"guid":"302a0b80-f71f-49ed-83d2-057c26d389db","name":"QA","commandline":"cmd.exe /d /q"}]}}')
-[IO.File]::WriteAllText("$config\settings.jsonc", '{"protocol":{"register":false},"session":{"onWindowClose":"terminate"},"extensions":{"summon":{"enabled":false}}}')
+function Set-LaunchPolicy($policy, $preferred = $null) {
+    $settings = @{ protocol=@{register=$false}; session=@{onWindowClose='terminate'}; extensions=@{summon=@{enabled=$false}} }
+    if ($policy) { $settings.instances = @{onLaunch=$policy;defaultInstance=$preferred} }
+    [IO.File]::WriteAllText("$config\settings.jsonc", ($settings | ConvertTo-Json -Depth 6 -Compress))
+}
+Set-LaunchPolicy 'ask'
 $envBlock = @{
     OVERSHELL_CONFIG_DIR=$config; OVERSHELL_STATE_DIR=$state; OVERSHELL_WT_SETTINGS=$fixture
     OVERSHELL_SELFTEST_INSTANCE=$tag; OVERSHELL_SELFTEST=''; OVERSHELL_TRACE_AGENTS='1'
@@ -86,6 +91,22 @@ try {
     $r = Launch @('--attach','missing') -Batch
     Check ($r.stdout -match 'OverShell: No running host') "dnx.cmd displays the diagnostic (SDK wrapper exit $($r.code))"
     Check (!(Children)) 'failed attach allocated no session host'
+    $r = Launch @() -DuringStartup {
+        param($launcher)
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        while (!$launcher.HasExited -and $watch.Elapsed.TotalSeconds -lt 18) {
+            foreach ($child in Children) {
+                if ([OverShellSelfTest.Desktop]::Windows($tag,$child.ProcessId) -match 'Open workspace') {
+                    [void][OverShellSelfTest.Desktop]::CloseWindows($tag,$child.ProcessId,@())
+                    return
+                }
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        throw 'The DNX startup picker was not shown'
+    }
+    Check ($r.code -eq 0 -and !(Children)) 'cancelling the DNX picker returns without creating a host'
+    Set-LaunchPolicy $null
     $r = Launch @()
     $first = (Endpoint).pid
     Check ($r.code -eq 0 -and [OverShellSelfTest.Desktop]::Windows($tag,$first).Count -gt 0) 'new window is loaded on the private desktop when DNX returns'
@@ -133,6 +154,17 @@ try {
     $null = Invoke-RestMethod -Uri "$($dest.url)/v1/tabs/$otherTab/shortcut" -Headers $headers -NoProxy -TimeoutSec 5 -Method Post -ContentType 'application/json' -Body '{"keys":"ctrl+alt+f11"}'
     $r = Launch @('--instance','main','--move-tab',$tab,'--to','dest')
     Check ($r.code -eq 2 -and $r.stdout -match 'Shortcut conflicts' -and (Tabs)[0].id -eq $tab) 'rejected move reports the shortcut conflict through DNX'
+    $other = [Diagnostics.Process]::GetProcessById($dest.pid)
+    $r = Launch @('--disconnect','--instance','dest')
+    Check ($r.code -eq 0 -and $other.WaitForExit(10000)) 'a named workspace can run in the background alongside Main'
+    Set-LaunchPolicy 'smart' 'default/dest'
+    $r = Launch @()
+    $reopened = Get-Content "$state\instances\id-dest\endpoint.json" -Raw | ConvertFrom-Json
+    $live = Invoke-RestMethod -Uri "$($reopened.url)/v1/tabs" -Headers @{Authorization='Bearer '+$reopened.token} -TimeoutSec 5 -NoProxy
+    Check ($r.code -eq 0 -and $reopened.pid -ne $other.Id -and $live.tabs[0].id -eq $otherTab -and (Tabs)[0].id -eq $tab) 'Smart reconnects a preferred hidden workspace without displacing Main'
+    $r = Launch @('--new-instance')
+    $new = @(Get-ChildItem "$state\instances\id-window-2-*\endpoint.json")
+    Check ($r.code -eq 0 -and $new.Count -eq 1 -and (Tabs)[0].id -eq $tab) 'explicit new instance overrides the DNX preference with an independent numbered window'
 }
 finally {
     foreach ($child in Children) {

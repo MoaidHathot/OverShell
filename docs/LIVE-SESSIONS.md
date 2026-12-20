@@ -128,3 +128,84 @@ Pass `-LegacyExe <pre-host OverShell.exe>` for the three additional coexistence
 checks. Use separate build roots or publish directories for binaries that will be
 running concurrently. A running host owns its files until its last session ends.
 For actual use, see [the guide](GUIDE.md#live-instances-and-upgrades).
+
+## Workspace lifecycle after 0.9.0
+
+The launcher resolves a plain invocation to a **name** (preferred or `main`)
+before contacting a host. This also works with a 0.9.0 host. Explicit new
+windows request an independent allocation. The number in `Window 2` is just a
+label: the host allocates a unique name and a separate live generation. Search
+and menus can display the label; attach and management requests use the actual
+address and generation. The startup picker only queries inventory, outside the
+detached start deadline. Cancelling it never allocates a workspace.
+
+For a normal window close, the UI resolves the workspace override before the
+session default. It defers the question until the closing event returns so a
+cancelled close leaves borrowed surfaces in place. Remembered choices are
+saved as a single JSONC leaf under the cross-window settings lock. The UI
+checks the workspace and tab set again after confirmation and after saving.
+Hide releases the controller; End removes the workspace. These are different
+from the loss of a renderer or the closing of one tab.
+
+### Direct move into a new workspace
+
+1. The source sends `split` with its generation, the selected IDs and optionally
+   a new name. The host checks the entire batch and rejects an existing name or
+   directory. It reserves a fresh workspace lease under the ownership lock. This
+   provisional destination is excluded from inventory, reuse and tray counts.
+2. The owner receives `startSplit` and starts its own executable with a strict
+   attach, the destination generation and a one-use ticket. Only the matching
+   candidate gets the selected live descriptors. It opens **no** default shell,
+   reads no saved layout and imports no source tear-offs or floating placements.
+3. The usual staged attach and commit path takes over. The candidate receives
+   history and reports while the source retains input. Commit requires all
+   surfaces and shortcut checks. The acknowledgement changes ownership as a
+   batch. Closing, cancellation, a failed startup, a changed selection or a
+   timeout aborts staging. Cleanup can retire only the provisional directory
+   whose lease still matches its generation.
+
+`HostCapabilities.MoveToNewWindow` is additive on protocol 1. A 0.9.0 host
+does not advertise it. The move picker on that host offers existing workspaces
+only. Picking a background destination first reconnects its exact generation;
+the move then checks the generation again.
+
+### Local verification
+
+The post-0.9.0 builds were exercised with disposable roots, separate pipe
+names and private Win32 desktops. `artifacts/selftest/return-main/` contains
+the local logs and WPF captures. In particular:
+
+* **713 Release tests** passed with warnings as errors. The host tests include
+  stale generations, duplicate claims, partial staging, launch failure, a
+  disappearing source and a disappearing destination.
+* `Invoke-WorkspaceTests.ps1` passed **13** checks across real window exits.
+  Main remembered Hide; `review` remembered End. Reopening Main restored
+  the same live ID, and ending `review` stopped only its own shell.
+* `Invoke-QuickAccessTests.ps1` passed **58** `workspacechrome`, **17**
+  `workspacemoves` and **14** `resilience` checks. A pair of live shells
+  kept their IDs, PIDs, alias, shortcut and unanswered integration request
+  through a palette move into a new window. The fixture also exercised
+  moving to a hidden destination and cancelling a new window before commit.
+* `Invoke-LiveSessionTests.ps1` passed **79** checks on the new host and
+  **87** with the released 0.9.0 host and updated UI, including rollback and
+  batch replacement. Worker PIDs 24376 and 74000 respectively survived
+  detach, crash, upgrade and migration. In both cases the original worker
+  received the reply to its outstanding question.
+* The local tool package `0.9.1-workspaces.1` (code `56e13ae`) passed **18**
+  `Invoke-ToolLaunchTests.ps1` checks with real DNX launches and a private
+  NuGet cache. These covered cancelling the launch picker, focusing visible
+  Main, reconnecting hidden Main and a preferred named workspace, and
+  overriding the preference with `--new-instance`.
+
+The tray fixture constructs the native menu and verifies its labels and
+targets. Private desktops deliberately suppress Explorer registration, so
+these runs do not verify tray clicks or the one-time first-hide balloon.
+
+```powershell
+$exe = 'artifacts\bin\OverShell.App\release_win-x64\OverShell.exe'
+tools\Invoke-WorkspaceTests.ps1 -Exe $exe
+tools\Invoke-QuickAccessTests.ps1 -Modes workspacechrome,workspacemoves,resilience -Exe $exe
+tools\Invoke-LiveSessionTests.ps1 -Exe $exe
+tools\Invoke-LiveSessionTests.ps1 -Exe $released090 -UpgradeExe $exe
+tools\Invoke-ToolLaunchTests.ps1 -Source artifacts\workspace-dev\feed -Version 0.9.1-workspaces.1
+```
