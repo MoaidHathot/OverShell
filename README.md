@@ -35,7 +35,13 @@ binaries with Azure Artifact Signing; the Windows Terminal control binaries arri
 same way from [our fork](https://github.com/MoaidHathot/terminal), and the ConPTY binaries carry
 Microsoft's signature. `overshell version` prints the version and where it runs from.
 
-**[OverShell 0.10.1](https://github.com/MoaidHathot/OverShell/blob/v0.10.1/docs/RELEASE-0.10.1.md)**
+**[OverShell 0.11.0](https://github.com/MoaidHathot/OverShell/blob/v0.11.0/docs/RELEASE-0.11.0.md)**
+brings terminals, saved work and host diagnostics together in **Workspace Hub**
+(`Ctrl+Alt+Shift+D`). Click the OverShell logo or press `Ctrl+Alt+Shift+Space`
+to switch workspaces. Choose **End…** beside **Reconnect** to review and stop a
+hidden workspace without opening its window.
+
+[OverShell 0.10.1](https://github.com/MoaidHathot/OverShell/blob/v0.10.1/docs/RELEASE-0.10.1.md)
 explains when Main belongs to a window from before 0.9.0. Keep that window
 open and use `dnx OverShell -- --new-instance` to work alongside it.
 
@@ -48,8 +54,8 @@ as a new process; choose **Run in background** for exact live continuity.
 
 Plain launches return to existing work. Closing a persistent window asks whether
 to hide it or end it, unless you've already configured a preference. Learn about
-[saving work](https://github.com/MoaidHathot/OverShell/blob/v0.10.1/docs/GUIDE.md#saved-for-later),
-[live sessions and upgrades](https://github.com/MoaidHathot/OverShell/blob/v0.10.1/docs/GUIDE.md#live-instances-and-upgrades)
+[saving work](https://github.com/MoaidHathot/OverShell/blob/v0.11.0/docs/GUIDE.md#saved-for-later),
+[live sessions and upgrades](https://github.com/MoaidHathot/OverShell/blob/v0.11.0/docs/GUIDE.md#live-instances-and-upgrades)
 and [report feedback](https://github.com/MoaidHathot/OverShell/issues/new).
 
 [OverShell 0.8.0](docs/RELEASE-0.8.0.md) introduced a new look and colours you choose: a modern
@@ -61,8 +67,8 @@ forces and session autosaves, [0.7.5](docs/RELEASE-0.7.5.md) for views and layou
 for the terminal engine update and the other changes since 0.6.0.
 
 For a package launched through DNX, `dnx OverShell -- version` prints the selected
-package's version and path. To see the running window and session host versions, click the app
-icon at the top left → **Help: About OverShell**, or search **About** in the command palette.
+package's version and path. To see the running window and session host versions, right-click the
+OverShell logo → **About OverShell**, or search **About** in the command palette.
 
 ## Build & run
 

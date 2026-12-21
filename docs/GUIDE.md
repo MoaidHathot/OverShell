@@ -48,16 +48,17 @@ diagnostic and exits with code 2 if `work` isn't live. Some Windows SDK `dnx.cmd
 wrappers display the same error but return 0. If startup can't be confirmed within
 60 seconds, check `--instances` before retrying; a slow window may still be starting.
 
-**Which version is this window running?** Click the app icon at the top left →
-**Help: About OverShell**, or press `Ctrl+Shift+P` and search **About**. The app menu
+**Which version is this window running?** Right-click the OverShell logo at the top left →
+**About OverShell**, or press `Ctrl+Shift+P` and search **About**. The app menu
 shows the version; the persistent About window shows the full build identifier,
 executable path, runtime, renderer, preview mode, and configuration/state locations.
 The details are selectable, and **Copy details** copies them together. **Esc** or
 **Close** returns to the terminal.
 
-`dnx OverShell -- version` reports the package DNX selects. A plain launch opens
-another instance. [Live UI replacement](#live-instances-and-upgrades) lets you try a
-new build first, then switch a running instance to it. Pin a build with
+`dnx OverShell -- version` reports the package DNX selects. By default, a plain
+launch returns to your preferred or sole workspace. Use `--new-instance` for a
+separate window. [Live UI replacement](#live-instances-and-upgrades) lets you try
+a new build first, then switch a running workspace to it. Pin a build with
 `dnx OverShell@<version>` when testing two versions.
 If DNX still selects an older cached package, use
 `dnx OverShell --no-http-cache -- version` to refresh and inspect the resolution.
