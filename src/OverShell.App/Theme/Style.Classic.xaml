@@ -93,6 +93,7 @@
                         <Grid Width="14" Height="14">
                             <Border x:Name="BlockedRing" Width="14" Height="14" CornerRadius="7" BorderThickness="1.5" BorderBrush="{StaticResource State.Blocked}" Visibility="Collapsed" />
                             <Border x:Name="StateDot" Width="8" Height="8" CornerRadius="4" Background="{Binding Accent}" />
+                            <Path x:Name="WorkMark" Style="{StaticResource WorkingArc}" Stroke="{Binding Background, ElementName=StateDot}" />
                         </Grid>
                         <TextBlock x:Name="TabHint" Style="{StaticResource TabHintBadge}" />
                     </StackPanel>
@@ -176,7 +177,9 @@
                 <Setter TargetName="ChangesMark" Property="Visibility" Value="Collapsed" />
             </DataTrigger>
             <DataTrigger Binding="{Binding State}" Value="Working">
-                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Working}" />
+                <Setter TargetName="StateDot" Property="Background" Value="{StaticResource StripWorkingInk}" />
+                <Setter TargetName="TabDetail" Property="Foreground" Value="{Binding Background, ElementName=StateDot}" />
+                <Setter TargetName="TabDetail" Property="Opacity" Value="1" />
                 <DataTrigger.EnterActions>
                     <BeginStoryboard x:Name="WorkingPulse">
                         <Storyboard FillBehavior="Stop">
@@ -239,6 +242,7 @@
                         <Grid Width="14" Height="14">
                             <Border x:Name="BlockedRing" Width="14" Height="14" CornerRadius="7" BorderThickness="1.5" BorderBrush="{StaticResource State.Blocked}" Visibility="Collapsed" />
                             <Border x:Name="StateDot" Width="8" Height="8" CornerRadius="4" Background="{Binding Accent}" />
+                            <Path x:Name="WorkMark" Style="{StaticResource WorkingArc}" />
                         </Grid>
                         <TextBlock x:Name="TabHint" Style="{StaticResource TabHintBadge}" />
                     </StackPanel>
@@ -301,6 +305,8 @@
             </DataTrigger>
             <DataTrigger Binding="{Binding State}" Value="Working">
                 <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Working}" />
+                <Setter TargetName="TabDetail" Property="Foreground" Value="{StaticResource State.Working}" />
+                <Setter TargetName="TabDetail" Property="Opacity" Value="1" />
                 <DataTrigger.EnterActions>
                     <BeginStoryboard x:Name="WorkingPulse">
                         <Storyboard FillBehavior="Stop">
@@ -360,6 +366,7 @@
                 <Grid Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <Border x:Name="BlockedRing" Width="16" Height="16" CornerRadius="8" BorderThickness="1.5" BorderBrush="{StaticResource State.Blocked}" Visibility="Collapsed" />
                     <Border x:Name="StateDot" Width="10" Height="10" CornerRadius="5" Background="{Binding Accent}" />
+                    <Path x:Name="WorkMark" Style="{StaticResource WorkingArc}" Width="16" Height="16" Stretch="Uniform" />
                 </Grid>
                 <chrome:HarnessIcon x:Name="TabGlyph" Tab="{Binding}" Size="11" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,5,3" Fill="{StaticResource Text.Secondary}" Visibility="Collapsed" />
                 <TextBlock x:Name="DetachedMark" Text="&#xE8A7;" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="5,0,0,3" FontFamily="{StaticResource Font.Icons}" FontSize="8" Foreground="{StaticResource Text.Disabled}" ToolTip="In its own window" Visibility="Collapsed" />
@@ -466,6 +473,7 @@
                                     <Grid Width="14" Height="14">
                                         <Border x:Name="BlockedRing" Width="14" Height="14" CornerRadius="7" BorderThickness="1.5" BorderBrush="{StaticResource State.Blocked}" Visibility="Collapsed" />
                                         <Border x:Name="StateDot" Width="8" Height="8" CornerRadius="4" Background="{Binding StateBrush}" />
+                                        <Path x:Name="WorkMark" Style="{StaticResource WorkingArc}" />
                                     </Grid>
                                     <TextBlock x:Name="TabHint" Style="{StaticResource TabHintBadge}" />
                                 </StackPanel>
@@ -510,6 +518,9 @@
                             <DataTrigger Binding="{Binding HasChangesWhileAway}" Value="True"><Setter TargetName="ChangesMark" Property="Visibility" Value="Visible" /></DataTrigger>
                             <DataTrigger Binding="{Binding ShowsHarnessIcon}" Value="True">
                                 <Setter TargetName="Glyph" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding State}" Value="Working">
+                                <Setter TargetName="Detail" Property="Foreground" Value="{StaticResource State.Working}" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding State}" Value="Blocked">
                                 <Setter TargetName="BlockedRing" Property="Visibility" Value="Visible" />

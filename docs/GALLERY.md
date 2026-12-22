@@ -11,6 +11,12 @@ keys to browse or press `G` for the thumbnail grid. All pictures are local.
 
 ## Compose for the herd
 
+**Read the tab strip.** Here tab 2 needs an answer, tab 3 is still working
+and tab 4 has an unread result. The open arc stays visible on a working tab
+even when there's no room for a second line.
+
+![Four tabs showing idle, needs you, working and done](images/agent-indicators.png)
+
 **Ctrl+Shift+B** targets all agents. These three are busy or waiting for input.
 The [delivery guide](GUIDE.md#10-the-prompt-bar-and-snippets) explains what happens next.
 

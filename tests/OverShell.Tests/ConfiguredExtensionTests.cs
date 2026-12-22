@@ -58,6 +58,40 @@ public class ConfiguredExtensionTests
     }
 
     [Fact]
+    public async Task Replacement_publishers_wait_through_reload_and_start_with_current_state_once()
+    {
+        using var fixture = new ProcessFixture();
+        var obsolete = Path.Combine(fixture.Root, "staging.jsonl");
+        var current = Path.Combine(fixture.Root, "active.jsonl");
+        var shell = new FeedShell(new FeedTab { State = AgentState.Idle }) { Settings = fixture.Settings(obsolete) };
+        using var host = new ExtensionHost();
+        host.LoadConfigured(shell, fixture.Root, fixture.Root, deferProcesses: true);
+        shell.Settings = fixture.Settings(current);
+        shell.Reload();
+        shell.Tab.State = AgentState.Working;
+        shell.Beat();
+        Assert.Empty(host.Loaded);
+        host.ActivateProcesses();
+        host.ActivateProcesses();
+        await Until(() => fixture.Messages(current).Count > 0, shell);
+        Assert.False(File.Exists(obsolete + ".starts"));
+        Assert.Single(File.ReadAllLines(current + ".starts"));
+        Assert.Equal("Working", fixture.Messages(current)[0]["tabs"]![0]!["state"]!.ToString());
+    }
+
+    [Fact]
+    public void Aborted_replacement_never_starts_a_publisher()
+    {
+        using var fixture = new ProcessFixture();
+        var shell = new FeedShell(new FeedTab()) { Settings = fixture.Settings(Path.Combine(fixture.Root, "aborted.jsonl")) };
+        var host = new ExtensionHost();
+        host.LoadConfigured(shell, fixture.Root, fixture.Root, deferProcesses: true);
+        host.Dispose();
+        host.ActivateProcesses();
+        Assert.Empty(host.Loaded);
+    }
+
+    [Fact]
     public async Task Configured_command_gets_changes_and_click_commands_and_reloads_without_overlapping_processes()
     {
         using var fixture = new ProcessFixture();

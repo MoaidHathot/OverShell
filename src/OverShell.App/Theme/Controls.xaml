@@ -26,13 +26,44 @@
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
-    <!-- A tab's state at a glance, for the context line: its profile colour for a shell, its agent's
-         state otherwise - a ring when it needs you, a single pulse as work starts. The same rules as the
-         tab templates, which draw their own dots inside their layouts. -->
+    <chrome:TabInkConverter x:Key="TabInk" />
+    <MultiBinding x:Key="StripWorkingInk" Converter="{StaticResource TabInk}" Mode="OneWay" FallbackValue="{StaticResource State.Working}">
+        <Binding Path="Color" Source="{StaticResource State.Working}" />
+        <Binding Path="Color" Source="{StaticResource Surface.Chrome}" />
+        <Binding Path="IsActive" />
+        <Binding Path="Background.Color" />
+    </MultiBinding>
+
+    <!-- A persistent open arc distinguishes work from an ordinary profile dot
+         even when the detail line is hidden or motion is disabled. The closed
+         ring still belongs exclusively to requests for attention. -->
+    <Style x:Key="WorkingArc" TargetType="Path">
+        <Setter Property="Visibility" Value="Collapsed" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="Width" Value="14" />
+        <Setter Property="Height" Value="14" />
+        <Setter Property="Stroke" Value="{DynamicResource State.Working}" />
+        <Setter Property="StrokeThickness" Value="1.25" />
+        <Setter Property="StrokeStartLineCap" Value="Round" />
+        <Setter Property="StrokeEndLineCap" Value="Round" />
+        <Setter Property="Data" Value="M7,0.75 A6.25,6.25 0 1 1 0.75,7" />
+        <Style.Triggers>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsConnected}" Value="True" />
+                    <Condition Binding="{Binding State}" Value="Working" />
+                </MultiDataTrigger.Conditions>
+                <Setter Property="Visibility" Value="Visible" />
+            </MultiDataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- State marker in the context line. Tab and Herd templates use the same arc. -->
     <DataTemplate x:Key="StateDotTemplate">
         <Grid Width="14" Height="14">
             <Border x:Name="Ring" Width="14" Height="14" CornerRadius="7" BorderThickness="1.5" BorderBrush="{StaticResource State.Blocked}" Visibility="Collapsed" />
             <Border x:Name="Dot" Width="8" Height="8" CornerRadius="4" Background="{Binding Accent}" />
+            <Path x:Name="WorkMark" Style="{StaticResource WorkingArc}" />
         </Grid>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding State}" Value="Working">

@@ -171,8 +171,9 @@ is the same for keys: Windows Terminal's shape, later entries win, `"unbound"` r
 **Do:** in a tab, start your agent - `opencode` is the example here - and give it something
 to do that takes a minute. Switch to another tab (`Alt+1`).
 
-**You see:** the agent tab's dot pulses blue while it works. When it needs you - a permission,
-a question - the dot turns amber with a ring, the status bar counts *needs you*, and a toast
+**You see:** an open arc around the dot for as long as the agent is working. On a
+two-line tab, `working` leads the subtitle. When it needs you - a permission,
+a question - the arc becomes a closed ring, the status bar counts *needs you*, and a toast
 appears over the terminal in the tab you are looking at (with **Allow** / **Deny** when the
 request can be answered). When the agent finishes while you are not looking, the dot turns
 green and stays green until you look: *done* is unread until seen.

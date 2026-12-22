@@ -72,6 +72,19 @@ extension settings arrive in the feed without restarting the command. Changing
 `enabled: false` or removing the entry stops it; enabling it starts it again.
 Editing a script's source alone requires restarting its extension or OverShell.
 
+During [live UI replacement](GUIDE.md#workspace-identity), the original UI keeps
+its command extensions while the new window verifies the terminals. Cancelling
+at this point leaves the original publishers in charge. After commit, input moves
+to the new UI immediately. Its configured `process` extensions wait for the
+previous UI to exit, then start with a full snapshot of the current settings and
+tabs. A status bar publisher can clear its old signals on shutdown without
+erasing its successor's first update. It needn't wait for another agent event.
+`OVERSHELL_HOST_PID` and the snapshot's `hostPid` identify the UI process that
+launched the command, not the persistent session host.
+
+If you use a Shubbak publisher that listens for `announce`, run
+`shubbak signal announce` to refresh the indicators in Taj from its last snapshot.
+
 On a graceful stop the host sends `{"type":"shutdown","protocol":1}` and closes
 stdin. The command should release external resources and exit on that message or
 EOF. After the grace period its process tree is terminated. A Windows job object

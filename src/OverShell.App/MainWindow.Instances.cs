@@ -361,7 +361,7 @@ public partial class MainWindow
                     t.Session.Resize(t.Grid.Columns, t.Grid.Rows);
                 }
                 if (_incoming && !initial && _staged.FirstOrDefault() is { } movedTab) Presentations.ShowNormally(movedTab.Id);
-                else if (OwnsDesktop) TakeDesktop(packet.Pid);
+                else if (initial && !_incoming) FinishUiReplacement(packet.Pid);
                 _incoming = false;
                 _staged.Clear();
                 ActivateShortcuts();
@@ -438,18 +438,56 @@ public partial class MainWindow
         }
     }
 
-    private async void TakeDesktop(int? previous)
+    private async void FinishUiReplacement(int? previous)
     {
-        // The outgoing process must release the global summon chord first.
-        if (previous is { } pid)
+        // The host commits before telling the old controller to shut down.
+        // Its process extensions may still clear shared state on their way
+        // out. Wait off the UI path, for every workspace, not just Main.
+        if (previous is { } pid && pid > 0 && pid != Environment.ProcessId)
+        {
+            try
+            {
+                var retired = WaitForUiExitAsync(pid, _workspaceLifetime.Token);
+                try { await retired.WaitAsync(TimeSpan.FromSeconds(5)); }
+                catch (TimeoutException)
+                {
+                    // Keep the existing deadline for the summon chord only.
+                    _trace.Write("handoff: waiting for the previous UI to release external publishers");
+                    TakeDesktop();
+                    await retired;
+                }
+            }
+            catch (OperationCanceledException) { return; }
+        }
+        if (_closingBlocks || !HostConnected) return;
+        _extensions.ActivateProcesses();
+        TakeDesktop();
+    }
+
+    private static async Task WaitForUiExitAsync(int pid, CancellationToken cancellation)
+    {
+        var committed = DateTime.UtcNow;
+        while (true)
         {
             try
             {
                 using var process = Process.GetProcessById(pid);
-                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                if (process.StartTime.ToUniversalTime() > committed) return; // PID reused during a retry
+                await process.WaitForExitAsync(cancellation).ConfigureAwait(false);
+                return;
             }
-            catch (Exception e) when (e is ArgumentException or InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception) { }
+            catch (ArgumentException) { return; } // already gone
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                // A failed wait isn't proof of exit. Recheck until the PID is
+                // gone or the replacement window itself has closed.
+                await Task.Delay(1000, cancellation).ConfigureAwait(false);
+            }
         }
+    }
+
+    private void TakeDesktop()
+    {
         if (!IsVisible || !OwnsDesktop) return;
         if (_settings.Protocol.Register && Environment.ProcessPath is { } exe)
         {

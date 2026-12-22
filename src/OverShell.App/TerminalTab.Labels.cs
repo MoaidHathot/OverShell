@@ -1,3 +1,4 @@
+using OverShell.Core.Agents;
 using OverShell.Core.Tabs;
 
 namespace OverShell.App;
@@ -89,7 +90,11 @@ public sealed partial class TerminalTab
             : ProjectAndBranch;
         var activity = TabLabels.Clean(Agent.Summary);
         if (activity.Equals(SessionTitle, StringComparison.OrdinalIgnoreCase) || activity.Equals(BaseLabel, StringComparison.OrdinalIgnoreCase)) activity = string.Empty;
-        return Join(context, StateText, activity);
+        // The caption and Herd truncate this line at the right edge. Preserve
+        // live activity even for a long repository and branch, while idle tabs
+        // continue to put the project first.
+        return IsConnected && State == AgentState.Idle
+            ? Join(context, StateText, activity) : Join(StateText, context, activity);
     }
 
     private static string Join(params string?[] parts) => string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));

@@ -49,6 +49,7 @@ public partial class ToastHost : Window
     private readonly Window _owner;
     private readonly FrameworkElement _anchor;
     private readonly Action<string> _focusTab;
+    private bool _closed;
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern int GetWindowLongW(nint hwnd, int index);
@@ -71,10 +72,26 @@ public partial class ToastHost : Window
             _ = SetWindowLongW(hwnd, GwlExStyle, GetWindowLongW(hwnd, GwlExStyle) | WsExNoActivate | WsExToolWindow);
         };
 
-        owner.LocationChanged += (_, _) => Reposition();
-        owner.SizeChanged += (_, _) => Reposition();
-        owner.StateChanged += (_, _) => Reposition();
-        SizeChanged += (_, _) => Reposition();
+        owner.LocationChanged += OnGeometryChanged;
+        owner.SizeChanged += OnGeometryChanged;
+        owner.StateChanged += OnGeometryChanged;
+        SizeChanged += OnGeometryChanged;
+    }
+
+    private void OnGeometryChanged(object? sender, EventArgs e) => Reposition();
+
+    protected override void OnClosed(EventArgs e)
+    {
+        // A settings reload replaces the notification pipeline while its owner
+        // stays open. A later resize must not try to show the retired window.
+        _closed = true;
+        _owner.LocationChanged -= OnGeometryChanged;
+        _owner.SizeChanged -= OnGeometryChanged;
+        _owner.StateChanged -= OnGeometryChanged;
+        SizeChanged -= OnGeometryChanged;
+        foreach (var toast in Toasts) toast.Timer?.Stop();
+        Toasts.Clear();
+        base.OnClosed(e);
     }
 
     public ObservableCollection<Toast> Toasts { get; } = [];
@@ -134,6 +151,7 @@ public partial class ToastHost : Window
 
     private void Show(Toast toast, int durationMs)
     {
+        if (_closed) return;
         while (Toasts.Count >= MaxVisible)
         {
             Remove(Toasts[0]);

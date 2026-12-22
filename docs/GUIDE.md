@@ -714,13 +714,24 @@ only — no regular expressions.
 
 ## 5. Tabs, groups, reorder, tear-off windows
 
-A tab item has two lines: the **label** (your name for it, else its session/task name)
-and the **detail** (project, branch and state, plus distinct activity when available).
-The harness icon identifies the program. The dot is the profile's
-colour for a plain shell and the state's colour for an agent: pulsing blue working,
-amber with a ring **needs you**, green **done** until you look, red error, grey exited.
-An unread badge marks a state you have not seen; a thin bar shows OSC 9;4 progress.
-The grey second line is also called the **subtitle**. A reported agent-session
+A tab has a **label** (your name for it, else its session/task name) and a
+**detail** line, also called the **subtitle**. In the tab strip and Herd, active
+states come first: `working · Storefront…` keeps the state visible even when a
+long project or branch name gets cut short. Idle sessions put the project first
+in the default label mode. The harness icon identifies the program.
+
+![An idle tab, a waiting agent with a closed ring, a working agent with an open arc and an unread result](images/agent-indicators.png)
+
+Look at the dot beside the label, even in a narrow window or with `tabs.twoLine`
+off. A plain shell uses its profile colour. Agent colours follow your theme:
+
+- **Open arc** around the dot: **working**. The arc stays for the whole turn,
+  including when Windows animations are off.
+- **Closed ring**: **needs you**. Open the tab to answer a question or permission request.
+- **Plain dot**: **done** (usually green until you view the tab), **error**
+  (red), **idle** or **exited**. A small badge by the title marks an unread state.
+
+The thin progress bar shows OSC 9;4 progress separately. A reported agent-session
 directory owns its project context while that integration is active. Shell
 announcements are remembered separately for returning to the shell, and background
 tool processes cannot replace the selected session's project. During OpenCode
@@ -1663,7 +1674,14 @@ Existing `instance.*`, `instances.*` and `shelf.*` keybinding IDs still work.
 Main uses the logo alone by default. Numbered windows have a small corner badge.
 Numbers can be reused after a workspace ends; **Workspace: Copy attach command**
 copies the exact live address. A highlighted chevron indicates background work in
-this pool on hosts that report it. **Setting: Workspace identity style** uses
+this pool on hosts that report it.
+
+**Yellow arrows beside the logo** mean the UI and session host have different
+versions. Hover the logo to see both versions and the working and waiting counts.
+After a live upgrade, the new UI connects to the original host so your shells and
+agents keep running. The arrows can stay until that host finishes its work.
+
+**Setting: Workspace identity style** uses
 `instances.identityStyle`:
 
 | Value | Caption |
@@ -2141,8 +2159,8 @@ Press `Ctrl+Shift+P`, type `density adaptive` and select **Density: Adaptive**.
 **Setting: Density** → **adaptive** also works. This retains the comfortable heights
 and simplifies crowded horizontal tabs. The label, state, hint and close action
 stay available; the second line and optional icons return when space allows.
-Chrome uses Windows system color pairs in high contrast. Activity indicators
-settle after a single brief pulse, disabled when Windows animations are off.
+Chrome uses Windows system color pairs in high contrast. A brief pulse marks
+the start of work when animations are enabled. The open arc stays until work stops.
 
 ### Skins
 

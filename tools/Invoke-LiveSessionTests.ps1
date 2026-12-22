@@ -4,6 +4,7 @@ Runs real, isolated host/UI processes on a private Windows desktop. No input inj
 .DESCRIPTION
 Uses a unique state root, configuration, pipe namespace and desktop per invocation.
 Pass two different builds to exercise cross-version replacement and rollback.
+Use -IndicatorsOnly to isolate the handoff of a shared agent status publisher.
 #>
 [CmdletBinding()]
 param(
@@ -11,6 +12,7 @@ param(
     [string] $UpgradeExe = $Exe,
     [string] $LegacyExe,
     [switch] $Blocks,
+    [switch] $IndicatorsOnly,
     [string] $Output = (Join-Path $PSScriptRoot '..\artifacts\selftest\live-instances')
 )
 $ErrorActionPreference = 'Stop'
@@ -97,6 +99,52 @@ function WorkerProcesses {
 }
 Write-Host "Evidence: $root"
 try {
+    if ($IndicatorsOnly) {
+        # Model an event-only desktop indicator. It publishes only changes and
+        # clears its own output on shutdown, including a realistic cleanup delay.
+        $sink = Join-Path $root 'signals.log'
+        $publisher = Join-Path $root 'publisher.ps1'
+        [IO.File]::WriteAllText($publisher, @'
+param($File)
+$owner = $env:OVERSHELL_HOST_PID
+function Mark($value) { [IO.File]::AppendAllText($File, "$owner $value`n") }
+Mark 'started'
+$last = ''
+while ($null -ne ($line = [Console]::ReadLine())) {
+    $event = $line | ConvertFrom-Json
+    if ($event.type -eq 'shutdown') { break }
+    $status = if ($event.tabs[0].isAgent -and $event.tabs[0].isRunning) { $event.tabs[0].state } else { 'empty' }
+    if ($last -ne $status) { Mark $status; $last = $status }
+}
+Start-Sleep -Milliseconds 850
+Mark 'cleared'
+'@)
+        $settings = Get-Content "$config\settings.jsonc" -Raw | ConvertFrom-Json -AsHashtable
+        $settings.extensions['test.indicator'] = @{process=@{command='powershell.exe'; args=@('-NoProfile','-ExecutionPolicy','Bypass','-File',$publisher,$sink); shutdownTimeoutMs=2500}}
+        [IO.File]::WriteAllText("$config\settings.jsonc", ($settings | ConvertTo-Json -Depth 8).Replace("`r`n","`n"))
+        $main = Start-Ui @('--instance','main')
+        Wait-Check { (Endpoint).pid -eq $main.Id -and (Api '').tabs[0].acceptsInput } 'original terminal is attached'
+        $tab = (Api '').tabs[0].id
+        function ReportState($seq, $stateName) {
+            $ep = Endpoint
+            $message = @{tab=$tab;source='fixture';harness='fixture';state=$stateName;seq=$seq;session=@{id='one';title='Checkout changes'}} | ConvertTo-Json
+            [void](Invoke-RestMethod -Uri "$($ep.url)/v1/report" -Method Post -Headers @{Authorization="Bearer $($ep.token)"} -NoProxy -ContentType 'application/json' -Body $message)
+        }
+        ReportState 1 'working'
+        Wait-Check { (Get-Content $sink -Tail 1 -ErrorAction Stop) -eq "$($main.Id) Working" } 'first UI published Working'
+        $replacement = Start-Ui @('--upgrade','--instance','main') $UpgradeExe
+        Wait-Check { $main.HasExited -and (Endpoint).pid -eq $replacement.Id -and (Api "/$tab").state -eq 'Working' } 'the same live agent is still working after replacement'
+        Wait-Check { (Get-Content $sink) -contains "$($replacement.Id) Working" } 'replacement published the restored state without another agent report'
+        $signals = @(Get-Content $sink)
+        Write-Host "Publisher handoff: $($signals -join ', ')"
+        Check ($signals[-1] -eq "$($replacement.Id) Working") 'outgoing shutdown cannot erase the new indicator'
+        Check ($signals.IndexOf("$($main.Id) cleared") -ge 0 -and $signals.IndexOf("$($main.Id) cleared") -lt $signals.IndexOf("$($replacement.Id) started")) 'only one publisher owns the desktop signal at a time'
+        ReportState 2 'blocked'
+        Wait-Check { (Get-Content $sink -Tail 1) -eq "$($replacement.Id) Blocked" } 'the new publisher continues to follow state changes'
+        Stop-Ui $replacement
+        Check ((Get-Content $sink -Tail 1) -eq "$($replacement.Id) cleared") 'ordinary shutdown still clears the indicator'
+        return
+    }
     if ($LegacyExe) {
         $oldState = [IO.Directory]::CreateDirectory((Join-Path $root 'legacy')).FullName
         $envBlock.OVERSHELL_STATE_DIR = $oldState

@@ -18,6 +18,7 @@ internal sealed class ExtensionHost : IDisposable
     private readonly Dictionary<string, (IExtension Extension, string Identity)> _configured = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Task> _stopping = new(StringComparer.OrdinalIgnoreCase);
     private IShell? _shell;
+    private bool _deferProcesses;
     private string _configDirectory = string.Empty;
     private string _stateDirectory = string.Empty;
 
@@ -67,18 +68,29 @@ internal sealed class ExtensionHost : IDisposable
     }
 
     /// <summary>Configured commands and DLLs share ids/settings with built-ins; none are discovered or run implicitly.</summary>
-    public void LoadConfigured(IShell shell, string configDirectory, string stateDirectory)
+    public void LoadConfigured(IShell shell, string configDirectory, string stateDirectory, bool deferProcesses = false)
     {
         _shell = shell;
+        _deferProcesses = deferProcesses;
         _configDirectory = configDirectory;
         _stateDirectory = stateDirectory;
         shell.SettingsChanged += ReloadConfigured;
         ReloadConfigured();
     }
 
+    /// <summary>A replacement renderer must not publish to external consumers
+    /// while its predecessor can still clear their signals. Start from the
+    /// current tabs and settings, including any changes made during staging.</summary>
+    internal void ActivateProcesses()
+    {
+        if (!_deferProcesses || _shell is null) return;
+        _deferProcesses = false;
+        ReloadConfigured();
+    }
+
     private void ReloadConfigured()
     {
-        var shell = _shell!;
+        if (_shell is not { } shell) return;
         var desired = new Dictionary<string, (JsonObject Settings, string Identity)>(StringComparer.OrdinalIgnoreCase);
         foreach (var (id, node) in shell.Settings.Extensions)
         {
@@ -86,6 +98,7 @@ internal sealed class ExtensionHost : IDisposable
             var process = settings["process"];
             var assembly = settings["assembly"];
             if (process is null && assembly is null) continue;
+            if (process is not null && _deferProcesses) continue;
             if (process is not null && assembly is not null || _builtInIds.Contains(id))
             {
                 shell.Trace($"extension {id}: choose one host (process or assembly), with an id distinct from built-ins");
@@ -133,6 +146,7 @@ internal sealed class ExtensionHost : IDisposable
     public void Dispose()
     {
         if (_shell is not null) _shell.SettingsChanged -= ReloadConfigured;
+        _shell = null;
         var commands = _configured.Values.Select(item => item.Extension).OfType<CommandExtension>().ToArray();
         foreach (var extension in Loaded)
         {

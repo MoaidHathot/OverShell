@@ -117,8 +117,11 @@ public partial class MainWindow
     /// </summary>
     private (Border Fill, System.Windows.Shapes.Shape Left, System.Windows.Shapes.Shape Right)? ActiveTabParts()
     {
+        // Mixed terminal and block headers use a selector. WPF leaves
+        // ContentTemplate null even after laying out the selected template.
         if (BodyOpacity >= 0.999 || !_tabStrip.IsInCaption || !_tabStrip.IsVisible || ActiveTab is not { } tab
-            || _tabStrip.ContainerOf(tab) is not ContentPresenter { ContentTemplate: { } template } item
+            || _tabStrip.ContainerOf(tab) is not ContentPresenter item || VisualTreeHelper.GetChildrenCount(item) == 0
+            || (item.ContentTemplate ?? item.ContentTemplateSelector?.SelectTemplate(item.Content, item)) is not { } template
             || template.FindName("Fill", item) is not Border { IsVisible: true } fill
             || template.FindName("CornerLeft", item) is not System.Windows.Shapes.Shape left
             || template.FindName("CornerRight", item) is not System.Windows.Shapes.Shape right)
@@ -237,7 +240,10 @@ public partial class MainWindow
             $"{Tabs.Count(t => t.State == Core.Agents.AgentState.Working)} working  ·  {Tabs.Count(t => t.State == Core.Agents.AgentState.Blocked)} waiting";
         var background = _backgroundWorkspaces is { } n ? $"{n} in background  ·  " : "";
         TipBackground.Text = background + (_live.Launch.Pool ?? "default") + " pool";
-        TipVersion.Text = $"OverShell {App.DisplayVersion}  ·  Host {_live.Welcome.Version?.Split('+')[0]}\n{WorkspaceKey}";
+        var hostVersion = _live.Welcome.Version?.Split('+')[0];
+        TipVersion.Text = $"OverShell UI {App.DisplayVersion}  ·  Session host {hostVersion}\n{WorkspaceKey}";
+        if (hostVersion != null && hostVersion != App.DisplayVersion)
+            TipVersion.Text += "\nThe arrows indicate different versions. Your terminals stay on their original host during a live UI upgrade.";
         TipKeys.Text = (HostConnected ? $"Click to switch{(key is null ? "" : $" ({key})")}" : "Click to inspect session hosts") + "\nRight-click for the OverShell menu";
         try
         {
