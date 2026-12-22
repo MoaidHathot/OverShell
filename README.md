@@ -39,7 +39,12 @@ binaries with Azure Artifact Signing; the Windows Terminal control binaries arri
 same way from [our fork](https://github.com/MoaidHathot/terminal), and the ConPTY binaries carry
 Microsoft's signature. `overshell version` prints the version and where it runs from.
 
-**[OverShell 0.12.1](https://github.com/MoaidHathot/OverShell/blob/v0.12.1/docs/RELEASE-0.12.1.md)**
+**[OverShell 0.12.2](https://github.com/MoaidHathot/OverShell/blob/v0.12.2/docs/RELEASE-0.12.2.md)**
+keeps an open arc around working agents and reserves the closed ring for requests
+that need you. The state comes before long project names. Live UI upgrades now
+hand off status bar publishers such as Taj without clearing the new indicators.
+
+[OverShell 0.12.1](https://github.com/MoaidHathot/OverShell/blob/v0.12.1/docs/RELEASE-0.12.1.md)
 adds **History** to Workspace Hub and a themed message composer with an outbox.
 Press `Ctrl+Shift+Z` to reopen the last closure, or `Ctrl+Shift+;` then `Shift+Z`
 to choose tabs from earlier windows. `Ctrl+Shift+B` opens a broadcast that waits
@@ -71,8 +76,8 @@ as a new process; choose **Run in background** for exact live continuity.
 
 Plain launches return to existing work. Closing a persistent window asks whether
 to hide it or end it, unless you've already configured a preference. Learn about
-[saving work](https://github.com/MoaidHathot/OverShell/blob/v0.12.1/docs/GUIDE.md#saved-for-later),
-[live sessions and upgrades](https://github.com/MoaidHathot/OverShell/blob/v0.12.1/docs/GUIDE.md#live-instances-and-upgrades)
+[saving work](https://github.com/MoaidHathot/OverShell/blob/v0.12.2/docs/GUIDE.md#saved-for-later),
+[live sessions and upgrades](https://github.com/MoaidHathot/OverShell/blob/v0.12.2/docs/GUIDE.md#live-instances-and-upgrades)
 and [report feedback](https://github.com/MoaidHathot/OverShell/issues/new).
 
 [OverShell 0.8.0](docs/RELEASE-0.8.0.md) introduced a new look and colours you choose: a modern

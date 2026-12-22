@@ -1379,9 +1379,10 @@ Claude Code hooks and Codex `notify` follow later; they need a script shim.
   and a `layout.*` command again restores the view's own layout. **Skins**: optional XAML
   `ResourceDictionary` files overriding named templates, loaded with `XamlReader`,
   hot-reloaded, documented as trusted config.
-- **Rich tab item.** Two lines (label / state · cwd tail · branch), state dot with motion
-  (working pulse, blocked amber ring, done green until viewed, exited grey), progress
-  ring, unread badge, harness glyph, pin, colour. Orientation-aware: strip, list, rail.
+- **Rich tab item.** Two lines (label / state · cwd tail · branch), state dot with an
+  open arc throughout work, closed ring when blocked, green until viewed on completion,
+  grey on exit. The brief pulse on entry respects reduced motion. Progress bar, unread
+  badge, harness glyph, pin, colour. Orientation-aware: strip, list, rail.
 - **Tab switcher.** A `Popup` — its own HWND, so it renders over the terminal. Fuzzy over
   label/title/cwd/branch/harness/state; filters `@blocked @working #repo >command`; MRU;
   a screen-snapshot preview; **letter hints** for one-keystroke jumps; `Alt+1..9` stays
