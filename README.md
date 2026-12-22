@@ -35,7 +35,14 @@ binaries with Azure Artifact Signing; the Windows Terminal control binaries arri
 same way from [our fork](https://github.com/MoaidHathot/terminal), and the ConPTY binaries carry
 Microsoft's signature. `overshell version` prints the version and where it runs from.
 
-**[OverShell 0.11.0](https://github.com/MoaidHathot/OverShell/blob/v0.11.0/docs/RELEASE-0.11.0.md)**
+**[OverShell 0.12.0](https://github.com/MoaidHathot/OverShell/blob/v0.12.0/docs/RELEASE-0.12.0.md)**
+puts a local browser, Git changes, tests and review notes beside your running terminal.
+Press `Ctrl+Shift+;`, release, then `E` for **Review changes** or `Shift+A` to
+customize apps and modes in Lua or JSONC. `Ctrl+Shift+/` opens the new keyboard
+map with optional **Alt-free** and **Vim motions** profiles. Herd keeps working
+projects in place while agents stream.
+
+[OverShell 0.11.0](https://github.com/MoaidHathot/OverShell/blob/v0.11.0/docs/RELEASE-0.11.0.md)
 brings terminals, saved work and host diagnostics together in **Workspace Hub**
 (`Ctrl+Alt+Shift+D`). Click the OverShell logo or press `Ctrl+Alt+Shift+Space`
 to switch workspaces. Choose **End…** beside **Reconnect** to review and stop a
@@ -54,8 +61,8 @@ as a new process; choose **Run in background** for exact live continuity.
 
 Plain launches return to existing work. Closing a persistent window asks whether
 to hide it or end it, unless you've already configured a preference. Learn about
-[saving work](https://github.com/MoaidHathot/OverShell/blob/v0.11.0/docs/GUIDE.md#saved-for-later),
-[live sessions and upgrades](https://github.com/MoaidHathot/OverShell/blob/v0.11.0/docs/GUIDE.md#live-instances-and-upgrades)
+[saving work](https://github.com/MoaidHathot/OverShell/blob/v0.12.0/docs/GUIDE.md#saved-for-later),
+[live sessions and upgrades](https://github.com/MoaidHathot/OverShell/blob/v0.12.0/docs/GUIDE.md#live-instances-and-upgrades)
 and [report feedback](https://github.com/MoaidHathot/OverShell/issues/new).
 
 [OverShell 0.8.0](docs/RELEASE-0.8.0.md) introduced a new look and colours you choose: a modern
