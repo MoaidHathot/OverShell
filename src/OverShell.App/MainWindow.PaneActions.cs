@@ -15,7 +15,8 @@ namespace OverShell.App;
 public partial class MainWindow
 {
     private readonly List<LayoutCheckpoint> _undo = [], _redo = [];
-    private readonly List<(DateTimeOffset When, LayoutCheckpoint Layout, string Id, OpenBlock Request)> _closedContent = [];
+    private sealed record ClosedContent(DateTimeOffset When, LayoutCheckpoint Layout, string Id, OpenBlock Request, string Host, bool ControlDenied);
+    private readonly List<ClosedContent> _closedContent = [];
     private readonly Dictionary<string, LayoutCheckpoint> _closedLocations = [];
     private readonly List<string> _blockRecency = [];
     internal sealed record PaneDrop(Window Owner, Rect Bounds, string Zone, string? Destination);
@@ -169,28 +170,25 @@ public partial class MainWindow
         if (b.Content is BrowserBlock { Url: { } url }) input["url"] = url;
         var request = new OpenBlock(b.AppId, Cwd: b.Directory, Input: input, Title: b.Title, Presentation: new(), New: true,
             Content: plan.Content?.DeepClone().AsObject());
-        _closedContent.Add((DateTimeOffset.Now, _layout.Capture(b.Id), b.Id, request));
-        if (_closedContent.Count > 20) _closedContent.RemoveAt(0);
+        _closedContent.Add(new(NextCloseTime(), _layout.Capture(b.Id), b.Id, request, b.Host, !Controllable(b)));
+        if (_closedContent.Count > Core.Settings.SessionSnapshot.RecentlyClosedLimit) _closedContent.RemoveAt(0);
+        HistoryChanged?.Invoke();
     }
 
-    private void ReopenBlock()
+    private bool ReopenContent(string? id)
     {
-        if (_closedContent.Count > 0 && (_recentlyClosed.LastOrDefault()?.ClosedAt is not { } last || _closedContent[^1].When > last))
-        {
-            var entry = _closedContent[^1];
-            if (!_apps.Apps.Any(app => app.Id == entry.Request.App && RestorableHost(app.Host) && app.DataSource == null))
-            {
-                _closedContent.RemoveAt(_closedContent.Count - 1);
-                ShowStatusMessage("The original content provider is no longer available");
-                return;
-            }
-            var result = BlockRequest("open", Node(entry.Request)!.AsObject());
-            if (!NotifyBlockResult(result)) return;
-            _closedContent.RemoveAt(_closedContent.Count - 1);
-            RestoreGeometry(entry.Layout, entry.Id, result["id"]!.ToString());
-            return;
-        }
-        ReopenClosedTab();
+        var index = _closedContent.FindLastIndex(c => c.Id == id);
+        if (index < 0) return false;
+        var entry = _closedContent[index];
+        if (!CanReopenContent(id)) return false;
+        var result = BlockRequest("open", Node(entry.Request)!.AsObject());
+        if (!NotifyBlockResult(result)) return false;
+        _closedContent.RemoveAll(c => c.Id == id);
+        var reopened = result["id"]!.ToString();
+        Block(reopened).ControlDenied |= entry.ControlDenied;
+        RestoreGeometry(entry.Layout, entry.Id, reopened);
+        HistoryChanged?.Invoke();
+        return true;
     }
 
     private void WireDocking(string id, FrameworkElement header)

@@ -70,7 +70,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// <summary>A pointer that stays put is looked at again no more often than this.</summary>
     private static readonly TimeSpan HoverRefresh = TimeSpan.FromMilliseconds(150);
 
-    internal MainWindow(LiveClient client, Core.Modes.WorkspacePackages packages, Core.Shelf.SavedWork[]? savedWork = null)
+    internal MainWindow(LiveClient client, Core.Modes.WorkspacePackages packages, Core.Shelf.SavedWork[]? savedWork = null, Core.Settings.SessionSnapshot? historyWindow = null)
     {
         _live = client;
         _handoff = client.Welcome.Ticket;
@@ -115,7 +115,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         InitializeInstances();
 
         // The saved session, else a single terminal — panes and extra tabs are opt-in.
-        var initialView = RestoreLive() ?? (savedWork is { Length: > 0 } ? OpenSavedGroup(savedWork) : RestoreOrOpenDefault());
+        var initialView = RestoreLive() ?? (savedWork is { Length: > 0 } ? OpenSavedGroup(savedWork) : RestoreOrOpenDefault(historyWindow));
         ApplyView(initialView);
         WatchConfiguration();
         InitializeProfiles();
@@ -283,6 +283,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         };
         tab.AttentionRequested += OnAttention;
         tab.FirstPromptAbandoned += t => ShowStatusMessage($"{t.Label}: the first prompt was not delivered - the agent never became idle");
+        tab.DeliveryReceipt += (bridge, receipt) => MessageQueue.Receipt(tab.Id, receipt.SessionId, bridge, receipt.Id, receipt.Status, DateTimeOffset.Now);
         tab.InputFailed += (t, error) => ShowStatusMessage($"{t.Label}: {error}");
         tab.AttentionRequested += (t, a) => _shell?.RaiseAttention(t, a);
         tab.StateChanged += (t, transition) =>
@@ -364,6 +365,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Tabs.RemoveAt(index);
         RefreshTabLabels();
         _tabsById.Remove(tab.Id);
+        if (MessageQueue.PendingCount != 0) MessageQueue.Pump(DateTimeOffset.Now);
         _notifications?.Viewed(tab.Id);
         if (tab.View.Parent is Panel panel) panel.Children.Remove(tab.View);
         ForgetBlock(tab.Id);
@@ -1176,7 +1178,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             PlacementTarget = button,
             Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
-        foreach (var id in new[] { "palette.tabs", "tab.new", "tab.newWithProfile" })
+        foreach (var id in new[] { "palette.tabs", "tab.new", "tab.newWithProfile", "tab.reopenClosed", "session.history" })
         {
             if (_commands.Find(id) is not { } command) continue;
             var item = new MenuItem
@@ -1551,6 +1553,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             tab.Heartbeat(now);
         }
 
+        TickComposer(now);
         RefreshAttention();
         RefreshViews(now);
         TickSession(now);

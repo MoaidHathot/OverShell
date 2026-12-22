@@ -117,7 +117,7 @@ internal static partial class HerdSelfTest
             var id = one.NamingId;
             window.CloseTab(one);
             var entry = window.RecentlyClosed.Last();
-            Check(window.BuildHistoryItems(Core.Search.PaletteQuery.Parse("Moved task")).Count > 0, "session history can be found by the recorded session name even with a custom label");
+            Check(window.LocalClosures().Any(t => new Chrome.HistoryRow(window, t).SearchText.Contains("Moved task")), "session history can be found by the recorded session name even with a custom label");
             var reopened = window.ReopenClosedTab(entry)!;
             extra.Add(reopened);
             Check(reopened.NamingId == id && reopened.Label == "First custom" && two.Label == "Second custom", "reopening a tab restores its own name and stable identity");

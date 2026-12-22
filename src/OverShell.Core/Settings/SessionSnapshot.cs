@@ -69,6 +69,9 @@ public sealed record SavedTab
     /// <summary>When the user closed this tab — only on entries under <see cref="SessionSnapshot.RecentlyClosed"/>.</summary>
     public DateTimeOffset? ClosedAt { get; init; }
 
+    /// <summary>Source order before removal. Missing in older histories.</summary>
+    public int? ClosedIndex { get; init; }
+
     /// <summary>Extension state the tab carried (<c>ITab.Properties</c>, §12.16): a mute, a watch pattern. Null when empty.</summary>
     public Dictionary<string, string>? Extra { get; init; }
 

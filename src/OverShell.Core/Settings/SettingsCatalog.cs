@@ -385,6 +385,11 @@ public static class SettingsCatalog
         new("git.dirty", "Git dirty marker", "A '*' when the repository has changes - runs git status per repository.", SettingKind.Toggle, [On, Off]),
         new("endpoint.control", "Control API", "Read screens, send text, reply and open tabs over the loopback endpoint; off keeps it to the integrations' reports.", SettingKind.Toggle, [On, Off]),
         new("protocol.register", "Register overshell://", "Register the URL scheme for this user at start, so toast clicks find their tab.", SettingKind.Toggle, [On, Off]),
+        new("prompts.delivery", "Message delivery", "Default for the message composer and agent broadcasts.", SettingKind.Choice,
+            [new("\"whenReady\"", "When ready", "wait for idle · default"), new("\"sendNow\"", "Send now", "immediate"),
+             new("\"queueNext\"", "Queue next", "native queue where available"), new("\"draft\"", "Draft", "paste without Enter")]),
+        new("prompts.waitMinutes", "Message wait limit", "Expire locally queued messages after this many minutes.", SettingKind.Number,
+            [new("5", "5 minutes"), new("30", "30 minutes", "default"), new("120", "2 hours")]) { Min = 1, Max = 1440 },
         new("keys.leader", "Workspace leader key", "The prefix for panes, apps, modes and <leader> bindings. Use a free chord, not a typing key.",
             SettingKind.Text, [new("\"ctrl+shift+semicolon\"", "Ctrl+Shift+;", "default"), new("\"ctrl+shift+period\"", "Ctrl+Shift+."), new("\"f12\"", "F12")])
             { Validate = Leader },

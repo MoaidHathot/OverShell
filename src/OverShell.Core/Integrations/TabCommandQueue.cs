@@ -2,6 +2,10 @@ using System.Text.Json.Nodes;
 
 namespace OverShell.Core.Integrations;
 
+/// <summary>Only present on a composer command for a bridge which advertised
+/// support. Legacy prompts and replies keep their original wire shape.</summary>
+public sealed record PromptBinding(string SessionId, string Bridge);
+
 /// <summary>
 /// Something OverShell wants a harness to do (DESIGN.md §12.17): answer a permission,
 /// answer a question, run a prompt. Queued per tab; the harness's integration long-polls
@@ -14,14 +18,18 @@ namespace OverShell.Core.Integrations;
 /// <param name="Response">For a permission: <c>once</c>, <c>always</c>, <c>reject</c>; for a question: the answer text; for a prompt: the text.</param>
 public sealed record TabCommand(long Seq, string Kind, string? RequestId, string Response, DateTimeOffset At)
 {
-    public JsonObject ToJson() => new()
+    public PromptBinding? Prompt { get; init; }
+
+    public JsonObject ToJson()
     {
-        ["seq"] = Seq,
-        ["kind"] = Kind,
-        ["requestId"] = RequestId,
-        ["response"] = Response,
-        ["at"] = At.ToString("O"),
-    };
+        var result = new JsonObject
+        {
+            ["seq"] = Seq, ["kind"] = Kind, ["requestId"] = RequestId,
+            ["response"] = Response, ["at"] = At.ToString("O"),
+        };
+        if (Prompt != null) result["prompt"] = new JsonObject { ["sessionId"] = Prompt.SessionId, ["bridge"] = Prompt.Bridge };
+        return result;
+    }
 }
 
 /// <summary>
@@ -41,13 +49,13 @@ public sealed class TabCommandQueue
     private long _seq;
 
     /// <summary>Queues a command for a tab and wakes its poller.</summary>
-    public TabCommand Enqueue(string tabId, string kind, string? requestId, string response, DateTimeOffset? at = null)
+    public TabCommand Enqueue(string tabId, string kind, string? requestId, string response, DateTimeOffset? at = null, PromptBinding? prompt = null)
     {
         TaskCompletionSource<bool>? waiter;
         TabCommand command;
         lock (_gate)
         {
-            command = new TabCommand(++_seq, kind, requestId, response, at ?? DateTimeOffset.Now);
+            command = new TabCommand(++_seq, kind, requestId, response, at ?? DateTimeOffset.Now) { Prompt = prompt };
             if (!_queues.TryGetValue(tabId, out var queue))
             {
                 queue = [];

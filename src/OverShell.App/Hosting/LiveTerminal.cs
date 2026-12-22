@@ -110,7 +110,7 @@ internal sealed class LiveTerminal : IDisposable
 
     public bool Input(Packet packet) => _input.Writer.TryWrite(packet);
 
-    public void Reply(TabCommand command) => _endpoint.Commands.Enqueue(Id, command.Kind, command.RequestId, command.Response);
+    public void Reply(TabCommand command) => _endpoint.Commands.Enqueue(Id, command.Kind, command.RequestId, command.Response, prompt: command.Prompt);
 
     public void Update(LiveTab tab)
     {
@@ -238,6 +238,9 @@ internal sealed class LiveTerminal : IDisposable
         if (!string.Equals(Id, report.TabId, StringComparison.OrdinalIgnoreCase)) return;
         lock (_gate)
         {
+            // A receipt belongs to one dispatch, not the state machine. Do not
+            // turn it into session evidence or replay it on a later connection.
+            if (!_disposed && report.Receipt != null) { Broadcast(new("report", Id, Report: report)); return; }
             if (_disposed || !_agent.AcceptsReport(report.Source, report.Seq)) return;
             _absentProbes = 0;
             var now = DateTimeOffset.Now;
@@ -265,6 +268,7 @@ internal sealed class LiveTerminal : IDisposable
                     WorkingDirectory = report.WorkingDirectory ?? previous?.WorkingDirectory,
                     ResumeCommand = report.ResumeCommand ?? previous?.ResumeCommand,
                     Harness = report.Harness ?? previous?.Harness,
+                    PromptBridge = report.PromptBridge,
                 };
             }
             Broadcast(new("report", Id, Report: report));

@@ -225,6 +225,10 @@ internal sealed class RemoteSession(LiveClient client, string id, SessionDescrip
         return true;
     }
 
+    // Enqueue the paste and optional Return together. Never send Return alone
+    // if the input channel refused the payload.
+    internal bool TryWritePrompt(string text) => AcceptsInput && client.Send(new("input", id, text));
+
     public void WriteInput(ReadOnlySpan<char> text)
     {
         while (text.Length > 0 && AcceptsInput)
@@ -241,8 +245,8 @@ internal sealed class RemoteSession(LiveClient client, string id, SessionDescrip
         if (AcceptsInput) client.Send(new("resize", id, X: columns, Y: rows));
     }
 
-    public bool Reply(string kind, string? request, string text) => AcceptsInput && client.Send(new("reply", id,
-        Command: new TabCommand(0, kind, request, text, DateTimeOffset.Now)));
+    public bool Reply(string kind, string? request, string text, PromptBinding? binding = null) => AcceptsInput && client.Send(new("reply", id,
+        Command: new TabCommand(0, kind, request, text, DateTimeOffset.Now) { Prompt = binding }));
 
     public void CloseInput() => _closed = true;
     public void Dispose() { CloseInput(); client.Forget(id); }

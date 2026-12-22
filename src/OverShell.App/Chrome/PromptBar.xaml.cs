@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Automation;
 using System.Windows.Input;
 using System.Collections.ObjectModel;
 using System.IO;
@@ -19,12 +21,10 @@ public enum PromptTarget
     All,
 }
 
-/// <summary>
-/// The prompt bar (DESIGN.md §12.5, P2): type once, send to the active tab or to every
-/// agent — we own <c>WriteInput</c>, so the text lands as if typed, bracketed when the
-/// application asked for it. Lives inside the main window, so an ordinary WPF TextBox can
-/// take the keyboard; the terminal gets it back when the bar hides.
-/// </summary>
+internal sealed record ComposerPreview(string Body, string Address, PromptRecipient[] Recipients, string? Error);
+
+/// <summary>Preview a route and submit one draft. Queues and delivery receipts
+/// belong to the workspace so they remain available after a bar is hidden.</summary>
 public partial class PromptBar : UserControl
 {
     private readonly PromptHistory _history = new();
@@ -34,13 +34,23 @@ public partial class PromptBar : UserControl
     private bool _sending;
     private int _clipboardFailures;
     private IReadOnlyList<Snippet> _snippets = [];
+    private PromptTarget _target;
+    private DeliveryMode _mode;
+    private ComposerPreview? _preview;
 
     public PromptBar()
     {
         InitializeComponent();
         AttachmentItems.ItemsSource = _attachments;
-        _attachments.CollectionChanged += (_, _) => AttachmentItems.Visibility = _attachments.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        AttachmentItems.Visibility = Visibility.Collapsed;
+        _attachments.CollectionChanged += (_, _) =>
+        {
+            AttachmentPanel.Visibility = _attachments.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            RefreshPreview();
+        };
+        AttachmentPanel.Visibility = Visibility.Collapsed;
+        SizeChanged += (_, _) => Layout();
+        IsVisibleChanged += (_, _) => { if (IsVisible) RefreshPreview(); };
+        Layout();
         Input.CommandBindings.Add(new CommandBinding(ApplicationCommands.Paste,
             (_, e) => { e.Handled = true; PasteFromClipboard(); },
             (_, e) => { e.CanExecute = true; e.Handled = true; }));
@@ -49,8 +59,11 @@ public partial class PromptBar : UserControl
             : TransferContent.Empty);
     }
 
-    /// <summary>The window resolves targets and acknowledges delivery. A rejected draft stays editable.</summary>
     public Func<PromptDraft, PromptTarget, bool>? SendRequested { get; set; }
+    internal Func<PromptDraft, PromptTarget, DeliveryMode, PromptRecipient[], bool>? DeliveryRequested { get; set; }
+    internal Func<string, PromptTarget, ComposerPreview>? PreviewRequested { get; set; }
+    internal Func<PromptTarget, int>? TargetCount { get; set; }
+    internal Action? OutboxRequested { get; set; }
 
     internal Func<bool, Task<TransferContent>> ClipboardReader { get; set; }
     internal Task ClipboardIdle => _clipboard.Completion;
@@ -60,41 +73,157 @@ public partial class PromptBar : UserControl
 
     public event Action? HideRequested;
 
-    /// <summary>Asked while typing: where would this text go? Returns the echo line (\u2192 api, web), or empty for no address.</summary>
-    public Func<string, string>? RouteDescriber { get; set; }
-
-    /// <summary>The echo line shown under the box, for the self-test.</summary>
-    public string RouteText => Route.Text;
+    public string RouteText => _preview?.Address ?? "";
 
     private void Input_TextChanged(object sender, TextChangedEventArgs e)
     {
-        var echo = RouteDescriber?.Invoke(Input.Text) ?? string.Empty;
-        Route.Text = echo;
-        Route.Visibility = echo.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (TransferError == null) return;
+        TransferError.Visibility = Visibility.Collapsed;
+        RefreshPreview();
     }
 
     public PromptTarget SelectedTarget
     {
-        get => (Target.SelectedItem as ComboBoxItem)?.Tag switch
+        get => _target;
+        set { _target = value; TransferError.Visibility = Visibility.Collapsed; Layout(); }
+    }
+
+    public DeliveryMode SelectedDelivery
+    {
+        get => _mode;
+        set { _mode = value; TransferError.Visibility = Visibility.Collapsed; Layout(); }
+    }
+
+    private static (string Label, string Icon) Audience(PromptTarget target) => target switch
+    {
+        PromptTarget.Agents => ("All agents", "\uE716"), PromptTarget.Blocked => ("Agents needing you", "\uE7BA"),
+        PromptTarget.Group => ("This tab’s group", "\uE8FD"), PromptTarget.All => ("Every tab", "\uE737"),
+        _ => ("Active tab", "\uE756")
+    };
+
+    internal static (string Label, string Icon, string Hint) ModeInfo(DeliveryMode mode) => mode switch
+    {
+        DeliveryMode.SendNow => ("Send now", "\uE724", "Submit immediately"),
+        DeliveryMode.QueueNext => ("Queue next", "\uE8FD", "Agent inbox or local wait"),
+        DeliveryMode.Draft => ("Draft", "\uE70F", "Paste without Enter"),
+        _ => ("When ready", "\uE823", "Wait for idle agents")
+    };
+
+    private void Layout()
+    {
+        var compact = ActualWidth < 720;
+        var mini = ActualWidth < 465;
+        var tiny = ActualWidth < 355;
+        Grid.SetRow(Recipients, compact ? 1 : 0);
+        Grid.SetColumn(Recipients, compact ? 0 : 1);
+        Grid.SetColumnSpan(Recipients, compact ? 3 : 1);
+        Recipients.Margin = compact ? new(0, 5, 0, 0) : new(8, 0, 4, 0);
+        TargetIcon.Visibility = ModeIcon.Visibility = mini ? Visibility.Collapsed : Visibility.Visible;
+        OutboxLabel.Visibility = mini ? Visibility.Collapsed : Visibility.Visible;
+        TargetLabel.MaxWidth = tiny ? 68 : mini ? 103 : 148;
+        TargetLabel.Text = Audience(_target).Label;
+        TargetIcon.Text = Audience(_target).Icon;
+        ModeLabel.Text = ModeInfo(_mode).Label;
+        ModeIcon.Text = ModeInfo(_mode).Icon;
+        Delivery.ToolTip = ModeInfo(_mode).Hint + " (F3)";
+        Hint.Text = compact ? "Write a message…" : "Write a message…   @tab or #group to address";
+        SendLabel.Visibility = mini ? Visibility.Collapsed : Visibility.Visible;
+        RefreshPreview();
+    }
+
+    internal void SetPending(int count)
+    {
+        Pending.Text = count.ToString();
+        Pending.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        AutomationProperties.SetName(Outbox, $"Message outbox · {count} pending");
+    }
+
+    private string Describe(PromptRecipient tab) => tab.Route(_mode) switch
+    {
+        DeliveryAction.Wait when tab.Native && !tab.Listening => "Waiting for bridge",
+        DeliveryAction.Wait => "Wait locally",
+        DeliveryAction.Queue => "OpenCode inbox",
+        DeliveryAction.Steer => "OpenCode steer",
+        DeliveryAction.Draft => "Paste only",
+        DeliveryAction.Reject => "Unavailable · use Inbox",
+        _ => "Terminal input"
+    };
+
+    internal void RefreshPreview()
+    {
+        Hint.Visibility = Input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (PreviewRequested == null) return;
+        _preview = PreviewRequested(Input.Text, _target);
+        var targets = _preview.Recipients;
+        var waiting = targets.Count(t => t.Route(_mode) == DeliveryAction.Wait);
+        var rejected = targets.Count(t => t.Route(_mode) == DeliveryAction.Reject);
+        var summary = targets.Length == 1 ? $"{targets[0].Label}  ·  {(targets[0].IsAgent ? targets[0].State.ToString() : "Shell")}  ·  {Describe(targets[0])}" :
+            $"{targets.Length} recipients" + (waiting > 0 ? $"  ·  {waiting} will wait" : "") + (rejected > 0 ? $"  ·  {rejected} unavailable" : "");
+        if (_mode == DeliveryMode.QueueNext && targets.Any(t => !t.Native) && !(targets.Length == 1 && waiting == 1)) summary += "  ·  Local fallback";
+        if (_preview.Address.Length > 0 && targets.Length > 1) summary = _preview.Address[2..] + "  ·  " + summary;
+        Route.Text = _preview.Error ?? summary;
+        Route.SetResourceReference(ForegroundProperty, _preview.Error != null || rejected > 0 ? "State.Warning" : "Text.Secondary");
+        Recipients.ToolTip = _preview.Error ?? "View recipients (F6)\n" + string.Join("\n", targets.Take(12).Select(t => $"{t.Label}  ·  {(t.IsAgent ? t.State : "Shell")}  ·  {Describe(t)}"));
+        TargetLabel.Text = _preview.Address.Length > 0 ? "Addressed" : Audience(_target).Label;
+        SendLabel.Text = _mode switch { DeliveryMode.Draft => "Draft", DeliveryMode.QueueNext => "Queue", _ => "Send" };
+        BtnSend.ToolTip = $"{SendLabel.Text} · Enter to apply, Shift+Enter for a new line";
+        AutomationProperties.SetName(BtnSend, SendLabel.Text);
+        BtnSend.IsEnabled = !_sending && _preview.Error == null && (!string.IsNullOrWhiteSpace(_preview.Body) || Attachments.Count != 0);
+    }
+
+    private ContextMenu Menu(Button button)
+    {
+        var menu = WorkspaceMenus.MenuFor(button);
+        button.ContextMenu = menu;
+        menu.Placement = PlacementMode.Top;
+        menu.Closed += (_, _) => Dispatcher.BeginInvoke(() => { if (IsVisible && Window.GetWindow(this)?.IsActive == true) Input.Focus(); }, System.Windows.Threading.DispatcherPriority.Input);
+        return menu;
+    }
+
+    private void TargetClick(object sender, RoutedEventArgs e)
+    {
+        var menu = Menu(Target);
+        foreach (var choice in Enum.GetValues<PromptTarget>())
         {
-            "agents" => PromptTarget.Agents,
-            "blocked" => PromptTarget.Blocked,
-            "group" => PromptTarget.Group,
-            "all" => PromptTarget.All,
-            _ => PromptTarget.Active,
-        };
-        set
-        {
-            var tag = value switch
-            {
-                PromptTarget.Agents => "agents",
-                PromptTarget.Blocked => "blocked",
-                PromptTarget.Group => "group",
-                PromptTarget.All => "all",
-                _ => "active",
-            };
-            Target.SelectedItem = Target.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == tag);
+            var (label, icon) = Audience(choice);
+            WorkspaceMenus.Add(menu, label, () => SelectedTarget = choice, TargetCount?.Invoke(choice).ToString(), glyph: choice == _target ? "\uE73E" : icon);
         }
+        menu.IsOpen = true;
+    }
+
+    private void DeliveryClick(object sender, RoutedEventArgs e)
+    {
+        var menu = Menu(Delivery);
+        foreach (var choice in Enum.GetValues<DeliveryMode>())
+        {
+            var (label, icon, detail) = ModeInfo(choice);
+            WorkspaceMenus.Add(menu, label, () => SelectedDelivery = choice, detail, glyph: choice == _mode ? "\uE73E" : icon);
+        }
+        menu.IsOpen = true;
+    }
+
+    private void RecipientsClick(object sender, RoutedEventArgs e)
+    {
+        RefreshPreview();
+        var menu = Menu(Recipients);
+        if (_preview?.Error is { } error) WorkspaceMenus.Add(menu, error, null);
+        foreach (var recipient in _preview?.Recipients ?? [])
+            WorkspaceMenus.Add(menu, recipient.Label, null, $"{(recipient.IsAgent ? recipient.State : "Shell")} · {Describe(recipient)}", glyph: "\uE77B");
+        menu.IsOpen = true;
+    }
+
+    private void OutboxClick(object sender, RoutedEventArgs e) => OutboxRequested?.Invoke();
+
+    private void ComposerKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.None) return;
+        if (e.Key == Key.F2) TargetClick(Target, e);
+        else if (e.Key == Key.F3) DeliveryClick(Delivery, e);
+        else if (e.Key == Key.F4) OutboxRequested?.Invoke();
+        else if (e.Key == Key.F6) RecipientsClick(Recipients, e);
+        else if (e.Key == Key.Escape) HideRequested?.Invoke();
+        else return;
+        e.Handled = true;
     }
 
     public string Text
@@ -175,6 +304,9 @@ public partial class PromptBar : UserControl
         if (_sending) return;
         _sending = true;
         BtnSend.IsEnabled = false;
+        var expected = _preview?.Recipients ?? [];
+        var target = SelectedTarget;
+        var delivery = SelectedDelivery;
         var failuresBefore = _clipboardFailures;
         try
         {
@@ -183,7 +315,7 @@ public partial class PromptBar : UserControl
             if (_clipboardFailures != failuresBefore) return;
             var draft = CaptureDraft();
             if (draft.IsEmpty) return;
-            if (SendRequested?.Invoke(draft, SelectedTarget) != true) return;
+            if (!(DeliveryRequested?.Invoke(draft, target, delivery, expected) ?? SendRequested?.Invoke(draft, target) ?? false)) return;
             _history.Record(draft);
             Input.Clear();
             _attachments.Clear();
@@ -191,7 +323,7 @@ public partial class PromptBar : UserControl
             TransferError.Visibility = Visibility.Collapsed;
         }
         catch (Exception e) { ShowTransferError(e); }
-        finally { _sending = false; BtnSend.IsEnabled = true; }
+        finally { _sending = false; BtnSend.IsEnabled = true; RefreshPreview(); }
     }
 
     private void ShowTransferError(Exception error)

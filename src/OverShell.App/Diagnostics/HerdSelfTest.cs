@@ -36,7 +36,7 @@ internal static partial class HerdSelfTest
     public static void Schedule(MainWindow window, TerminalTab firstTab)
     {
         if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode is not ("interactions" or "workspacechrome" or "workspacemoves" or "rememberhide" or "rememberend" or "shelf"
-            or "blocks" or "blockrestore1" or "blockrestore2" or "modes" or "providers" or "panes" or "herdorder" or "keymap"))
+            or "blocks" or "blockrestore1" or "blockrestore2" or "modes" or "providers" or "panes" or "herdorder" or "keymap" or "historyhub" or "composer"))
         {
             return;
         }
@@ -158,6 +158,9 @@ internal static partial class HerdSelfTest
                     case "history":
                         await RunHistoryAsync(window, firstTab);
                         break;
+                    case "historyhub":
+                        await RunHistoryHubAsync(window, firstTab);
+                        break;
                     case "icons":
                         await RunIconsAsync(window, firstTab);
                         break;
@@ -211,6 +214,9 @@ internal static partial class HerdSelfTest
                         break;
                     case "summon":
                         await RunSummonAsync(window, firstTab);
+                        break;
+                    case "composer":
+                        await RunComposerAsync(window, firstTab);
                         break;
                     case "address":
                         await RunAddressAsync(window, firstTab);
@@ -1921,7 +1927,7 @@ internal static partial class HerdSelfTest
         await Task.Delay(1200);
         Check(api.OutputVersion + web.OutputVersion + first.OutputVersion == before, "an address that names nothing sends nothing");
 
-        // The Group combobox target without address words.
+        // The Group target without address words.
         window.ActiveTab = api;
         bar.SelectedTarget = Chrome.PromptTarget.Group;
         bar.Text = "Write-Host addr-target";
@@ -3709,19 +3715,10 @@ internal static partial class HerdSelfTest
         Check(window.Tabs.Count == before + 2, "overshell://history/<archive> reopened the archived session's two tabs");
 
         window.HandleArguments(["overshell://history"]);
-        await Task.Delay(900);
-        var picker = window.Palette;
-        if (CanJudgeActivation())
-        {
-            Check(picker is { IsVisible: true }, "overshell://history opened the history picker");
-        }
-        else
-        {
-            // An owned popup closes itself on Deactivated, by design: not judged while another
-            // application holds the foreground.
-            Log("  SKIP  overshell://history opened the history picker: another window holds the foreground");
-        }
-        picker?.Close();
+        Check(await TransferUntilAsync(() => window.OwnedWindows.OfType<Chrome.WorkspaceHub>()
+            .Any(h => h is { IsVisible: true, Section: Chrome.HubSection.History } && h.History.Ready)),
+            "overshell://history opened History in Workspace Hub");
+        window.OwnedWindows.OfType<Chrome.WorkspaceHub>().FirstOrDefault()?.Close();
         await Task.Delay(300);
 
         foreach (var extra in window.Tabs.Skip(1).ToArray())
@@ -4518,29 +4515,19 @@ internal static partial class HerdSelfTest
         var onDisk = SessionSnapshot.Load(AppPaths.SessionFile, out _);
         Check(onDisk?.RecentlyClosed.Count == 1 && onDisk.RecentlyClosed[0].Label == "to be closed", "the session file carries the recently closed entry");
 
-        // ---- picker ----
-        var items = window.BuildHistoryItems(PaletteQuery.Parse(string.Empty));
-        Log($"  picker items: {string.Join(" | ", items.Select(i => $"{i.Title} [{i.Detail}]"))}");
-        Check(items.Count >= 2 && items[0].Title == "to be closed", "the picker lists the closed tab first");
-        Check(items.Any(i => i.Title.StartsWith("Session ", StringComparison.Ordinal) && i.Detail!.Contains("tab", StringComparison.Ordinal)), "the picker lists the archived session with its tab summary");
-        var filtered = window.BuildHistoryItems(PaletteQuery.Parse("interrupted"));
-        Check(filtered.All(i => i.Title.Contains("interrupted", StringComparison.OrdinalIgnoreCase) || i.Detail!.Contains("interrupted", StringComparison.OrdinalIgnoreCase)), "typing filters the picker");
-
+        // ---- History in Workspace Hub ----
         window.Commands.TryExecute("session.history");
-        await Task.Delay(600);
-        var picker = window.Palette;
-        var pickerItems = picker?.FindName("List") is System.Windows.Controls.ListBox list ? list.Items.Count : -1;
-        Log($"  picker window: open={picker?.IsVisible} items={pickerItems}");
-        if (picker is null)
-        {
-            Log("  SKIP  picker window check: it lost activation to another process while open");
-        }
-        else
-        {
-            Check(picker.IsVisible && pickerItems == items.Count, "session.history opened the picker with those items");
-            picker.Close();
-            await Task.Delay(400);
-        }
+        var hub = window.OwnedWindows.OfType<Chrome.WorkspaceHub>().Single();
+        var history = hub.History;
+        Check(await TransferUntilAsync(() => history.Ready && history.Search.IsKeyboardFocused) && hub.Section == Chrome.HubSection.History,
+            "session.history opens the History page with keyboard focus in search");
+        var items = history.Rows.Items.Cast<Chrome.HistoryRow>().ToArray();
+        Check(items.Length >= 2 && items[0].Title == "to be closed", "History lists the closed tab first");
+        Check(items.Any(i => i.Entry.Kind == HistoryKind.Window && i.Title.Contains("tab")), "History lists the archived window with its tab count");
+        history.Search.Text = "to be closed";
+        Check(history.Rows.Items.Count == 1 && history.Rows.SelectedItem == items[0], "typing filters History by label");
+        hub.Close();
+        await TransferUntilAsync(() => window.IsActive);
 
         // ---- reopen: the tab comes back, the agent resumes ----
         window.Commands.TryExecute("tab.reopenClosed");

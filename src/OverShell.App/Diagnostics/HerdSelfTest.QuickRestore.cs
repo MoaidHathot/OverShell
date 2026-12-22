@@ -39,7 +39,11 @@ internal static partial class HerdSelfTest
             var kept = window.OpenTabFor(new TabRequest(Profile: first.Profile.Id, Scratch: true, Label: "qa-kept", Alias: "qa-kept", Activate: false))!;
             window.SetTabLifetime(kept.Id, TabLifetime.Standard);
             var policy = window.OpenTabFor(new TabRequest(Profile: first.Profile.Id, Scratch: true, Restore: true, History: false, Label: "qa-policy", Activate: false))!;
+            var earlier = window.AddTab(first.Profile, false, userLabel: "qa-earlier");
+            var later = window.AddTab(first.Profile, false, userLabel: "qa-later");
             Check(await TransferUntilAsync(() => window.Tabs.All(t => t.IsRunning)), "all lifecycle fixtures have real running processes");
+            window.CloseTab(earlier);
+            window.CloseTab(later);
             window.ActiveTab = first;
             window.Commands.TryExecute("session.save");
             var snapshot = SessionSnapshot.Load(AppPaths.SessionFile, out _)!;
@@ -61,6 +65,9 @@ internal static partial class HerdSelfTest
             Check(window.Tabs.Single(t => t.UserLabel == "qa-policy").Lifetime is { Scratch: true, Restore: true, History: false }, "explicit retention policy survives restoration");
             Check(window.ActiveTab == persistent && window.FloatingPanels.Count == 0 && await TransferUntilAsync(() => window.Tabs.All(t => t.IsRunning)),
                 "the original work is selected, fresh processes run, and temporary floating hosts are absent");
+            Check(window.RecentlyClosed.Count == 2 && window.Commands.TryExecute("tab.reopenClosed") && window.ActiveTab?.UserLabel == "qa-later" &&
+                window.Commands.TryExecute("tab.reopenClosed") && window.ActiveTab?.UserLabel == "qa-earlier" && window.RecentlyClosed.Count == 0,
+                "two consecutive reopens after a process restart consume the durable closure stack newest first");
         }
         Log($"=== selftest ({Mode}) result: {(pass ? "ALL PASS" : "FAILED")} ===");
     }

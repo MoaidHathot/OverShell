@@ -477,12 +477,25 @@ public sealed partial class TerminalTab
     /// <summary>Whether the harness's integration is polling for commands right now - the exact channel.</summary>
     public bool IntegrationListening => IsConnected && (Session is Hosting.RemoteSession { Listening: true } || _agents.Commands?.IsListening(Id, ListeningWindow) == true);
 
-    private bool SendReply(string kind, string? request, string response)
+    internal string? PromptBridge { get; private set; }
+    internal long PromptRevision { get; private set; }
+    internal event Action<string, PromptReceipt>? DeliveryReceipt;
+    private string _deliveryHint = "";
+    public string DeliveryHint
+    {
+        get => _deliveryHint;
+        internal set { if (value != _deliveryHint) { _deliveryHint = value; Raise(nameof(DeliveryHint)); } }
+    }
+
+    private bool SendReply(string kind, string? request, string response, PromptBinding? binding = null)
     {
         if (!AcceptsInput) return false;
-        if (Session is Hosting.RemoteSession { Listening: true } remote) return remote.Reply(kind, request, response);
-        return _agents.Commands?.Enqueue(Id, kind, request, response) is not null;
+        if (Session is Hosting.RemoteSession { Listening: true } remote) return remote.Reply(kind, request, response, binding);
+        return _agents.Commands?.Enqueue(Id, kind, request, response, prompt: binding) is not null;
     }
+
+    internal bool SendComposerCommand(string kind, string id, string body, PromptBinding binding) =>
+        binding.SessionId == SessionId && binding.Bridge == PromptBridge && IntegrationListening && SendReply(kind, id, body, binding);
 
     public ReplyChannel ReplyChannel
     {
@@ -849,6 +862,11 @@ public sealed partial class TerminalTab
     /// <summary>A hook or plugin spoke about this tab. Called on the UI thread.</summary>
     internal void ApplyReport(IntegrationReport report)
     {
+        if (report.Receipt is { } receipt)
+        {
+            if (report.PromptBridge is { } bridge) DeliveryReceipt?.Invoke(bridge, receipt);
+            return;
+        }
         var now = DateTimeOffset.Now;
         // Stale reports must not change titles, resume targets, requests or harness rules.
         if (!report.Advisory && !Agent.AcceptsReport(report.Source, report.Seq)) return;
@@ -858,6 +876,8 @@ public sealed partial class TerminalTab
         if (report.Release || report.State == AgentState.Exited && !report.MetadataOnly)
         {
             if (Agent.AuthoritySource is { } owner && !string.Equals(owner, report.Source, StringComparison.OrdinalIgnoreCase)) return;
+            PromptBridge = null;
+            PromptRevision++;
             OpenRequest = null;
             Agent.OnRelease(report.Source, now);
             ReleaseDirectory(report.Source);
@@ -891,7 +911,8 @@ public sealed partial class TerminalTab
             _directory.Report(report.Source, Agent.SessionId, report.WorkingDirectory);
             DirectoryObservationCompleted(previousDirectory, report.Source);
 
-            if (previousSession != Agent.SessionId) OpenRequest = null;
+            if (previousSession != Agent.SessionId) { OpenRequest = null; PromptRevision++; }
+            if (!report.Advisory && PromptBridge != report.PromptBridge) { PromptBridge = report.PromptBridge; PromptRevision++; }
 
             // The request a reply would name (12.17): kept while the integration says blocked, gone when it moves on.
             if (!report.MetadataOnly) OpenRequest = report.State == AgentState.Blocked && report.RequestId is { Length: > 0 }
@@ -1109,6 +1130,8 @@ public sealed partial class TerminalTab
         if (Agent.Authority == AgentAuthority.Integration && Agent.AuthoritySource is { } source)
         {
             Agent.OnRelease(source, now);
+            PromptBridge = null;
+            PromptRevision++;
             OpenRequest = null;
             _agents.Trace.Write($"[{Id}] released {source}: no {rules.Id} process below the shell");
         }
@@ -1142,6 +1165,7 @@ public sealed partial class TerminalTab
             return;
         }
 
+        if (id != Harness || isAgent != IsAgent) { PromptRevision++; PromptBridge = null; }
         if (!isAgent || Harness is not null && id != Harness) ReleaseDirectory();
         Harness = id;
         var rules = _agents.Rules.Find(id) ?? _agents.Rules.Generic;

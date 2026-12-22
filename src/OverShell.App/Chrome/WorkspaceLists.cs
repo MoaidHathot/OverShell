@@ -27,7 +27,7 @@ internal sealed record TerminalRow(DirectoryTab Tab, string Section, InstanceBad
 
 internal static class WorkspaceLists
 {
-    internal static string Count(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "s")}";
+    internal static string Count(int count, string noun, string? plural = null) => $"{count} {(count == 1 ? noun : plural ?? noun + "s")}";
 
     internal static string Elapsed(TimeSpan elapsed) => elapsed.TotalDays >= 1 ? $"{(int)elapsed.TotalDays}d {elapsed.Hours}h"
         : elapsed.TotalHours >= 1 ? $"{(int)elapsed.TotalHours}h {elapsed.Minutes}m" : elapsed.TotalMinutes >= 1 ? $"{(int)elapsed.TotalMinutes}m" : "<1m";

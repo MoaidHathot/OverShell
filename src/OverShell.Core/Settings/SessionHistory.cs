@@ -39,7 +39,8 @@ public static class SessionHistory
         var directory = Directory(stateRoot);
         try
         {
-            var newest = List(stateRoot).FirstOrDefault();
+            var history = List(stateRoot);
+            var newest = history.FirstOrDefault();
             // Closing the final tab is a clean run boundary as well. Keep that
             // marker after an interrupted run, even though it has no tabs to reopen.
             if (snapshot.Tabs.Count == 0 && snapshot.Blocks?.Blocks is not { Length: > 0 } && newest?.Interrupted != true) return null;
@@ -66,7 +67,7 @@ public static class SessionHistory
                 return null;
             }
 
-            Prune(directory);
+            Prune(history);
             return path;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -88,15 +89,24 @@ public static class SessionHistory
         }
 
         var result = new List<ArchivedSession>();
-        foreach (var file in System.IO.Directory.EnumerateFiles(directory, "*.json"))
+        foreach (var path in System.IO.Directory.EnumerateFiles(directory, "*.json", new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint }))
         {
-            if (SessionSnapshot.Load(file, out _) is { } snapshot)
+            if (SessionSnapshot.Load(path, out _) is { } snapshot)
             {
-                result.Add(new ArchivedSession(file, snapshot.SavedAt, snapshot.StartedAt, snapshot.Interrupted, snapshot.CloseReason, snapshot.Tabs) { Blocks = snapshot.Blocks });
+                result.Add(new ArchivedSession(path, snapshot.SavedAt, snapshot.StartedAt, snapshot.Interrupted, snapshot.CloseReason, snapshot.Tabs) { Blocks = snapshot.Blocks });
             }
         }
 
-        return result.OrderByDescending(s => s.SavedAt).ToList();
+        return result.OrderByDescending(s => s.SavedAt).ThenByDescending(s => Sequence(s.Path)).ToList();
+    }
+
+    // The second archive in one clock second is named "…-2.json". Lexical
+    // order puts the first file ahead of the second and -9 ahead of -10.
+    private static int Sequence(string path)
+    {
+        var stem = Path.GetFileNameWithoutExtension(path);
+        var dash = stem.LastIndexOf('-');
+        return dash > 8 && int.TryParse(stem.AsSpan(dash + 1), out var index) ? index : 1;
     }
 
     /// <summary>The tabs as identity: what they run and where, not where their windows sat or when they closed.</summary>
@@ -107,14 +117,15 @@ public static class SessionHistory
         TabsJson(previous.Tabs) == TabsJson(snapshot.Tabs) && (previous.Blocks == null && snapshot.Blocks == null ||
             System.Text.Json.JsonSerializer.Serialize(previous.Blocks, Jsonc.SerializerOptions) == System.Text.Json.JsonSerializer.Serialize(snapshot.Blocks, Jsonc.SerializerOptions));
 
-    private static void Prune(string directory)
+    private static void Prune(IReadOnlyList<ArchivedSession> previous)
     {
-        var files = new DirectoryInfo(directory).EnumerateFiles("*.json").OrderByDescending(f => f.Name, StringComparer.Ordinal).Skip(Keep);
-        foreach (var file in files)
+        // The new file occupies one slot. The existing list is already in
+        // snapshot order, even when several filenames share a second.
+        foreach (var file in previous.Skip(Keep - 1))
         {
             try
             {
-                file.Delete();
+                File.Delete(file.Path);
             }
             catch (IOException)
             {

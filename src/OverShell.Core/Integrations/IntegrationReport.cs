@@ -4,6 +4,8 @@ using OverShell.Core.Agents;
 
 namespace OverShell.Core.Integrations;
 
+public sealed record PromptReceipt(string Id, string SessionId, string Status);
+
 /// <summary>What a harness integration tells OverShell about one tab.</summary>
 /// <param name="RequestId">For a blocked report: the harness's id of the permission or question, so a reply can name it (§12.17). Wire: <c>"requestId"</c>, <c>"requestKind": "permission" | "question"</c>.</param>
 /// <param name="Advisory">
@@ -30,6 +32,9 @@ public sealed record IntegrationReport(
     bool MetadataOnly = false,
     string? WorkingDirectory = null)
 {
+    public string? PromptBridge { get; init; }
+    public PromptReceipt? Receipt { get; init; }
+
     /// <summary>The wire shape of <c>POST /v1/report</c>.</summary>
     public static IntegrationReport? Parse(string tabId, JsonNode? body, out string? error)
     {
@@ -72,6 +77,18 @@ public sealed record IntegrationReport(
         }
         var advisory = o["advisory"] is JsonValue av && av.TryGetValue<bool>(out var a) && a;
         var metadataOnly = o["metadataOnly"] is JsonValue mv && mv.TryGetValue<bool>(out var m) && m;
+        var bridge = source == "opencode-ui" && Str(o, "promptBridge") is { Length: > 0 and <= 120 } key && key.StartsWith("v1:", StringComparison.Ordinal) ? key : null;
+        if (o["promptReceipt"] != null)
+        {
+            if (bridge == null || o["promptReceipt"] is not JsonObject receipt || Str(receipt, "id") is not { Length: > 0 and <= 120 } id ||
+                Str(receipt, "sessionId") is not { Length: > 0 } sessionId || Str(receipt, "status") is not ("queued" or "delivered" or "cancelled" or "rejected" or "stale" or "unknown"))
+            {
+                error = "Invalid composer receipt";
+                return null;
+            }
+            return new IntegrationReport(tab, source, null, AgentState.Unknown, null, null, null, null, null, false, MetadataOnly: true)
+                { PromptBridge = bridge, Receipt = new(id, sessionId, Str(receipt, "status")!) };
+        }
         var sessionKnown = session?.ContainsKey("id") == true || o.ContainsKey("sessionId");
         var titleObject = session?.ContainsKey("title") == true ? session : o;
         var titleKey = ReferenceEquals(titleObject, session) ? "title" : "sessionTitle";
@@ -96,7 +113,7 @@ public sealed record IntegrationReport(
             SessionTitle: sessionTitle,
             SessionKnown: sessionKnown,
             MetadataOnly: metadataOnly,
-            WorkingDirectory: Str(o, "cwd"));
+            WorkingDirectory: Str(o, "cwd")) { PromptBridge = bridge };
     }
 
     public static bool TryParseState(string text, out AgentState state)

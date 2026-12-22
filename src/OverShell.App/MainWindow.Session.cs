@@ -117,8 +117,10 @@ public partial class MainWindow
             }
         }
 
-        _commands.Register("tab.reopenClosed", "Reopen closed tab or block", "Tabs", ReopenBlock, () => _recentlyClosed.Count > 0 || _closedContent.Count > 0, "Reopen in the original layout where possible");
-        _commands.Register("session.history", "Session history", "Settings", OpenSessionHistory, description: "Recently closed tabs and earlier sessions, to bring back");
+        _commands.Register("tab.reopenClosed", "Reopen last closed tab or block", "Tabs", ReopenBlock, () => _recentlyClosed.Count > 0 || _closedContent.Count > 0, "Repeat to reopen earlier closures in order");
+        _commands.Register(new Core.Commands.CommandDescriptor("session.history", "Session history…", "Workspaces", () => { OpenSessionHistory(); return true; },
+            Description: "Search recently closed tabs, windows and autosaves. Restore one or several together.")
+            { Keywords = ["recently closed", "recover tabs", "reopen windows", "restore workspace", "closed tabs", "history"] });
         _commands.Register("session.autosaves", "Session autosaves", "Settings", OpenAutosaves, description: "Copies of the session every few minutes - open one's tabs, or choose which");
 
         // The first autosave comes one interval after the start, not with it: the start's tabs
@@ -292,7 +294,7 @@ public partial class MainWindow
     }
 
     /// <summary>Reopens the saved tabs, or the default profile when there is nothing to reopen. Returns the view to show.</summary>
-    private string RestoreOrOpenDefault()
+    private string RestoreOrOpenDefault(SessionSnapshot? requested = null)
     {
         var view = _settings.View;
 
@@ -308,12 +310,12 @@ public partial class MainWindow
             _restoreHeld = true;
             _trace.Write($"session: the last {RestorePolicy.Strikes} runs ended within {RestorePolicy.EarlyDeath.TotalSeconds:F0} s of starting, interrupted; not restoring (held, in the history)");
         }
-        else if (_settings.Session.Restore && _previousSession is { } saved)
+        else if ((requested ?? (_settings.Session.Restore ? _previousSession : null)) is { } saved)
         {
             var plans = SessionRestore.PlanAll(saved.Tabs, saved.ActiveIndex, t => RestoreCommandLine(ProfileFor(t)), _agents.Rules, _settings.Session);
             for (var i = 0; i < saved.Tabs.Count; i++)
             {
-                var tab = OpenSavedTab(saved.Tabs[i], activate: false, plans[i]);
+                var tab = OpenSavedTab(saved.Tabs[i], activate: false, plans[i], saved.SavedAt);
                 if (tab is not null && saved.Tabs[i].Detached && _settings.Session.RestoreWindows)
                 {
                     _pendingDetach.Add((tab, saved.Tabs[i].Window));
@@ -339,6 +341,7 @@ public partial class MainWindow
                 return view;
             }
         }
+        if (requested != null) throw new InvalidOperationException("No restorable terminals or apps remain in this snapshot");
         if (Tabs.Count == 0 && !_restoreHeld && _apps.Settings.Startup is { } startup && !StartFresh && OpenConfiguredTab(startup)) return view;
         if (Tabs.Count == 0 && _catalog.DefaultProfile is { } defaultProfile)
         {
@@ -386,7 +389,11 @@ public partial class MainWindow
             profile = profile with { CommandLine = plan.Command };
         }
 
-        var tab = AddTab(profile, activate, PreambleFor(savedTab), savedTab.Extra, savedTab.NamingId ?? savedTab.Id, savedTab.Label, lifetime: savedTab.Lifetime);
+        var naming = savedTab.NamingId ?? savedTab.Id;
+        // An explicit second copy must not steal the first tab's persisted
+        // identity. Otherwise both panes map to one terminal on the next restore.
+        if (naming != null && Tabs.Any(t => t.NamingId.Equals(naming, StringComparison.OrdinalIgnoreCase))) naming = null;
+        var tab = AddTab(profile, activate, PreambleFor(savedTab), savedTab.Extra, naming, savedTab.Label, lifetime: savedTab.Lifetime);
         Block(tab.Id).ControlDenied = savedTab.ControlDenied;
         tab.Group = savedTab.Group;
         tab.RecoveredAttention = savedTab.Pending;
@@ -873,7 +880,7 @@ public partial class MainWindow
     private async void ResetWorkspaceClose() => await SetWorkspaceCloseAsync(WorkspaceKey, null);
 
     // ---------------------------------------------------------------- history
-    /// <summary>A tab the user is closing: remembered for <c>tab.reopenClosed</c> and the history picker. Called before the tab is disposed.</summary>
+    /// <summary>A tab the user is closing: remembered for <c>tab.reopenClosed</c> and History. Called before the tab is disposed.</summary>
     private void RememberClosed(TerminalTab tab)
     {
         // A shell that already exited has nothing to bring back but its directory - still
@@ -884,16 +891,17 @@ public partial class MainWindow
         }
 
         if (ComplexLayout) _closedLocations[tab.Id] = _layout.Capture(tab.Id);
-        _recentlyClosed.Add(CaptureTab(tab, DateTimeOffset.Now));
+        _recentlyClosed.Add(CaptureTab(tab, NextCloseTime()) with { ClosedIndex = Tabs.IndexOf(tab) });
         if (_recentlyClosed.Count > SessionSnapshot.RecentlyClosedLimit)
         {
             if (_recentlyClosed[0].Id is { } id) _closedLocations.Remove(id);
             _recentlyClosed.RemoveRange(0, _recentlyClosed.Count - SessionSnapshot.RecentlyClosedLimit);
         }
+        HistoryChanged?.Invoke();
     }
 
     /// <summary>Reopens the newest closed tab (or <paramref name="entry"/>), activated, resuming its agent the way a restore would.</summary>
-    internal TerminalTab? ReopenClosedTab(SavedTab? entry = null)
+    internal TerminalTab? ReopenClosedTab(SavedTab? entry = null, ResumePlan? plan = null)
     {
         entry ??= _recentlyClosed.LastOrDefault();
         if (entry is null)
@@ -901,14 +909,17 @@ public partial class MainWindow
             return null;
         }
 
-        var tab = OpenSavedTab(entry, activate: true);
+        var tab = OpenSavedTab(entry, activate: true, plan);
         if (tab is null)
         {
             ShowStatusMessage("No launchable profile to reopen the tab with");
             return null;
         }
 
-        _recentlyClosed.Remove(entry);
+        _recentlyClosed.RemoveAll(t => ReferenceEquals(t, entry));
+        if (entry.ClosedIndex is >= 0 and var position && position < Tabs.Count - 1)
+            Tabs.Move(Tabs.IndexOf(tab), position);
+        HistoryChanged?.Invoke();
         if (entry.Id is { } old && _closedLocations.Remove(old, out var checkpoint)) RestoreGeometry(checkpoint, old, tab.Id);
         _trace.Write($"[{tab.Id}] reopened closed tab ({entry.Label ?? entry.Harness ?? entry.WorkingDirectory ?? "tab"}, closed {entry.ClosedAt:HH:mm:ss})");
         return tab;
@@ -958,101 +969,19 @@ public partial class MainWindow
     /// <summary>The key of a picker row's alternate action (<c>palette.openFloating</c>, Shift+Enter by default).</summary>
     private string AlternateKey => HintFor("palette.openFloating") ?? "Shift+Enter";
 
-    /// <summary>The picker: recently closed tabs first (newest on top), then earlier sessions, newest first, then the autosaves.</summary>
-    private void OpenSessionHistory()
-    {
-        if (_palette is { IsVisible: true })
-        {
-            _palette.Close();
-            return;
-        }
-
-        _palette = PaletteWindow.Picker(this, "\uE81C", "Nothing closed yet, no earlier sessions", BuildHistoryItems, // history glyph
-            context: $"Enter: reopen · {AlternateKey}: choose a session's tabs");
-        _palette.Closed += (_, _) =>
-        {
-            _palette = null;
-            ActiveTab?.Surface.Focus();
-        };
-    }
+    private void OpenSessionHistory() => ShowHub(HubSection.History);
 
     /// <summary>History uses the same primary-label preference as live tabs.</summary>
-    private string NameOf(SavedTab tab)
+    internal string NameOf(SavedTab tab)
     {
         if (!string.IsNullOrWhiteSpace(tab.Label)) return tab.Label;
         var harness = (tab.Harness is { } h ? _agents.Rules.Find(h)?.DisplayName ?? h : null) ?? string.Empty;
         var profile = _catalog.FindById(tab.ProfileId)?.Name ?? tab.ProfileName ?? "tab";
-        var project = tab.Project ?? (tab.WorkingDirectory is { } cwd ? TerminalTab.FindProjectName(cwd) : string.Empty);
+        // History includes old and potentially disconnected network paths.
+        // Never walk those directories on the input thread just to name a row.
+        var project = tab.Project ?? (tab.WorkingDirectory is { } cwd ? Path.GetFileName(Path.TrimEndingDirectorySeparator(cwd)) : string.Empty);
         var terminal = tab.Harness is null ? tab.TerminalTitle : Core.Tabs.TabLabels.FromTerminal(tab.TerminalTitle, tab.Harness, harness, profile, project);
         return Core.Tabs.TabLabels.Primary(_settings.Tabs.EffectiveLabelMode, tab.Harness is not null, tab.SessionTitle, terminal, project, harness, profile);
-    }
-
-    internal IReadOnlyList<PaletteItem> BuildHistoryItems(PaletteQuery query)
-    {
-        var items = new List<(int Score, int Order, PaletteItem Item)>();
-        var order = 0;
-
-        var closed = Enumerable.Reverse(_recentlyClosed).ToArray();
-        var prefixes = Core.Tabs.TabLabels.Prefixes(closed.Select((tab, index) => new Core.Tabs.TabLabelEntry(
-            index.ToString(), tab.NamingId ?? tab.Id ?? index.ToString(), NameOf(tab),
-            tab.Project ?? (tab.WorkingDirectory is { } cwd ? TerminalTab.FindProjectName(cwd) : string.Empty),
-            !string.IsNullOrWhiteSpace(tab.Label))).ToArray());
-        for (var index = 0; index < closed.Length; index++)
-        {
-            var entry = closed[index];
-            var name = prefixes[index.ToString()] + NameOf(entry);
-            var detail = $"closed {entry.ClosedAt?.ToLocalTime():HH:mm}{(entry.AgentRunning ? " · agent was running" : string.Empty)}{(entry.WorkingDirectory is null ? string.Empty : $"  ·  {entry.WorkingDirectory}")}";
-            var score = FuzzyMatcher.Score(query.Text, name, entry.SessionTitle, entry.TerminalTitle, entry.Project, entry.WorkingDirectory, entry.Harness);
-            if (score is null)
-            {
-                continue;
-            }
-
-            var captured = entry;
-            items.Add((score.Value + 1000, order++, new PaletteItem
-            {
-                Title = name,
-                Detail = detail,
-                Glyph = "\uE8A7", // reopen (open-in-new)
-                Preview = () => DescribeSavedTab(captured, $"closed {captured.ClosedAt?.ToLocalTime():ddd HH:mm}"),
-                Invoke = () => ReopenClosedTab(captured),
-            }));
-        }
-
-        foreach (var session in SessionHistory.List(AppPaths.StateRoot).Where(s => s.HasContent))
-        {
-            var when = session.SavedAt.ToLocalTime();
-            var how = session.Interrupted ? "interrupted" : session.CloseReason == SessionCloseReason.SessionEnding ? "Windows signed out" : "closed";
-            var title = $"Session {how} {when:ddd HH:mm}";
-            var score = FuzzyMatcher.Score(query.Text, title, SessionSnapshot.Describe(session.Tabs, NameOf), how, string.Join(" ", session.Tabs.Select(t => t.SessionTitle)));
-            if (score is null)
-            {
-                continue;
-            }
-
-            items.Add((score.Value, order++, SessionItem(session, title, session.Interrupted ? "\uE7BA" : "\uE81C"))); // warning / history
-        }
-
-        // The autosaves have a picker of their own; history says they are there.
-        var autosaves = SessionAutosaves.List(AppPaths.StateRoot).Where(a => a.HasContent).ToList();
-        if (autosaves.Count > 0)
-        {
-            const string title = "Session autosaves";
-            var detail = $"{autosaves.Count} cop{(autosaves.Count == 1 ? "y" : "ies")} of the session, the newest {autosaves[0].SavedAt.ToLocalTime():ddd HH:mm}";
-            if (FuzzyMatcher.Score(query.Text, title, detail) is { } score)
-            {
-                items.Add((score, order++, new PaletteItem
-                {
-                    Title = title,
-                    Detail = detail,
-                    Glyph = "\uE74E", // save
-                    Preview = () => string.Join(Environment.NewLine, autosaves.Take(12).Select(a => $"{a.SavedAt.ToLocalTime():ddd HH:mm}  {SessionSnapshot.Describe(a.Tabs, NameOf)}")),
-                    Invoke = OpenAutosaves,
-                }));
-            }
-        }
-
-        return items.OrderByDescending(i => i.Score).ThenBy(i => i.Order).Select(i => i.Item).ToList();
     }
 
     /// <summary>The autosave picker (§12.31): newest first, each with its tabs in the preview.</summary>
@@ -1183,9 +1112,9 @@ public partial class MainWindow
     /// A saved tab that an open tab continues: restored or reopened from it - the same naming
     /// identity, which a save without one gives from its run-time id - or on the same agent session.
     /// </summary>
-    private bool IsOpenNow(SavedTab saved) => Tabs.Any(t =>
+    internal bool IsOpenNow(SavedTab saved) => Tabs.Any(t =>
         (saved.NamingId ?? saved.Id) is { } naming && string.Equals(t.NamingId, naming, StringComparison.OrdinalIgnoreCase) ||
-        saved.SessionId is { } session && string.Equals(t.SessionId, session, StringComparison.Ordinal));
+        saved.SessionId is { Length: > 0 } session && string.Equals(t.Harness, saved.Harness, StringComparison.OrdinalIgnoreCase) && string.Equals(t.SessionId, session, StringComparison.Ordinal));
 
     /// <summary>The harness of a saved agent tab, and whether it was running then; null for a shell.</summary>
     private string? AgentNote(SavedTab tab)
@@ -1307,11 +1236,7 @@ public partial class MainWindow
                 break;
 
             case ProtocolAction.Reopen:
-                if (ReopenClosedTab() is null)
-                {
-                    ShowStatusMessage("Nothing to reopen");
-                }
-
+                ReopenBlock();
                 break;
 
             case ProtocolAction.History when request.Target is { } stem:
@@ -1330,7 +1255,6 @@ public partial class MainWindow
                 }
 
             case ProtocolAction.History:
-                // The picker is an owned window that closes on deactivation: the window comes up first.
                 BringToFront();
                 Dispatcher.BeginInvoke(OpenSessionHistory, System.Windows.Threading.DispatcherPriority.Background);
                 return;

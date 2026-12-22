@@ -202,6 +202,13 @@
     "commandArguments": ["-NoLogo", "-NoProfile", "-Command"]
   },
 
+  // Message composer. When ready holds busy agents locally; Queue next uses a native
+  // inbox where supported. Draft pastes without submitting. Waiting messages are in memory.
+  "prompts": {
+    "delivery": "whenReady",   // whenReady | sendNow | queueNext | draft
+    "waitMinutes": 30          // local wait limit, 1–1440
+  },
+
   // Key sequences (ctrl+shift+k j): how long the next chord may take, and whether a hint bar
   // lists the possible continuations while a sequence is pending.
   "keys": {

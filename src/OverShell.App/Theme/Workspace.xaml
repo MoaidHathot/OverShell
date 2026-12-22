@@ -108,6 +108,23 @@
         <Setter Property="Padding" Value="6" />
     </Style>
 
+    <Style x:Key="ComposerSelector" TargetType="Button" BasedOn="{StaticResource DialogButton}">
+        <Setter Property="MinHeight" Value="27" />
+        <Setter Property="Padding" Value="9,4" />
+        <Setter Property="FontSize" Value="{DynamicResource Font.Size.Small}" />
+    </Style>
+    <Style x:Key="ComposerTool" TargetType="Button" BasedOn="{StaticResource DialogIcon}">
+        <Setter Property="MinHeight" Value="26" />
+        <Setter Property="MinWidth" Value="27" />
+        <Setter Property="Padding" Value="5,3" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Surface.Hover}" /></Trigger>
+        </Style.Triggers>
+    </Style>
+
     <Style TargetType="ContextMenu" x:Key="WorkspaceMenu">
         <Setter Property="HasDropShadow" Value="False" />
         <Setter Property="MaxWidth" Value="500" />

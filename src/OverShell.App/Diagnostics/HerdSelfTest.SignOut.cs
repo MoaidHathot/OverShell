@@ -269,8 +269,8 @@ internal static partial class HerdSelfTest
         Check(typed && agent?.SessionId == "ses-autosave", "the agent from the autosave resumed: seeded with its session, resume command typed and run");
 
         // ---- history points at them ----
-        var history = window.BuildHistoryItems(PaletteQuery.Parse(string.Empty));
-        Check(history.Any(i => i.Title == "Session autosaves" && i.Detail!.StartsWith("3 copies", StringComparison.Ordinal)), "Session history has a 'Session autosaves' row");
+        var history = await window.ReadHistoryAsync();
+        Check(history.Count(i => i.Kind == HistoryKind.Autosave) == 3, "Session history lists the three autosaves");
 
         // ---- writing ----
         var written = window.AutosaveNow();

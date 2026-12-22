@@ -45,7 +45,7 @@ public partial class HerdSidebar : UserControl
     /// <summary>Right-click on a row; the window shows the tab menu anchored to it.</summary>
     public event Action<TerminalTab, FrameworkElement>? TabMenuRequested;
 
-    /// <summary>The "Send to agents" box was clicked: the window opens the prompt bar.</summary>
+    /// <summary>The composer entry was clicked: the window opens the prompt bar.</summary>
     public event Action? SendRequested;
 
     /// <summary>The prompt bar's chord as keycaps (<c>Ctrl+Shift+Enter</c> → Ctrl, ⇧, ⏎); none when unbound.</summary>

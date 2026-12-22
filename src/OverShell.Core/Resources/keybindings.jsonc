@@ -67,6 +67,7 @@
   { "keys": "<leader> n", "command": "block.next", "stay": true },
   { "keys": "<leader> p", "command": "block.previous", "stay": true },
   { "keys": "<leader> z", "command": "block.maximize" },
+  { "keys": "<leader> shift+z", "command": "session.history" },
   { "keys": "<leader> c", "command": "companion.choose" },
   { "keys": "<leader> s", "command": "companion.switch" },
   { "keys": "<leader> f", "command": "intent.open.files.browse" },

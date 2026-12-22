@@ -35,7 +35,7 @@ public partial class WorkspaceHub
     // substitute a same-named workspace or a neighbouring row for an action.
     private (DirectoryHost Host, DirectoryInstance Workspace)? SelectedSpace()
     {
-        if (IsSaved || IsHosts) return null;
+        if (IsCollection || IsHosts) return null;
         var generation = IsWorkspace ? _location.Generation : Current?.Tab.Address.Generation;
         var pool = IsWorkspace ? _location.Pool : Current?.Tab.Address.Pool;
         if (generation is null) return null;
@@ -45,7 +45,7 @@ public partial class WorkspaceHub
 
     private void Render(bool preserve, Trail? restore = null)
     {
-        if (IsSaved || _navigating || _replacing) return;
+        if (IsCollection || _navigating || _replacing) return;
         if (!preserve)
         {
             var from = Current?.Tab.Address;
@@ -131,7 +131,7 @@ public partial class WorkspaceHub
     }
     private void UpdateInspector()
     {
-        if (IsSaved || _replacing || _navigating) return;
+        if (IsCollection || _replacing || _navigating) return;
         var scope = SelectedSpace();
         var selected = Current;
         var host = IsHosts && HostRows.SelectedItem is HostRow hostRow ? _hosts.FirstOrDefault(h => HostId.From(h) == hostRow.Id) : null;

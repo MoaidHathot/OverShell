@@ -7,6 +7,7 @@ using OverShell.App.Chrome;
 using OverShell.Core;
 using OverShell.Core.Agents;
 using OverShell.Core.Herd;
+using OverShell.Core.Input;
 using OverShell.Core.Settings;
 
 namespace OverShell.App;
@@ -31,8 +32,7 @@ public partial class MainWindow
     {
         if (_configuredPrompts.TryGetValue(prompt, out _)) return;
         _configuredPrompts.Add(prompt, new object());
-        prompt.SendRequested = (draft, target) => ForCommandTarget(tab, () => SendPrompt(draft.Text, target, draft.Files) > 0);
-        prompt.RouteDescriber = text => PromptAddress.Describe(PromptAddress.Parse(text, AddressableTabs(), tab.Id));
+        WireComposer(prompt, tab);
         prompt.HideRequested += () => { prompt.Visibility = Visibility.Collapsed; tab.Surface.Focus(); };
     }
 
@@ -40,16 +40,16 @@ public partial class MainWindow
 
     private void InitializeDepth()
     {
-        Prompt.SendRequested = (draft, target) => SendPrompt(draft.Text, target, draft.Files) > 0;
-        Prompt.RouteDescriber = text => PromptAddress.Describe(PromptAddress.Parse(text, AddressableTabs(), TargetTab?.Id));
+        InitializeComposer();
         Prompt.HideRequested += () => ShowPromptBar(false);
 
         _tabStrip.TabMoveRequested += MoveTab;
 
-        _commands.Register("prompt.toggle", "Prompt bar: show / hide", "Prompt", () => ShowPromptBar(CurrentPrompt.Visibility != Visibility.Visible), description: "Type once, send to the focused tab or every agent");
+        _commands.Register("prompt.toggle", "Prompt bar: compose message…", "Prompt", () => ShowPromptBar(CurrentPrompt.Visibility != Visibility.Visible), description: "Compose a message, preview recipients and choose how to deliver it");
         _commands.Register("prompt.broadcast", "Prompt bar: broadcast to all agents", "Prompt", () =>
         {
             CurrentPrompt.SelectedTarget = PromptTarget.Agents;
+            CurrentPrompt.SelectedDelivery = _settings.Prompts.Mode;
             ShowPromptBar(true);
         });
         _commands.Register("prompt.blocked", "Prompt bar: answer the agents needing you", "Prompt", () =>
@@ -74,6 +74,7 @@ public partial class MainWindow
         if (show)
         {
             prompt.SetSnippets(_snippets);
+            prompt.RefreshPreview();
             Dispatcher.BeginInvoke(prompt.FocusInput, DispatcherPriority.Input);
         }
         else
@@ -83,86 +84,21 @@ public partial class MainWindow
     }
 
     /// <summary>Tabs a prompt target resolves to right now.</summary>
-    internal IReadOnlyList<TerminalTab> ResolvePromptTargets(PromptTarget target) => target switch
+    internal IReadOnlyList<TerminalTab> ResolvePromptTargets(PromptTarget target, TerminalTab? owner = null) => target switch
     {
         PromptTarget.Agents => Tabs.Where(t => t.IsAgent && t.AcceptsInput).ToList(),
         PromptTarget.Blocked => Tabs.Where(t => t.State is AgentState.Blocked && t.AcceptsInput).ToList(),
-        PromptTarget.Group => TargetTab is { Group: { } group } ? Tabs.Where(t => t.AcceptsInput && string.Equals(t.Group, group, StringComparison.OrdinalIgnoreCase)).ToList() : TargetTab is { } lone ? [lone] : [],
+        PromptTarget.Group => (owner ?? TargetTab) is { Group: { } group } ? Tabs.Where(t => t.AcceptsInput && string.Equals(t.Group, group, StringComparison.OrdinalIgnoreCase)).ToList() : (owner ?? TargetTab) is { } lone ? [lone] : [],
         PromptTarget.All => Tabs.Where(t => t.AcceptsInput).ToList(),
-        _ => TargetTab is { } active ? [active] : [],
+        _ => (owner ?? TargetTab) is { } active ? [active] : [],
     };
 
     /// <summary>The open tabs as the address parser sees them (§12.16).</summary>
     private IReadOnlyList<AddressableTab> AddressableTabs() =>
         DisplayOrder.Select((t, i) => new AddressableTab(t.Id, i, t.Label, t.Group, t.State.ToString(), t.IsAgent, t.AcceptsInput, t.Alias)).ToList();
 
-    /// <summary>
-    /// Types <paramref name="text"/> into every target and presses Enter. Address words at
-    /// the front (<c>@3</c>, <c>#group</c>, <c>@label</c>, <c>@blocked</c>; §12.16) choose the
-    /// tabs and are not sent; without them the combobox target applies. Multi-line text
-    /// goes through <see cref="TerminalTab.Paste"/>, so it arrives bracketed where the
-    /// application asked for that and as one block everywhere else.
-    /// </summary>
-    internal int SendPrompt(string text, PromptTarget target, IReadOnlyList<string>? attachments = null)
-    {
-        attachments ??= [];
-        var missing = attachments.FirstOrDefault(path => !File.Exists(path) && !Directory.Exists(path));
-        if (missing is not null)
-        {
-            ShowStatusMessage($"Attachment is no longer available: {missing}");
-            return 0;
-        }
-
-        var route = PromptAddress.Parse(text, AddressableTabs(), TargetTab?.Id);
-        IReadOnlyList<TerminalTab> targets;
-        if (route.Addressed)
-        {
-            if (route.Unmatched.Count > 0)
-            {
-                ShowStatusMessage($"No tab matches {string.Join(", ", route.Unmatched)}");
-                return 0;
-            }
-
-            var ids = route.Targets.Select(t => t.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            targets = Tabs.Where(t => ids.Contains(t.Id) && t.AcceptsInput).ToList();
-            text = route.Body;
-            if (text.Trim().Length == 0 && attachments.Count == 0)
-            {
-                ShowStatusMessage("Nothing to send after the address");
-                return 0;
-            }
-        }
-        else
-        {
-            targets = ResolvePromptTargets(target).Where(t => t.AcceptsInput).ToArray();
-        }
-
-        if (targets.Count == 0)
-        {
-            ShowStatusMessage(target == PromptTarget.Active ? "No active tab" : "No tab matches that target");
-            return 0;
-        }
-
-        // Prepare every target's quoting before any input is sent, so a failed path cannot
-        // produce a partial broadcast. Address words were removed before appending files.
-        var draft = new Core.Input.PromptDraft(text, attachments);
-        List<(TerminalTab Tab, string Text)> deliveries;
-        try { deliveries = targets.Select(tab => (tab, draft.Compose(tab.FormatFiles))).ToList(); }
-        catch (ArgumentException e) { ShowStatusMessage(e.Message); return 0; }
-        foreach (var (tab, payload) in deliveries)
-        {
-            tab.Paste(payload);
-            tab.SendText("\r");
-        }
-
-        _trace.Write($"prompt -> {(route.Addressed ? PromptAddress.Describe(route) : target.ToString())} ({targets.Count} tab(s)): {text.ReplaceLineEndings(" ")}");
-        if (targets.Count > 1)
-        {
-            ShowStatusMessage($"Sent to {targets.Count} tabs");
-        }
-
-        return targets.Count;
-    }
+    internal int SendPrompt(string text, PromptTarget target, IReadOnlyList<string>? attachments = null) =>
+        SubmitComposer(new PromptDraft(text, attachments), target, _settings.Prompts.Mode, null, null);
 
     private void LoadSnippets()
     {

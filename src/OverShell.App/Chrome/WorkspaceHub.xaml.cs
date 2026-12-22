@@ -9,7 +9,7 @@ using static OverShell.App.Chrome.WorkspaceLists;
 
 namespace OverShell.App.Chrome;
 
-internal enum HubSection { All, Inbox, Background, Saved, Workspace, Hosts }
+internal enum HubSection { All, Inbox, Background, Saved, Workspace, Hosts, History }
 
 /// <summary>One owner and one live inventory. Navigation changes the scope
 /// of the view, never the input owner of a terminal.</summary>
@@ -20,7 +20,7 @@ public partial class WorkspaceHub : Window
         string? Key = null, InstanceBadge? Badge = null, string? Pool = null, string? Name = null, bool Attention = false)
     {
         public WorkspaceMark? Mark => Badge is null ? null : WorkspaceMark.For(Badge, Pool, Name!);
-        public string Tooltip => Key is null ? $"{Title}  ·  {Count}" : $"{Title}  ·  {Count} tab{(Count == "1" ? "" : "s")}\n{Key}  ·  {Subtitle}";
+        public string Tooltip => Count.Length == 0 ? Title : Key is null ? $"{Title}  ·  {Count}" : $"{Title}  ·  {Count} tab{(Count == "1" ? "" : "s")}\n{Key}  ·  {Subtitle}";
         public override string ToString() => $"{Title} {Subtitle} · {Count}";
     }
 
@@ -45,6 +45,9 @@ public partial class WorkspaceHub : Window
     private bool _showingKeys;
     private bool Tiled => ActualWidth < 860;
     private bool IsSaved => _location.Section == HubSection.Saved;
+    private bool IsHistory => _location.Section == HubSection.History;
+    private bool IsCollection => IsSaved || IsHistory;
+    private string? _historySummary;
     private bool IsHosts => _location.Section == HubSection.Hosts;
     private bool IsWorkspace => _location.Section == HubSection.Workspace;
     private bool ShowRail => ActualWidth >= 640;
@@ -52,6 +55,8 @@ public partial class WorkspaceHub : Window
     internal MainWindow Main { get; }
     internal bool ReturnFocus { get; private set; } = true;
     internal SavedWorkView Library => (SavedWorkView)(SavedPage.Content ??= new SavedWorkView(this));
+    internal HistoryView History => (HistoryView)(HistoryPage.Content ??= new HistoryView(this));
+    internal void ShowHistorySummary(string summary) { _historySummary = summary; BuildNavigation(); }
     internal WorkspaceInspector Overview => (WorkspaceInspector)(WorkspacePage.Content ??= new WorkspaceInspector(this));
 
     internal WorkspaceHub(MainWindow main, IInstanceDirectory? directory = null)
@@ -167,6 +172,7 @@ public partial class WorkspaceHub : Window
             new(new(HubSection.Inbox), "OVERVIEW", "Inbox", "\uE715", waiting.ToString(), Attention: waiting > 0),
             new(new(HubSection.Background), "OVERVIEW", "Background", "\uE81C", hidden.ToString()),
             new(new(HubSection.Saved), "OVERVIEW", "Saved for later", "\uE8A4", _savedCount?.ToString() ?? "…"),
+            new(new(HubSection.History), "OVERVIEW", "History", "\uE823", ""),
         ];
         foreach (var (host, item, badge) in spaces.OrderByDescending(s => s.Badge.Pinned).ThenBy(s => s.Host.Pool).ThenBy(s => s.Item.Name))
         {
@@ -194,6 +200,7 @@ public partial class WorkspaceHub : Window
         (_summary, _compactSummary) = !_ready ? ("Reading session hosts…", "Connecting…") : Section switch
         {
             HubSection.Saved => (_savedSummary ?? "Notes, transcripts and conversations", _savedCount is { } n ? $"{n} saved" : "Your library"),
+            HubSection.History => (_historySummary ?? "Recently closed tabs and windows", "Recently closed"),
             HubSection.Hosts => ("Version, memory and session health", "Session health"),
             HubSection.Background => ($"{Count(hidden, "workspace")}  ·  {Count(spaces.Where(s => !s.Item.UiPid.HasValue).Sum(s => s.Item.Tabs.Count), "terminal")} without a window", Count(hidden, "hidden workspace")),
             HubSection.Inbox => ($"{attention}  ·  Oldest requests first", attention),
@@ -231,19 +238,25 @@ public partial class WorkspaceHub : Window
         _showPreview = false;
         Preview.Tab = null;
         Preview.Visibility = Visibility.Collapsed;
-        Search.Text = restore?.Query ?? (IsSaved ? null : query) ?? "";
+        Search.Text = restore?.Query ?? (IsCollection ? null : query) ?? "";
         Search.Tag = IsHosts ? "Find a host, version or executable" : "Find a terminal, project, alias or workspace:hint";
         (restore?.SavedOnly == true ? SavedFilter : (RadioButton)Filters.Children[(int)_filter]).IsChecked = true;
         SavedPage.Visibility = IsSaved ? Visibility.Visible : Visibility.Collapsed;
-        LivePage.Visibility = IsSaved ? Visibility.Collapsed : Visibility.Visible;
+        HistoryPage.Visibility = IsHistory ? Visibility.Visible : Visibility.Collapsed;
+        LivePage.Visibility = IsCollection ? Visibility.Collapsed : Visibility.Visible;
         HostRows.Visibility = IsHosts ? Visibility.Visible : Visibility.Collapsed;
         Rows.Visibility = Filters.Visibility = GroupButton.Visibility = ViewButton.Visibility = FloatAction.Visibility = IsHosts ? Visibility.Collapsed : Visibility.Visible;
-        Feedback.Visibility = IsSaved ? Visibility.Collapsed : Visibility.Visible;
+        Feedback.Visibility = IsCollection ? Visibility.Collapsed : Visibility.Visible;
         _navigating = false;
         BuildNavigation();
         Layout();
         if (Navigation.SelectedItem is { } link && ShowRail) Navigation.ScrollIntoView(link);
-        if (IsSaved)
+        if (IsHistory)
+        {
+            History.Open(focus);
+            if (refresh) RefreshSaved();
+        }
+        else if (IsSaved)
         {
             ++_shelfRevision;
             Library.OpenLibrary(query, focus);
@@ -262,6 +275,7 @@ public partial class WorkspaceHub : Window
     private void FocusPage()
     {
         if (IsSaved) { Library.FocusSearch(); return; }
+        if (IsHistory) { History.FocusSearch(); return; }
         if (!_detail) { Search.Focus(); Search.SelectAll(); return; }
         var target = IsWorkspace ? (Control)Overview.ConnectButton : IsHosts ? Overview.Details : ManageWorkspace;
         if (target.Focus()) return;
@@ -282,7 +296,8 @@ public partial class WorkspaceHub : Window
     private void BackClick(object sender, RoutedEventArgs e) => GoBack();
     internal void UpdateBack()
     {
-        var visible = _detail || _trail.Count > 0 || IsSaved && SavedPage.Content is SavedWorkView { ShowingDetails: true };
+        var visible = _detail || _trail.Count > 0 || IsSaved && SavedPage.Content is SavedWorkView { ShowingDetails: true } ||
+            IsHistory && HistoryPage.Content is HistoryView { ShowingDetails: true };
         Back.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         Heading.SetResourceReference(StyleProperty, ActualWidth < 475 && visible ? "SectionHeading" : "WindowHeading");
     }
@@ -290,6 +305,7 @@ public partial class WorkspaceHub : Window
     private void GoBack()
     {
         if (IsSaved && Library.BackToList()) return;
+        if (IsHistory && History.Back()) return;
         if (_detail) { ToggleDetails(); return; }
         if (_trail.Count == 0) { Close(); return; }
         var previous = _trail[^1];
@@ -320,7 +336,7 @@ public partial class WorkspaceHub : Window
         if (!show) _showPreview = false;
         Inspector.Margin = new(_detail ? 2 : 13, 2, 2, 0);
         UpdateSummary();
-        if (_showingKeys && !IsSaved) ShowKeys();
+        if (_showingKeys && !IsCollection) ShowKeys();
     }
 
     private void ShowKeys()
@@ -372,7 +388,7 @@ public partial class WorkspaceHub : Window
             LivePage.IsEnabled = true;
             if (IsVisible)
             {
-                if (pending && IsActive && !IsSaved && (!IsKeyboardFocusWithin || IsKeyboardFocused))
+                if (pending && IsActive && !IsCollection && (!IsKeyboardFocusWithin || IsKeyboardFocused))
                 {
                     if (_detail) Back.Focus();
                     else Search.Focus();

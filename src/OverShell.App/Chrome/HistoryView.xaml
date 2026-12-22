@@ -1,0 +1,121 @@
+<UserControl x:Class="OverShell.App.Chrome.HistoryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False" PreviewKeyDown="HandleKey">
+    <UserControl.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource DialogButton}" />
+        <Style TargetType="CheckBox" BasedOn="{StaticResource DialogCheck}">
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style x:Key="Stamp" TargetType="TextBlock" BasedOn="{StaticResource SupportText}">
+            <Setter Property="FontSize" Value="{DynamicResource Font.Size.Small}" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Margin" Value="10,0,0,0" />
+        </Style>
+        <Style x:Key="HistorySection" TargetType="TextBlock" BasedOn="{StaticResource SectionLabel}">
+            <Setter Property="Margin" Value="0,18,0,6" />
+        </Style>
+    </UserControl.Resources>
+    <Grid Margin="3,3,3,0">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel x:Name="Tools">
+            <Grid>
+                <TextBox x:Name="Search" Style="{StaticResource DialogSearch}" TextChanged="QueryChanged" Tag="Search tabs, projects, folders or workspaces" AutomationProperties.Name="Search history" />
+                <TextBlock Style="{StaticResource SearchGlyph}" />
+            </Grid>
+            <DockPanel Margin="0,10,0,7">
+                <Button DockPanel.Dock="Right" x:Name="Scope" Click="ScopeClick" Margin="6,0,0,0" Padding="10,5" MaxWidth="160"
+                        ToolTip="Filter by source workspace" AutomationProperties.Name="Source workspace" />
+                <WrapPanel VerticalAlignment="Center">
+                    <RadioButton x:Name="All" Content="All" Tag="All" IsChecked="True" Click="KindClick" />
+                    <RadioButton x:Name="Closed" Content="Tabs" Tag="Tab" Click="KindClick" ToolTip="Recently closed terminals and app panels" />
+                    <RadioButton x:Name="Windows" Content="Windows" Tag="Window" Click="KindClick" ToolTip="Earlier workspace sessions, including interrupted windows" />
+                    <RadioButton x:Name="Autosaves" Content="Autosaves" Tag="Autosave" Click="KindClick" ToolTip="Periodic snapshots of this workspace" />
+                </WrapPanel>
+            </DockPanel>
+        </StackPanel>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions><ColumnDefinition x:Name="ListWidth" Width="*"/><ColumnDefinition x:Name="CardWidth" Width="0.88*"/></Grid.ColumnDefinitions>
+            <Grid x:Name="Results">
+                <ListBox x:Name="Rows" Style="{StaticResource WorkspaceList}" ItemContainerStyle="{StaticResource WorkspaceRow}"
+                         AutomationProperties.Name="History, newest first" SelectionChanged="SelectionChanged" MouseDoubleClick="DoubleClick">
+                    <ListBox.GroupStyle><StaticResource ResourceKey="WorkspaceGroups" /></ListBox.GroupStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel Margin="0,1" ToolTip="{Binding Tooltip}" AutomationProperties.Name="{Binding Tooltip}">
+                                <CheckBox DockPanel.Dock="Left" VerticalAlignment="Center" IsChecked="{Binding Marked, Mode=OneWay}"
+                                          Focusable="False" IsEnabled="{Binding Available}" Click="MarkClick" AutomationProperties.Name="{Binding Title}" />
+                                <Border DockPanel.Dock="Left" Width="32" Height="32" VerticalAlignment="Center" Margin="0,0,11,0" CornerRadius="8" Background="{DynamicResource Surface.Raised}">
+                                    <TextBlock x:Name="Glyph" Text="{Binding Icon}" FontFamily="{DynamicResource Font.Icons}" FontSize="16" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource Accent.Base}" />
+                                </Border>
+                                <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Time}" Style="{StaticResource Stamp}" />
+                                    <TextBlock x:Name="Type" Text="{Binding Badge}" Style="{StaticResource Stamp}" Margin="10,4,0,0" />
+                                </StackPanel>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="{Binding Summary}" Style="{StaticResource SupportText}" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Marked}" Value="True"><Setter TargetName="Type" Property="Foreground" Value="{DynamicResource Accent.Base}" /></DataTrigger>
+                                <DataTrigger Binding="{Binding Warning}" Value="True"><Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource State.Warning}" /></DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel x:Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="12" MaxWidth="315">
+                    <TextBlock Text="&#xE823;" HorizontalAlignment="Center" FontFamily="{DynamicResource Font.Icons}" Foreground="{DynamicResource Accent.Base}" FontSize="28" />
+                    <TextBlock x:Name="EmptyTitle" Text="Reading history…" Style="{StaticResource SectionHeading}" TextAlignment="Center" Margin="0,12,0,6" />
+                    <TextBlock x:Name="EmptyDetail" TextAlignment="Center" Style="{StaticResource SupportText}" TextWrapping="Wrap" />
+                    <Button x:Name="Reset" Click="ResetClick" Content="Clear filters" Margin="0,14,0,0" HorizontalAlignment="Center" Visibility="Collapsed" />
+                </StackPanel>
+            </Grid>
+            <Border x:Name="Card" Grid.Column="1" Style="{StaticResource Well}" Margin="14,0,0,0">
+                <DockPanel>
+                    <Button x:Name="PopOut" DockPanel.Dock="Bottom" Click="PopOutClick" Content="Reopen as a new window" Margin="0,12,0,0"
+                            ToolTip="Open each full snapshot in its own workspace, including tabs already open here. Up to eight windows at once." />
+                    <ScrollViewer x:Name="Details" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="0,0,6,0">
+                            <TextBlock x:Name="Kind" Style="{StaticResource SectionLabel}" Foreground="{DynamicResource Accent.Base}" />
+                            <TextBlock x:Name="Title" Style="{StaticResource SectionHeading}" TextWrapping="Wrap" Margin="0,8,0,4" />
+                            <TextBlock x:Name="Stamp" Style="{StaticResource SupportText}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="Origin" Style="{StaticResource SupportText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            <TextBlock x:Name="Note" Style="{StaticResource SupportText}" Foreground="{DynamicResource Text.Primary}" TextWrapping="Wrap" Margin="0,16,0,0" />
+                            <StackPanel x:Name="Location">
+                                <TextBlock Text="DIRECTORY" Style="{StaticResource HistorySection}" />
+                                <TextBlock x:Name="Folder" TextWrapping="Wrap" Style="{StaticResource SupportText}" FontFamily="{DynamicResource Font.Mono}" />
+                            </StackPanel>
+                            <StackPanel x:Name="Contents">
+                                <TextBlock x:Name="ContentsTitle" Style="{StaticResource HistorySection}" />
+                                <ItemsControl x:Name="Tabs" KeyboardNavigation.TabNavigation="Continue">
+                                    <ItemsControl.ItemTemplate><DataTemplate>
+                                        <CheckBox Click="TabClick" IsChecked="{Binding Marked, Mode=OneWay}" Margin="0,4,0,4" HorizontalContentAlignment="Stretch" ToolTip="{Binding Detail}" AutomationProperties.Name="{Binding Title}">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" />
+                                                <TextBlock Text="{Binding Summary}" Style="{StaticResource SupportText}" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </CheckBox>
+                                    </DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock x:Name="Apps" Style="{StaticResource SupportText}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                            </StackPanel>
+                            <Border Background="{DynamicResource Surface.Chrome}" Padding="10,7" Margin="0,10,0,0" CornerRadius="{DynamicResource Radius.Control}">
+                                <TextBlock x:Name="Explanation" TextWrapping="Wrap" Style="{StaticResource SupportText}" />
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
+        <StackPanel Grid.Row="2" Margin="0,11,0,0">
+            <DockPanel>
+                <Button x:Name="Reopen" DockPanel.Dock="Right" Content="Reopen" Style="{StaticResource DialogPrimary}" Click="ReopenClick" Margin="8,0,0,0" ToolTip="Add the selected items to the current workspace (Enter)" />
+                <Button x:Name="Inspect" DockPanel.Dock="Right" Content="Details" Click="InspectClick" Margin="6,0,0,0" ToolTip="Choose tabs or view details (Ctrl+I)" />
+                <Button x:Name="Clear" DockPanel.Dock="Right" Content="Clear" Click="ClearClick" ToolTip="Clear selection (Esc)" Margin="6,0,0,0" />
+                <CheckBox x:Name="Skip" Content="Skip open tabs" Click="SkipClick" IsChecked="True" VerticalAlignment="Center" ToolTip="Skip terminals already open in this workspace, using the terminal identity or agent session" />
+            </DockPanel>
+            <TextBlock x:Name="Status" Style="{StaticResource SupportText}" Margin="2,9,0,0" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+    </Grid>
+</UserControl>

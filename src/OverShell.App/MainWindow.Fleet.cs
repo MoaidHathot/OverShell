@@ -35,7 +35,7 @@ public partial class MainWindow : IInstanceDirectory
     // Only workspace navigation and help follow the user into these windows.
     // Text editing and local commands must never run a terminal shortcut.
     internal static bool HubNavigation(string id) => id is "instances.dashboard" or "instances.manage" or "instances.inbox" or
-        "instances.background" or "instances.search" or "instances.float" or "instances.hosts" or "shelf.manage" or "instance.switch" or "help.keys";
+        "instances.background" or "instances.search" or "instances.float" or "instances.hosts" or "shelf.manage" or "session.history" or "instance.switch" or "help.keys";
 
     internal string? BoundHubCommand(Key key, ModifierKeys modifiers)
     {
@@ -69,7 +69,11 @@ public partial class MainWindow : IInstanceDirectory
         dialog.SourceInitialized += (_, _) => WindowChromeInterop.StyleDialog(dialog);
         dialog.Closed += (_, _) =>
         {
-            if (returnFocus() && owner.IsVisible) RefocusOwner(owner, focus);
+            if (!returnFocus() || !owner.IsVisible || _closingBlocks) return;
+            // Like the composer and palette, reactivate the local owner before
+            // restoring its input. Windows may not do so on closing a tiled Hub.
+            WindowChromeInterop.ActivateLocal(owner);
+            RefocusOwner(owner, focus);
         };
     }
 

@@ -432,6 +432,19 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         Session.WriteInput(Core.Input.TerminalPaste.Encode(text, _stream.BracketedPaste));
     }
 
+    internal bool SupportsMultilineDraft => _stream.BracketedPaste;
+
+    internal bool WriteComposerInput(string payload, bool submit)
+    {
+        if (_disposed || !AcceptsInput) return false;
+        var bracketed = _stream.BracketedPaste;
+        if (!submit && !bracketed && payload.IndexOfAny(['\r', '\n']) >= 0) return false;
+        var input = Core.Input.TerminalPaste.Encode(payload, bracketed) + (submit ? "\r" : "");
+        if (Session is Hosting.RemoteSession remote) return remote.TryWritePrompt(input);
+        Session.WriteInput(input);
+        return true;
+    }
+
     internal string FormatFiles(IEnumerable<string> paths) => Core.Input.FilePaste.Format(paths,
         Core.Input.FilePaste.StyleFor(Profile.CommandLine, IsAgent, LastProcessImages));
 

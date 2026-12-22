@@ -9,7 +9,7 @@ const javascript = stripTypeScriptTypes(source)
 const settle = () => new Promise((resolve) => setImmediate(resolve))
 const plain = (value) => JSON.parse(JSON.stringify(value))
 
-async function bridge(tab = "tab-a", enabled = true, rootPermissions = false) {
+async function bridge(tab = "tab-a", enabled = true, rootPermissions = false, native = false) {
   let clock = 1800000000000
   let route = { type: "session", sessionID: "a" }
   const sessions = new Map([
@@ -61,6 +61,25 @@ async function bridge(tab = "tab-a", enabled = true, rootPermissions = false) {
     context.client.permission = context.client.session.permission
     delete context.client.session.permission
   }
+  const inbox = new Map(), delivered = new Set()
+  if (native) {
+    context.client.session.prompt = async input => {
+      calls.push({ kind: "prompt", input: plain(input) })
+      inbox.set(input.id, input)
+      return {data:{id:input.id,sessionID:input.sessionID}}
+    }
+    context.client.session.inbox = {
+      list: async ({sessionID}) => ({data:[...inbox.values()].filter(item => item.sessionID === sessionID)}),
+      cancel: async ({sessionID,inboxID}) => {
+        calls.push({kind:"cancel",sessionID,inboxID})
+        if (inbox.get(inboxID)?.sessionID === sessionID) inbox.delete(inboxID)
+      },
+    }
+    context.client.session.message = { get: async ({sessionID,messageID}) => {
+      if (delivered.has(messageID)) return {data:{id:messageID}}
+      throw {_tag:'MessageNotFoundError', sessionID, messageID}
+    } }
+  }
   const runtime = vm.createContext({
     process: { env: enabled ? { OVERSHELL_ENDPOINT: "http://127.0.0.1:1234", OVERSHELL_TOKEN: "test-token", OVERSHELL_TAB_ID: tab } : {} },
     Date: class extends Date { static now() { return clock } },
@@ -93,7 +112,7 @@ async function bridge(tab = "tab-a", enabled = true, rootPermissions = false) {
   const cleanup = module.namespace.default.setup(context)
   await settle()
   return {
-    sessions, statuses, permissions, forms, families, reports, calls, toasts, intervals, location,
+    sessions, statuses, permissions, forms, families, reports, calls, toasts, intervals, location, inbox, delivered,
     route: (next) => { route = next },
     failNext: () => { responseStatus = 500 },
     failRead: () => { readFailure = true },
@@ -104,6 +123,55 @@ async function bridge(tab = "tab-a", enabled = true, rootPermissions = false) {
     dispose: async () => { await cleanup?.(); await settle() },
   }
 }
+
+const nativeCommand = (client, kind, seq = 1) => ({kind, seq, requestId:'msg_test', response:'hello',
+  at:new Date(1800000000000).toISOString(), prompt:{sessionId:'a',bridge:client.reports[0].promptBridge}})
+
+test('native queue sends to the bound conversation and only reports delivery after the message appears', async () => {
+  const client=await bridge('tab-a',true,false,true)
+  try {
+    assert.match(client.reports[0].promptBridge,/^v1:/)
+    await client.command(nativeCommand(client,'prompt.queue'))
+    assert.deepEqual(client.calls[0].input,{id:'msg_test',sessionID:'a',text:'hello',delivery:'queue'})
+    assert.equal(client.reports.at(-1).promptReceipt.status,'queued')
+    await client.tick()
+    assert.equal(client.reports.at(-1).promptReceipt.status,'queued')
+    client.delivered.add('msg_test'); client.inbox.clear(); client.advance(2000); await client.tick()
+    assert.equal(client.reports.at(-1).promptReceipt.status,'delivered')
+  } finally { await client.dispose() }
+})
+
+test('native cancellation distinguishes removal from a concurrent delivery', async () => {
+  for (const consumed of [false,true]) {
+    const client=await bridge('tab-a',true,false,true)
+    try {
+      await client.command(nativeCommand(client,'prompt.steer'))
+      assert.equal(client.calls[0].input.delivery,'steer')
+      if (consumed) { client.inbox.clear(); client.delivered.add('msg_test') }
+      await client.command(nativeCommand(client,'prompt.cancel',2))
+      assert.equal(client.inbox.size,0)
+      assert.equal(client.reports.at(-1).promptReceipt.status,consumed?'delivered':'cancelled')
+    } finally { await client.dispose() }
+  }
+})
+
+test('navigation away and back, expiry and an open permission cannot retarget composer input', async () => {
+  const client=await bridge('tab-a',true,false,true)
+  try {
+    client.permissions.set('a',[{id:'permission',sessionID:'a'}])
+    await client.command(nativeCommand(client,'prompt.steer'))
+    assert.equal(client.reports.at(-1).promptReceipt.status,'rejected')
+    client.route({type:'session',sessionID:'b'}); await client.tick()
+    client.route({type:'session',sessionID:'a'}); await client.tick()
+    const latest=client.reports.at(-1).promptBridge
+    await client.command(nativeCommand(client,'prompt.queue',2))
+    assert.equal(client.reports.at(-1).promptReceipt.status,'stale')
+    client.advance(50000)
+    await client.command({...nativeCommand(client,'prompt.queue',3),prompt:{sessionId:'a',bridge:latest}})
+    assert.equal(client.reports.at(-1).promptReceipt.status,'stale')
+    assert.equal(client.calls.length,0)
+  } finally { await client.dispose() }
+})
 
 test("does nothing outside OverShell", async () => {
   const client = await bridge("outside", false)

@@ -500,7 +500,7 @@ internal static partial class HerdSelfTest
             var sendBox = (FrameworkElement)window.Sidebar.FindName("SendBox");
             var sendKeys = (ItemsControl)window.Sidebar.FindName("SendKeys");
             Log($"  herd: send box {(sendBox.IsVisible ? "shown" : "hidden")} with {sendKeys.Items.Count} keycap(s): {string.Join(" ", sendKeys.Items.Cast<object>())}");
-            Check(sendBox.IsVisible, "the modern Herd sidebar has its Send to agents… box");
+            Check(sendBox.IsVisible, "the modern Herd sidebar has its Compose message… entry");
             SaveVisual(root, "overshell-appearance-herd.png", Base());
             if (onScreen)
             {

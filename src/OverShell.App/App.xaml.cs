@@ -126,9 +126,15 @@ public partial class App : Application
             return;
         }
 
+        Core.Settings.SessionSnapshot? historyWindow = null;
         try
         {
             var roots = new InstanceRoots(Core.AppPaths.StateRoot, launch.Pool);
+            if (launch.ReopenWindow is { } request)
+            {
+                historyWindow = roots.WindowSnapshot(request);
+                launch = launch with { ReopenWindow = null };
+            }
             if (launch.ResumeSaved is not null)
             {
                 _savedStart = new(WindowsShelf.Open(launch.Pool));
@@ -247,8 +253,8 @@ public partial class App : Application
         }
 
         MainWindow window;
-        try { window = new MainWindow(_client, await workspacePackages, _savedStart?.Items); }
-        catch (Exception ex) when (_savedStart is not null && ex is not OutOfMemoryException) { LaunchError(ex.Message); return; }
+        try { window = new MainWindow(_client, await workspacePackages, _savedStart?.Items, historyWindow); }
+        catch (Exception ex) when ((_savedStart is not null || historyWindow is not null) && ex is not OutOfMemoryException) { LaunchError(ex.Message); return; }
         MainWindow = window;
 
         // Sign-out or restart: WPF answers WM_QUERYENDSESSION by *scheduling* Shutdown, and

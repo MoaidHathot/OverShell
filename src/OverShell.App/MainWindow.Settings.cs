@@ -86,6 +86,8 @@ public partial class MainWindow
             Command("instances.dashboard", "\uE80F");
             Command("instances.manage", "\uE790", "Current workspace…");
             Command("shelf.manage", "\uE8A4");
+            Command("session.history", "\uE823", "History…");
+            Command("tab.reopenClosed", "\uE7A7");
             WorkspaceMenus.Separate(menu);
             if (_live.Name != "main" || _live.Launch.Pool is not null) Command("instance.main", "\uE756");
             Command("instance.window", "\uE710");

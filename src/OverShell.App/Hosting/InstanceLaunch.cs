@@ -21,6 +21,8 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
     public string? MoveTicket { get; init; }
     public bool ShowShelf { get; init; }
     public Guid[]? ResumeSaved { get; init; }
+    public HistoryWindow? ReopenWindow { get; init; }
+    public sealed record HistoryWindow(string Workspace, string Reference);
 
     public static string CheckedName(string value)
     {
@@ -50,6 +52,7 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
         bool fresh = false, isolated = false, temporary = false, dev = false;
         var shelf = false;
         Guid[]? resume = null;
+        HistoryWindow? window = null;
         var links = new List<string>();
         void Select(LaunchAction value)
         {
@@ -65,6 +68,10 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
             {
                 case "--instance": name = NameAfter(name); break;
                 case "--saved": shelf = true; break;
+                case "--reopen-window":
+                    if (window != null || i + 2 >= args.Count) throw new ArgumentException("Expected a workspace and history reference");
+                    window = new(CheckedName(args[++i]), args[++i]);
+                    break;
                 case "--resume-saved":
                     if (resume is not null || ++i >= args.Count) throw new ArgumentException("--resume-saved needs one or more saved IDs");
                     var parts = args[i].Split(',');
@@ -118,6 +125,13 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
             if (!temporary && action != LaunchAction.List) name ??= CheckedName(settings.DevelopmentName ?? "");
             if (action is null or LaunchAction.Start) isolated = true;
         }
+        if (window is not null)
+        {
+            if (action != null || name != null || shelf || resume != null || isolated || temporary || fresh || dev || clone != null ||
+                destination != null || sourceTab != null || expected != null || ticket != null || window.Reference.Length is 0 or > 120)
+                throw new ArgumentException("Reopening a window requires an independent workspace");
+            return new(Pool: pool) { Independent = true, ReopenWindow = window };
+        }
         if ((shelf || resume is not null) && (action is not null || isolated || temporary || clone is not null || fresh || dev || resume is not null && (shelf || name is not null)))
             throw new ArgumentException("Use --saved [--instance NAME] or --resume-saved IDS, optionally with --host POOL");
         if (resume is not null) { action = LaunchAction.Start; fresh = true; }
@@ -150,7 +164,7 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
     }
 }
 
-internal sealed record InstanceRoots(string BaseState, string? Pool)
+internal sealed partial record InstanceRoots(string BaseState, string? Pool)
 {
     public string Root => Pool is null ? BaseState : Path.Combine(BaseState, "hosts", "pool-" + InstanceLaunch.CheckedName(Pool));
     private string NamesFile => Path.Combine(Root, "instance-names.json");

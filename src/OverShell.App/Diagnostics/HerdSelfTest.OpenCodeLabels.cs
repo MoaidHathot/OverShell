@@ -18,6 +18,7 @@ internal static partial class HerdSelfTest
         var project = Directory.CreateDirectory(Path.Combine(Environment.CurrentDirectory, "artifacts", "selftest", "opencode-labels", Guid.NewGuid().ToString("N"), "project")).FullName;
         var configHome = Path.Combine(root, "config");
         var config = Directory.CreateDirectory(Path.Combine(configHome, "opencode")).FullName;
+        var testInbox = Environment.GetEnvironmentVariable("OVERSHELL_TEST_QUEUE") == "1";
         var oldConfig = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
         try
         {
@@ -25,6 +26,16 @@ internal static partial class HerdSelfTest
             Check(IntegrationInstaller.Install("opencode").Current, "the installed bundle contains both V2 entrypoints");
         }
         finally { Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", oldConfig); }
+        if (testInbox)
+        {
+            // Exercise the real V2 inbox and its receipts without running a
+            // model. Only the disposable fixture copy requests resume:false.
+            var file = Path.Combine(config, "plugins", "overshell-v2", "tui.ts");
+            var source = File.ReadAllText(file);
+            var parked = source.Replace("text: command.response, delivery })", "text: command.response, delivery, resume: false })", StringComparison.Ordinal);
+            if (source == parked) throw new InvalidOperationException("Cannot disable execution for the queue fixture");
+            File.WriteAllText(file, parked);
+        }
         File.WriteAllText(Path.Combine(config, "opencode.json"), """{"$schema":"https://opencode.ai/config.json","update":"disable","warming":false}""");
 
         var fixture = Directory.CreateDirectory(Path.Combine(root, "fixture")).FullName;
@@ -44,6 +55,38 @@ internal static partial class HerdSelfTest
             if (!pass) return;
             Check(await UntilAsync(() => one.Label == "Client A first" && two.Label == "Client B first", 20), "two real clients in one project report independent session titles with terminal-title output disabled");
             Check(one.SessionId is not null && two.SessionId is not null && one.SessionId != two.SessionId, "the reported session identities belong to different clients");
+
+            if (testInbox)
+            {
+                var ready = await UntilAsync(() => one.PromptBridge != null && one.IntegrationListening, 8);
+                Check(ready, $"the real TUI advertises its native inbox (listening={one.IntegrationListening}, bridge={one.PromptBridge != null})");
+                if (ready)
+                {
+                    window.ActiveTab = one;
+                    window.Commands.TryExecute("prompt.toggle");
+                    var composer = window.PromptBarView;
+                    composer.SelectedDelivery = Core.Input.DeliveryMode.QueueNext;
+                    composer.Text = "Local inbox verification";
+                    await composer.SendAsync();
+                    var queued = window.MessageQueue.Items.Single();
+                    await UntilAsync(() => queued.State != Core.Input.DeliveryState.Submitting, 10);
+                    Check(queued.State == Core.Input.DeliveryState.Queued, $"a real non-running inbox accepts a bound message: {queued.State}");
+                    if (queued.State == Core.Input.DeliveryState.Queued)
+                    {
+                        Check(window.MessageQueue.BeginEdit(queued, DateTimeOffset.Now) &&
+                            window.MessageQueue.EndEdit(queued, "Revised local inbox verification", DateTimeOffset.Now), "requested a replacement in the real inbox");
+                        Check(await UntilAsync(() => window.MessageQueue.Items.Count == 2 && window.MessageQueue.Items.Last().State == Core.Input.DeliveryState.Queued, 10) &&
+                            queued.State == Core.Input.DeliveryState.Cancelled, $"the original was removed before requeueing ({queued.State})");
+                        var replacement = window.MessageQueue.Items.Last();
+                        Check(replacement.Id != queued.Id && replacement.Recipient.SessionId == one.SessionId && replacement.Draft.Text.StartsWith("Revised", StringComparison.Ordinal),
+                            "the edited message has a new identity but the same destination");
+                        Check(window.MessageQueue.Cancel(replacement, DateTimeOffset.Now), "requested cancellation from the actual client");
+                        await UntilAsync(() => replacement.State != Core.Input.DeliveryState.Cancelling, 10);
+                        Check(replacement.State == Core.Input.DeliveryState.Cancelled, $"the client confirmed cancellation: {replacement.State} · {replacement.Detail}");
+                    }
+                    window.Commands.TryExecute("prompt.toggle");
+                }
+            }
 
             File.WriteAllText(Control("Client A", "action.json"), """{"id":1,"action":"rename"}""");
             Check(await UntilAsync(() => one.Label == "Client A renamed", 15), "a real session rename updates the tab without running a turn");

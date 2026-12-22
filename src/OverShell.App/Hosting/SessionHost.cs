@@ -320,16 +320,22 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         foreach (var t in space.Terminals) space.Dirty |= t.TakeChange();
         if (!space.Dirty) return;
         space.Dirty = false;
+        var snapshot = CaptureCheckpoint(space);
+        _ = space.Checkpoint.WriteAsync(snapshot, error => { _storageError = error; Volatile.Write(ref space.Dirty, true); });
+    }
+
+    private SessionSnapshot CaptureCheckpoint(Workspace space, SessionCloseReason? reason = null)
+    {
         var layout = space.Layout;
         var tabs = space.Terminals.Select(t => t.Checkpoint()).OfType<SavedTab>().ToList();
-        var snapshot = new SessionSnapshot
+        return new SessionSnapshot
         {
+            CloseReason = reason,
             StartedAt = layout?.StartedAt ?? _started, SavedAt = DateTimeOffset.Now, View = layout?.View ?? "terminal",
             Window = layout?.Window, LayoutOverrides = layout?.LayoutOverrides ?? new(), RecentlyClosed = layout?.RecentlyClosed ?? [],
             Blocks = layout?.Blocks,
             ActiveIndex = Math.Max(0, tabs.FindIndex(t => t.Id == space.ActiveId)), Tabs = tabs,
         };
-        _ = space.Checkpoint.WriteAsync(snapshot, error => { _storageError = error; Volatile.Write(ref space.Dirty, true); });
     }
 
     private HostHealth Health()
@@ -391,7 +397,9 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                     throw new InvalidOperationException("Already disconnected");
                 break;
             case InstanceOperation.Terminate:
-                if (space.Owner is null) Remove(space);
+                // An attached UI archives its window on close. A hidden one
+                // has no UI, so capture it here before disposing its terminals.
+                if (space.Owner is null) Remove(space, space.Temporary || space.Parked || space.Opening ? null : CaptureCheckpoint(space, SessionCloseReason.Closed));
                 else if (!space.Owner.Send(new("terminate", Management: request))) throw new InvalidOperationException("The window disconnected. Refresh before retrying.");
                 break;
             case InstanceOperation.Rename:
@@ -853,7 +861,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         if (space.Terminals.Count == 0) Remove(space);
     }
 
-    private void Remove(Workspace space)
+    private void Remove(Workspace space, SessionSnapshot? ended = null)
     {
         CancelMove(space, "The source window closed");
         _instances.Remove(space.Name);
@@ -863,9 +871,31 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         _checkpointCleanup.RemoveAll(t => t.IsCompleted);
         var cleanup = space.Checkpoint.Retire();
         if (!cleanup.IsCompleted) _checkpointCleanup.Add(cleanup);
+        var original = Path.GetDirectoryName(space.Lease.Name)!;
+        if (ended != null)
+        {
+            // Keep the directory lease until the final save, without doing file
+            // I/O under the host lock or overwriting a subsequent generation.
+            _retiringPaths.Add(original);
+            _checkpointCleanup.Add(Task.Run(async () =>
+            {
+                try
+                {
+                    await cleanup.ConfigureAwait(false);
+                    ended.Save(Path.Combine(original, "session.json"), out var error);
+                    SessionHistory.Archive(original, ended, out var archiveError);
+                    if ((error ?? archiveError) is { } problem) _storageError = problem;
+                }
+                finally
+                {
+                    space.Lease.Dispose();
+                    lock (_gate) _retiringPaths.Remove(original);
+                }
+            }));
+            return;
+        }
         space.Lease.Dispose();
         if (!space.Temporary && !space.Opening && !space.Parked) return;
-        var original = Path.GetDirectoryName(space.Lease.Name)!;
         _retiringPaths.Add(original);
         // Do not race a final checkpoint with directory retirement. Dispose
         // must drain this task outside _gate, just like checkpoint cleanup.

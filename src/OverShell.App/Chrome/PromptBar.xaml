@@ -1,120 +1,111 @@
 <UserControl x:Class="OverShell.App.Chrome.PromptBar"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Focusable="False"
-             AllowDrop="True"
-             PreviewDragOver="Transfer_DragOver"
-             PreviewDrop="Transfer_Drop">
-
-    <Border Background="{StaticResource Surface.Chrome}"
-            BorderBrush="{StaticResource Surface.Border}"
-            BorderThickness="0,1,0,0"
-            Padding="10,6">
+             Focusable="False" AllowDrop="True" PreviewDragOver="Transfer_DragOver" PreviewDrop="Transfer_Drop"
+             PreviewKeyDown="ComposerKeyDown" AutomationProperties.Name="Message composer">
+    <UserControl.Resources>
+        <Style x:Key="Symbol" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{DynamicResource Font.Icons}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="Arrow" TargetType="TextBlock" BasedOn="{StaticResource Symbol}">
+            <Setter Property="Text" Value="&#xE70D;" />
+            <Setter Property="Foreground" Value="{DynamicResource Text.Support}" />
+            <Setter Property="FontSize" Value="9" />
+            <Setter Property="Margin" Value="8,1,0,0" />
+        </Style>
+    </UserControl.Resources>
+    <Border Background="{DynamicResource Surface.Chrome}" BorderBrush="{DynamicResource Surface.Border}" BorderThickness="0,1,0,0" Padding="12,8,12,9">
         <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <!-- who gets the text -->
-            <ComboBox x:Name="Target"
-                      Grid.Column="0"
-                      Width="150"
-                      Margin="0,0,8,0"
-                      VerticalAlignment="Center"
-                      FontFamily="{StaticResource Font.Ui}"
-                      FontSize="{StaticResource Font.Size.Small}"
-                      ToolTip="Where the prompt goes">
-                <ComboBoxItem Content="Active tab" Tag="active" IsSelected="True" />
-                <ComboBoxItem Content="All agents" Tag="agents" />
-                <ComboBoxItem Content="Agents needing you" Tag="blocked" />
-                <ComboBoxItem Content="This tab's group" Tag="group" />
-                <ComboBoxItem Content="Every tab" Tag="all" />
-            </ComboBox>
-
-            <Border Grid.Column="1"
-                    Background="{StaticResource Surface.Base}"
-                    BorderBrush="{StaticResource Surface.Border}"
-                    BorderThickness="1"
-                    CornerRadius="6"
-                    Padding="8,4">
-                <StackPanel>
-                    <TextBox x:Name="Input"
-                             Background="Transparent"
-                             BorderThickness="0"
-                             Foreground="{StaticResource Text.Primary}"
-                             CaretBrush="{StaticResource Text.Primary}"
-                             FontFamily="{StaticResource Font.Ui}"
-                             FontSize="{StaticResource Font.Size.Body}"
-                             AcceptsReturn="True"
-                             AcceptsTab="False"
-                             MaxLines="6"
-                             VerticalScrollBarVisibility="Auto"
-                             TextWrapping="Wrap"
-                             TextChanged="Input_TextChanged"
-                              PreviewKeyDown="Input_PreviewKeyDown" />
-                    <ItemsControl x:Name="AttachmentItems" Margin="0,4,0,0">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="{StaticResource Surface.Chrome}" CornerRadius="4" Margin="0,0,6,4" Padding="6,2" ToolTip="{Binding Path}">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="Target" Style="{DynamicResource ComposerSelector}" Click="TargetClick" ToolTip="Choose recipients · @addresses override this selection (F2)" AutomationProperties.Name="Choose recipients">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="TargetIcon" Style="{StaticResource Symbol}" Foreground="{DynamicResource Accent.Base}" Margin="0,0,7,0" />
+                        <TextBlock x:Name="TargetLabel" Text="Active tab" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Style="{StaticResource Arrow}" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="Delivery" Style="{DynamicResource ComposerSelector}" Click="DeliveryClick" Margin="7,0,0,0" AutomationProperties.Name="Choose delivery mode">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="ModeIcon" Style="{StaticResource Symbol}" Foreground="{DynamicResource Accent.Base}" Margin="0,0,7,0" />
+                        <TextBlock x:Name="ModeLabel" Text="When ready" />
+                        <TextBlock Style="{StaticResource Arrow}" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <Button x:Name="Recipients" Grid.Column="1" Click="RecipientsClick" Margin="8,0,4,0" Padding="4,2" Cursor="Hand"
+                    HorizontalContentAlignment="Left" AutomationProperties.Name="Preview recipients and delivery routes" FocusVisualStyle="{x:Null}">
+                <Button.Template><ControlTemplate TargetType="Button">
+                    <Border x:Name="PreviewFace" Background="Transparent" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="PreviewFace" Property="Background" Value="{DynamicResource Surface.Hover}" /></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="PreviewFace" Property="Background" Value="{DynamicResource Surface.Selected}" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate></Button.Template>
+                <DockPanel>
+                    <TextBlock Text="&#xE72A;" Style="{StaticResource Symbol}" Foreground="{DynamicResource Text.Support}" Margin="1,0,8,0" />
+                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource Arrow}" HorizontalAlignment="Right" />
+                    <TextBlock x:Name="Route" Style="{DynamicResource SupportText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </DockPanel>
+            </Button>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="Outbox" Style="{DynamicResource ComposerSelector}" Click="OutboxClick" ToolTip="View, edit or cancel pending messages (F4)" AutomationProperties.Name="Message outbox">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8B7;" Style="{StaticResource Symbol}" />
+                        <TextBlock x:Name="OutboxLabel" Text="Outbox" Margin="6,0,0,0" />
+                        <TextBlock x:Name="Pending" Visibility="Collapsed" Foreground="{DynamicResource Accent.Base}" Margin="6,0,0,0" FontWeight="Bold" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="CloseBar" Style="{DynamicResource ComposerTool}" Content="&#xE8BB;" FontSize="11" Margin="6,0,0,0" ToolTip="Hide composer (Esc)" AutomationProperties.Name="Hide composer" Click="Hide_Click" />
+            </StackPanel>
+            <Border x:Name="Editor" Grid.Row="2" Grid.ColumnSpan="3" Margin="0,7,0,0" Padding="9,5,5,5" Background="{DynamicResource Surface.Base}"
+                    CornerRadius="{DynamicResource Radius.Panel}" BorderThickness="1">
+                <Border.Style><Style TargetType="Border">
+                    <Setter Property="BorderBrush" Value="{DynamicResource Surface.Border}" />
+                    <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource Border.Focus}" /></Trigger></Style.Triggers>
+                </Style></Border.Style>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Grid VerticalAlignment="Center" Margin="0,0,6,0">
+                        <TextBlock x:Name="Hint" Text="Write a message…   @tab or #group to address" Style="{DynamicResource SupportText}" VerticalAlignment="Center" IsHitTestVisible="False" Margin="3,0,0,0" />
+                        <TextBox x:Name="Input" AutomationProperties.Name="Message" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Text.Primary}"
+                                 CaretBrush="{DynamicResource Text.Primary}" FontFamily="{DynamicResource Font.Ui}" FontSize="{DynamicResource Font.Size.Body}" Padding="1,2"
+                                 AcceptsReturn="True" AcceptsTab="False" MaxLines="5" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
+                                 TextChanged="Input_TextChanged" PreviewKeyDown="Input_PreviewKeyDown" />
+                    </Grid>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                        <Button x:Name="BtnAttach" Content="&#xE723;" ToolTip="Attach files or paste an image" AutomationProperties.Name="Attach files" Style="{DynamicResource ComposerTool}" Click="Attach_Click" />
+                        <Button x:Name="BtnSnippets" Content="&#xE8FD;" ToolTip="Snippets" AutomationProperties.Name="Insert snippet" Style="{DynamicResource ComposerTool}" Click="Snippets_Click" />
+                        <Button x:Name="BtnSend" Style="{DynamicResource DialogPrimary}" MinHeight="29" Padding="11,5" Margin="6,0,0,0" Click="Send_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="SendLabel" Text="Send" MinWidth="42" TextAlignment="Center" Margin="0,0,5,0" />
+                                <TextBlock Text="&#xE724;" Style="{StaticResource Symbol}" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <ScrollViewer x:Name="AttachmentPanel" Grid.Row="1" Grid.ColumnSpan="2" MaxHeight="76" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                        <ItemsControl x:Name="AttachmentItems" Margin="0,5,0,0">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate><DataTemplate>
+                                <Border Background="{DynamicResource Surface.Raised}" CornerRadius="5" Margin="0,0,6,3" Padding="8,0,1,0" ToolTip="{Binding Path}">
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{Binding Name}" MaxWidth="240" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                                   Foreground="{StaticResource Text.Primary}" FontSize="{StaticResource Font.Size.Small}" />
-                                        <Button Content="&#xE711;" Margin="4,0,0,0" ToolTip="Remove attachment" Click="RemoveAttachment_Click"
-                                                Style="{StaticResource ChromeIconButton}" AutomationProperties.Name="Remove attachment" />
+                                        <TextBlock Text="{Binding Name}" MaxWidth="200" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource Text.Primary}" FontSize="{DynamicResource Font.Size.Small}" />
+                                        <Button Content="&#xE711;" Margin="3,0,0,0" ToolTip="Remove attachment" Click="RemoveAttachment_Click" Style="{DynamicResource ComposerTool}" AutomationProperties.Name="Remove attachment" />
                                     </StackPanel>
                                 </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <TextBlock x:Name="TransferError" Visibility="Collapsed" TextWrapping="Wrap" Margin="2,2,0,0"
-                               Foreground="{StaticResource State.Error}" FontSize="{StaticResource Font.Size.Small}" />
-                    <!-- Where an addressed prompt (@3, #group, @label) will go, echoed before Enter. -->
-                    <TextBlock x:Name="Route"
-                               Margin="2,2,0,0"
-                               Visibility="Collapsed"
-                               FontFamily="{StaticResource Font.Ui}"
-                               FontSize="{StaticResource Font.Size.Detail}"
-                               Foreground="{StaticResource Accent.Base}"
-                               TextTrimming="CharacterEllipsis" />
-                </StackPanel>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
             </Border>
-
-            <Button x:Name="BtnAttach"
-                    Grid.Column="2"
-                    Margin="6,0,0,0"
-                    Content="&#xE723;"
-                    ToolTip="Attach files (any type); paste or drop also accepts folders and media"
-                    Style="{StaticResource ChromeIconButton}"
-                    Click="Attach_Click" />
-            <Button x:Name="BtnSnippets"
-                    Grid.Column="3"
-                    Margin="2,0,0,0"
-                    Content="&#xE8FD;"
-                    ToolTip="Snippets (snippets.jsonc)"
-                    Style="{StaticResource ChromeIconButton}"
-                    Click="Snippets_Click" />
-            <Button x:Name="BtnSend"
-                    Grid.Column="4"
-                    Margin="2,0,0,0"
-                    Content="&#xE724;"
-                    ToolTip="Send  (Enter; Shift+Enter for a new line)"
-                    Style="{StaticResource ChromeIconButton}"
-                    Click="Send_Click" />
-            <Button Grid.Column="5"
-                    Margin="2,0,0,0"
-                    Content="&#xE8BB;"
-                    FontSize="9"
-                    ToolTip="Hide  (Esc)"
-                    Style="{StaticResource ChromeIconButton}"
-                    Click="Hide_Click" />
+            <TextBlock x:Name="TransferError" Grid.Row="3" Grid.ColumnSpan="3" Visibility="Collapsed" TextWrapping="Wrap" MaxHeight="40" Margin="2,4,0,0"
+                       AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource State.Error}" FontSize="{DynamicResource Font.Size.Small}" />
         </Grid>
     </Border>
 </UserControl>

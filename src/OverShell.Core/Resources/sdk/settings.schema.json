@@ -3,6 +3,12 @@
   "title": "OverShell workspace settings (other settings are allowed)",
   "type": "object",
   "properties": {
+    "prompts": {
+      "type": "object", "properties": {
+        "delivery": { "enum": ["whenReady", "sendNow", "queueNext", "draft"], "default": "whenReady" },
+        "waitMinutes": { "type": "integer", "minimum": 1, "maximum": 1440, "default": 30 }
+      }
+    },
     "keys": {
       "type": "object", "properties": {
         "leader": { "type": "string", "default": "ctrl+shift+semicolon" },

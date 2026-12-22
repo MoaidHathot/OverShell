@@ -142,6 +142,7 @@
                 </StackPanel>
             </DockPanel>
             <ContentControl Grid.Row="1" Focusable="False" x:Name="SavedPage" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            <ContentControl Grid.Row="1" Focusable="False" x:Name="HistoryPage" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
             <Grid Grid.Row="1" x:Name="LivePage">
                 <Grid.ColumnDefinitions><ColumnDefinition x:Name="ListWidth" Width="*"/><ColumnDefinition x:Name="InspectorWidth" Width="360"/></Grid.ColumnDefinitions>
                 <DockPanel x:Name="Browse" Margin="3,3,3,0">

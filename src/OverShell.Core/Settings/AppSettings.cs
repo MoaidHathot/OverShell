@@ -215,6 +215,19 @@ public sealed class AttentionSettings
     public bool ByAge => !string.Equals(Order, "strip", StringComparison.OrdinalIgnoreCase);
 }
 
+public sealed class PromptSettings
+{
+    public string Delivery { get; init; } = "whenReady";
+    public int WaitMinutes { get; init; } = 30;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Input.DeliveryMode Mode => Delivery?.ToLowerInvariant() switch
+    {
+        "sendnow" => Input.DeliveryMode.SendNow, "queuenext" => Input.DeliveryMode.QueueNext,
+        "draft" => Input.DeliveryMode.Draft, _ => Input.DeliveryMode.WhenReady
+    };
+}
+
 /// <summary>Key handling (§12.16).</summary>
 public sealed class KeySettings
 {
@@ -407,6 +420,8 @@ public sealed class AppSettings
 
     public KeySettings Keys { get; init; } = new();
 
+    public PromptSettings Prompts { get; init; } = new();
+
     public AttentionSettings Attention { get; init; } = new();
 
     /// <summary>
@@ -501,6 +516,9 @@ public sealed class AppSettings
         settings.Problems.AddRange(problems);
         settings.HasLoadError = hasLoadError;
         settings.SessionHost.Validate(settings.Problems);
+        if (settings.Prompts.Delivery?.ToLowerInvariant() is not ("whenready" or "sendnow" or "queuenext" or "draft"))
+            settings.Problems.Add("prompts.delivery: expected whenReady, sendNow, queueNext or draft; using whenReady");
+        if (settings.Prompts.WaitMinutes is < 1 or > 1440) settings.Problems.Add("prompts.waitMinutes: use 1 to 1440 minutes");
         if (settings.Shelf.AfterSave?.ToLowerInvariant() is not ("close" or "background" or "open"))
             settings.Problems.Add("shelf.afterSave: expected close, background or open; using open");
         if (settings.Shelf.Output?.ToLowerInvariant() is not ("none" or "screen" or "scrollback" or "selection"))

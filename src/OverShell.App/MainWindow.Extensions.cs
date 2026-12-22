@@ -227,6 +227,7 @@ public partial class MainWindow
         _keybindings = KeybindingMap.LoadFor(_settings, File.Exists(AppPaths.KeybindingsFile) ? AppPaths.KeybindingsFile : null, _shell?.ExtensionDefaults,
             _runtimeShortcuts.Items.Where(i => !i.Global).Select(i => i.Binding));
         _tabStrip?.SetActionHints(HintFor("tab.new"), HintFor("tab.newWithProfile"));
+        _sidebar?.SetSendHint(HintFor("prompt.toggle"));
         if (IsLoaded) RefreshWorkspace();
         foreach (var problem in _keybindings.Problems)
         {

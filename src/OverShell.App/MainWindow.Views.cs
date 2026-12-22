@@ -105,7 +105,7 @@ public partial class MainWindow
 
         _sidebar.TabSelected += tab => ActiveTab = tab;
         _sidebar.TabMenuRequested += ShowTabMenu;
-        _sidebar.SendRequested += () => _commands.TryExecute("prompt.toggle");
+        _sidebar.SendRequested += () => ShowPromptBar(true);
         _sidebar.SetSendHint(HintFor("prompt.toggle"));
 
         Dashboard.Tabs = Tabs;
@@ -635,6 +635,7 @@ public partial class MainWindow
             PreviewSettingsChanged();
             _agents.Detection = _settings.Detection;
             _agents.DetectVim = _settings.Keys.VimNavigation;
+            ConfigureDelivery();
             _agents.Compatibility = _settings.Compatibility;
             TerminalTab.TabSettings = _settings.Tabs;
             foreach (var tab in Tabs)

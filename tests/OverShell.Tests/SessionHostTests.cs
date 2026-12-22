@@ -222,6 +222,12 @@ public sealed class SessionHostTests : IAsyncLifetime
         await Assert.ThrowsAsync<InvalidOperationException>(() => End(detached));
         reattached.Finish(true);
         using var ended = await End(await InspectDev());
+        var directory = _roots.For("dev");
+        for (var i = 0; i < 100 && SessionHistory.List(directory).Count == 0; i++) await Task.Delay(20);
+        var history = Assert.Single(SessionHistory.List(directory));
+        Assert.Equal(SessionCloseReason.Closed, history.CloseReason);
+        Assert.Equal(["build", "new-job"], history.Tabs.Select(t => t.Id!).Order().ToArray());
+        Assert.Equal(SessionCloseReason.Closed, SessionSnapshot.Load(Path.Combine(directory, "session.json"), out _)?.CloseReason);
         using var final = await LiveClient.Open(_roots, new(LaunchAction.List), false, inventory: true);
         Assert.Equal("other", Assert.Single(final.Welcome.Directory!.Instances).Name);
         untouched.Session.WriteInput("echo still-open\r");

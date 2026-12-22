@@ -52,7 +52,7 @@ internal static partial class HerdSelfTest
         {
             check(Reachable(add) && Reachable(profiles) && Reachable(more), "crowded strip: new-tab, profile and overflow buttons are visible and hit-testable");
             var menu = await OpenMore();
-            check(menu.Items.OfType<MenuItem>().Select(item => item.Tag).SequenceEqual(new[] { "palette.tabs", "tab.new", "tab.newWithProfile" }), "the actual overflow menu includes switching, default creation and profile selection");
+            check(menu.Items.OfType<MenuItem>().Select(item => item.Tag).SequenceEqual(new[] { "palette.tabs", "tab.new", "tab.newWithProfile", "tab.reopenClosed", "session.history" }), "the overflow menu includes switching, new tabs, profiles, reopening and History");
             Choose(Action(menu, "palette.tabs"));
             check(await TransferUntilAsync(() => window.Palette is { IsVisible: true }), "the overflow switch action opens the tab switcher after closing its menu");
             check(window.Palette is not null && ProfileRows(window.Palette).Count == window.Tabs.Count, "the overflow switcher lists every tab");

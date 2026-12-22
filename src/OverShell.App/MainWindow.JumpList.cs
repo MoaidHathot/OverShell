@@ -32,7 +32,7 @@ public partial class MainWindow
 
         list.JumpItems.Add(Task("New tab", "Open a tab with the default profile", ProtocolRequest.NewUrl, null));
         list.JumpItems.Add(Task("Reopen closed tab", "The most recently closed tab, agent session included", ProtocolRequest.ReopenUrl, null));
-        list.JumpItems.Add(Task("Session history", "Recently closed tabs and earlier sessions", ProtocolRequest.HistoryUrl(), null));
+        list.JumpItems.Add(Task("Session history", "Choose closed tabs, windows and autosaves to reopen", ProtocolRequest.HistoryUrl(), null));
         list.JumpItems.Add(Task("Session autosaves", "Copies of the session every few minutes, to open again", ProtocolRequest.AutosavesUrl(), null));
 
         foreach (var session in SessionHistory.List(AppPaths.StateRoot).Where(s => s.Tabs.Count > 0).Take(JumpListSessions))

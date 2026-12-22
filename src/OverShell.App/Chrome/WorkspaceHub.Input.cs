@@ -49,7 +49,7 @@ public partial class WorkspaceHub
         Main.Commands.TryExecute(id);
     }
     private void CreateClick(object sender, RoutedEventArgs e) => RunCommand("instance.window");
-    private void RefreshClick(object sender, RoutedEventArgs e) { RefreshSaved(); Refresh(); }
+    private void RefreshClick(object sender, RoutedEventArgs e) { if (IsHistory) History.Refresh(); RefreshSaved(); Refresh(); }
 
     private void GroupClick(object sender, RoutedEventArgs e)
     {
@@ -122,7 +122,7 @@ public partial class WorkspaceHub
         }
         else if (key == Key.Enter && Navigation.IsKeyboardFocusWithin) FocusPage();
         else if (key == Key.F && ctrl) { if (_detail) ToggleDetails(); else FocusPage(); }
-        else if (IsSaved) return; // let the saved-work page handle its own keys
+        else if (IsCollection) return; // let History and Saved work handle their own keys
         else if (key == Key.I && ctrl) ToggleDetails();
         else if (key == Key.M && ctrl && !IsHosts) ManageClick(this, e);
         else if (key == Key.G && ctrl && GroupButton.IsEnabled && !IsHosts) GroupClick(this, e);

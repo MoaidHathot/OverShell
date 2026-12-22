@@ -480,13 +480,15 @@
                                     </StackPanel>
                                     <TextBlock x:Name="Detail" Text="{Binding SidebarDetail}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Text.Disabled}" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="2"
-                                           Text="{Binding ActivityText}"
+                                <StackPanel Grid.Column="2">
+                                <TextBlock Text="{Binding ActivityText}" HorizontalAlignment="Right"
                                            Margin="8,0,0,0"
                                            VerticalAlignment="Top"
                                            FontFamily="{StaticResource Font.Ui}"
                                            FontSize="{StaticResource Font.Size.Detail}"
                                            Foreground="{StaticResource Text.Disabled}" />
+                                <TextBlock Text="{Binding DeliveryHint}" Foreground="{DynamicResource Accent.Base}" FontSize="{DynamicResource Font.Size.Detail}" Margin="6,2,0,0" HorizontalAlignment="Right" ToolTip="Pending messages · open Message outbox" />
+                                </StackPanel>
                             </Grid>
                         </Border>
                         <DataTemplate.Triggers>

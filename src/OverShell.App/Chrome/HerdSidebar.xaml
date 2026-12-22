@@ -41,8 +41,8 @@
                 BorderBrush="{StaticResource Segment.Border}"
                 BorderThickness="1"
                 Visibility="{DynamicResource Herd.SendBoxVisibility}"
-                ToolTip="Send a prompt to the agents"
-                AutomationProperties.Name="Send to agents"
+                ToolTip="Compose a message and choose who receives it"
+                AutomationProperties.Name="Compose message"
                 MouseLeftButtonUp="SendBox_MouseLeftButtonUp">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -51,7 +51,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="&#xE724;" Margin="0,1,9,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="12" Foreground="{StaticResource Text.Secondary}" />
-                <TextBlock Grid.Column="1" Text="Send to agents…" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Disabled}" />
+                <TextBlock Grid.Column="1" Text="Compose message…" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Secondary}" />
                 <ItemsControl x:Name="SendKeys" Grid.Column="2" VerticalAlignment="Center" Focusable="False">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
