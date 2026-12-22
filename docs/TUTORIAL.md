@@ -37,6 +37,13 @@ its category, and the key bound to it on the right. Type a word (`tab`, `view`, 
 the list narrows; `Enter` runs the selected one, `Esc` closes. Everything in this tutorial is in
 that list, so when you forget a key, this is the one to remember.
 
+**Try:** `Ctrl+Shift+/` opens the keyboard map. Type `block.focus`. **Workspace**
+and **Herd** show the two leaders. If your window manager owns Alt, check
+**Alt-free**. **Vim motions** adds `h j k l` after the workspace leader. Both
+options are live. `Esc` returns to the terminal.
+
+![The workspace filter shows the focus commands with Vim motions turned on](images/shortcuts.png)
+
 **Do:** press `Ctrl+Shift+Space`.
 
 **You see:** the tab switcher: the same box without the `>`, listing the tabs with a preview of
@@ -74,8 +81,9 @@ to individual tabs and return when those tabs are restored or reopened.
 
 **Do:** `Ctrl+Shift+Z`.
 
-**You see:** the tab you just closed is back, where it was - directory, label, group. Closed
-tabs are kept in a history (step 10).
+**You see:** your tab comes back with its directory, label and group. Try closing
+two spare tabs and pressing `Ctrl+Shift+Z` twice. The last one returns first.
+Use **History** (step 10) to choose exactly what to bring back.
 
 **Do:** `Ctrl+Shift+X`, then `Ctrl+Shift+A`.
 
@@ -120,6 +128,19 @@ describes retention, exit policies, and configured shortcuts.
 
 After several **Ctrl+Shift+J** attention jumps, **Ctrl+Shift+H** returns to the original
 work. **Ctrl+Shift+K, L** remains the simpler last-tab switch.
+
+### Put files and a preview beside the shell
+
+Press `Ctrl+Shift+;`, release it, then press `A`. Choose **Project explorer**.
+Select a text file. Its preview follows the file selection while the terminal keeps
+running. Press the same leader then an arrow to move between panes; `Esc` ends
+navigation. Try `Z` after the leader to maximize a pane, then repeat to restore it.
+
+![Project explorer with a file tree and a linked Markdown preview beside Git output](images/panes.png)
+
+Running a development server? Use the leader then `E` in its terminal to
+[review the change](MODES.md#review-a-change). The **Tests** panel reads a
+report. Run your tests separately. Use the leader then `X` to hide the companions.
 
 ## 3. Make it look like yours
 
@@ -261,10 +282,16 @@ extract; **Enlarge previews on hover** controls mouse enlargement.
 
 **Do:** `Ctrl+Shift+Enter`.
 
-**You see:** a prompt bar under the terminal with a target box: *Active tab*, *All agents*,
-*Agents needing you*, *Every tab*. Type a line, `Enter` sends it to each target as one block
-followed by Enter; `Shift+Enter` breaks a line; `Esc` hides the bar. `Ctrl+Shift+B` opens it
-aimed at all agents.
+**You see:** a message composer under the terminal. `F2` chooses recipients and
+`F3` chooses delivery. Start with **Draft** in a spare shell and type `echo hello`.
+Press `Enter` in the composer. The text appears in the terminal. Press `Esc` and
+then `Enter` in the terminal to run it.
+
+`Ctrl+Shift+B` targets all agents. **When ready** waits independently for each
+busy agent. `F6` previews recipients; `F4` opens the outbox. Try editing or
+cancelling one waiting message. [How the four modes work](GUIDE.md#10-the-prompt-bar-and-snippets).
+
+![The message composer in a narrow window with a working recipient](images/composer-tiled-light.png)
 
 **Do:** type `@2 run the tests` or `@api what is left?` or `#writing status`.
 
@@ -292,19 +319,21 @@ effect at open.
 
 ## 10. Leave, and come back
 
-**Do:** with agents working, close the window.
+**Try with a spare workspace:** open the workspace switcher from the logo. Create a
+workspace, run `$answer = 42` in a PowerShell tab, then choose **Hide and keep
+running**. In the switcher, choose **Reconnect** and type `$answer`. The same
+PowerShell process still knows the answer. Closing a persistent window normally
+asks whether to hide or end it; you can remember a preference.
 
-**You see:** *Close anyway - N agents working* or *Keep OverShell open*. Choose close. Start
-OverShell again.
+![The workspace switcher offers Reconnect for a background workspace](images/switcher.png)
 
-**You see:** the tabs in their directories, the windows where they were, the tear-offs as
-tear-offs, the tab you were looking at in front - and each agent **resumed**: by session id
-when the integration reported one (`opencode --session <id>`), else by the tool's own
-"most recent session" form, for one tab per harness. After a crash, a power cut or a restart
-Windows forces for an update the same happens, the status bar says *Restored N tabs from an
-interrupted session* (or *after Windows signed out or restarted*), and each restored
-tab shows the last thirty rows of what was on its screen, dimmed above the new prompt, so you
-see where the agent was before you decide what to do.
+**End workspace** stops its processes. Restoring from a snapshot launches new ones
+in the saved directories. An agent with a known session ID can resume the same
+conversation. Read [restore and resume](GUIDE.md#cold-restore-and-history) for
+profile fallbacks, crash recovery and how to disable automatic resume.
+
+To keep notes for later, use **Save for later** on a tab. Open **Workspace Hub** →
+**Saved for later** to find that task by title, tag, collection or directory.
 
 **Do:** `Ctrl+Shift+K` then `L`; then `D` on a tab whose agent finished while you were away.
 
@@ -320,11 +349,16 @@ them; `Enter` opens one.
 **You see:** a `Workspace: <name>` command that opens that set of tabs - profile, directory,
 label, group, an optional command to type and prompt to deliver - next to the open ones, and
 a `workspaces\<name>.jsonc` file in your configuration root that syncs with your dotfiles.
-**Session history** (palette, or `overshell://history`) lists closed tabs and earlier
-sessions to bring back; the taskbar jump list has the five most recent sessions and your
-workspaces. **Session autosaves** has a copy of the session from every ten minutes it
-changed: arrow through them with each one's tabs in the preview, Enter brings a copy's tabs
-back next to yours, Shift+Enter lets you choose which.
+
+**Try:** `Ctrl+Shift+;`, release, then `Shift+Z`. In **History**, search by project
+or folder. Check a closed tab and a second one. **Reopen 2** adds them to the
+current workspace. To recover only part of an earlier window, choose **Windows**
+and check individual tabs on the right. In a narrow window press **Details** first.
+
+![Choosing two tabs to recover from an earlier window](images/history-choose-tabs.png)
+
+[History](HISTORY.md) also shows autosaves for the current workspace. The taskbar
+jump list offers the five most recent sessions and your workspace recipes.
 
 ## 11. Let an agent oversee the herd
 

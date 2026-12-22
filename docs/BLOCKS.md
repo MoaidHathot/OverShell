@@ -8,6 +8,12 @@ event handlers. For the full workflow try [Review changes](MODES.md#review-a-cha
 
 ## Try it
 
+Open **Project explorer** from the workspace leader then `A`. The left terminal,
+the file tree above and the preview below it are three blocks in one tab. Choosing
+another file updates the linked preview. Each pane can be focused independently.
+
+![Project explorer: terminal on the left, files and Markdown on the right](images/panes.png)
+
 From a terminal in **this build** of OverShell, using the matching executable on PATH:
 
 ```powershell
@@ -42,6 +48,12 @@ work without a running window.
 
 ### Keyboard and mouse
 
+![A live LazyGit terminal floating above its original shell](images/lazygit.png)
+
+Toggle this panel with `Ctrl+Shift+;`, then `L`, `G` (`G` alone after the leader
+with Vim motions). LazyGit must be on PATH. Show it again in the same worktree to
+return to its running process. See the [full tour](GALLERY.md) for other layouts.
+
 **Ctrl+Shift+/** opens the searchable keyboard map. **Workspace** shows your actual
 app, mode and pane shortcuts. Press the workspace leader (`keys.leader`, default
 **Ctrl+Shift+;**), release it, then:
@@ -59,6 +71,7 @@ app, mode and pane shortcuts. Press the workspace leader (`keys.leader`, default
 | Q / T | Pick a visible pane by hint / stack with another block |
 | = / U / Shift+U | Balance panes (the `plus` key) / undo / redo layout changes |
 | Z | Maximize the pane or restore its layout |
+| Shift+Z | Search [History](HISTORY.md) for closed tabs, panels and windows |
 | C / S | Add a companion / switch companions |
 | W / F | Browser / preferred file browser |
 | L then G | Toggle LazyGit in this worktree. With **Vim motions**, use G instead. |

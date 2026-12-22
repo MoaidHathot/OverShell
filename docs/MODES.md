@@ -14,6 +14,8 @@ You can change those choices without compiling a DLL.
 
 ## Review a change
 
+![Review mode showing a local checkout with Preview, Changes, Tests and Review tabs](images/review.png)
+
 1. In OverShell, select the shell or agent that owns the work. Start the development
    server if you want a preview. For a Git diff, use a repository with a commit.
 2. Press **Ctrl+Shift+;**, release, then **E**. Or use **Ctrl+Shift+P** →
@@ -63,6 +65,8 @@ for the distinction between updating, hiding and closing.
 **Apps & modes**. Filter by name, ID, provider, description or origin. Use **↑/↓**
 from the search field, **Enter** to run, **Ctrl+F** to search again and **Esc** to
 close. The detail panel shows the source file, shortcut and input contract.
+
+![Apps and modes manager with Review selected, listing its five inputs and edit actions](images/manager.png)
 
 **Ctrl+Shift+/** opens the live keyboard map. Search `mode.review` to see the
 effective shortcut. Change the **Workspace** leader there to move all `<leader>`

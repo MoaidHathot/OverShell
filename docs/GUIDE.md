@@ -16,6 +16,9 @@ elsewhere. This guide is about using it; [DESIGN.md](../DESIGN.md) is about why 
 built the way it is. New here? [TUTORIAL.md](TUTORIAL.md) walks through the features in ten
 minutes, hands on; in the palette it is **Help: Tutorial**.
 
+Prefer to see the interface first? [Take the screenshot tour](GALLERY.md). The
+captions explain which key opens each view and when to use it.
+
 Contents
 
 1. [Install, or build and run](#1-install-or-build-and-run)
@@ -201,6 +204,7 @@ init` gives you the full default file, commented, as a starting point.
   "attention": { "order": "age" },     // which waiting tab a jump goes to: age (waited longest) | strip (next in order)
   "keys": { "leader": "ctrl+shift+semicolon", "sequenceTimeoutMs": 3000, "hints": true,
             "altFree": false, "vimNavigation": false },    // keyboard shortcuts (§4)
+  "prompts": { "delivery": "whenReady", "waitMinutes": 30 }, // message composer (§10)
 
   // Features built on top of the shell, each under its id: "enabled" turns one off, the rest
   // is its own (§4). herd.mode: { leader }; tabs.mru: { switcherMode }; summon: { keys, toggle, to }.
@@ -338,6 +342,8 @@ Press **Ctrl+Shift+/** (the slash key) or right-click the OverShell logo and cho
 The map reads the shortcuts in this window, including apps, modes, extensions,
 live tab shortcuts and global summon. It updates when you save your files.
 
+![Keyboard shortcuts filtered to pane focus commands, showing both arrow and Vim keys](images/shortcuts.png)
+
 * Search for a key, title or command ID. Try `Ctrl+Shift+;`, `<leader>lg`,
   `block.focus` or `mode.review`. Each keycap is one press; release it before
   the next. **Repeat** means the prefix stays active until **Esc** or timeout.
@@ -431,7 +437,8 @@ shown on the right. These defaults assume both optional profiles are off:
 | `Shift+Enter` in the tab picker | `palette.openFloating` | Float the selected tab; elsewhere the chord reaches the application |
 | `Ctrl+Shift+W` | `tab.close` | Close tab |
 | `Ctrl+Shift+D` | `tab.duplicate` | Another tab like this one: same profile, directory and group, next to it |
-| `Ctrl+Shift+Z` | `tab.reopenClosed` | Reopen the most recently closed tab, agent session included ([11](#11-sessions-restore-resume-and-history)) |
+| `Ctrl+Shift+Z` | `tab.reopenClosed` | Reopen the most recently closed tab or panel. Repeat to go further back. |
+| `Ctrl+Shift+;` then `Shift+Z` | `session.history` | Search [History](HISTORY.md), check multiple rows or choose tabs inside an earlier window. |
 | `Ctrl+Alt+Shift+S` | `shelf.save` | Save the current tab for later |
 | `Ctrl+Alt+Shift+L` | `shelf.manage` | Workspace Hub → Saved for later |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | `tab.next` / `tab.previous` | The tab to the right / to the left as the strip shows them, wrapping at the ends (`switcherMode` below picks the most-recently-used switcher instead) |
@@ -458,8 +465,8 @@ shown on the right. These defaults assume both optional profiles are off:
 | `Ctrl+0` | `terminal.zoomReset` | Reset to this tab's profile font size |
 | `Ctrl+Shift+1` … `4` | `view.terminal` / `view.herd` / `view.dashboard` / `view.zen` | Views; Herd, Dashboard and Zen again return to the view before |
 | `` Ctrl+Shift+` `` | `view.toggle` | Back to the previous view |
-| `Ctrl+Shift+Enter` | `prompt.toggle` | Prompt bar |
-| `Ctrl+Shift+B` | `prompt.broadcast` | Prompt bar aimed at every agent |
+| `Ctrl+Shift+Enter` | `prompt.toggle` | Show or hide the message composer |
+| `Ctrl+Shift+B` | `prompt.broadcast` | Compose for all agents using the configured default delivery mode |
 | `Ctrl+C` | `clipboard.copyIfSelection` | Copies when something is selected, else reaches the shell as an interrupt |
 | `Ctrl+V`, `Ctrl+Shift+V`, `Shift+Insert` | `clipboard.paste` | Paste text, files or media (text is bracketed when the application asked for it) |
 | `Ctrl+Shift+C` | `clipboard.copy` | Copy |
@@ -678,9 +685,9 @@ with the cursor up leaves it and runs.
 **Addressing a prompt.** In the prompt bar, start with where it should go: `@3 run the
 tests` (tab 3), `@api ...` (a tab by label, a prefix is enough), `#backend ...` (a group),
 `@blocked ...` / `@working ...` / `@done ...` (by state), `@agents` / `@all`. Several
-combine: `@2 #backend ...`. The bar echoes the route under the box before you press Enter
-(→ api, web); a word that names nothing sends nothing. Without an address the combobox
-target applies, which now includes *This tab's group*.
+combine: `@2 #backend ...`. Preview the recipients before you press Enter. If any
+address is unmatched, nothing is sent. Without an address, the selected target
+applies, including *This tab’s group*. [Delivery and the outbox](#10-the-prompt-bar-and-snippets).
 
 **Waiting tabs by age.** `Ctrl+Shift+J`, herd mode `b`, and the summon pick the tab that
 has waited longest; `"attention": { "order": "strip" }` goes back to the next in tab
@@ -719,7 +726,7 @@ announcements are remembered separately for returning to the shell, and backgrou
 tool processes cannot replace the selected session's project. During OpenCode
 startup the bridge waits for the selected session's own location instead of using
 another project's fallback. Update the installed bridge with
-`OverShell integrations install opencode` and restart the clients to use this behavior.
+`OverShell integrations install opencode` and use `/reload` in the clients to pick up the updated integration.
 
 Choose **Setting: Tab labels** in the palette, or set this in `settings.jsonc`:
 
@@ -1216,7 +1223,7 @@ OverShell:
 | PowerShell (the shell itself) | `shell` | **usually unnecessary** — a plain PowerShell profile gets the integration on its command line (§7). For a profile that runs its own command or file, or under a `Restricted` execution policy: a marked block at the end of both PowerShell profiles (`PowerShell\` and `WindowsPowerShell\` under Documents) that wraps your `prompt` and emits OSC 9;9 — only inside OverShell or Windows Terminal, only for file-system locations. `uninstall shell` removes the block |
 
 `OverShell integrations status` shows what is installed and whether the harness is on
-PATH. Restart the harness inside an OverShell tab after installing. Codex's hook only
+PATH. For OpenCode V2, use `/reload` after installing or updating the bridge. Codex's hook only
 fires when a turn completes, so Codex tabs report **advisory**: the turn's end, the
 thread id (`codex resume <id>`) and the last message, while OverShell's own detection
 keeps saying when it is working or blocked.
@@ -1313,11 +1320,78 @@ work. `"extensions": { "git.changes": { "enabled": false } }` turns it off.
 
 ## 10. The prompt bar and snippets
 
-`Ctrl+Shift+Enter` opens a text box under the terminal. Enter sends, Shift+Enter breaks
-the line, Up/Down walk the history, Esc hides it (the shell gets the keyboard back). The
-target box chooses **Active tab**, **All agents**, **Agents needing you**, or **Every
-tab**; `Ctrl+Shift+B` opens it aimed at all agents. The text is typed into each target
-as one block (bracketed paste where the program asked for it) followed by Enter.
+**Ctrl+Shift+Enter** toggles the composer. **Compose message…** in Herd opens it
+with the current selection. **Ctrl+Shift+B** starts a broadcast to all agents in
+this workspace. The delivery modes and message outbox are available from 0.12.1.
+
+![Message composer with All agents selected, When ready enabled and three waiting recipients](images/composer-broadcast.png)
+
+**F2** chooses **Active tab**, **All agents**, **Agents needing you** (blocked),
+**This tab’s group** or **Every tab**. A group or Every tab can include ordinary
+shells. An address such as `@api`, `@working` or `#backend` overrides the menu.
+Click the recipient summary or press **F6** to see each destination, its state and
+how the message will be sent. Check that list before broadcasting.
+
+**F3** sets the mode for this composer. **Enter** applies it, **Shift+Enter** inserts
+a newline, **Up/Down** recall history at the edges of the message and **Esc** hides
+the bar. Hiding the bar keeps local deliveries running in this window.
+
+| Mode | What happens |
+|---|---|
+| **When ready** (default) | Each idle or finished agent receives its message immediately. Working, blocked, errored and unknown agents wait locally until idle or done. A ready recipient never waits behind a different recipient. Ordinary shells receive input immediately. |
+| **Send now** | With the native OpenCode V2 bridge, steer before the next model call, including mid-turn. Otherwise paste and press Enter immediately. A blocked recipient is refused; use Inbox for questions and permissions. |
+| **Queue next** | Send to the supported agent's own inbox even during a turn. OpenCode processes queued messages one at a time after its current work. Other targets use the local When ready rule, shown in the preview. |
+| **Draft** | Paste in the terminal without sending Enter. Multiline drafts require bracketed paste. Drafts are refused at known questions or permission prompts. |
+
+**Agents needing you** selects recipients; a composer message does not approve
+permissions or answer forms. Use **Herd leader → I** to review those requests.
+
+### Message outbox
+
+Choose **Outbox**, press **F4** while composing, or search `prompt.outbox` in
+the command palette. Each row represents one recipient. Herd shows a pending
+count beside that agent. Select a row and use **F2** to edit, **Ctrl+Enter** to
+save changes, or **Delete** outside the editor to cancel. **Esc** leaves the
+editor or closes the outbox. Local editing pauses delivery for that row.
+
+![Message outbox with three pending messages and per-recipient controls](images/composer-outbox.png)
+
+* **Waiting** means OverShell still owns the message. The recipient is captured
+  when you send. Closing or moving its tab, ending the agent, or changing the
+  reported session cancels a local wait. Without an integration, OverShell can
+  only observe the terminal and the agent information it detects.
+* **Sending…** awaits a bridge receipt. **Queued · OpenCode** means the agent
+  inbox accepted the message. Editing a native item cancels it first. A replacement
+  is submitted only if removal is confirmed. If the original won the race, the
+  edit is not sent a second time.
+* **Delivered** means the message was observed in the conversation. **Sent**
+  means terminal input was sent without an agent receipt. **Drafted** means no
+  Enter was added. These statuses do not imply the task is finished.
+* **Needs attention** shows failed and unconfirmed deliveries. Check the original
+  conversation before retrying an unconfirmed message. The composer never retries
+  uncertain deliveries automatically.
+
+The outbox is in memory for this UI, with up to 128 pending messages and 100
+recent completed entries. Local waits end when this UI closes or is replaced.
+A message already accepted by OpenCode belongs to its original conversation.
+Choose **Setting: Message delivery** or **Setting: Message wait limit** in the
+palette, or merge this into `settings.jsonc`:
+
+```jsonc
+"prompts": {
+  "delivery": "whenReady", // whenReady | sendNow | queueNext | draft
+  "waitMinutes": 30        // local queue, 1–1440
+}
+```
+
+**Native OpenCode queue.** Use an up-to-date OverShell session host and run
+`OverShell integrations install opencode` from the matching build. Use `/reload`
+in OpenCode V2. The active client needs a selected session and a compatible
+inbox API. The recipient preview shows **OpenCode inbox** or **OpenCode steer**
+when available. A UI-only upgrade can leave an older host in place; a new host
+pool lets you try the new bridge alongside existing processes.
+
+### Attachments and snippets
 
 Use the paperclip button to select files of any type, or paste/drop files, folders,
 images and other media into the bar. Attachments appear as removable chips with their
@@ -1342,7 +1416,22 @@ together, and walking forward out of history restores the draft you were editing
 
 ## 11. Sessions: restore, resume and history
 
+| What happened? | Where to go |
+|---|---|
+| I closed the wrong tab. | `Ctrl+Shift+Z` reopens it. Repeat to walk back through earlier closes. |
+| I need a tab from an earlier run. | Open [History](HISTORY.md) with the workspace leader then `Shift+Z`. |
+| The window went away but the processes are running. | Click the logo, then **Reconnect** to the background workspace. |
+| I want to note my next steps and come back tomorrow. | [Saved for later](#saved-for-later) keeps a task, notes and optionally output. |
+| I need an earlier layout. | [Session autosaves](#cold-restore-and-history) lists periodic snapshots. |
+| I want the same starting point on every project. | Save a [workspace recipe](BLOCKS.md#configure) in your configuration. |
+
+Reconnecting to a live workspace keeps processes and shell variables. Recovering
+from disk launches fresh processes. An agent's own resume mechanism can reconnect
+it to a conversation. A restored screen is a read-only reminder of earlier output.
+
 ### Saved for later
+
+![Saved for later with five tasks, a pinned agent conversation and its next steps](images/saved-work.png)
 
 Right-click a tab → **Save for later…** or use `Ctrl+Alt+Shift+S`. The task
 title is filled in for you. Add next steps, comma-separated tags or collections
@@ -1529,6 +1618,8 @@ again. For an attached workspace, **Hide instead** keeps its processes running.
 For just one saved terminal, see [Saved for later](#saved-for-later).
 
 #### Workspace Hub
+
+![Workspace Hub with terminals grouped by state, a waiting conversation and its workspace controls](images/workspace-hub.png)
 
 `Ctrl+Alt+Shift+D` opens **All terminals**. `Ctrl+Alt+Shift+I` takes you to the
 current workspace and `Ctrl+Alt+Shift+L` to **Saved for later** in the same Hub.
@@ -1796,20 +1887,23 @@ any time; `session.save` writes the file now. Install the harness's integration
 ([8](#8-harness-integrations)) to report the selected session id: OpenCode's V2 bridge
 tracks it after resuming or navigating to another existing session too.
 
-**History.** A tab you close is remembered — directory, label, group, agent session —
-and `Ctrl+Shift+Z` (`tab.reopenClosed`) brings the most recent one back, agent resumed.
-Every clean close archives the whole session under `sessions\` in the state root (and a
-start after a crash archives the interrupted one first, so nothing overwrites it); the
-newest ten are kept. `session.history` (palette) lists recently closed tabs, then earlier
-sessions — *Session interrupted Fri 22:06 — 2 tabs · OpenCode ×2* — choose a tab to
-reopen it, a session to add all of its tabs next to the open ones. The preview beside the
-list shows what a row holds; on a session, Shift+Enter (`palette.openFloating`) chooses
-which of its tabs to open instead of all.
+**History.** Press `Ctrl+Shift+Z` repeatedly to reopen eligible tabs and panels,
+newest first. Terminal closures remember the profile, directory, label, group,
+tab position and available agent resume information. A terminal gets a new process.
+
+**Workspace Hub → History** (`session.history`, workspace leader then `Shift+Z`)
+combines closed tabs, earlier windows and autosaves in a searchable timeline.
+Select a window to see its tabs. Check the ones you want, even across different
+windows, and press **Reopen**. **Skip open tabs** is on by default. A complete
+window can also reopen as an independent workspace. [History walkthrough, retention
+and shortcuts](HISTORY.md).
+
+![Two checked terminals from a four-tab window, ready to reopen](images/history-choose-tabs.png)
 
 **Autosaves.** Every ten minutes while the window runs, when the tabs changed since the
 last one, a copy of the session is kept under `sessions\autosaves\` in the state root —
 like a game's autosaves, for a session lost to anything at all. `session.autosaves`
-(palette, the jump list, `overshell://autosaves`, or the last row of the history) lists
+(palette, the jump list or `overshell://autosaves`) lists
 them newest first — *Autosave Mon 16:00 · this run* — with each one's tabs in the preview,
 ● where an agent was running. Enter opens all its tabs next to yours, agents resumed;
 Shift+Enter chooses: *Open the 2 tabs not open now*, *Open all 8 tabs*, or one tab.
@@ -1862,8 +1956,8 @@ after a move. Other URLs target the most recently active instance. So:
 - `overshell://float/<tabId>` opens that tab interactively floating;
 - `overshell://view/<terminal|herd|dashboard|zen>` switches views;
 - `overshell://new?profile=<id or name>&cwd=<path>` opens a tab;
-- `overshell://workspace/<name>` opens a workspace, `overshell://reopen` the last closed tab,
-  `overshell://history` the session picker and `overshell://history/<archive>` a whole
+- `overshell://workspace/<name>` opens a workspace, `overshell://reopen` the latest eligible closure,
+  `overshell://history` the History page and `overshell://history/<archive>` a whole
   archived session, `overshell://autosaves` and `overshell://autosaves/<autosave>` the same
   for the autosaves — the jump list uses these (§11).
 
@@ -1894,7 +1988,7 @@ picker (**Setting: Style**, **Setting: Palette in dark mode**, …).
 dot. The active tab joins the terminal below it: it is filled with the terminal's own background
 (at the body's opacity) and curves into it with concave corners. The caption shows the logo and
 a compact view switch with the count of tabs needing you on Herd. The Herd sidebar has
-small-capital project groups and a *Send to agents…* box that opens the prompt bar. With a
+small-capital project groups and a *Compose message…* box that opens the prompt bar. With a
 translucent body, the side panels are glass. Caption 48, tabs 40 (the active one 44), status bar 28.
 
 **classic** is the tab strip, sidebar and sizes as they were before styles: caption 44, tabs

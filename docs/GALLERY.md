@@ -1,0 +1,122 @@
+# OverShell in pictures
+
+These are captures of OverShell on Windows with example projects and sessions.
+Open a picture at full size for details. The workspace leader below is
+`Ctrl+Shift+;`: press it once, release, then press the next key.
+
+For a local slideshow open [gallery.html](gallery.html) from your checkout. Use the arrow
+keys to browse or press `G` for the thumbnail grid. All pictures are local.
+
+[Composer](#compose-for-the-herd) · [History](#recover-closed-work) · [Panes](#panes-and-tools) · [Review](#review-a-checkout) · [Modes](#make-it-yours) · [Keyboard](#learn-the-keys) · [Workspaces](#find-your-work)
+
+## Compose for the herd
+
+**Ctrl+Shift+B** targets all agents. These three are busy or waiting for input.
+The [delivery guide](GUIDE.md#10-the-prompt-bar-and-snippets) explains what happens next.
+
+![The themed composer and its recipient preview](images/composer-broadcast.png)
+
+| F2 · Recipients | F3 · Delivery | F6 · Routes |
+|---|---|---|
+| ![Target menu with counts](images/composer-targets.png) | ![Four delivery modes](images/composer-modes.png) | ![Preview by recipient with status](images/composer-recipients.png) |
+
+**F4** opens the outbox. A pending count also appears on each relevant Herd row.
+
+| Herd | Editing one pending message |
+|---|---|
+| ![Three agents with one pending message each](images/composer-herd.png) | ![An outbox edit with Save changes and Back](images/composer-edit.png) |
+
+![The compact light composer with @Mobile selected](images/composer-tiled-light.png)
+
+## Recover closed work
+
+**Leader → Shift+Z.** The History page groups closed
+tabs, earlier windows and autosaves by day. `Ctrl+Shift+Z` reopens the last item
+directly. [How to recover one tab, a selection or a window](HISTORY.md).
+
+![History with tabs, a file panel, earlier windows and autosaves](images/history-overview.png)
+
+**Combine selections.** Two tabs from a four-tab window and a closed terminal
+are checked. The action shows how many will reopen.
+
+![Three selected terminals from two history entries](images/history-batch.png)
+
+**Keep the windows separate.** With two whole windows checked, the inspector
+offers to reopen each as an independent workspace. The primary button adds the
+five tabs here instead.
+
+![Two selected windows offer five tabs here or two separate workspaces](images/history-windows.png)
+
+**Stay tiled.** At narrow widths choose **Details** to switch from the list to
+the window contents, then **Back** to return to the same row.
+
+| Results | Individual tabs |
+|---|---|
+| ![History in a narrow light window](images/history-tiled.png) | ![Choosing terminals in the compact details view](images/history-tiled-detail.png) |
+
+## Panes and tools
+
+**Leader → A → Project explorer.** Select a file to change its preview. Keep the
+shell on the left while browsing the working tree on the right.
+
+![PowerShell showing a diff, a file tree, and a linked Markdown document](images/panes.png)
+
+**Leader → L → G.** LazyGit runs in a floating terminal for this worktree. With
+Vim motions enabled, use **leader → G** instead. [Apps, docking and placement](BLOCKS.md).
+
+![LazyGit in a floating panel with the original terminal behind it](images/lazygit.png)
+
+## Review a checkout
+
+**Leader → E.** Here the terminal ran six tests, then started a local server.
+Review found the URL. Use the buttons above the browser to change the viewport
+or compare screenshots, or the speech bubble to annotate a crop for feedback.
+
+![Running checkout with order summary and a local development server](images/review.png)
+
+**Select Tests.** Choose a JUnit XML or TRX file. This panel reads the report,
+so you decide when to run the tests. Select a result for details.
+
+![The Tests panel showing results of the checkout suite](images/review-tests.png)
+
+**Select Review.** Type notes next to the plan. Accept and Request changes open a
+confirmation editor. Check the destination before sending to the original agent.
+In an ordinary shell you get an editable draft. [Walk through Review](MODES.md#review-a-change).
+
+![Review checklist and notes with Accept and Request changes actions](images/review-notes.png)
+
+## Make it yours
+
+**Leader → Shift+A.** Inspect the apps and modes in your configuration. Edit a
+copy of a bundled Lua mode, create a JSONC recipe, or assign a shortcut.
+
+![Apps and modes showing Review, its description and input contract](images/manager.png)
+
+**Review changes → Run with…** Supply a URL or test report explicitly. Choose
+both images to compare them. These fields come from the [mode definition](../src/OverShell.Core/Resources/modes/review.lua).
+
+![Review form with URL, test report, two images and a multiline plan](images/review-inputs.png)
+
+## Learn the keys
+
+**Ctrl+Shift+/** opens the live map. Here `block.focus` shows both Vim and arrow
+motions. Search by action, command ID or key. [Leaders, alternatives and Vim](GUIDE.md#leaders-alt-free-shortcuts-and-vim-motions).
+
+![The active workspace filter and both optional keyboard profiles](images/shortcuts.png)
+
+## Find your work
+
+**Click the logo.** Pick an attached workspace to switch, or reconnect to a hidden
+one. **Reconnect** keeps the processes running, including the contents of the shell.
+
+![Quick switcher with a workspace available to reconnect](images/switcher.png)
+
+**Workspace Hub → All terminals.** A waiting conversation rises above background
+work. See its project, workspace and status before jumping to it.
+
+![Workspace Hub with terminals from several workspaces and a selected agent](images/workspace-hub.png)
+
+**Saved for later.** Pin a task, add next steps and use collections or searches
+to find it again. [Choose the right kind of recovery](GUIDE.md#11-sessions-restore-resume-and-history).
+
+![Saved for later with five tasks and a resumable agent session](images/saved-work.png)

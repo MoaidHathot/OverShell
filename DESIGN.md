@@ -1674,9 +1674,18 @@ in under a second.
 **Prompt bar.** A WPF `TextBox` in the window (`Ctrl+Shift+Enter`), so it takes the
 keyboard the ordinary way; Enter sends, Shift+Enter breaks the line, Up/Down walk the
 history when the caret cannot move within the text. Targets: the active tab, every
-running agent, the agents needing you, every tab. The text goes through
-`TerminalTab.Paste` (bracketed where DECSET 2004 is on, one block otherwise) followed by
-CR. `Ctrl+C`/`Ctrl+V` while the box has focus stay with the box: `OnChord` declines
+running agent, the agents needing you, the tab's group or every tab. The composer
+captures destinations and submits one immutable draft per recipient. `PromptOutbox`
+holds local waits in memory and checks the tab, harness, session, revision and
+bridge again before dispatch. Terminal paste and optional CR enter the input channel
+as one packet. A V2 client advertising a versioned inbox receives a session-bound
+`prompt.queue` or `prompt.steer` command with a unique message ID. A receipt is
+routed out of band so it cannot change agent state, session or attention. Native
+edits wait for positive cancellation before issuing another ID. Lost receipts
+surface as unconfirmed, never as a reason to replay. See the OpenCode V2
+[API](https://opencode.ai/docs/api), [OpenAPI schema](https://opencode.ai/docs/openapi.json)
+and [TUI plugin contract](https://opencode.ai/docs/build/plugins/cli).
+`Ctrl+C`/`Ctrl+V` while the box has focus stay with the box: `OnChord` declines
 clipboard commands when a `TextBoxBase` holds keyboard focus. **Snippets** —
 `snippets.jsonc`, an array of `{ name, text, description? }` — become `snippet.<name>`
 commands and a menu on the bar; the file hot-reloads and its commands are re-registered.
@@ -1870,16 +1879,21 @@ OpenCode *process*, `opencode run --session <that id>`, reports the same id (7/7
 **History, the way a browser has it.** A tab the user closes is remembered — profile,
 directory, label, group, harness, session id, resume command, when — in `recentlyClosed`
 (the newest twenty, carried across restarts in the session file); `tab.reopenClosed`
-(`Ctrl+Shift+T`) brings the newest back, activated, agent resumed through the planner.
+(`Ctrl+Shift+Z`) brings the newest back, activated, agent resumed through the planner.
 Every clean close archives the session under `state\sessions\<stamp>.json`, and a start
 that finds the live file interrupted archives it *first*, as `<stamp>-interrupted.json`,
 so a session lost to a crash is never overwritten by the run that follows before the user
 could bring it back; the newest ten are kept, an archive identical to the newest is
-skipped. `session.history` opens a picker — recently closed tabs first (*closed 00:06 ·
-agent was running · C:\…*), then earlier sessions (*Session interrupted Fri 22:06 — 2 tabs
-· OpenCode ×2*); a tab reopens, a session adds all of its tabs next to the open ones.
-`PaletteWindow.Picker` is the same owned window (§12.7 spike 3) with its own glyph and
-empty text.
+skipped. `session.history` opens [History](docs/HISTORY.md) in Workspace Hub.
+Its timeline merges app closures and the persisted terminal stack with window
+archives in the shared pool and the current workspace's autosaves. The search
+index excludes raw resume commands. Snapshot discovery runs off the UI thread.
+Only the current workspace's closures are consumed, by identity, after reopening.
+`HistoryBatch.Plan` removes overlapping identities before one `SessionRestore.PlanAll`
+pass across all selected sources. Partial windows never restore unselected panels.
+New-window recovery resolves a workspace name and a dated archive reference against
+the pool's own list before allocating a window. The host holds its directory lease
+until the final background End snapshot is written; the write runs outside the host lock.
 
 **Restart with Windows — opt-in.** `session.restartWithWindows` (default **off**)
 registers through `RegisterApplicationRestart` with `RESTART_NO_CRASH | NO_HANG |
@@ -3107,9 +3121,8 @@ this run*), with a text **preview** of each one's tabs - ● where an agent was 
 session). Enter adds all its tabs next to the open ones, agents resumed through the planner
 (§12.13); the row's alternate action (`palette.openFloating`, Shift+Enter) opens a second
 picker - *Open the N tabs not open now*, *Open all N tabs*, then each tab - so a lost tab
-comes back without duplicating the rest. The archived sessions in Session history got the
-same preview and alternate action, the closed tabs a preview, and the history's last row
-opens the autosaves; `overshell://autosaves[/<stem>]` and a jump-list task reach them from
+comes back without duplicating the rest. History has a separate Autosaves filter
+and per-tab checkboxes. `overshell://autosaves[/<stem>]` and a jump-list task reach them from
 outside. A tab opened from an archive or an autosave notes that file's time, not the
 previous run's. When a start finds nothing to restore although the last run did not end by
 the user's hand - an empty or unreadable file after a crash or a sign-out - the status bar
@@ -3213,7 +3226,7 @@ not painted under the active tab: it is drawn as a shape with the tab cut out
 (`MainWindow.UpdateCaptionCut`, redrawn after a layout pass only when the tab, the strip's viewport
 or the caption moved), so the tab has the backdrop behind it as the terminal does (below). The
 Herd sidebar's project groups are small capitals with hair spaces for tracking (a `TextBlock` has
-no letter spacing). Its *Send to agents…* box opens the prompt bar, with that command's chord as
+no letter spacing). Its *Compose message…* box opens the prompt bar, with that command's chord as
 keycaps. Side panels go glass where the body is composed and the backdrop runs under the whole
 window; anywhere else a translucent brush would show what WPF left there. Compact density:
 caption 42, tabs 34 (active 38), status bar 24.

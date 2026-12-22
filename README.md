@@ -4,6 +4,10 @@
 rendering engine in your own chrome, tabs and layout - and watches the AI coding agents
 running in its tabs so you know which one needs you.
 
+![Review changes: a PowerShell test run on the left and its live checkout preview on the right](docs/images/review.png)
+
+**[Screenshot tour](docs/GALLERY.md)** · [First ten minutes](docs/TUTORIAL.md) · [Keyboard map](docs/GUIDE.md#4-keys-and-the-command-palette) · [Apps and panes](docs/BLOCKS.md) · [Review and Lua](docs/MODES.md) · [History](docs/HISTORY.md)
+
 The terminal emulation is Microsoft's: VT/ANSI parsing, the text buffer, the GPU-accelerated
 DirectWrite renderer, selection and scrollback all come from `Microsoft.Terminal.Control.dll`,
 built from Windows Terminal's source by [our fork](https://github.com/MoaidHathot/terminal) and
@@ -35,7 +39,13 @@ binaries with Azure Artifact Signing; the Windows Terminal control binaries arri
 same way from [our fork](https://github.com/MoaidHathot/terminal), and the ConPTY binaries carry
 Microsoft's signature. `overshell version` prints the version and where it runs from.
 
-**[OverShell 0.12.0](https://github.com/MoaidHathot/OverShell/blob/v0.12.0/docs/RELEASE-0.12.0.md)**
+**[OverShell 0.12.1](https://github.com/MoaidHathot/OverShell/blob/v0.12.1/docs/RELEASE-0.12.1.md)**
+adds **History** to Workspace Hub and a themed message composer with an outbox.
+Press `Ctrl+Shift+Z` to reopen the last closure, or `Ctrl+Shift+;` then `Shift+Z`
+to choose tabs from earlier windows. `Ctrl+Shift+B` opens a broadcast that waits
+for each busy agent independently by default.
+
+[OverShell 0.12.0](https://github.com/MoaidHathot/OverShell/blob/v0.12.0/docs/RELEASE-0.12.0.md)
 puts a local browser, Git changes, tests and review notes beside your running terminal.
 Press `Ctrl+Shift+;`, release, then `E` for **Review changes** or `Shift+A` to
 customize apps and modes in Lua or JSONC. `Ctrl+Shift+/` opens the new keyboard
@@ -61,8 +71,8 @@ as a new process; choose **Run in background** for exact live continuity.
 
 Plain launches return to existing work. Closing a persistent window asks whether
 to hide it or end it, unless you've already configured a preference. Learn about
-[saving work](https://github.com/MoaidHathot/OverShell/blob/v0.12.0/docs/GUIDE.md#saved-for-later),
-[live sessions and upgrades](https://github.com/MoaidHathot/OverShell/blob/v0.12.0/docs/GUIDE.md#live-instances-and-upgrades)
+[saving work](https://github.com/MoaidHathot/OverShell/blob/v0.12.1/docs/GUIDE.md#saved-for-later),
+[live sessions and upgrades](https://github.com/MoaidHathot/OverShell/blob/v0.12.1/docs/GUIDE.md#live-instances-and-upgrades)
 and [report feedback](https://github.com/MoaidHathot/OverShell/issues/new).
 
 [OverShell 0.8.0](docs/RELEASE-0.8.0.md) introduced a new look and colours you choose: a modern
@@ -342,9 +352,14 @@ See the [guide](docs/GUIDE.md#tab-hints-pick-a-tab-without-searching) and
 
 ### Prompt bar and restoration
 
-`Ctrl+Shift+Enter` opens a prompt bar under the terminal: type once and send to the
-active tab, to every agent, to the agents that need you, or to every tab (`Ctrl+Shift+B`
-opens it aimed at all agents). Snippets in `snippets.jsonc` —
+`Ctrl+Shift+Enter` opens the [message composer](docs/GUIDE.md#10-the-prompt-bar-and-snippets).
+`Ctrl+Shift+B` targets all agents. **When ready** waits
+for each busy agent independently. Use `F2` to change recipients, `F3` to select
+delivery, `F6` to preview routes and `F4` to edit or cancel a pending message.
+
+![Message composer with three agents waiting independently](docs/images/composer-broadcast.png)
+
+Snippets in `snippets.jsonc` —
 `[ { "name": "Explain", "text": "Explain what you just did." } ]` — appear on the bar and
 as `Snippet: …` commands.
 
@@ -357,12 +372,18 @@ with the tool's "most recent session" form (`opencode --continue`); a profile wh
 program is the agent is relaunched with those arguments, a shell gets them typed.
 A restart Windows forces - an update, a policy - ends every shell before OverShell is
 asked to close; those tabs are saved as they were, agents included, and come back too.
-`Ctrl+Shift+Z` reopens the tab you just closed, agent included; `session.history` lists
-recently closed tabs and the last ten sessions to bring back - so does the taskbar jump
-list. Every ten minutes while the tabs change, a copy of the session is also kept as an
+`Ctrl+Shift+Z` reopens the latest closed tab or panel. Repeat to walk backwards.
+**Workspace Hub → [History](docs/HISTORY.md)**
+(`Ctrl+Shift+;` then `Shift+Z`) lets you search closed tabs, earlier windows and
+autosaves. Check several rows, pick individual tabs from a window or reopen the
+whole snapshot in a new window. `Ctrl+Shift+T` still creates a tab.
+
+![History in Workspace Hub, with a four-tab window selected](docs/images/history-overview.png)
+
+Every ten minutes while the tabs change, a copy of the session is also kept as an
 **autosave** - every one from the last hour, one an hour for a day, one a day for a week:
 `session.autosaves` lists them with each one's tabs in a preview; Enter opens its tabs
-next to yours, Shift+Enter chooses which (the same on a session in the history).
+next to yours, Shift+Enter chooses which. The History page supports multi-selection.
 After a crash each restored tab shows the last screen it had, dimmed, above its new
 prompt; two crashes in a minute hold the restore instead of looping; closing with agents
 working asks first. Workspaces (`workspaces\<name>.jsonc`, `workspace.save`) are named
@@ -515,6 +536,7 @@ key. The map shows the live bindings, where they came from and any conflicts.
 |---|---|
 | `Ctrl+Shift+;` then a key | Workspace: `a` apps, `m` modes, `e` Review, `r` / `d` split right / below, arrows focus, Shift+arrows swap, `/` pane shortcuts |
 | `Ctrl+Shift+K` then a key | Herd: `j` / `k` next / previous tab, `b` waiting longest, `i` inbox, `l` last tab, `s` / `c` sidebar / dashboard cursor, `?` hints |
+| `Ctrl+Shift+Z` / `Ctrl+Shift+;` then `Shift+Z` | Reopen the last closed item / browse History |
 | `Ctrl+Shift+Space` / `Ctrl+Shift+Q` | Search tabs with previews (`@blocked`, `#repo`) / pick by hint |
 | `Ctrl+Shift` + `T` / `N` / `W` / `D` | New tab / choose profile / close / duplicate. `Ctrl+T` stays with the shell. |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Right / left along the strip, wrapping, or the opt-in most-recent switcher |
@@ -598,6 +620,9 @@ as Microsoft ships it could not do ([DESIGN.md 7.6](DESIGN.md#76-transparency-wa
 and the reason the control is now built by our fork ([DESIGN.md 12.20](DESIGN.md#1220-the-terminal-control-built-by-us-a-fork-as-a-distributable-and-the-body-goes-translucent)).
 
 ## Documentation
+
+**[Screenshot tour](docs/GALLERY.md)** — follow a change from a test run through
+browser preview and review, then find the same work again in Workspace Hub.
 
 **[docs/TUTORIAL.md](docs/TUTORIAL.md)** - ten minutes, hands on: the window and the palette,
 tabs, the look, an agent and what OverShell shows about it, herd mode, the inbox, views, the
