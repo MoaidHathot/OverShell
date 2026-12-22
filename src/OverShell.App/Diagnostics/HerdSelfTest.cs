@@ -36,7 +36,7 @@ internal static partial class HerdSelfTest
     public static void Schedule(MainWindow window, TerminalTab firstTab)
     {
         if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode is not ("interactions" or "workspacechrome" or "workspacemoves" or "rememberhide" or "rememberend" or "shelf"
-            or "blocks" or "blockrestore1" or "blockrestore2" or "modes" or "providers" or "panes" or "herdorder"))
+            or "blocks" or "blockrestore1" or "blockrestore2" or "modes" or "providers" or "panes" or "herdorder" or "keymap"))
         {
             return;
         }
@@ -196,6 +196,9 @@ internal static partial class HerdSelfTest
                         break;
                     case "env":
                         await RunEnvAsync(window, firstTab);
+                        break;
+                    case "keymap":
+                        await RunShortcutMapAsync(window, firstTab);
                         break;
                     case "herdorder":
                         await RunHerdOrderAsync(window, firstTab);

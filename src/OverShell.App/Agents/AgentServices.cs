@@ -15,6 +15,8 @@ internal sealed class AgentServices
 
     public required DetectionSettings Detection { get; set; }
 
+    public bool DetectVim { get; set; }
+
     /// <summary>Windows Terminal-compatible behaviours; read when a tab is created, so a reload applies to the next tab.</summary>
     public CompatibilitySettings Compatibility { get; set; } = new();
 

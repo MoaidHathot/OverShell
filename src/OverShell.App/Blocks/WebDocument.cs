@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
@@ -41,6 +42,11 @@ internal sealed class WebDocument : IBlockContent
         }), System.Windows.Controls.Dock.Right);
         bar.Children.Add(_message);
         Dock(_root, bar, System.Windows.Controls.Dock.Top);
+        _web.KeyDown += (_, e) =>
+        {
+            if (Application.Current.MainWindow is MainWindow window &&
+                window.DispatchBrowserChord(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true;
+        };
         _root.Children.Add(_web);
         _root.IsVisibleChanged += (_, _) => { if (_root.IsVisible && (Core is null || _reload)) Load(); };
     }

@@ -66,6 +66,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         _directory = new Core.Tabs.TabDirectory(startingDirectory);
 
         var commandLine = processCommandLine ?? Expand(profile.CommandLine) ?? "powershell.exe";
+        _vimRoot = Core.Input.KeyProfile.IsVim(ShellLaunch.ProgramFromCommandLine(commandLine));
 
         // A plain PowerShell launch takes the shell integration along (12.15); the detector
         // keeps looking at the profile's own command line, not at what was added to it.
@@ -470,6 +471,9 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
 
     /// <summary>Whether the shell integration rode along on the command line, and if not, why (§12.15).</summary>
     public ShellLaunchPlan ShellIntegration { get; }
+    private readonly bool _vimRoot;
+    private bool _vimChild;
+    internal bool IsVim => _vimRoot || _vimChild;
 
     /// <summary>Stops the surface from writing any further input into the session.</summary>
     public void SuppressInput() => Session.CloseInput();

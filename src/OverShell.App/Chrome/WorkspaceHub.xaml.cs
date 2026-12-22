@@ -28,6 +28,7 @@ public partial class WorkspaceHub : Window
         TerminalAddress? Terminal, HostId? Host, double Offset, bool Inspector, int Section, bool Floating, bool Detail);
 
     private readonly IInstanceDirectory _directory;
+    private readonly WorkspaceKeys _keys;
     private readonly CancellationTokenSource _stop = new();
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Background);
     private readonly List<Trail> _trail = [];
@@ -58,6 +59,17 @@ public partial class WorkspaceHub : Window
         Main = main;
         _directory = directory ?? main;
         InitializeComponent();
+        _keys = new WorkspaceKeys(main, this, LeaderHint);
+        void KeyHints()
+        {
+            var prefix = Main.CurrentSettings.Keys.AltFree ? "Ctrl+Shift" : "Alt";
+            Filters.ToolTip = $"{prefix}+1–5 filter · {prefix}+6 background · {prefix}+7 saved";
+            SavedFilter.ToolTip = $"Live terminals with a saved entry ({prefix}+7)";
+            if (SavedPage.Content is SavedWorkView library) library.RefreshKeyHints();
+        }
+        KeyHints();
+        main.Shell.Keys.MapChanged += KeyHints;
+        Closed += (_, _) => main.Shell.Keys.MapChanged -= KeyHints;
         AppVersion.Text = $"OverShell  {App.DisplayVersion}";
         Logo.Loaded += (_, _) => AppIcon.Apply(Logo, 20);
         DpiChanged += (_, _) => AppIcon.Apply(Logo, 20);

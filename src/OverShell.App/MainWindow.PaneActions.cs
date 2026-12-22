@@ -65,9 +65,11 @@ public partial class MainWindow
 
     private async void ShowPaneKeys()
     {
-        var items = _commands.All.Where(c => HintFor(c.Id)?.StartsWith("Ctrl+Shift+;", StringComparison.OrdinalIgnoreCase) == true)
-            .Select(c => new Core.Extensibility.PickItem(c.Title, c.Category, HintFor(c.Id), Tag: c.Id)).ToArray();
-        if ((await _shell.Ui.PickAsync("⌨", "Pane shortcuts", items))?.Tag is string id) _commands.TryExecute(id);
+        var items = (from item in _keybindings.Continuations([_keybindings.Profile.Leader])
+                     let command = _commands.Find(item.Binding.Command)
+                     where command != null
+                     select new Core.Extensibility.PickItem(command.Title, command.Category, item.Binding.Keys.ToString(), Tag: item.Binding)).ToArray();
+        if ((await _shell.Ui.PickAsync("⌨", "Pane shortcuts", items))?.Tag is BoundCommand binding) _commands.TryExecute(binding.Command, binding.Arguments);
     }
 
     private void ShowPaneHints(bool tabs)

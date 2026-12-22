@@ -3,6 +3,15 @@
   "title": "OverShell workspace settings (other settings are allowed)",
   "type": "object",
   "properties": {
+    "keys": {
+      "type": "object", "properties": {
+        "leader": { "type": "string", "default": "ctrl+shift+semicolon" },
+        "vimNavigation": { "type": "boolean", "default": false },
+        "altFree": { "type": "boolean", "default": false },
+        "hints": { "type": "boolean", "default": true },
+        "sequenceTimeoutMs": { "type": "integer", "minimum": 300, "maximum": 60000 }
+      }
+    },
     "blocks": {
       "type": "object", "additionalProperties": false,
       "properties": {

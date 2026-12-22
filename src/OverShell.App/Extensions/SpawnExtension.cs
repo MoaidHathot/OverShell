@@ -34,8 +34,8 @@ public sealed class SpawnExtension : IExtension
             "A new branch and worktree beside this tab's repository, then an agent in it");
         shell.Keys.AddDefaults(
         [
-            new Keybinding($"{HerdModeExtension.Leader} shift+n", "agent.new"),
-            new Keybinding($"{HerdModeExtension.Leader} shift+w", "agent.newWorktree"),
+            new Keybinding("<herd> shift+n", "agent.new"),
+            new Keybinding("<herd> shift+w", "agent.newWorktree"),
         ]);
     }
 

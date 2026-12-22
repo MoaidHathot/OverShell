@@ -39,6 +39,11 @@ public readonly record struct KeyChord(ChordModifiers Modifiers, string Key)
         ["quote"] = "OemQuotes", ["'"] = "OemQuotes",
         ["backtick"] = "OemTilde", ["`"] = "OemTilde", ["tilde"] = "OemTilde",
         ["["] = "OemOpenBrackets", ["]"] = "OemCloseBrackets",
+        // WPF exposes two names for each of these physical keys. A user's
+        // Ctrl+Shift+Oem2 is the same key as the Ctrl+Shift+/ map shortcut.
+        ["Oem1"] = "OemSemicolon", ["Oem2"] = "OemQuestion", ["Oem3"] = "OemTilde",
+        ["Oem4"] = "OemOpenBrackets", ["OemPipe"] = "Oem5", ["Oem6"] = "OemCloseBrackets",
+        ["Oem7"] = "OemQuotes", ["Oem102"] = "OemBackslash",
         ["menu"] = "Apps", ["app"] = "Apps",
     };
 
@@ -74,7 +79,7 @@ public readonly record struct KeyChord(ChordModifiers Modifiers, string Key)
     {
         ["Escape"] = "Esc", ["Return"] = "Enter", ["Back"] = "Backspace", ["Delete"] = "Del", ["Insert"] = "Ins",
         ["PageUp"] = "PgUp", ["PageDown"] = "PgDn", ["OemPlus"] = "=", ["OemMinus"] = "-", ["OemComma"] = ",",
-        ["OemPeriod"] = ".", ["OemQuestion"] = "/", ["OemBackslash"] = "\\", ["Oem5"] = "\\", ["OemSemicolon"] = ";",
+        ["OemPeriod"] = ".", ["OemQuestion"] = "/", ["OemBackslash"] = "Oem102", ["Oem5"] = "\\", ["OemSemicolon"] = ";",
         ["OemQuotes"] = "'", ["OemTilde"] = "`", ["OemOpenBrackets"] = "[", ["OemCloseBrackets"] = "]",
     };
 

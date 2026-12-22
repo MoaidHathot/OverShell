@@ -112,6 +112,7 @@ public partial class MainWindow
             Client = _live,
             Rules = _rules,
             Detection = _settings.Detection,
+            DetectVim = _settings.Keys.VimNavigation,
             Compatibility = _settings.Compatibility,
             Commands = _endpoint?.Commands,
         };
@@ -440,7 +441,7 @@ public partial class MainWindow
                     Title = tab.DisplayLabel,
                     Number = _settings.Tabs.ShowPickerNumbers ? i + 1 : null,
                     Detail = string.IsNullOrEmpty(tab.Detail) ? tab.WorkingDirectory : $"{tab.Detail}  ·  {tab.WorkingDirectory}",
-                    Hint = tab.ShortcutHint.Length > 0 ? tab.ShortcutHint : i < 9 ? $"Alt+{i + 1}" : null,
+                    Hint = tab.ShortcutHint.Length > 0 ? tab.ShortcutHint : i < 9 ? HintFor($"tab.switchTo.{i + 1}") : null,
                     Dot = tab.StateBrush,
                     PreviewTab = tab,
                     Invoke = () => { if (floating) ShowPresentationResult(Presentations.ShowFloating(captured.Id, returnTo: origin)); else Presentations.ShowNormally(captured.Id); },

@@ -460,7 +460,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         // Every chord goes through keybindings.jsonc → command; nothing is hard-coded here.
         router.Chord = OnChord;
-        router.InputInterrupted = CancelKeyMode;
+        router.InputInterrupted = () => { CancelKeyMode(); CancelSequence(); };
 
         // Classic console behaviour: right-click copies a selection, else pastes — in the
         // main window's terminal or in a tear-off's.

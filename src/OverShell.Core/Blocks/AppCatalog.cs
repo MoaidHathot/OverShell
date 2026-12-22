@@ -128,7 +128,7 @@ public sealed partial class AppCatalog
             if (obj["blocks"] is { } settings) catalog.Settings = settings.Deserialize<BlockSettings>(Jsonc.SerializerOptions)!;
             var blocks = catalog.Settings;
             if (blocks.FloatDim is < 0 or > 1 || blocks.SuspendAfterSeconds is < 0 or > 3600 ||
-                blocks.Shortcuts?.Any(p => !Identifier(p.Key) || !Input.KeySequence.TryParse(p.Value, out _)) == true)
+                blocks.Shortcuts?.Any(p => !Identifier(p.Key) || !Input.KeyProfile.Default.TryParse(p.Value, out _)) == true)
                 throw new ArgumentException("Check blocks.floatDim (0–1), suspendAfterSeconds (0–3600) and shortcuts");
             if (obj["openRules"] is { } rules) catalog.OpenRules = CheckRules(rules.Deserialize<OpenRule[]>(Jsonc.SerializerOptions)!);
             if (obj["intents"] is JsonObject defaults)

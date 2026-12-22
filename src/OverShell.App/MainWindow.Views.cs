@@ -634,6 +634,7 @@ public partial class MainWindow
             Dashboard.PreviewSettings = _settings.Dashboard;
             PreviewSettingsChanged();
             _agents.Detection = _settings.Detection;
+            _agents.DetectVim = _settings.Keys.VimNavigation;
             _agents.Compatibility = _settings.Compatibility;
             TerminalTab.TabSettings = _settings.Tabs;
             foreach (var tab in Tabs)
@@ -728,7 +729,7 @@ public partial class MainWindow
         if (all || settings || keybindings || agents)
         {
             // The settings in the sequence dispatcher's timeout changed with them.
-            if (settings && !keybindings && !all)
+            if (settings || all)
             {
                 LoadKeybindings();
             }

@@ -113,9 +113,7 @@ public sealed class LuaWorkspace
 
     private static string Chord(string text)
     {
-        if (text.StartsWith("<leader>", StringComparison.OrdinalIgnoreCase))
-            text = "ctrl+shift+semicolon " + string.Join(' ', text[8..].Trim().ToCharArray());
-        return KeySequence.TryParse(text, out _) ? text : throw new ArgumentException($"Invalid key sequence: {text}");
+        return KeyProfile.Default.TryParse(text, out _) ? KeyProfile.Normalize(text) : throw new ArgumentException($"Invalid key sequence: {text}");
     }
 
     private void Loading()

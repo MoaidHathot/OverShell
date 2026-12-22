@@ -11,7 +11,7 @@ public partial class MainWindow
 
     internal KeyMode EnterKeyMode(IEnumerable<Keybinding> bindings, Action? closed, TimeSpan? timeout)
     {
-        var mode = new KeyMode(bindings, timeout ?? TimeSpan.FromMilliseconds(Math.Max(300, _settings.Keys.SequenceTimeoutMs)), DateTimeOffset.Now);
+        var mode = new KeyMode(bindings, timeout ?? _sequences.Timeout, DateTimeOffset.Now);
         CancelKeyMode();
         _shell.RaiseModeEntered();
         _sequences.Cancel();

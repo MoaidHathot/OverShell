@@ -25,7 +25,7 @@ public partial class WorkspaceHub
     private void MoreClick(object sender, RoutedEventArgs e)
     {
         var menu = MenuFor(More);
-        foreach (var id in new[] { "instance.switch", "instance.new", "instance.temporary", "updates.check", "settings.change", "help.about" })
+        foreach (var id in new[] { "instance.switch", "instance.new", "instance.temporary", "updates.check", "settings.change", "help.keys", "help.about" })
         {
             if (Main.Commands.Find(id) is not { IsEnabled: true } command) continue;
             if (id == "updates.check") Separate(menu);
@@ -104,13 +104,14 @@ public partial class WorkspaceHub
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         var ctrl = modifiers == ModifierKeys.Control;
         var browse = Search.IsKeyboardFocusWithin || ActiveList.IsKeyboardFocusWithin;
-        if (key == Key.Escape || key == Key.Left && modifiers == ModifierKeys.Alt) GoBack();
-        else if (key == Key.F5) RefreshClick(this, e);
-        else if (Main.BoundHubCommand(key, modifiers) is { } bound)
+        var altFree = Main.CurrentSettings.Keys.AltFree;
+        if (_keys.Handle(key, modifiers, out var bound))
         {
-            if (bound == "instance.switch") RunCommand(bound);
-            else Main.Commands.TryExecute(bound);
+            if (bound is "instance.switch" or "help.keys") RunCommand(bound);
+            else if (bound is not null) Main.Commands.TryExecute(bound);
         }
+        else if (key == Key.Escape || key == Key.Left && !altFree && modifiers == ModifierKeys.Alt) GoBack();
+        else if (key == Key.F5) RefreshClick(this, e);
         else if (key == Key.N && ctrl && Create.IsEnabled) CreateClick(this, e);
         else if (key == Key.B && ctrl)
         {
@@ -132,7 +133,7 @@ public partial class WorkspaceHub
             ToggleDetails(true);
             Overview.SelectSection(key - Key.D1, true);
         }
-        else if (key is >= Key.D1 and <= Key.D7 && modifiers == ModifierKeys.Alt && !IsHosts)
+        else if (key is >= Key.D1 and <= Key.D7 && modifiers == (altFree ? ModifierKeys.Control | ModifierKeys.Shift : ModifierKeys.Alt) && !IsHosts)
         {
             if (key == Key.D6) Navigate(new(HubSection.Background), query: Search.Text);
             else

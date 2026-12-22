@@ -78,7 +78,7 @@ public sealed class ModeCatalog
                     catalog._commands.Add(new(id, mode.Name, mode.Keys, mode.Description, true, mode.AllowControl, mode.Inputs));
                     if (mode.Keys is not null)
                     {
-                        if (!KeySequence.TryParse(mode.Keys, out _)) throw new ArgumentException("Invalid keys");
+                        if (!KeyProfile.Default.TryParse(mode.Keys, out _)) throw new ArgumentException("Invalid keys");
                         catalog._keys.Add(new(mode.Keys, id));
                     }
                     var templates = mode.Open.Select(Template).ToArray();

@@ -108,11 +108,9 @@ internal sealed partial class BrowserBlock : IBlockContent
         _web.AllowExternalDrop = false;
         _web.KeyDown += (_, e) =>
         {
-            if (e.Key == Key.L && Keyboard.Modifiers == ModifierKeys.Control) { _address.Focus(); e.Handled = true; }
-            else if (Application.Current.MainWindow is MainWindow window && (window.BlockChordPending ||
-                     (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) == (ModifierKeys.Control | ModifierKeys.Shift) ||
-                     e.Key == Key.Tab && Keyboard.Modifiers.HasFlag(ModifierKeys.Control)))
-                e.Handled = window.DispatchChord(e.Key, Keyboard.Modifiers);
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (Application.Current.MainWindow is MainWindow window && window.DispatchBrowserChord(key, Keyboard.Modifiers)) e.Handled = true;
+            else if (key == Key.L && Keyboard.Modifiers == ModifierKeys.Control) { _address.Focus(); e.Handled = true; }
         };
         if (_url is null && _html is null) Welcome();
         else Status("Connecting to preview…");

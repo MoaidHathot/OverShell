@@ -5,6 +5,7 @@ using System.Windows.Input;
 using OverShell.App.Chrome;
 using OverShell.Core;
 using OverShell.Core.Commands;
+using OverShell.Core.Input;
 using OverShell.Core.Search;
 using OverShell.Core.Settings;
 
@@ -28,6 +29,8 @@ public partial class MainWindow
     /// <summary>What the last palette change asked for, named in the reload's status line so the cause and the effect read as one.</summary>
     private string? _settingChangeNote;
     private AboutWindow? _about;
+    private ShortcutMap? _shortcutMap;
+    internal bool RegisteredShortcut(Guid id) => _runtimeHotKeys.ContainsKey(id);
 
     internal AboutWindow? About => _about;
 
@@ -51,8 +54,8 @@ public partial class MainWindow
             description: "Ten minutes, hands on: tabs, an agent, herd mode, triage, sessions, the look (opens in the browser)");
         c.Register("help.guide", "Help: User guide", "Help", () => OpenLink(DocsUrl + "GUIDE.md"),
             description: "Everything, by topic: settings, keys, agents, integrations, sessions, the control API (opens in the browser)");
-        c.Register("help.keys", "Help: Keyboard shortcuts", "Help", () => OpenLink(DocsUrl + "GUIDE.md#4-keys-and-the-command-palette"),
-            description: "The default keys and how to change them; herd mode's sequences");
+        c.Register("help.keys", "Keyboard shortcuts", "Help", OpenShortcutMap,
+            description: "Search the live keybinding map, change leaders and configure Alt-free or Vim navigation");
         c.Register("help.about", "Help: About OverShell", "Help", OpenAbout,
             description: "Show and copy the running version, build, executable path, renderer and configuration locations");
     }
@@ -96,6 +99,7 @@ public partial class MainWindow
         else Command("instances.hosts", "\uE968");
         WorkspaceMenus.Separate(menu);
         Command("palette.commands", "\uE721", "Command palette…");
+        Command("help.keys", "\uE765", "Keyboard shortcuts…");
         Command("settings.change", SettingsGlyph, "Settings…");
         if (HostConnected) Command("updates.check", "\uE895", "Check for updates…");
         Command("help.guide", HelpGlyph, "User guide");
@@ -107,6 +111,23 @@ public partial class MainWindow
             Command("instance.terminate", "\uE8BB");
         }
         OpenButtonMenu(button, menu);
+    }
+
+    private void OpenShortcutMap()
+    {
+        if (_shortcutMap is { IsVisible: true } existing) { existing.Activate(); existing.Search.Focus(); return; }
+        var owner = CommandOwner();
+        var focus = Keyboard.FocusedElement;
+        var map = _shortcutMap = new ShortcutMap(this, owner);
+        TrackInputWindow(map, routeCommands: false);
+        map.Closed += (_, _) =>
+        {
+            _shortcutMap = null;
+            if (!owner.IsVisible || _closingBlocks) return;
+            WindowChromeInterop.ActivateLocal(owner);
+            RefocusOwner(owner, focus);
+        };
+        ChromeRendering.Show(map);
     }
 
     private void OpenAbout()
@@ -282,6 +303,21 @@ public partial class MainWindow
 
     private static bool SharedSetting(SettingKnob knob) => knob.Path is "notifications.trayIcon" or "instances.onLaunch" or "updates.onNewerLaunch";
 
+    private string? LeaderProblem(SettingKnob knob, string key)
+    {
+        if (!KeyProfile.IsLeader(key) || !KeyChord.TryParse(key, out var chord)) return "choose a Ctrl chord or function key";
+        var profile = _keybindings.Profile;
+        if (chord == (knob.Path == "keys.leader" ? profile.Herd : profile.Leader)) return "the other leader already uses this chord";
+        if (profile.AltFree && chord.Modifiers.HasFlag(ChordModifiers.Alt)) return "Alt-free mode reserves Alt for your window manager";
+        if (_keybindings.TryResolve(chord, out var command)) return $"{chord} already runs {command}";
+        if (RuntimeShortcuts.Any(s => s.Global && KeyChord.TryParse(s.Binding.Keys, out var global) && global == chord))
+            return "a global tab shortcut uses this chord";
+        if (_extensions.Loaded.OfType<Extensions.SummonExtension>().Any(s => s.IsRegistered) &&
+            KeyChord.TryParse(_shell.ExtensionSettings<Extensions.SummonExtension.SummonSettings>("summon").Keys, out var summon) && summon == chord)
+            return "this chord summons OverShell";
+        return null;
+    }
+
     /// <summary>
     /// Writes the value into settings.jsonc. Nothing is applied here: the file watcher reloads
     /// it within half a second exactly as it would a hand edit, and its status line names the
@@ -291,6 +327,11 @@ public partial class MainWindow
     internal bool ApplySetting(SettingKnob knob, string json)
     {
         var display = knob.DisplayValue(json);
+        if (knob.Path is "keys.leader" or "extensions.herd.mode.leader" && LeaderProblem(knob, SettingKnob.Display(json)) is { } problem)
+        {
+            ShowStatusMessage($"{knob.Title}: {problem}");
+            return false;
+        }
         var shared = IsolatedSettings && SharedSetting(knob);
         if (shared && new SessionPrompt(CommandOwner(), "Change the shared setting?",
             "This window is isolated. The setting affects all session hosts using the shared configuration.",

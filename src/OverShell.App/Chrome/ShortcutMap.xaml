@@ -1,0 +1,106 @@
+<Window x:Class="OverShell.App.Chrome.ShortcutMap"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Keyboard shortcuts · OverShell" Style="{DynamicResource WorkspaceWindow}"
+        Width="890" Height="700" MinWidth="440" MinHeight="385" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False" PreviewKeyDown="HandleKey">
+    <Window.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource DialogButton}" />
+        <Style TargetType="RadioButton" BasedOn="{StaticResource DialogOption}" />
+        <Style TargetType="CheckBox" BasedOn="{StaticResource DialogCheck}">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="0,4,20,4" />
+        </Style>
+        <Style x:Key="Keycap" TargetType="Border">
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="Margin" Value="4,1,0,1" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Surface.Border}" />
+            <Setter Property="BorderThickness" Value="1,1,1,2" />
+            <Setter Property="Background" Value="{DynamicResource Surface.Raised}" />
+        </Style>
+    </Window.Resources>
+    <Border Background="{DynamicResource Surface.Base}" Padding="21,16,21,14">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                <RowDefinition/><RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <DockPanel>
+                <Button Content="Edit bindings…" Click="Edit" ToolTip="Open keybindings.jsonc" DockPanel.Dock="Right" VerticalAlignment="Center" />
+                <StackPanel>
+                    <TextBlock Text="Keyboard shortcuts" Style="{StaticResource WindowHeading}" />
+                    <TextBlock x:Name="Summary" Style="{StaticResource SupportText}" Margin="0,4,8,0"/>
+                </StackPanel>
+            </DockPanel>
+            <Grid Grid.Row="1" Margin="0,15,0,10">
+                <TextBox x:Name="Search" Style="{StaticResource DialogSearch}" TextChanged="FilterChanged"
+                         Tag="Find a key, action or command ID" AutomationProperties.Name="Search keyboard shortcuts" />
+                <TextBlock Style="{StaticResource SearchGlyph}" />
+            </Grid>
+            <WrapPanel x:Name="Filters" Grid.Row="2" Margin="0,0,0,9" RadioButton.Checked="FilterChanged">
+                <RadioButton x:Name="All" Content="All" IsChecked="True" />
+                <RadioButton x:Name="Workspace" Content="Workspace" ToolTip="Your workspace leader and its continuations" />
+                <RadioButton x:Name="Herd" Content="Herd" ToolTip="Your Herd leader and its continuations" />
+                <RadioButton x:Name="Custom" Content="Custom" ToolTip="Dotfiles, app shortcuts, modes and tab-owned keys" />
+                <RadioButton x:Name="Alt" Content="Uses Alt" />
+                <RadioButton x:Name="Issues" Content="Issues" />
+            </WrapPanel>
+            <Grid Grid.Row="3">
+                <ListBox x:Name="Rows" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
+                         ItemContainerStyle="{StaticResource WorkspaceRow}" AutomationProperties.Name="Effective shortcuts" SelectionChanged="Selected">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="1,1" ToolTip="{Binding Detail}" AutomationProperties.Name="{Binding AccessibleName}">
+                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                    <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="{Binding Subtitle}" Margin="0,2,0,0" Style="{StaticResource SupportText}" />
+                                </StackPanel>
+                                <TextBlock x:Name="Origin" Grid.Column="1" Style="{StaticResource SupportText}" Margin="0,0,10,0" Text="{Binding Origin}" VerticalAlignment="Center" />
+                                <ItemsControl Grid.Column="2" ItemsSource="{Binding Caps}" VerticalAlignment="Center" HorizontalAlignment="Right" MaxWidth="290">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource Keycap}">
+                                                <TextBlock Text="{Binding}" Style="{StaticResource SectionLabel}" Foreground="{DynamicResource Text.Primary}" />
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="compact">
+                                    <Setter TargetName="Origin" Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Problem}" Value="True">
+                                    <Setter TargetName="Origin" Property="Foreground" Value="{DynamicResource State.Warning}" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock x:Name="Empty" Style="{StaticResource SupportText}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+            <StackPanel Grid.Row="4" Margin="0,10,0,0">
+                <DockPanel Margin="0,0,0,9">
+                    <Button x:Name="Copy" DockPanel.Dock="Right" Content="Copy keys" Click="CopyKeys" ToolTip="Copy the selected shortcut (Enter)" Margin="9,0,0,0" />
+                    <TextBlock x:Name="Detail" Style="{StaticResource SupportText}" VerticalAlignment="Center" TextWrapping="Wrap" MaxHeight="43" />
+                </DockPanel>
+                <Border Style="{StaticResource Well}" Padding="12,9">
+                    <DockPanel LastChildFill="True">
+                        <WrapPanel x:Name="Leaders" DockPanel.Dock="Right" VerticalAlignment="Center">
+                            <Button x:Name="Leader" Click="ChangeLeader" Margin="0,2,6,2" ToolTip="Change the workspace leader" />
+                            <Button x:Name="HerdLeader" Click="ChangeLeader" Margin="0,2,0,2" ToolTip="Change the Herd leader" />
+                        </WrapPanel>
+                        <WrapPanel VerticalAlignment="Center">
+                            <CheckBox x:Name="AltFree" Content="Alt-free" Click="ChangeOption" ToolTip="Leave Alt to your window manager. Personal shortcuts still apply." />
+                            <CheckBox x:Name="Vim" Content="Vim motions" Click="ChangeOption" ToolTip="Leader then H J K L to focus, Shift to swap. Yield both leaders to Vim and Neovim." />
+                        </WrapPanel>
+                    </DockPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using OverShell.Core.Settings;
 
 namespace OverShell.Core.Input;
 
@@ -9,7 +10,10 @@ namespace OverShell.Core.Input;
 /// For a sequence: after the command runs, stay in the sequence's prefix so the last chord
 /// can be repeated (<c>ctrl+shift+k j j j</c> walks three tabs). Ignored for a single chord.
 /// </param>
-public sealed record Keybinding(string Keys, string? Command, bool Stay = false, JsonObject? Arguments = null);
+public sealed record Keybinding(string Keys, string? Command, bool Stay = false, JsonObject? Arguments = null)
+{
+    internal string? Layer { get; init; }
+}
 
 /// <summary>What a sequence of chords means so far.</summary>
 public enum KeyResolution
@@ -25,10 +29,13 @@ public enum KeyResolution
 }
 
 /// <summary>A command bound to a key sequence.</summary>
-public sealed record BoundCommand(KeySequence Keys, string Command, bool Stay, JsonObject? Arguments = null);
+public sealed record BoundCommand(KeySequence Keys, string Command, bool Stay, JsonObject? Arguments = null)
+{
+    public string Source { get; init; } = "defaults";
+}
 
 /// <summary>
-/// Keys  command map, layered the way Windows Terminal does it: the embedded defaults
+/// Key-to-command map, layered the way Windows Terminal does it: the embedded defaults
 /// first, then what extensions declare as their defaults, then the user's
 /// <c>keybindings.jsonc</c>, where a later entry for the same keys wins and
 /// <c>"command": "unbound"</c> removes it. Since §12.16 the keys may be a sequence
@@ -39,6 +46,9 @@ public sealed class KeybindingMap
 {
     private readonly Dictionary<KeySequence, BoundCommand> _bySequence = new();
     private readonly List<string> _problems = [];
+    private readonly Dictionary<KeySequence, string> _shadowed = [];
+    public KeyProfile Profile { get; private set; } = KeyProfile.Default;
+    public IReadOnlyDictionary<KeySequence, string> Shadowed => _shadowed;
 
     public IReadOnlyList<string> Problems => _problems;
 
@@ -75,14 +85,14 @@ public sealed class KeybindingMap
     /// <summary>The bindings that continue a prefix, by their next chord - what a hint bar shows.</summary>
     public IReadOnlyList<(KeyChord Next, BoundCommand Binding)> Continuations(IReadOnlyList<KeyChord> prefix) =>
         _bySequence
-            .Where(kv => kv.Key.StartsWith(prefix))
+            .Where(kv => kv.Key.StartsWith(prefix) && !_shadowed.ContainsKey(kv.Key))
             .Select(kv => (kv.Key.Chords[prefix.Count], kv.Value))
             .OrderBy(c => c.Item1.ToString(), StringComparer.OrdinalIgnoreCase)
             .ToList();
 
     /// <summary>Every key sequence bound to a command, for the palette's key hints.</summary>
     public IEnumerable<KeySequence> ChordsFor(string commandId) =>
-        _bySequence.Where(kv => string.Equals(kv.Value.Command, commandId, StringComparison.OrdinalIgnoreCase)).Select(kv => kv.Key).OrderBy(k => k.Length);
+        _bySequence.Where(kv => !_shadowed.ContainsKey(kv.Key) && string.Equals(kv.Value.Command, commandId, StringComparison.OrdinalIgnoreCase)).Select(kv => kv.Key).OrderBy(k => k.Length);
 
     public string? FirstChordFor(string commandId) =>
         ChordsFor(commandId).Select(c => c.ToString()).FirstOrDefault();
@@ -92,7 +102,7 @@ public sealed class KeybindingMap
     {
         foreach (var binding in bindings)
         {
-            if (!KeySequence.TryParse(binding.Keys, out var sequence))
+            if (!Profile.TryParse(binding.Keys, out var sequence))
             {
                 _problems.Add($"{sourceName}: cannot parse keys '{binding.Keys}'");
                 continue;
@@ -104,7 +114,8 @@ public sealed class KeybindingMap
             }
             else
             {
-                _bySequence[sequence] = new BoundCommand(sequence, binding.Command, binding.Stay && sequence.Length > 1, binding.Arguments?.DeepClone().AsObject());
+                _bySequence[sequence] = new BoundCommand(sequence, binding.Command, binding.Stay && sequence.Length > 1, binding.Arguments?.DeepClone().AsObject())
+                    { Source = binding.Layer ?? sourceName };
             }
         }
     }
@@ -119,7 +130,9 @@ public sealed class KeybindingMap
                 var prefix = new KeySequence(sequence.Chords.Take(length).ToList());
                 if (_bySequence.TryGetValue(prefix, out var shadowing))
                 {
-                    _problems.Add($"'{sequence}' can never fire: '{prefix}' runs {shadowing.Command} first");
+                    var reason = $"'{sequence}' can never fire: '{prefix}' runs {shadowing.Command} first";
+                    _shadowed[sequence] = reason;
+                    _problems.Add(reason);
                     break;
                 }
             }
@@ -196,7 +209,10 @@ public sealed class KeybindingMap
     /// Builds the effective map: the embedded defaults, then what extensions declared
     /// (<paramref name="extensionDefaults"/>, overridable like any default), then the user file.
     /// </summary>
-    public static KeybindingMap Load(string? userFilePath, IEnumerable<Keybinding>? extensionDefaults = null, IEnumerable<Keybinding>? runtime = null)
+    public static KeybindingMap Load(string? userFilePath, IEnumerable<Keybinding>? extensionDefaults = null, IEnumerable<Keybinding>? runtime = null) =>
+        LoadFor(new AppSettings(), userFilePath, extensionDefaults, runtime);
+
+    public static KeybindingMap LoadFor(AppSettings settings, string? userFilePath, IEnumerable<Keybinding>? extensionDefaults = null, IEnumerable<Keybinding>? runtime = null)
     {
         var map = new KeybindingMap();
 
@@ -206,25 +222,34 @@ public sealed class KeybindingMap
             map._problems.Add($"defaults: {defaultsError}");
         }
 
-        map.Apply(ParseBindings(defaults, map._problems, "defaults"), "defaults");
-
-        if (extensionDefaults is not null)
-        {
-            map.Apply(extensionDefaults, "extensions");
-        }
-
+        var stock = ParseBindings(defaults, map._problems, "defaults");
+        var extensions = extensionDefaults?.ToArray() ?? [];
+        var live = runtime?.ToArray() ?? [];
+        IReadOnlyList<Keybinding> personal = [];
         if (userFilePath is not null)
         {
-            var user = Jsonc.ReadFile(userFilePath, out var userError);
+            var user = Jsonc.ReadFile(userFilePath, out var userError, out var text);
             if (userError is not null)
             {
                 map._problems.Add($"{userFilePath}: {userError}");
             }
 
-            map.Apply(ParseBindings(user, map._problems, "keybindings.jsonc"), "keybindings.jsonc");
+            personal = ParseBindings(user, map._problems, "keybindings.jsonc");
+            // Settings init and Edit bindings write an annotated copy, including in
+            // older releases. Unedited lines inherit the profile (and extension
+            // defaults). An explicitly authored binding in a small file still wins.
+            if (text?.Contains("// OverShell default keybindings.", StringComparison.Ordinal) == true)
+            {
+                var inherited = stock.ToDictionary(b => b.Keys, StringComparer.OrdinalIgnoreCase);
+                personal = personal.Where(b => !inherited.Remove(b.Keys, out var original) || b != original).ToArray();
+            }
         }
 
-        if (runtime is not null) map.Apply(runtime, "runtime");
+        map.Profile = KeyProfile.Resolve(settings, stock.Concat(extensions).Concat(personal).Concat(live), map._problems);
+        map.Apply(map.Profile.Defaults(stock), "defaults");
+        map.Apply(extensions, "extensions");
+        map.Apply(personal, "keybindings.jsonc");
+        map.Apply(live, "runtime");
         map.ReportShadowed();
         return map;
     }

@@ -112,9 +112,9 @@ public partial class MainWindow
             }
             if (action == "shortcut")
             {
-                var key = await _shell.Ui.PromptAsync("Shortcut or sequence · e.g. ctrl+alt+space l g");
+                var key = await _shell.Ui.PromptAsync("Shortcut or sequence · e.g. <leader> v g");
                 if (key is null) return;
-                if (!KeySequence.TryParse(key, out var sequence)) throw new ArgumentException("Enter a shortcut or a sequence of chords");
+                if (!_keybindings.Profile.TryParse(key, out var sequence)) throw new ArgumentException("Enter a shortcut or a sequence of chords");
                 var command = entry.Mode ? id : "app.toggle." + id;
                 var conflict = _keybindings.Bindings.Values.FirstOrDefault(b => b.Keys.Equals(sequence) || b.Keys.StartsWith(sequence.Chords) || sequence.StartsWith(b.Keys.Chords));
                 if (conflict is not null) throw new ArgumentException($"{conflict.Keys} already runs {conflict.Command}");

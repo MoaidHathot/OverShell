@@ -33,7 +33,7 @@ public sealed class InboxExtension : IExtension
         shell.Keys.AddDefaults(
         [
             new Keybinding("ctrl+shift+i", "inbox.open"),
-            new Keybinding($"{HerdModeExtension.Leader} i", "inbox.open"),
+            new Keybinding("<herd> i", "inbox.open"),
         ]);
 
         shell.TabStateChanged += (_, _) => _window?.Refresh();

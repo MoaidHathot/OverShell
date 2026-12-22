@@ -2,7 +2,7 @@
 -- All UI and actions use SDK v1, just like a local mode.
 local shell = overshell
 shell.mode.register {
-  version = 1, id = 'review', name = 'Review changes', keys = 'ctrl+shift+semicolon e',
+  version = 1, id = 'review', name = 'Review changes', keys = '<leader> e',
   description = 'Check a live preview, changes and tests. Send notes back to this conversation.',
   inputs = {
     url = {type='url', label='Preview URL', description='Leave blank to use the detected development server'},

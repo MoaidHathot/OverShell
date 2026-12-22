@@ -55,9 +55,14 @@ public static class Jsonc
     }
 
     /// <summary>Reads and parses a JSONC file. A missing file is not an error; a malformed one is.</summary>
-    public static JsonNode? ReadFile(string path, out string? error)
+    public static JsonNode? ReadFile(string path, out string? error) => ReadFile(path, out error, out _);
+
+    // Editors can need the original comments as well as the parsed values. Return
+    // both from one read so a concurrent save cannot mix different file versions.
+    internal static JsonNode? ReadFile(string path, out string? error, out string? text)
     {
         error = null;
+        text = null;
         if (!File.Exists(path))
         {
             return null;
@@ -67,7 +72,6 @@ public static class Jsonc
         {
             // Let another window atomically replace shared settings while this
             // reader finishes reading the previous generation on Windows.
-            string text;
             using (var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
             using (var reader = new StreamReader(file)) text = reader.ReadToEnd();
             return Parse(text, out error);

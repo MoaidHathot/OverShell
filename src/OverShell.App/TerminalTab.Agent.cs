@@ -33,6 +33,7 @@ public sealed partial class TerminalTab
     private DateTimeOffset _lastProbeAt;
     private bool _snapshotBusy;
     private bool _probeBusy;
+    private bool _lastProbedAlternate;
     private nint _hwnd;
     // Starts true, as the state machine's own flag does, so the first SetViewed(false) reaches it:
     // a mismatch here left background tabs counted as viewed until something toggled them (12.17).
@@ -736,9 +737,13 @@ public sealed partial class TerminalTab
         // Probe when output changed — a new program is the usual reason — and periodically
         // while an integration is authoritative, because the release rule needs to notice
         // a harness process that has gone without any further output.
-        var probeDue = version != _probeVersion || _integrationMissingProbes > 0 || _harnessFromIntegration is not null;
-        if (!_probeBusy && _harnessFromCommandline is null && probeDue && IsRunning &&
-            now - _lastProbeAt >= TimeSpan.FromMilliseconds(_agents.Detection.ProcessProbeIntervalMs) &&
+        // Notice a nested Vim entering or leaving the alternate screen on the
+        // next heartbeat. Keep process enumeration off the keyboard input path.
+        var watchEditor = _agents.DetectVim && _viewed && !_vimRoot;
+        var editorChange = watchEditor && AlternateScreen != _lastProbedAlternate;
+        var probeDue = version != _probeVersion || _integrationMissingProbes > 0 || _harnessFromIntegration is not null || watchEditor && _vimChild;
+        if (!_probeBusy && (_harnessFromCommandline is null || watchEditor) && IsRunning &&
+            (editorChange || probeDue && now - _lastProbeAt >= TimeSpan.FromMilliseconds(_agents.Detection.ProcessProbeIntervalMs)) &&
             Session.ProcessId is { } pid)
         {
             _ = ProbeProcessesAsync(pid, version, now);
@@ -1029,6 +1034,7 @@ public sealed partial class TerminalTab
     private async Task ProbeProcessesAsync(int pid, long version, DateTimeOffset now)
     {
         _probeBusy = true;
+        _lastProbedAlternate = AlternateScreen;
         _probeVersion = version;
         _lastProbeAt = now;
         try
@@ -1052,9 +1058,12 @@ public sealed partial class TerminalTab
             if (!images.SequenceEqual(_lastImages, StringComparer.OrdinalIgnoreCase))
             {
                 _lastImages = images;
+                _vimChild = images.Any(Core.Input.KeyProfile.IsVim);
                 _agents.Trace.Write($"[{Id}] processes below shell: [{string.Join(", ", images)}] -> {found ?? "-"}");
             }
 
+            // An explicit agent launch used this probe only for editor detection.
+            if (_harnessFromCommandline is not null) return;
             if (found != _harnessFromProcess)
             {
                 _harnessFromProcess = found;

@@ -385,15 +385,21 @@ public static class SettingsCatalog
         new("git.dirty", "Git dirty marker", "A '*' when the repository has changes - runs git status per repository.", SettingKind.Toggle, [On, Off]),
         new("endpoint.control", "Control API", "Read screens, send text, reply and open tabs over the loopback endpoint; off keeps it to the integrations' reports.", SettingKind.Toggle, [On, Off]),
         new("protocol.register", "Register overshell://", "Register the URL scheme for this user at start, so toast clicks find their tab.", SettingKind.Toggle, [On, Off]),
+        new("keys.leader", "Workspace leader key", "The prefix for panes, apps, modes and <leader> bindings. Use a free chord, not a typing key.",
+            SettingKind.Text, [new("\"ctrl+shift+semicolon\"", "Ctrl+Shift+;", "default"), new("\"ctrl+shift+period\"", "Ctrl+Shift+."), new("\"f12\"", "F12")])
+            { Validate = Leader },
+        new("keys.altFree", "Keep Alt for the window manager", "Move built-in Alt shortcuts to the workspace leader. Personal bindings still win.", SettingKind.Toggle, [On, Off]),
+        new("keys.vimNavigation", "Vim pane motions", "After the workspace leader, H J K L focus panes and Shift swaps them. Yield leaders to Vim and Neovim.", SettingKind.Toggle, [On, Off]),
+        new("keys.hints", "Key sequence hints", "Show the next keys while a leader sequence is pending.", SettingKind.Toggle, [On, Off]),
         new("keys.sequenceTimeoutMs", "Key sequence timeout",
             "How long a key sequence waits for its next chord, in milliseconds.",
             SettingKind.Number,
-            [new("1500", "1500"), new("3000", "3000", "default"), new("5000", "5000"), new("10000", "10000")]) { Min = 200, Max = 60000 },
+            [new("1500", "1500"), new("3000", "3000", "default"), new("5000", "5000"), new("10000", "10000")]) { Min = 300, Max = 60000 },
         new("extensions.herd.mode.hints", "Herd mode hint bar", "The bar listing the keys while a herd-mode sequence is pending.", SettingKind.Toggle, [On, Off]) { Segments = ["extensions", "herd.mode", "hints"] },
         new("extensions.herd.mode.leader", "Herd mode leader key",
             "The chord that starts a herd-mode sequence.",
             SettingKind.Text,
-            [new("\"ctrl+shift+k\"", "ctrl+shift+k", "default")]) { Validate = Chord, Segments = ["extensions", "herd.mode", "leader"] },
+            [new("\"ctrl+shift+k\"", "ctrl+shift+k", "default")]) { Validate = Leader, Segments = ["extensions", "herd.mode", "leader"] },
         new("extensions.tabs.mru.switcherMode", "Ctrl+Tab order",
             "What Ctrl+Tab walks. Takes effect at the next start (the keys are bound then).",
             SettingKind.Choice,
@@ -425,6 +431,7 @@ public static class SettingsCatalog
         Knobs.FirstOrDefault(k => string.Equals(k.Path, path, StringComparison.OrdinalIgnoreCase));
 
     private static string? Chord(string text) => KeyChord.TryParse(text, out _) ? JsoncEdit.ToJson(text.ToLowerInvariant()) : null;
+    private static string? Leader(string text) => KeyProfile.IsLeader(text) ? Chord(text) : null;
 
     /// <summary>
     /// Every palette - built in and the user's - for one mode's knob: those made for the mode first,

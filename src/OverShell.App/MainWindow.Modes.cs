@@ -388,7 +388,7 @@ public partial class MainWindow
                 await _modeLoad;
                 if (controlled && !BlockControlEnabled) return new() { ["error"] = "Block control is disabled" };
                 return new() { ["modes"] = Node(_modes?.Commands.Where(c => c.Mode && (!controlled || c.AllowControl))
-                    .Select(c => new { Id = c.Id[5..], Command = c.Id, c.Title, c.Description, c.Keys, c.Inputs })) };
+                    .Select(c => new { Id = c.Id[5..], Command = c.Id, c.Title, c.Description, Keys = HintFor(c.Id), c.Inputs })) };
             }
             var origin = args["source"]?.ToString() ?? CurrentBlock;
             if (origin == "self") origin = CurrentBlock;

@@ -83,6 +83,7 @@ internal sealed class ShortcutRouter : IDisposable
 
     public ShortcutRouter(Window window)
     {
+        WatchInputScope(window);
         _windowHandle = new WindowInteropHelper(window).Handle;
 
         if (_windowHandle == IntPtr.Zero)
@@ -101,6 +102,7 @@ internal sealed class ShortcutRouter : IDisposable
     /// </summary>
     public void AddWindow(Window window)
     {
+        WatchInputScope(window);
         var handle = new WindowInteropHelper(window).Handle;
         if (handle != IntPtr.Zero)
         {
@@ -115,7 +117,21 @@ internal sealed class ShortcutRouter : IDisposable
         window.Closed += (_, _) => _windows.Remove(handle);
     }
 
+    // A half-typed shortcut belongs to the window it started in. Don't consume
+    // the first character typed after switching apps or entering a text field.
+    private void WatchInputScope(Window window)
+    {
+        window.Deactivated += (_, _) => InputInterrupted?.Invoke();
+        window.GotKeyboardFocus += (_, e) =>
+        {
+            if (e.NewFocus is System.Windows.Controls.Primitives.TextBoxBase) InputInterrupted?.Invoke();
+        };
+    }
+
     internal int AdditionalWindowCount => _windows.Count;
+
+    internal static bool IsModifier(Key key) => key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or
+        Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin;
 
     /// <summary>The root window a message came from; chords are dispatched with it so a tear-off can aim at its own tab.</summary>
     public IntPtr CurrentRoot { get; private set; }

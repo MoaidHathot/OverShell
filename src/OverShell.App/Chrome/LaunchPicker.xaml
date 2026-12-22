@@ -17,6 +17,7 @@
             </Grid>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
+            <TextBlock x:Name="LeaderHint" Visibility="Collapsed" Style="{StaticResource SupportText}" TextWrapping="Wrap" MaxHeight="52" Margin="0,7,0,0" Foreground="{DynamicResource Accent.Base}" AutomationProperties.LiveSetting="Polite" />
             <TextBlock x:Name="Feedback" Visibility="Collapsed" Style="{StaticResource SupportText}" TextWrapping="Wrap" Margin="0,7,0,0" AutomationProperties.LiveSetting="Polite" />
             <Border Height="1" Background="{DynamicResource Surface.Border}" Margin="0,10" />
             <DockPanel>

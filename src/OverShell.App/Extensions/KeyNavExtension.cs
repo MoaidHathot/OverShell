@@ -39,8 +39,8 @@ public sealed class KeyNavExtension : IExtension
 
         shell.Keys.AddDefaults(
         [
-            new Keybinding($"{HerdModeExtension.Leader} s", "sidebar.focus"),
-            new Keybinding($"{HerdModeExtension.Leader} c", "dashboard.focus"),
+            new Keybinding("<herd> s", "sidebar.focus"),
+            new Keybinding("<herd> c", "dashboard.focus"),
         ]);
 
         shell.Keys.Intercept(() => _pane != Pane.None, OnChord);

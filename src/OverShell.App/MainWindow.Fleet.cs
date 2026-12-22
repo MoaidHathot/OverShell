@@ -32,15 +32,15 @@ public partial class MainWindow : IInstanceDirectory
         _commands.Register("instances.nextWaiting", "Jump to next waiting agent globally", "Workspaces", NextWaiting);
     }
 
-    // Only workspace navigation chords follow the user into these windows.
+    // Only workspace navigation and help follow the user into these windows.
     // Text editing and local commands must never run a terminal shortcut.
+    internal static bool HubNavigation(string id) => id is "instances.dashboard" or "instances.manage" or "instances.inbox" or
+        "instances.background" or "instances.search" or "instances.float" or "instances.hosts" or "shelf.manage" or "instance.switch" or "help.keys";
+
     internal string? BoundHubCommand(Key key, ModifierKeys modifiers)
     {
         if (modifiers == ModifierKeys.None) return null;
-        if (!_canonicalChords.TryGetValue((key, modifiers), out var chord)) chord = new(ToChordModifiers(modifiers), key.ToString());
-        if (!_keybindings.TryResolve(chord, out var id)) return null;
-        return id is "instances.dashboard" or "instances.manage" or "instances.inbox" or "instances.background" or "instances.search" or
-            "instances.float" or "instances.hosts" or "shelf.manage" or "instance.switch" ? id : null;
+        return _keybindings.TryResolve(ChordFor(key, modifiers), out var id) && HubNavigation(id) ? id : null;
     }
 
     internal TerminalTab? LocalSurface(TerminalAddress address) =>

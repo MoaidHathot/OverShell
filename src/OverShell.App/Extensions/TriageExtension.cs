@@ -56,8 +56,8 @@ public sealed class TriageExtension : IExtension
 
         shell.Keys.AddDefaults(
         [
-            new Keybinding($"{HerdModeExtension.Leader} m", "tab.mute"),
-            new Keybinding($"{HerdModeExtension.Leader} w", "tab.watch"),
+            new Keybinding("<herd> m", "tab.mute"),
+            new Keybinding("<herd> w", "tab.watch"),
         ]);
 
         shell.NotificationFilter = e => !(shell.Find(e.TabId) is { } tab && IsMuted(tab));

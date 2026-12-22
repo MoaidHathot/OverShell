@@ -16,19 +16,19 @@ public sealed class KeyBindingLayers
     public IKeyBindingLayer Create(string owner)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(owner);
-        var layer = new Layer(this);
+        var layer = new Layer(this, owner);
         _layers.Add(layer);
         return layer;
     }
 
-    private sealed class Layer(KeyBindingLayers host) : IKeyBindingLayer
+    private sealed class Layer(KeyBindingLayers host, string owner) : IKeyBindingLayer
     {
         internal IReadOnlyList<Keybinding> Bindings { get; private set; } = [];
         private bool _disposed;
         public void Replace(IEnumerable<Keybinding> bindings)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            Bindings = bindings.Select(b => b with { Arguments = b.Arguments?.DeepClone().AsObject() }).ToArray();
+            Bindings = bindings.Select(b => b with { Layer = owner, Arguments = b.Arguments?.DeepClone().AsObject() }).ToArray();
             host.Changed?.Invoke();
         }
 

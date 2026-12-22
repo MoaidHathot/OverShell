@@ -224,7 +224,7 @@ public partial class MainWindow
     private void LoadKeybindings()
     {
         CancelKeyMode();
-        _keybindings = KeybindingMap.Load(File.Exists(AppPaths.KeybindingsFile) ? AppPaths.KeybindingsFile : null, _shell?.ExtensionDefaults,
+        _keybindings = KeybindingMap.LoadFor(_settings, File.Exists(AppPaths.KeybindingsFile) ? AppPaths.KeybindingsFile : null, _shell?.ExtensionDefaults,
             _runtimeShortcuts.Items.Where(i => !i.Global).Select(i => i.Binding));
         _tabStrip?.SetActionHints(HintFor("tab.new"), HintFor("tab.newWithProfile"));
         if (IsLoaded) RefreshWorkspace();
@@ -249,7 +249,7 @@ public partial class MainWindow
             }
         }
 
-        var timeout = TimeSpan.FromMilliseconds(Math.Max(300, _settings.Keys.SequenceTimeoutMs));
+        var timeout = TimeSpan.FromMilliseconds(Math.Clamp(_settings.Keys.SequenceTimeoutMs, 300, 60000));
         if (_sequences is null)
         {
             _sequences = new KeySequenceDispatcher(_keybindings, timeout);
@@ -285,6 +285,32 @@ public partial class MainWindow
     }
 
     internal bool BlockChordPending => _sequences.IsPending || _keyMode != null;
+    internal TimeSpan SequenceTimeout => _sequences.Timeout;
+
+    internal KeyChord ChordFor(Key key, ModifierKeys modifiers) => _canonicalChords.TryGetValue((key, modifiers), out var chord)
+        ? chord : new KeyChord(ToChordModifiers(modifiers), key.ToString());
+
+    // WebView2 raises key events on its own native input path. Let it keep its
+    // browser shortcuts and text editing, except for app chords and live leaders.
+    internal bool DispatchBrowserChord(Key key, ModifierKeys modifiers)
+    {
+        if (ShortcutRouter.IsModifier(key)) return false;
+        var leader = _canonicalChords.TryGetValue((key, modifiers), out var chord) && _keybindings.Profile.IsPrefix(chord);
+        return (leader || BlockChordPending || modifiers.HasFlag(ModifierKeys.Control | ModifierKeys.Shift) ||
+            key == Key.Tab && modifiers.HasFlag(ModifierKeys.Control)) && OnChord(key, modifiers);
+    }
+
+    private void CancelSequence()
+    {
+        if (_sequences?.IsPending != true) return;
+        _sequences.Cancel();
+        _shell?.RaisePendingChanged(_sequences.Pending);
+    }
+
+    // Only the terminal receiving this key matters. A Neovim in another pane cannot
+    // disable motions in the shell. No process enumeration runs on the input path.
+    private bool VimOwnsInput => _keybindings.Profile.VimNavigation && !TextInputHasFocus() &&
+        FocusedTerminalTab is { } tab && (tab.IsVim || _blocks.GetValueOrDefault(tab.Id)?.AppId == "neovim");
 
     /// <summary>
     /// The router saw a chord: feed it to the sequence dispatcher and run what it says.
@@ -296,13 +322,23 @@ public partial class MainWindow
         if (_dragHeader is not null && key == Key.Escape) { CancelDock(); return true; }
         TrackPaneFocus();
         if (!ReferenceEquals(FocusedTerminalTab, _reportedFocusedTab)) UpdateViewed();
-        if (!_canonicalChords.TryGetValue((key, modifiers), out var chord))
-        {
-            chord = new KeyChord(ToChordModifiers(modifiers), key.ToString());
-        }
+        var chord = ChordFor(key, modifiers);
 
         // A scoped one-shot map takes precedence even over another extension's cursor.
         var mode = _keyMode;
+        if (mode == null && VimOwnsInput)
+        {
+            var profile = _keybindings.Profile;
+            if (_sequences.IsPending && profile.IsPrefix(_sequences.Pending[0])) CancelSequence();
+            if (!_sequences.IsPending && profile.IsPrefix(chord)) return false;
+            // Preserve Vim's block-select and modified newline. Deliberate user mappings win.
+            if (!_sequences.IsPending && (key == Key.V && modifiers == ModifierKeys.Control || key == Key.Return && modifiers == ModifierKeys.Shift) &&
+                _keybindings.Bindings.TryGetValue(new KeySequence(chord), out var bound) && bound.Source == "defaults") return false;
+        }
+        // The map stays discoverable while exploring a leader. An explicit
+        // continuation on this chord still wins over the standalone command.
+        if (mode is null && _sequences.IsPending && _keybindings.TryResolve(chord, out var direct) && direct == "help.keys" &&
+            !_keybindings.Continuations(_sequences.Pending).Any(next => next.Next == chord)) CancelSequence();
         if (mode is null && !_sequences.IsPending && _shell.TryIntercept(chord))
         {
             return true;
@@ -368,6 +404,12 @@ public partial class MainWindow
         finally
         {
             _commandTarget = null;
+            if (_sequences.IsPending && _keybindings.Profile.IsPrefix(_sequences.Pending[0]) && VimOwnsInput)
+            {
+                // A held motion can move focus to the editor between auto-repeats.
+                _shortcuts.SuppressUntilRelease(key);
+                CancelSequence();
+            }
         }
     }
 

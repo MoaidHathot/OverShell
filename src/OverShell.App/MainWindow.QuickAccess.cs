@@ -110,7 +110,7 @@ public partial class MainWindow
         if (action?.Tag is not string command || !Tabs.Contains(tab) || !IsVisible) return;
         var scope = await _shell.Ui.PickAsync("⌨", "Choose shortcut scope", [new("In OverShell", Tag: false), new("Global hotkey", "Available from other applications", Tag: true)]);
         if (scope?.Tag is not bool global || !Tabs.Contains(tab) || !IsVisible) return;
-        var keys = await _shell.Ui.PromptAsync("Shortcut — e.g. ctrl+alt+b or ctrl+alt+k b");
+        var keys = await _shell.Ui.PromptAsync(global ? "Global shortcut — e.g. ctrl+shift+f9" : "Shortcut — e.g. ctrl+shift+f9 or ctrl+shift+f9 b");
         if (string.IsNullOrWhiteSpace(keys)) return;
         var result = AssignRuntimeShortcut(tab.Id, new Keybinding(keys, command, Arguments: new JsonObject { ["target"] = new JsonObject { ["id"] = tab.Id } }), global);
         ShowStatusMessage(result.Error ?? $"{keys} → {tab.DisplayLabel} (until this tab closes)");

@@ -26,6 +26,7 @@ public partial class LaunchPicker : Window
     private readonly CancellationTokenSource _stop = new();
     private readonly InstanceSettings _settings;
     private readonly IInstanceDirectory? _current;
+    private readonly WorkspaceKeys? _keys;
     private readonly int _moving;
     private readonly bool _allTabs;
     private bool _managing, _loading, _closing;
@@ -53,6 +54,7 @@ public partial class LaunchPicker : Window
         }
         if (Quick)
         {
+            if (current is MainWindow main) _keys = new WorkspaceKeys(main, this, LeaderHint);
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             AllowsTransparency = true;
@@ -299,10 +301,10 @@ public partial class LaunchPicker : Window
     private async void HandleKey(object sender, KeyEventArgs e)
     {
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (Quick && _current is MainWindow main && main.BoundHubCommand(key, Keyboard.Modifiers) is { } command)
+        if (_keys != null && _keys.Handle(key, Keyboard.Modifiers, out var command))
         {
             e.Handled = true;
-            if (_managing || e.IsRepeat) return;
+            if (_managing || e.IsRepeat || command == null) return;
             if (command == "instance.switch") { Close(); return; }
             HubCommand = command;
             HubClick(sender, e);

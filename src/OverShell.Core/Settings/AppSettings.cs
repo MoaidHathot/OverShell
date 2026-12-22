@@ -216,7 +216,12 @@ public sealed class AttentionSettings
 }
 
 /// <summary>Key handling (§12.16).</summary>
-public sealed class KeySettings{
+public sealed class KeySettings
+{
+    public string Leader { get; init; } = Input.KeyProfile.DefaultLeader;
+    public bool AltFree { get; init; }
+    public bool VimNavigation { get; init; }
+
     /// <summary>How long a key sequence waits for its next chord before it is dropped.</summary>
     public int SequenceTimeoutMs { get; init; } = 3000;
 

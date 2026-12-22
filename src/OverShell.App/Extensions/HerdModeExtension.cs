@@ -15,7 +15,7 @@ namespace OverShell.App.Extensions;
 /// </summary>
 public sealed class HerdModeExtension : IExtension
 {
-    public const string Leader = "ctrl+shift+k";
+    public const string Leader = KeyProfile.DefaultHerd;
 
     private IShell _shell = null!;
     private HintBar? _bar;
@@ -36,10 +36,10 @@ public sealed class HerdModeExtension : IExtension
     {
         _shell = shell;
         _settings = shell.ExtensionSettings<HerdModeSettings>(Id);
-        var leader = KeyChord.TryParse(_settings.Leader, out _) ? _settings.Leader : Leader;
+        const string leader = "<herd>";
 
         shell.Commands.Register("herd.hints", "Herd mode: show the keys", "Herd", () => ShowHints(force: true),
-            description: $"The keys that follow {KeySequenceText(leader)}");
+            description: "Show the keys that follow your Herd leader");
 
         // The default sequences. Every one is overridable or removable in keybindings.jsonc.
         shell.Keys.AddDefaults(
@@ -92,7 +92,7 @@ public sealed class HerdModeExtension : IExtension
             return;
         }
 
-        if (_settings.Hints)
+        if (_settings.Hints && _shell.Settings.Keys.Hints)
         {
             Show(pending);
         }
@@ -107,10 +107,10 @@ public sealed class HerdModeExtension : IExtension
             return;
         }
 
-        if (force && KeyChord.TryParse(_settings.Leader, out var leader))
+        if (force)
         {
             // Not pending: show what the leader would offer, for a few seconds.
-            Show([leader]);
+            Show([_shell.Keys.Map.Profile.Herd]);
             _shell.Post(async () =>
             {
                 await Task.Delay(4000);
@@ -125,29 +125,43 @@ public sealed class HerdModeExtension : IExtension
     private void Show(IReadOnlyList<KeyChord> pending)
     {
         _bar ??= new HintBar();
+        var prefix = string.Join(' ', pending.Select(p => p.ToString()));
+        // Staying in navigation should not rebuild dozens of controls, lose the
+        // scroll position or resize the terminal on every repeated motion.
+        if (_bar.IsVisible && _bar.Prefix == prefix) return;
         var all = _shell.Keys.Map.Continuations(pending)
-            .Select(c => (Key: c.Next.ToString(), Title: TitleOf(c.Binding), c.Binding.Stay, Command: c.Binding.Command))
-            .ToList();
+            .GroupBy(c => c.Next.ToString())
+            .ToDictionary(g => g.Key, g => g.Select(c => c.Binding).ToArray());
+        var continuations = new List<(string Key, string Title, bool Stay)>();
 
-        // Digits collapse into one chip; stay keys (navigation) come first, then actions, then the rest.
-        var digits = all.Where(c => c.Key.Length == 1 && char.IsAsciiDigit(c.Key[0])).OrderBy(c => c.Key).ToList();
-        var others = all.Where(c => !(c.Key.Length == 1 && char.IsAsciiDigit(c.Key[0])));
-        var continuations = others
-            .OrderByDescending(c => c.Stay)
-            .ThenBy(c => c.Key.Contains('+') ? 1 : 0)
-            .ThenBy(c => c.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(c => (c.Key, c.Title, c.Stay))
-            .ToList();
-        if (digits.Count > 1)
+        // Group only complete families. If one key is rebound, show each actual
+        // command separately instead of advertising a binding that no longer exists.
+        void Directions(string[] keys, string label, string operation, string title)
         {
-            continuations.Insert(continuations.FindIndex(c => !c.Stay) is var at && at >= 0 ? at : continuations.Count, ($"{digits[0].Key}-{digits[^1].Key}", "Switch to tab", false));
+            string[] directions = ["left", "below", "above", "right"];
+            for (var i = 0; i < keys.Length; i++)
+                if (all.GetValueOrDefault(keys[i]) is not [{ Stay: true } binding] || binding.Command != $"block.{operation}.{directions[i]}") return;
+            foreach (var key in keys) all.Remove(key);
+            continuations.Add((label, title, true));
         }
-        else if (digits.Count == 1)
+        Directions(["H", "J", "K", "L"], "H J K L", "focus", "Focus pane");
+        Directions(["Shift+H", "Shift+J", "Shift+K", "Shift+L"], "Shift+H J K L", "swap", "Swap panes");
+        Directions(["Left", "Down", "Up", "Right"], "← ↓ ↑ →", "focus", "Focus pane");
+        Directions(["Shift+Left", "Shift+Down", "Shift+Up", "Shift+Right"], "Shift+← ↓ ↑ →", "swap", "Swap panes");
+        var digits = Enumerable.Range(1, 9).Select(n => n.ToString()).ToArray();
+        var tabs = digits.All(n => all.GetValueOrDefault(n) is [{ Stay: false } binding] && binding.Command == "tab.switchTo." + n);
+        if (tabs) foreach (var n in digits) all.Remove(n);
+        var hints = all.Select(pair =>
         {
-            continuations.Add((digits[0].Key, digits[0].Title, digits[0].Stay));
-        }
+            if (pair.Value.Length > 1) return (Key: pair.Key, Title: $"{pair.Value.Length} shortcuts…", Stay: false);
+            var binding = pair.Value[0];
+            return (Key: string.Join(" → ", binding.Keys.Chords.Skip(pending.Count)), Title: TitleOf(binding), binding.Stay);
+        }).OrderBy(c => c.Key.Contains('+')).ThenBy(c => c.Key, StringComparer.OrdinalIgnoreCase).ToList();
+        continuations.AddRange(hints.Where(c => c.Stay));
+        if (tabs) continuations.Add(("1-9", "Switch to tab", false));
+        continuations.AddRange(hints.Where(c => !c.Stay));
 
-        _bar.Update(string.Join(' ', pending.Select(p => p.ToString())), continuations);
+        _bar.Update(prefix, continuations);
         _shell.Ui.ShowBar(_bar);
     }
 
@@ -161,8 +175,6 @@ public sealed class HerdModeExtension : IExtension
 
     private string TitleOf(BoundCommand binding) =>
         _shell.Commands.Find(binding.Command)?.Title ?? binding.Command;
-
-    private static string KeySequenceText(string text) => KeySequence.TryParse(text, out var s) ? s.ToString() : text;
 
     /// <summary>The bar's state, for the self-test.</summary>
     internal HintBar? Bar => _bar;
@@ -182,6 +194,7 @@ public sealed class HerdModeExtension : IExtension
     {
         private readonly TextBlock _prefix;
         private readonly WrapPanel _chips;
+        private readonly ScrollViewer _scroll;
 
         public HintBar()
         {
@@ -191,17 +204,24 @@ public sealed class HerdModeExtension : IExtension
             Padding = new Thickness(10, 6, 10, 6);
             Focusable = false;
 
-            _prefix = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0), FontWeight = FontWeights.SemiBold };
+            _prefix = new TextBlock { MaxWidth = 150, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeights.SemiBold };
             _prefix.SetResourceReference(TextBlock.ForegroundProperty, "Accent.Base");
             _prefix.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Ui");
             _prefix.SetResourceReference(TextBlock.FontSizeProperty, "Font.Size.Small");
-
+            var caption = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
+            caption.Children.Add(_prefix);
+            var exit = new TextBlock { Text = "Esc to exit", Margin = new Thickness(0, 3, 0, 0) };
+            exit.SetResourceReference(TextBlock.ForegroundProperty, "Text.Secondary");
+            exit.SetResourceReference(TextBlock.FontSizeProperty, "Font.Size.Detail");
+            caption.Children.Add(exit);
             _chips = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            _scroll = new ScrollViewer { Content = _chips, MaxHeight = 108, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
 
             var row = new DockPanel { LastChildFill = true };
-            DockPanel.SetDock(_prefix, Dock.Left);
-            row.Children.Add(_prefix);
-            row.Children.Add(_chips);
+            DockPanel.SetDock(caption, Dock.Left);
+            row.Children.Add(caption);
+            row.Children.Add(_scroll);
             Child = row;
         }
 
@@ -212,6 +232,8 @@ public sealed class HerdModeExtension : IExtension
         public void Update(string prefix, IReadOnlyList<(string Key, string Title, bool Stay)> continuations)
         {
             _prefix.Text = prefix;
+            _prefix.ToolTip = prefix;
+            _scroll.ScrollToTop();
             Keys = continuations.Select(c => c.Key).ToList();
             _chips.Children.Clear();
             foreach (var (key, title, stay) in continuations)
@@ -220,13 +242,14 @@ public sealed class HerdModeExtension : IExtension
                 keyBox.SetResourceReference(BackgroundProperty, "Surface.Raised");
                 keyBox.SetResourceReference(BorderBrushProperty, "Surface.Border");
                 keyBox.BorderThickness = new Thickness(1);
-                var keyText = new TextBlock { Text = key, FontWeight = FontWeights.SemiBold };
+                var keyText = new TextBlock { Text = key, FontWeight = FontWeights.SemiBold, MaxWidth = 144, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = key };
                 keyText.SetResourceReference(TextBlock.ForegroundProperty, "Text.Primary");
                 keyText.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Mono");
                 keyText.SetResourceReference(TextBlock.FontSizeProperty, "Font.Size.Detail");
                 keyBox.Child = keyText;
 
-                var label = new TextBlock { Text = stay ? title + " \u21BB" : title, VerticalAlignment = VerticalAlignment.Center, ToolTip = stay ? "\u21BB: repeats - the mode stays on" : "Leaves the mode" };
+                var label = new TextBlock { Text = stay ? title + " \u21BB" : title, VerticalAlignment = VerticalAlignment.Center,
+                    MaxWidth = 205, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = stay ? title + " · Repeat without the leader" : title };
                 label.SetResourceReference(TextBlock.ForegroundProperty, "Text.Secondary");
                 label.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Ui");
                 label.SetResourceReference(TextBlock.FontSizeProperty, "Font.Size.Small");

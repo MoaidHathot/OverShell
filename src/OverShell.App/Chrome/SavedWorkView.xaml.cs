@@ -12,6 +12,7 @@ public partial class SavedWorkView : UserControl
 
     private readonly WorkspaceHub _hub;
     private MainWindow Main => _hub.Main;
+    private string CollectionsKeys => Main.CurrentSettings.Keys.AltFree ? "Ctrl+Shift+F" : "Alt+C";
     private WorkGroup _group = WorkGroup.Project;
     private WorkRow[] _all = [];
     private WorkRow[] _visible = [];
@@ -122,7 +123,7 @@ public partial class SavedWorkView : UserControl
             inBar |= facet.IsChecked == true && facet.Visibility == Visibility.Visible;
         }
         CollectionTitle.Text = _category is not null && !inBar ? _category.Title : Narrow ? "Filters & collections" : "Collections";
-        Filters.ToolTip = $"{_category?.Title ?? "All saved"} · Filters and collections (Alt+C)";
+        Filters.ToolTip = $"{_category?.Title ?? "All saved"} · Filters and collections ({CollectionsKeys})";
     }
 
     private void FacetClick(object sender, RoutedEventArgs e)
@@ -365,6 +366,7 @@ public partial class SavedWorkView : UserControl
         Resume.Focus();
     }
     private void Resized(object sender, SizeChangedEventArgs e) { if (IsLoaded) Layout(); }
+    internal void RefreshKeyHints() { if (IsLoaded) Layout(); }
     private void Layout()
     {
         if (!Narrow) _details = false;
@@ -372,7 +374,7 @@ public partial class SavedWorkView : UserControl
         GroupButton.Content = Narrow ? $"{_group}  ▾" : $"Group: {_group}  ▾";
         Search.Tag = Narrow ? "Task, #tag or @agent" : "Find a task, directory, #tag, @agent or project:name";
         if (_showingKeys) Feedback.Text = _details ? "F2  Edit    Ctrl+D  Pin    Esc  Results" : Narrow
-            ? "Enter  Resume    Space  Preview    F2  Edit" : "Enter  Resume     Space  Preview     F2  Edit     Alt+C  Collections     Ctrl+G  Group     Ctrl+S  Save search";
+            ? "Enter  Resume    Space  Preview    F2  Edit" : $"Enter  Resume     Space  Preview     F2  Edit     {CollectionsKeys}  Collections     Ctrl+G  Group     Ctrl+S  Save search";
         ResultsWidth.Width = new GridLength(_details ? 0 : 1, GridUnitType.Star);
         DetailsWidth.Width = new GridLength(Narrow && !_details ? 0 : 1.03, GridUnitType.Star);
         Inspector.Visibility = Narrow && !_details ? Visibility.Collapsed : Visibility.Visible;
@@ -395,7 +397,9 @@ public partial class SavedWorkView : UserControl
     {
         var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
         var browsing = Rows.IsKeyboardFocusWithin || Search.IsKeyboardFocusWithin;
-        if (e.Key == Key.System && e.SystemKey == Key.C && Keyboard.Modifiers == ModifierKeys.Alt && !_details) FilterClick(this, e);
+        var collections = Main.CurrentSettings.Keys.AltFree ? e.Key == Key.F && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)
+            : e.Key == Key.System && e.SystemKey == Key.C && Keyboard.Modifiers == ModifierKeys.Alt;
+        if (collections && !_details) FilterClick(this, e);
         else if (e.Key == Key.G && ctrl && !_details) GroupClick(this, e);
         else if (e.Key == Key.D && ctrl) PinClick(this, e);
         else if (e.Key == Key.S && ctrl) SaveQuery(this, e);

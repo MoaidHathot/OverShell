@@ -127,7 +127,7 @@
         <Grid Grid.Column="1" Margin="{DynamicResource Dialog.Padding}">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <DockPanel Margin="0,0,0,13">
-                <Button x:Name="Back" Click="BackClick" Style="{StaticResource DialogIcon}" Content="&#xE72B;" ToolTip="Back (Alt+Left)" AutomationProperties.Name="Back" Visibility="Collapsed" Margin="3,3,9,3" VerticalAlignment="Center" />
+                <Button x:Name="Back" Click="BackClick" Style="{StaticResource DialogIcon}" Content="&#xE72B;" ToolTip="Back (Esc)" AutomationProperties.Name="Back" Visibility="Collapsed" Margin="3,3,9,3" VerticalAlignment="Center" />
                 <Button x:Name="NavigateButton" Style="{StaticResource DialogIcon}" Content="&#xE700;" Click="NavigationClick" Margin="3,3,9,3" Visibility="Collapsed" ToolTip="Sections and workspaces (Ctrl+B)" AutomationProperties.Name="Hub navigation" VerticalAlignment="Center" />
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="Create" Style="{StaticResource DialogPrimary}" Click="CreateClick" Margin="5,3,3,3" ToolTip="New workspace (Ctrl+N)" AutomationProperties.Name="New workspace">
@@ -149,13 +149,13 @@
                         <TextBox x:Name="Search" Style="{StaticResource DialogSearch}" TextChanged="SearchChanged" Tag="Find a terminal, project, alias or workspace:hint" AutomationProperties.Name="Search the current section" />
                         <TextBlock Style="{StaticResource SearchGlyph}" />
                     </Grid>
-                    <WrapPanel DockPanel.Dock="Top" Margin="0,10,0,5" x:Name="Filters" ToolTip="Alt+1–5 filter · Alt+6 background · Alt+7 saved">
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,10,0,5" x:Name="Filters">
                         <RadioButton x:Name="AllFilter" IsChecked="True" Tag="All" Click="FilterClick" />
                         <RadioButton x:Name="WaitingFilter" Tag="Waiting" Click="FilterClick" />
                         <RadioButton x:Name="WorkingFilter" Tag="Working" Click="FilterClick" />
                         <RadioButton x:Name="DoneFilter" Tag="Done" Click="FilterClick" />
                         <RadioButton x:Name="ErrorFilter" Tag="Errors" Click="FilterClick" />
-                        <RadioButton x:Name="SavedFilter" Content="Saved" Tag="Saved" Click="FilterClick" ToolTip="Live terminals with a saved entry (Alt+7)" />
+                        <RadioButton x:Name="SavedFilter" Content="Saved" Tag="Saved" Click="FilterClick" />
                     </WrapPanel>
                     <WrapPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
                         <Button x:Name="OpenAction" Content="Open" IsEnabled="False" Style="{StaticResource DialogPrimary}" Click="OpenClick" Margin="1,3,8,3" />
@@ -238,7 +238,10 @@
                     </Grid>
                 </Border>
             </Grid>
-            <TextBlock Grid.Row="2" x:Name="Feedback" Margin="3,12,0,0" Style="{StaticResource SupportText}" AutomationProperties.LiveSetting="Polite" />
+            <StackPanel Grid.Row="2">
+                <TextBlock x:Name="LeaderHint" Visibility="Collapsed" Margin="3,9,0,0" TextWrapping="Wrap" MaxHeight="52" Foreground="{DynamicResource Accent.Base}" Style="{StaticResource SupportText}" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock x:Name="Feedback" Margin="3,12,0,0" Style="{StaticResource SupportText}" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
         </Grid>
     </Grid>
 </Window>

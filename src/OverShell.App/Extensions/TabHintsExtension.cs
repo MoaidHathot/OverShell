@@ -99,6 +99,7 @@ public sealed class TabHintsExtension : IExtension
         // Modifiers only, with Ctrl or Alt required: never reserve ordinary typing or
         // rely on Win chords that Windows owns before the application sees them.
         var text = _settings.DirectModifiers.Trim();
+        if (_shell.Settings.Keys.AltFree && text.Split('+', StringSplitOptions.TrimEntries).Contains("alt", StringComparer.OrdinalIgnoreCase)) return null;
         if (KeyChord.TryParse(text + "+a", out var chord) && chord.Key == "A" &&
             (chord.Modifiers & (ChordModifiers.Control | ChordModifiers.Alt)) != 0 && !chord.Modifiers.HasFlag(ChordModifiers.Win)) return text;
         _shell.Trace("tabs.hints: directModifiers must contain Ctrl or Alt and optional Shift, e.g. alt; direct shortcuts disabled");

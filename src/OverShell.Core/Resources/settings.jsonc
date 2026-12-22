@@ -20,7 +20,7 @@
     "suspendAfterSeconds": 60,  // hidden web previews; 0 disables automatic suspension
     "compactHeaders": false,
     "autoHideActions": false,
-    "shortcuts": {},             // e.g. { "app.toggle.lazygit": "ctrl+alt+space l g" }
+    "shortcuts": {},             // e.g. { "app.toggle.lazygit": "<leader> v g" }
     "workspaceDefaults": {}    // e.g. { "dev": { "files.browse": "yazi" } }
   },
   "intents": {
@@ -205,6 +205,9 @@
   // Key sequences (ctrl+shift+k j): how long the next chord may take, and whether a hint bar
   // lists the possible continuations while a sequence is pending.
   "keys": {
+    "leader": "ctrl+shift+semicolon", // workspace leader, e.g. <leader> e for Review
+    "altFree": false,                 // put built-in Alt shortcuts under the workspace leader
+    "vimNavigation": false,           // leader h/j/k/l to focus, Shift to swap. Yield leaders to Vim.
     "sequenceTimeoutMs": 3000,
     "hints": true
   },
