@@ -44,7 +44,7 @@ internal sealed class FloatingBackdrop : FrameworkElement, IDisposable
     internal string Backend => _source is null ? "tint" : _live ? "live" : "styled";
     internal Rect Destination => _destination;
 
-    internal void SetSource(TerminalTab? background, TerminalTab floating)
+    internal void SetSource(TerminalTab? background, TerminalTab? floating)
     {
         _base = background;
         _source = background == floating ? null : background;

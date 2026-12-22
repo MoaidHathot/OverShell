@@ -40,7 +40,7 @@ public partial class MainWindow : ISavedWorkLibrary
         var control = new WorkControl(Shelf, access)
         {
             Snapshot = CaptureBookmark,
-            Inventory = async () => (await SavedRowsAsync()).Rows,
+            Inventory = async () => (await SavedRowsAsync()).Rows.Where(r => r.Live == null || AvailableToControl(r.Live)).ToArray(),
             Live = (action, data, saved) => LiveWorkActionAsync(access, action, data, saved),
             Saved = item =>
             {
@@ -55,6 +55,9 @@ public partial class MainWindow : ISavedWorkLibrary
         return control.RunAsync(operation, args);
     }
 
+    private bool AvailableToControl(DirectoryTab tab) => !tab.ControlDenied &&
+        (tab.Address.Instance != _live.Name || _blocks.TryGetValue(tab.Address.Id, out var block) && Controllable(block));
+
     private async Task<WorkResponse> LiveWorkActionAsync(WorkAccess access, string op, JsonObject args, WorkRow? row)
     {
         var host = (await InspectAsync()).SingleOrDefault() ?? throw new InvalidOperationException("No live host");
@@ -62,11 +65,12 @@ public partial class MainWindow : ISavedWorkLibrary
             access.Workspace != _live.Name || !(access with { Settings = _settings.Shelf }).Allows(op))
             return WorkResponse.Error("The active workspace or settings changed. Retry.");
         var spaces = host.Instances.Where(access.Includes).ToArray();
-        if (row?.Live is { } live && !spaces.Any(w => w.Generation == live.Address.Generation)) return WorkResponse.Error("Terminal is outside this scope", 403);
+        if (row?.Live is { } live && !spaces.Any(w => w.Generation == live.Address.Generation &&
+            w.Tabs.Any(t => t.Address == live.Address && AvailableToControl(t)))) return WorkResponse.Error("Terminal is outside this scope", 403);
         switch (op)
         {
             case "list_workspaces":
-                return WorkResponse.Ok(new { host.Pool, workspaces = spaces.Select(i => new { i.Name, i.Generation, i.UiPid, i.Parked, i.Version, terminals = i.Tabs.Count }) });
+                return WorkResponse.Ok(new { host.Pool, workspaces = spaces.Select(i => new { i.Name, i.Generation, i.UiPid, i.Parked, i.Version, terminals = i.Tabs.Count(AvailableToControl) }) });
             case "get_resource_usage":
                 var h = host.Health;
                 return WorkResponse.Ok(new { h.ProcessId, h.WorkingSetBytes, h.PrivateBytes, h.JournalBytes, h.DiskBytes, h.HistoryLimitBytes,
@@ -105,19 +109,19 @@ public partial class MainWindow : ISavedWorkLibrary
         var destination = spaces.SingleOrDefault(i => i.Name == WorkControl.Required(args, "name"));
         if (destination is null) return WorkResponse.Error("Workspace unavailable", 404);
         if (op == "get_workspace") return WorkResponse.Ok(new { destination.Name, destination.Generation, destination.UiPid, destination.Parked,
-            destination.Version, tabs = destination.Tabs.Select(t => new { t.Address.Id, t.Label, t.Harness, t.State, t.ProcessId }) });
+            destination.Version, tabs = destination.Tabs.Where(AvailableToControl).Select(t => new { t.Address.Id, t.Label, t.Harness, t.State, t.ProcessId }) });
         if (destination.Generation != WorkControl.Required(args, "generation")) return WorkResponse.Error("The selected workspace changed");
         var ids = args["tabs"]?.AsArray().Select(t => t?.GetValue<string>() ?? "").ToArray() ?? [];
         if (ids.Length == 0 || ids.Distinct().Count() != ids.Length) return WorkResponse.Error("Supply distinct tab IDs", 400);
         if (op == "close_workspace")
         {
-            if (destination.UiPid.HasValue || !ids.ToHashSet().SetEquals(destination.Tabs.Select(t => t.Address.Id)))
+            if (destination.UiPid.HasValue || !destination.Tabs.All(AvailableToControl) || !ids.ToHashSet().SetEquals(destination.Tabs.Select(t => t.Address.Id)))
                 return WorkResponse.Error("Only an unchanged background workspace can be stopped");
             var error = await ManageAsync(InstanceRequest.ForWorkspace(host.Pool, destination, InstanceOperation.Terminate));
             return error is null ? WorkResponse.Ok(new { ended = destination.Name }) : WorkResponse.Error(error);
         }
         if (op != "move_tabs" || host.Health.Capabilities?.SavedTerminals != true || destination.UiPid is null ||
-            destination.Name == _live.Name || ids.Length >= Tabs.Count || !ids.All(_tabsById.ContainsKey))
+            destination.Name == _live.Name || ids.Length >= Tabs.Count || !ids.All(id => _tabsById.ContainsKey(id) && Controllable(Block(id))))
             return WorkResponse.Error("Select a different attached window on a compatible host and leave at least one tab here");
         var receipt = Guid.NewGuid().ToString("N");
         var reply = _moveReplies[receipt] = new(TaskCreationOptions.RunContinuationsAsynchronously);

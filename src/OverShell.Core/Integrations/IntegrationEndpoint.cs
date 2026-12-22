@@ -60,6 +60,7 @@ public sealed class IntegrationEndpoint : IDisposable
     /// <summary>For a hosted terminal, forward control requests to its current window only.
     /// Reports and command polling always terminate here, even with no attached UI.</summary>
     public EndpointInfo? AttachedWindow { get; set; }
+    public string? SourceBlock { get; init; }
     private static readonly HttpClient Relay = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
         { Timeout = TimeSpan.FromSeconds(125) };
 
@@ -75,6 +76,7 @@ public sealed class IntegrationEndpoint : IDisposable
         ["OVERSHELL_ENDPOINT"] = BaseUrl,
         ["OVERSHELL_TOKEN"] = Token,
         ["OVERSHELL_TAB_ID"] = tabId,
+        ["OVERSHELL_BLOCK_ID"] = tabId,
         // Copilot CLI refuses plain http hooks unless told localhost is fine.
         ["COPILOT_HOOK_ALLOW_LOCALHOST"] = "1",
     };
@@ -253,7 +255,8 @@ public sealed class IntegrationEndpoint : IDisposable
         }
 
         // ---- the control API (12.18): everything else under /v1/tabs ----
-        var controlRoute = path == "/v1/navigation/return" || onTabs && (
+        var blockRoute = segments is ["v1", "blocks"] or ["v1", "blocks", "open" or "toggle" or "list" or "apps" or "intents" or "describe" or "manage" or "mode" or "modes" or "pick" or "task" or "project" or "smart"];
+        var controlRoute = blockRoute || path == "/v1/navigation/return" || onTabs && (
             (request.HttpMethod == "POST" && segments.Length == 2) ||
             (request.HttpMethod is "GET" or "DELETE" && segments.Length == 3) ||
             (segments.Length == 4 && leaf is "screen" or "wait" or "input" or "reply" or "alias" or "presentation" or "shortcut" or "lifetime"));
@@ -265,6 +268,17 @@ public sealed class IntegrationEndpoint : IDisposable
                 return await WriteAsync(response, 403, new JsonObject { ["error"] = "the control API is off (settings: endpoint.control)" }).ConfigureAwait(false);
             }
 
+            if (blockRoute)
+            {
+                var op = segments.Length == 3 ? segments[2] : "list";
+                if (request.HttpMethod != "POST" && !(request.HttpMethod == "GET" && op is "list" or "apps" or "intents" or "modes"))
+                    return await WriteAsync(response, 405, new JsonObject { ["error"] = "method not allowed" }).ConfigureAwait(false);
+                var args = request.HttpMethod == "GET" ? new JsonObject() : Jsonc.Parse(await ReadBodyAsync(request).ConfigureAwait(false) ?? "", out _) as JsonObject;
+                if (args is null) return await WriteAsync(response, 400, new JsonObject { ["error"] = "Expected a JSON object" }).ConfigureAwait(false);
+                if (request.Headers["X-OverShell-Source"] is { } source && (args["source"] is null || args["source"]?.ToString() == "self")) args["source"] = source;
+                var result = await control.BlocksAsync(op, args, _stop.Token).ConfigureAwait(false);
+                return await WriteAsync(response, result["error"] is null ? 200 : 400, result).ConfigureAwait(false);
+            }
             return await RouteControlAsync(control, request, response, segments, tabKey, leaf).ConfigureAwait(false);
         }
 
@@ -402,7 +416,7 @@ public sealed class IntegrationEndpoint : IDisposable
             if (leaf == "lifetime")
                 return await WriteResultAsync(response, await control.LifetimeAsync(tabKey, node ?? new JsonObject()).ConfigureAwait(false)).ConfigureAwait(false);
             if (leaf == "presentation")
-                return await WriteResultAsync(response, await control.PresentAsync(tabKey, ShellControl.Str(node, "mode") ?? "").ConfigureAwait(false)).ConfigureAwait(false);
+                return await WriteResultAsync(response, await control.PresentAsync(tabKey, ShellControl.Str(node, "mode") ?? "", node).ConfigureAwait(false)).ConfigureAwait(false);
             if (leaf == "shortcut")
             {
                 var (binding, outcome) = await control.ShortcutAsync(tabKey, node ?? new JsonObject()).ConfigureAwait(false);
@@ -442,7 +456,7 @@ public sealed class IntegrationEndpoint : IDisposable
         _ => WriteAsync(response, 409, new JsonObject { ["error"] = result.Message ?? "refused" }),
     };
 
-    private static async Task<int> ForwardAsync(EndpointInfo window, HttpListenerRequest request, HttpListenerResponse response)
+    private async Task<int> ForwardAsync(EndpointInfo window, HttpListenerRequest request, HttpListenerResponse response)
     {
         if (!Uri.TryCreate(window.Url, UriKind.Absolute, out var target) || target.Scheme != "http" || target.Host != "127.0.0.1")
             throw new InvalidOperationException("Expected a local UI endpoint");
@@ -452,6 +466,7 @@ public sealed class IntegrationEndpoint : IDisposable
         var url = new UriBuilder(target) { Path = request.Url!.AbsolutePath, Query = fields };
         using var message = new HttpRequestMessage(new HttpMethod(request.HttpMethod), url.Uri);
         message.Headers.Authorization = new("Bearer", window.Token);
+        if (SourceBlock is not null) message.Headers.Add("X-OverShell-Source", SourceBlock);
         if (request.HasEntityBody && await ReadBodyAsync(request).ConfigureAwait(false) is { } body)
             message.Content = new StringContent(body, Encoding.UTF8, "application/json");
         using var result = await Relay.SendAsync(message).ConfigureAwait(false);

@@ -1,0 +1,9 @@
+{
+  "tasks": {
+    "review": { "app": "project-explorer" },
+    "test": { "process": { "executable": "dotnet", "arguments": ["test"] }, "presentation": { "mode": "split", "direction": "below", "size": "35%" } },
+    "dev": { "command": "npm run dev", "allowControl": false,
+      "companion": { "intent": "web.browse", "input": { "url": "http://localhost:5173" }, "title": "Development" }
+    }
+  }
+}

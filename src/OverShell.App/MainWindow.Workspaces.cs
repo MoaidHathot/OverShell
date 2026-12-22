@@ -21,7 +21,7 @@ public partial class MainWindow
 
     private void InitializeWorkspaces()
     {
-        _commands.Register("workspace.save", "Save tabs as a workspace…", "Workspaces", SaveWorkspacePrompt, () => Tabs.Count > 0, "Writes the open tabs (profile, directory, label, group, agent) to workspaces\\<name>.jsonc");
+        _commands.Register("workspace.save", "Save tabs as a workspace…", "Workspaces", SaveWorkspacePrompt, () => _blocks.Count > 0, "Writes the open tabs and eligible app panes to workspaces\\<name>.jsonc");
         LoadWorkspaces();
     }
 
@@ -46,7 +46,7 @@ public partial class MainWindow
                 description: workspace.Description ?? $"{workspace.Tabs.Count} tab{(workspace.Tabs.Count == 1 ? string.Empty : "s")} - {string.Join(", ", workspace.Tabs.Select(DescribeTab).Distinct())}");
         }
 
-        static string DescribeTab(WorkspaceTab t) => t.Label ?? t.Command?.Split(' ')[0] ?? t.Profile ?? "shell";
+        static string DescribeTab(WorkspaceTab t) => t.Label ?? t.App ?? t.Intent ?? t.Command?.Split(' ')[0] ?? t.Profile ?? "shell";
 
         if (IsLoaded)
         {
@@ -58,10 +58,20 @@ public partial class MainWindow
     internal int OpenWorkspace(Workspace workspace)
     {
         TerminalTab? first = null;
+        string? firstBlock = null;
+        var restored = new Dictionary<string, TerminalTab>();
         var opened = 0;
         var errors = new List<string>();
         foreach (var entry in workspace.Tabs)
         {
+            if (entry.App is not null || entry.Intent is not null)
+            {
+                var result = BlockRequest("open", Node(new Core.Blocks.OpenBlock(entry.App, entry.Intent, Cwd: entry.Cwd,
+                    Input: entry.Input, Title: entry.Label, New: true, Presentation: new("tab"), Activate: false))!.AsObject());
+                if (result["error"] is { } problem) errors.Add(problem.ToString());
+                else { if (opened == 0) firstBlock = result["id"]?.ToString(); opened++; }
+                continue;
+            }
             var profile = _catalog.ResolveProfile(entry.Profile, out var error);
             if (profile is null)
             {
@@ -102,6 +112,7 @@ public partial class MainWindow
             }
 
             var tab = AddTab(profile, activate: false);
+            if (entry.BlockKey is { } key) restored.TryAdd(key, tab);
             if (!string.IsNullOrWhiteSpace(entry.Label))
             {
                 tab.UserLabel = entry.Label;
@@ -128,9 +139,16 @@ public partial class MainWindow
             opened++;
         }
 
-        if (first is not null)
+        if (firstBlock is not null) ShowBlock(firstBlock, true);
+        else if (first is not null)
         {
             ActiveTab = first;
+        }
+        if (workspace.Blocks is not null)
+        {
+            var before = _blocks.Count;
+            RestoreBlocks(workspace.Blocks, live: false, restored);
+            opened += _blocks.Count - before;
         }
 
         if (workspace.View is { } view && AppSettings.ViewOrder.Contains(view, StringComparer.OrdinalIgnoreCase))
@@ -139,7 +157,8 @@ public partial class MainWindow
         }
 
         _trace.Write($"workspace '{workspace.Name}': opened {opened} of {workspace.Tabs.Count} tab(s)");
-        ShowStatusMessage($"Workspace '{workspace.Name}': {opened} of {workspace.Tabs.Count} tabs opened" +
+        var summary = workspace.Blocks == null ? $"{opened} of {workspace.Tabs.Count} tabs" : $"{opened} blocks";
+        ShowStatusMessage($"Workspace '{workspace.Name}': {summary} opened" +
             (errors.Count == 0 ? string.Empty : " · " + string.Join("; ", errors.Distinct())));
         return opened;
     }
@@ -155,8 +174,12 @@ public partial class MainWindow
                 return;
             }
 
-            var path = SaveWorkspace(name.Trim());
-            ShowStatusMessage($"Workspace '{name.Trim()}' saved to {path}");
+            try
+            {
+                var path = SaveWorkspace(name.Trim());
+                ShowStatusMessage($"Workspace '{name.Trim()}' saved to {path}");
+            }
+            catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException) { ShowStatusMessage(e.Message); }
         });
         _palette.Closed += (_, _) =>
         {
@@ -168,12 +191,17 @@ public partial class MainWindow
     /// <summary>Writes the open tabs as a workspace file and registers its command. Returns the path.</summary>
     internal string SaveWorkspace(string name)
     {
+        var terminals = Tabs.Where(t => t.Lifetime.Restore && (t.IsRunning || !t.HasStarted || t.IsOneShot)).ToList();
+        var layout = CaptureBlocks(terminals, live: false);
+        if (terminals.Count == 0 && layout == null) throw new ArgumentException("No restorable blocks in this window");
         var workspace = new Workspace
         {
             Name = name,
             View = _viewId,
-            Tabs = Tabs.Where(t => t.Lifetime.Restore && (t.IsRunning || !t.HasStarted || t.IsOneShot)).Select(t => new WorkspaceTab
+            Blocks = layout,
+            Tabs = terminals.Select(t => new WorkspaceTab
             {
+                BlockKey = layout is not null ? t.NamingId : null,
                 Profile = _catalog.ResolveProfile(t.Profile.Name, out _)?.Id == t.Profile.Id ? t.Profile.Name : t.Profile.Id,
                 Cwd = t.WorkingDirectory,
                 Label = t.UserLabel,

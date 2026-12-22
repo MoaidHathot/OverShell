@@ -1,5 +1,14 @@
 # OverShell — user guide
 
+**[Apps, nested panes and companions](BLOCKS.md)** — configure a ToggleTerm-style
+shortcut, open a web preview, connect Yazi to a file viewer, create UI from JSONC,
+and use the block CLI, HTTP and MCP APIs. Start with **Ctrl+Shift+;** then **A**.
+
+**[Programmable modes](MODES.md)** — after **Ctrl+Shift+;**, use **M** to pick a
+mode, **E** to review the current conversation, **X** to toggle its companion
+stack, or **Shift+A** to manage apps, edit a mode and create another one. A new
+mode can be a Lua file, a Lua package or a short list of JSONC open requests.
+
 OverShell is a Windows terminal shell built around Microsoft's Windows Terminal rendering
 engine, made for running several AI coding agents at once: it tells you which tab is
 working, which one is waiting for you, and which one finished while you were looking
@@ -119,11 +128,15 @@ applies the way a hand edit does, live. Files under the configuration root:
 | `palettes\*.jsonc` | Colour palettes of your own, or your versions of the built-ins ([§13](#13-appearance-styles-palettes-and-skins)) |
 | `skins\*.xaml` | XAML overrides over the style and palette ([§13](#13-appearance-styles-palettes-and-skins)) |
 | `workspaces\*.jsonc` | Named sets of tabs to open together ([§11](#11-sessions-restore-resume-and-history)) |
+| `apps\*.jsonc`, `intents\*.jsonc`, `companions.jsonc` | [Providers, new intents and file-follow rules](BLOCKS.md#configure) |
+| `modes\*.lua`, `modes\*\init.lua`, `modes\*.jsonc` | [Mode packages and commands](MODES.md) |
 
 **Every one of them reloads live** when saved (a 400 ms debounce lets editors finish
 writing). A broken file is reported in the status bar and the trace log and the
 previous or default values stay in force — a typo never leaves you without a working
-terminal. All files are JSONC: comments and trailing commas are fine.
+terminal. JSONC allows comments and trailing commas. `overshell settings sdk` writes
+editor support files under `sdk\`. Project-local `.overshell\` recipes use
+[explicit revision-bound trust](MODES.md#project-configuration).
 
 ## 3. `settings.jsonc`
 
@@ -1068,7 +1081,9 @@ or from outside. Add it to the host's MCP servers:
 zip.) The tools: `overshell_list_tabs`, `overshell_read_screen`, `overshell_send`,
 `overshell_reply`, `overshell_spawn` (harness, cwd, label, prompt), `overshell_wait`,
 `overshell_close`, `overshell_set_alias`, `overshell_present`, `overshell_shortcut`,
-`overshell_return`, and `overshell_keep`. `overshell_spawn` accepts the creation fields
+`overshell_return`, and `overshell_keep`. The [16 workspace tools](BLOCKS.md#cli-control-api-and-mcp)
+discover providers and modes, open previews, run approved project actions, request
+selections, update UI and arrange blocks. `overshell_spawn` accepts the creation fields
 above, including one-shot processes and scratch retention. The window must be running; a tool called while it is not says so
 instead of failing the host. Run `OverShell mcp` from a console by hand and it explains
 itself. For optional saved-work tools, see [MCP and saved work](#mcp-and-saved-work).

@@ -10,6 +10,7 @@ public sealed record DirectoryTab(TerminalAddress Address, string Hint, string L
     public DateTimeOffset? WorkingSince { get; init; }
     public string? SessionId { get; init; }
     public bool HasSessionIdentity { get; init; }
+    public bool ControlDenied { get; init; }
     public string? NamingId { get; init; }
     public bool Waiting => State is "Blocked" or "Error";
     public int? Score(string text) => FuzzyMatcher.Score(text, Label, Alias, Project, Directory, Harness, State, Message, Address.Instance, Address.Pool, Address.Id);

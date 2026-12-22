@@ -3,7 +3,10 @@ using System.Text.Json.Nodes;
 namespace OverShell.Core.Commands;
 
 /// <summary>Captured before execution; a picker or asynchronous action must not retarget to later focus.</summary>
-public sealed record CommandContext(string? TabId = null, string? HostId = null);
+public sealed record CommandContext(string? TabId = null, string? HostId = null)
+{
+    public string? BlockId { get; init; }
+}
 
 public sealed record CommandInvocation(string Id, JsonObject Arguments, CommandContext Context);
 

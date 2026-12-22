@@ -398,7 +398,7 @@ public partial class PaletteWindow : Window
         // With several top-level terminal windows, WPF may activate the main window
         // instead of this palette's owner. Explicit dismissal returns to its own window;
         // dismissal by deactivation respects wherever the user clicked.
-        if (returnFocus && owner is { IsVisible: true }) owner.Activate();
+        if (returnFocus && owner is not null) WindowChromeInterop.ActivateLocal(owner);
 
         if (then is not null)
         {

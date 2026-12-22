@@ -901,7 +901,11 @@ Everything below is on `tools/Show-LinkTestCard.ps1` (§7.8), last sections; run
       highlights already have one per window, §12.14).
 - [ ] Claude Code hooks against a live Claude Code (not installed on the reference
       machine; the shim, translator and settings.json merge are verified without it).
-- [ ] Split panes (our own splitter tree, independent of WT's panes).
+- [x] [Split panes and app blocks](docs/BLOCKS.md): recursive layout, shared content
+      hosts and companion stacks, independent of WT's panes.
+- [x] [Lua and JSONC workspace modes](docs/MODES.md): host-owned native views,
+      user-replaceable orchestration and shared control operations. See the
+      [experiments, design and verification record](docs/PROGRAMMABLE-WORKSPACE.md).
 
 ### Open — later
 

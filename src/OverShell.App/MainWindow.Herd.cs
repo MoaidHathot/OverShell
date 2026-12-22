@@ -88,7 +88,7 @@ public partial class MainWindow
                 try
                 {
                     return Dispatcher.Invoke<IReadOnlyList<TabSummary>>(
-                        () => Tabs.Select(t => t.Summarize()).ToList(),
+                        () => Tabs.Where(t => _blocks.TryGetValue(t.Id, out var block) && Controllable(block)).Select(t => t.Summarize()).ToList(),
                         DispatcherPriority.Normal,
                         CancellationToken.None,
                         TimeSpan.FromSeconds(2));
@@ -147,7 +147,7 @@ public partial class MainWindow
     {
         var c = _commands;
 
-        c.Register("tab.new", "New tab", "Tabs", () => NewTab(_catalog.DefaultProfile), description: "Open the default profile");
+        c.Register("tab.new", "New tab", "Tabs", NewDefaultTab, description: "Open the default profile or app");
         c.Register("tab.newWithProfile", "New tab with profile…", "Tabs", OpenProfilePicker, description: "Search profiles, then press Enter to open one");
         c.Register("tab.preview", "Preview terminal…", "Tabs",
             () => OpenTerminalPreview(DashboardVisible && _shell?.Cursor is TerminalTab cursor ? cursor : TargetTab, keyboard: true),
@@ -155,9 +155,9 @@ public partial class MainWindow
         c.Register("profiles.status", "Profiles: show source and diagnostics", "Profiles", () => ShowStatusMessage(ProfileSourceDescription), description: "Selected Windows Terminal settings file, default profile and import diagnostics");
         RegisterProfileCommands();
         c.Register("tab.duplicate", "Duplicate tab", "Tabs", () => { if (TargetTab is { } t) DuplicateTab(t); }, () => TargetTab is not null, "Same profile, same directory, same group - next to this tab");
-        c.Register("tab.close", "Close tab", "Tabs", () => { if (TargetTab is { } t) CloseTab(t); }, () => TargetTab is not null);
-        c.Register("tab.next", "Next tab", "Tabs", () => ActivateRelative(1), () => Tabs.Count > 1);
-        c.Register("tab.previous", "Previous tab", "Tabs", () => ActivateRelative(-1), () => Tabs.Count > 1);
+        c.Register("tab.close", "Close tab", "Tabs", () => { if (CurrentBlock is { } id) CloseBlock(id); }, () => CurrentBlock is not null);
+        c.Register("tab.next", "Next tab", "Tabs", () => ActivateRelative(1), () => _layout.Pages.Count > 1);
+        c.Register("tab.previous", "Previous tab", "Tabs", () => ActivateRelative(-1), () => _layout.Pages.Count > 1);
         c.Register("tab.jumpToAttention", "Jump to the tab that needs you", "Tabs", JumpToAttention, description: "Blocked first, then finished-unseen; the one waiting longest (attention.order)");
         c.Register("tab.nextBlocked", "Next tab waiting for you", "Tabs", () => JumpWaiting(1, blockedOnly: true, doneOnly: false, "No tab is waiting for you"), () => Tabs.Any(t => t.State is AgentState.Blocked or AgentState.Error), "Blocked or errored; the one waiting longest first");
         c.Register("tab.previousBlocked", "Previous tab waiting for you", "Tabs", () => JumpWaiting(-1, blockedOnly: true, doneOnly: false, "No tab is waiting for you"), () => Tabs.Any(t => t.State is AgentState.Blocked or AgentState.Error));
@@ -170,7 +170,7 @@ public partial class MainWindow
         for (var i = 1; i <= 9; i++)
         {
             var index = i - 1;
-            c.Register($"tab.switchTo.{i}", $"Switch to tab {i}", "Tabs", () => { var order = DisplayOrder; if (index < order.Count) ActiveTab = order[index]; }, () => index < Tabs.Count, "The Nth tab as the strip shows them, groups included");
+            c.Register($"tab.switchTo.{i}", $"Switch to tab {i}", "Tabs", () => { if (ComplexLayout) SelectStripPage(index); else { var order = DisplayOrder; if (index < order.Count) ActiveTab = order[index]; } }, () => index < _layout.Pages.Count, "The Nth tab as the strip shows them, groups included");
         }
 
         c.Register("palette.commands", "Command palette", "Palette", () => OpenPalette(">"));
@@ -398,6 +398,19 @@ public partial class MainWindow
                 ? query.StateFilter[6..] : query.StateFilter;
             var aliasTarget = aliasQuery is null ? null : _addresses.Resolve(new TabSelector(Alias: aliasQuery)).TabId;
             var numbered = int.TryParse(query.StateFilter, out var number) && number > 0;
+            if (query.StateFilter is null && query.ProjectFilter is null)
+                foreach (var block in _blocks.Values.Where(b => b.Terminal is null))
+                {
+                    if (FuzzyMatcher.Score(query.Text, block.Title, block.AppId, block.Host, block.Directory) is not { } score) continue;
+                    var source = _layout.Links.GetValueOrDefault(block.Id)?.Source;
+                    var hint = source is not null ? $"Companion · {Block(source).Title}" : block.Host;
+                    scored.Add((score + (block.Unread ? 75 : 0), order++, new PaletteItem
+                    {
+                        Title = block.Title, Detail = hint, Glyph = "◇", Hint = _layout.Page(block.Id).Hidden ? "Hidden" : null,
+                        Invoke = () => RunBlock(block.Id, floating ? "float" : "focus"),
+                        AlternateInvoke = () => RunBlock(block.Id, "float")
+                    }));
+                }
             for (var i = 0; i < selectionOrder.Count; i++)
             {
                 var tab = selectionOrder[i];

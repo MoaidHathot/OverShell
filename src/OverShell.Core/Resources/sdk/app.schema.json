@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "OverShell app",
+  "type": "object", "required": ["host"], "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" }, "id": { "$ref": "contracts.json#/definitions/id" }, "name": { "type": "string" },
+    "icon": { "type": "string" }, "accent": { "type": "string", "pattern": "^#[A-Fa-f0-9]{6}$" },
+    "host": { "anyOf": [{"enum": ["terminal", "browser", "files", "preview", "diff", "ui", "layout", "tests", "compare", "log", "table", "database", "code", "pdf", "diagram", "notebook", "http", "resources"]}, {"$ref":"contracts.json#/definitions/id"}] },
+    "profile": { "type": "string" }, "browserProfile": { "$ref": "contracts.json#/definitions/id" },
+    "cwd": { "type": "string" }, "onExit": { "enum": ["keep", "closeOnSuccess", "closeAlways"] },
+    "process": { "$ref": "contracts.json#/definitions/process" }, "dataSource": { "$ref": "contracts.json#/definitions/process" },
+    "presentation": { "$ref": "contracts.json#/definitions/placement" }, "content": { "$ref": "contracts.json#/definitions/component" },
+    "layout": { "$ref": "contracts.json#/definitions/layout" }, "input": { "type": "object" },
+    "connections": { "type": "array", "items": { "$ref": "contracts.json#/definitions/connection" } },
+    "provides": { "type": "array", "items": { "$ref": "contracts.json#/definitions/id" } },
+    "events": { "type": "array", "items": { "$ref": "contracts.json#/definitions/id" } },
+    "capabilities": { "type": "array", "items": { "$ref": "contracts.json#/definitions/id" } },
+    "allowControl": { "type": "boolean" }, "adapter": { "enum": ["yazi"] },
+    "instance": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "scope": { "enum": ["new", "global", "window", "tab", "block", "directory", "worktree"] },
+        "reuse": { "type": "boolean" }, "keepAlive": { "type": "boolean" }, "restore": { "type": "boolean" }
+      }
+    }
+  },
+  "allOf": [
+    { "if": { "properties": { "host": { "const": "layout" } } }, "then": { "required": ["layout"] } },
+    { "if": { "required": ["process"] }, "then": { "properties": { "host": { "const": "terminal" } } } },
+    { "if": { "required": ["dataSource"] }, "then": { "properties": { "host": { "const": "ui" } } } }
+  ]
+}

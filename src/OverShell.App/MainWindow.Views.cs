@@ -99,7 +99,7 @@ public partial class MainWindow
         _tabStrip.EdgeFadeBrush = CaptionBrush;
         _tabStrip.TabCloseRequested += CloseTab;
         _tabStrip.TabMenuRequested += ShowTabMenu;
-        _tabStrip.NewTabRequested += () => NewTab(_catalog.DefaultProfile);
+        _tabStrip.NewTabRequested += NewDefaultTab;
         _tabStrip.ProfilesRequested += ShowProfilesMenu;
         _tabStrip.SetActionHints(HintFor("tab.new"), HintFor("tab.newWithProfile"));
 
@@ -265,6 +265,9 @@ public partial class MainWindow
             menu.Items.Add(item);
         }
 
+        Add("Open app beside…", HintFor("block.beside"), () => ChooseApp(tab.Id, split: true));
+        Add("Open companion…", HintFor("companion.choose"), () => ChooseApp(tab.Id, companion: true));
+        Add("Split right", HintFor("block.split.right"), () => RunBlock(tab.Id, "split"));
         Add("Set alias…", HintFor("tab.alias"), () => ExecuteForTab("tab.alias", tab));
         if (tab.IsScratch || tab.Lifetime != Core.Tabs.TabLifetime.Standard)
             Add("Keep this tab", HintFor("tab.keep"), () => ExecuteForTab("tab.keep", tab));
@@ -448,6 +451,7 @@ public partial class MainWindow
         // Their rendering and grid remain independent of card dimensions.
         TerminalHost.Visibility = dashboard ? Visibility.Hidden : Visibility.Visible;
         Dashboard.Visibility = dashboard ? Visibility.Visible : Visibility.Collapsed;
+        RefreshContentCards();
         ApplyContextBar();
 
         foreach (var tab in Tabs)
@@ -512,7 +516,7 @@ public partial class MainWindow
             _configWatcher.Changed += onChange;
             _configWatcher.Created += onChange;
             _configWatcher.Deleted += onChange;
-            _configWatcher.Renamed += (_, e) => Dispatcher.BeginInvoke(() => QueueReload(e.FullPath));
+            _configWatcher.Renamed += (_, e) => Dispatcher.BeginInvoke(() => { QueueReload(e.OldFullPath); QueueReload(e.FullPath); });
             _configWatcher.EnableRaisingEvents = true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
@@ -524,7 +528,8 @@ public partial class MainWindow
     private void QueueReload(string path)
     {
         var extension = Path.GetExtension(path);
-        if (!extension.Equals(".jsonc", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".xaml", StringComparison.OrdinalIgnoreCase))
+        if (!extension.Equals(".jsonc", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".xaml", StringComparison.OrdinalIgnoreCase) &&
+            !extension.Equals(".lua", StringComparison.OrdinalIgnoreCase) && !path.StartsWith(AppPaths.ModesDir, StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
@@ -541,6 +546,7 @@ public partial class MainWindow
     {
         _reloadTimer?.Stop();
         var paths = _pendingReloads.ToArray();
+        var modes = paths.Any(p => p.StartsWith(AppPaths.ModesDir, StringComparison.OrdinalIgnoreCase));
         _pendingReloads.Clear();
 
         var settings = paths.Any(p => string.Equals(p, AppPaths.SettingsFile, StringComparison.OrdinalIgnoreCase));
@@ -552,6 +558,10 @@ public partial class MainWindow
         var workspaces = paths.Any(p => p.StartsWith(AppPaths.WorkspacesDir, StringComparison.OrdinalIgnoreCase));
         var snippets = paths.Any(p => string.Equals(p, AppPaths.SnippetsFile, StringComparison.OrdinalIgnoreCase));
 
+        var apps = paths.Any(p => p.StartsWith(AppPaths.AppsDir, StringComparison.OrdinalIgnoreCase) ||
+            p.StartsWith(AppPaths.IntentsDir, StringComparison.OrdinalIgnoreCase) || string.Equals(p, AppPaths.CompanionsFile, StringComparison.OrdinalIgnoreCase));
+        if (modes || ModeProblem is not null && (apps || settings)) _modeLoad = ReloadModes();
+        else if (apps && !settings) ReloadBlockCatalog();
         ReloadConfiguration(all: false, settings, keys, agents, layouts, skins, snippets, workspaces, palettes);
     }
 
@@ -559,6 +569,8 @@ public partial class MainWindow
     internal void ReloadConfiguration(bool all, bool settings = false, bool keybindings = false, bool agents = false, bool layouts = false, bool skins = false, bool snippets = false, bool workspaces = false, bool palettes = false)
     {
         var parts = new List<string>();
+        if (all || settings) ReloadBlockCatalog();
+        if (all) _modeLoad = ReloadModes();
 
         if (all || palettes)
         {

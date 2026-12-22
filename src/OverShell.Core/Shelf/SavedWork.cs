@@ -58,7 +58,7 @@ public sealed record SavedWork(Guid Id, string Title, SavedTab Tab, string Works
     // resume command. Reconstruct the latter only from trusted local rules.
     public static SavedTab Capture(SavedTab source, bool oneShot) => new()
     {
-        Id = source.Id, NamingId = source.NamingId, ProfileId = source.ProfileId, ProfileName = source.ProfileName,
+        Id = source.Id, NamingId = source.NamingId, ProfileId = source.ProfileId, ProfileName = source.ProfileName, ControlDenied = source.ControlDenied,
         WorkingDirectory = source.WorkingDirectory, Label = source.Label, Group = source.Group,
         Project = source.Project, SessionTitle = source.SessionTitle, Harness = oneShot ? null : source.Harness,
         SessionId = oneShot ? null : source.SessionId, AgentRunning = !oneShot && source.Harness is not null,

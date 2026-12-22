@@ -1,0 +1,12 @@
+{
+  // Replaces the built-in LazyGit preset. No PowerShell quoting or extra wrapper needed.
+  "name": "LazyGit",
+  "icon": "git",
+  "host": "terminal",
+  "provides": ["git.manage"],
+  "process": { "executable": "lazygit" },
+  "cwd": "{context.gitRoot}",
+  "instance": { "scope": "worktree", "keepAlive": true },
+  "presentation": { "mode": "floating", "width": "90%", "height": "85%" },
+  "onExit": "closeOnSuccess"
+}

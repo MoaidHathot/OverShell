@@ -1,0 +1,23 @@
+{
+  "id": "project-explorer",
+  "name": "Project explorer",
+  "host": "layout",
+  "instance": { "scope": "worktree" },
+  "layout": {
+    "split": "horizontal",
+    "children": [
+      { "id": "shell", "app": "terminal", "size": "54%" },
+      {
+        "split": "vertical",
+        "children": [
+          { "id": "files", "intent": "files.browse", "size": "42%" },
+          { "id": "preview", "intent": "files.preview" }
+        ]
+      }
+    ]
+  },
+  "connections": [
+    { "from": "files", "event": "selection.changed", "to": "preview", "action": "preview.open" },
+    { "from": "files", "event": "file.opened", "to": "preview", "action": "preview.open" }
+  ]
+}

@@ -52,8 +52,17 @@ public sealed class ShellControl
         _shell = shell;
     }
 
+    public Task<JsonObject> BlocksAsync(string operation, JsonObject args, CancellationToken token = default) => OnUiAsync(() =>
+        _shell.Blocks?.ExecuteAsync(operation, args, controlled: true, token) ?? Task.FromResult(new JsonObject { ["error"] = "This host does not support blocks" })).Unwrap();
+
     /// <summary>A tab by id, else by a label only one tab carries (case-insensitive); null when neither.</summary>
     public static ITab? Resolve(IShell shell, string key)
+    {
+        var tab = Lookup(shell, key);
+        return tab is not null && shell.Blocks?.AllowsTerminalControl(tab.Id) != false ? tab : null;
+    }
+
+    private static ITab? Lookup(IShell shell, string key)
     {
         if (string.IsNullOrWhiteSpace(key))
         {
@@ -122,6 +131,7 @@ public sealed class ShellControl
         var array = new JsonArray();
         foreach (var tab in _shell.Tabs)
         {
+            if (_shell.Blocks?.AllowsTerminalControl(tab.Id) == false) continue;
             array.Add(Describe(tab));
         }
 
@@ -147,7 +157,7 @@ public sealed class ShellControl
         await Task.Delay(ScreenSettle).ConfigureAwait(false);
         return await OnUiAsync(() =>
         {
-            if (_shell.Find(requested) is not { } tab)
+            if (_shell.Find(requested) is not { } tab || _shell.Blocks?.AllowsTerminalControl(requested) == false)
             {
                 return null;
             }
@@ -308,7 +318,7 @@ public sealed class ShellControl
         {
             var (found, id, state, connected) = await OnUiAsync(() =>
             {
-                var tab = resolvedId is null ? null : _shell.Find(resolvedId);
+                var tab = resolvedId is null || _shell.Blocks?.AllowsTerminalControl(resolvedId) == false ? null : _shell.Find(resolvedId);
                 return tab is null ? (false, (string?)null, AgentState.Unknown, IsConnected) : (true, tab.Id, tab.State, tab.IsConnected);
             }).ConfigureAwait(false);
 
@@ -345,7 +355,7 @@ public sealed class ShellControl
     {
         if (Resolve(_shell, key) is not { } tab)
         {
-            return ControlResult.NotFound(key);
+            return ControlBlock(key, "close");
         }
 
         if (_shell.Tabs.Count <= 1)
@@ -365,9 +375,27 @@ public sealed class ShellControl
         return result.Success ? ControlResult.Ok : ControlResult.Refused(result.Error!);
     });
 
-    public Task<ControlResult> PresentAsync(string key, string mode) => OnUiAsync(() =>
+    private ControlResult ControlBlock(string key, string action, JsonObject? options = null)
     {
-        if (Resolve(_shell, key) is not { } tab) return ControlResult.NotFound(key);
+        if (_shell.Blocks is not { } blocks || blocks.Execute("list", new() { ["summary"] = true }, controlled: true)["blocks"] is not JsonArray listed ||
+            !listed.Any(b => b?["id"]?.ToString() == key)) return ControlResult.NotFound(key);
+        var args = options?.DeepClone().AsObject() ?? new();
+        args["block"] = key;
+        args["action"] = action;
+        var result = blocks.Execute("manage", args, controlled: true);
+        return result["error"] is { } problem ? ControlResult.Refused(problem.ToString()) : ControlResult.Ok;
+    }
+
+    public Task<ControlResult> PresentAsync(string key, string mode, JsonObject? options = null) => OnUiAsync(() =>
+    {
+        var tab = Resolve(_shell, key);
+        if (mode is "split" or "beside" or "detached" or "pin" or "promote")
+            return ControlBlock(tab?.Id ?? key, mode switch { "split" or "beside" => "move", "detached" => "detach", _ => mode }, options);
+        if (tab is null)
+        {
+            var action = mode switch { "floating" => "float", "regular" => "show", "toggle" or "hide" => mode, _ => null };
+            return action is null ? ControlResult.BadRequest("Unknown presentation") : ControlBlock(key, action, options);
+        }
         var result = mode.ToLowerInvariant() switch
         {
             "floating" => _shell.Presentations.ShowFloating(tab.Id),

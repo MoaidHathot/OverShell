@@ -115,7 +115,7 @@ public sealed partial class McpServer
     /// </summary>
     public static McpServer OverHttp(Func<EndpointInfo?> endpoint, string version, Func<WorkControl?>? offline = null)
     {
-        var client = new HttpClient { Timeout = ShellControl.MaxWait + TimeSpan.FromSeconds(10) };
+        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = ShellControl.MaxWait + TimeSpan.FromSeconds(10) };
         return new McpServer(async (method, path, body, cancellation) =>
         {
             var info = endpoint();
@@ -134,7 +134,9 @@ public sealed partial class McpServer
                 throw new InvalidOperationException($"OverShell is not running (endpoint.json names process {info.Pid}, which is gone).");
             }
 
-            using var request = new HttpRequestMessage(new HttpMethod(method), info.Url + path);
+            if (!Uri.TryCreate(info.Url, UriKind.Absolute, out var target) || target.Scheme != "http" || target.Host != "127.0.0.1")
+                throw new InvalidOperationException("Expected a local OverShell endpoint");
+            using var request = new HttpRequestMessage(new HttpMethod(method), new Uri(target, path));
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", info.Token);
             if (body is not null)
             {
@@ -286,7 +288,8 @@ public sealed partial class McpServer
                         ["serverInfo"] = new JsonObject { ["name"] = "overshell", ["version"] = _version },
                         ["instructions"] = "OverShell is a Windows terminal that hosts AI coding agents in tabs and watches their state (Working, Idle, Blocked on a permission or question, Done, Error). " +
                                            "Use overshell_list_tabs to see the herd, overshell_read_screen to look at a tab, overshell_send to type into it, overshell_reply to approve/deny or answer the open request, " +
-                                           "overshell_spawn to start an agent or one-shot process, overshell_wait to block until a tab settles, and overshell_present/overshell_return for quick floating interactions. A tab is named by its id, exact alias (alias:name), or a unique label.",
+                                           "overshell_spawn to start an agent or one-shot process, overshell_wait to block until a tab settles, and overshell_present/overshell_return for quick floating interactions. A tab is named by its id, exact alias (alias:name), or a unique label. " +
+                                           "Use overshell_list_intents and overshell_open to share a live result. For a local web app use intent web.browse, input.url and companion {of:'self',key:'preview'}. Reuse the key when updating the same result.",
                     });
                 }
 
@@ -381,8 +384,9 @@ public sealed partial class McpServer
             new JsonObject { ["tab"] = Prop("string", "Tab id or unique label.") }, "tab"),
         Tool("overshell_set_alias", "Assign a unique runtime alias to a live tab. Empty text clears it; closing or restarting releases it.",
             new JsonObject { ["tab"] = Prop("string", "Tab ID, alias:name or unique label."), ["alias"] = Prop("string", "Short runtime alias, or empty to clear.") }, "tab", "alias"),
-        Tool("overshell_present", "Show a live tab floating, toggle/hide its float, or open it in its regular host. Hide keeps its process alive and returns to interrupted work.",
-            new JsonObject { ["tab"] = Prop("string", "Tab ID, alias:name or unique label."), ["mode"] = Prop("string", "floating, toggle, hide or regular.") }, "tab", "mode"),
+        Tool("overshell_present", "Show or move a live block. Use split with a destination ID for side-by-side work.",
+            new JsonObject { ["tab"] = Prop("string", "Block ID, terminal alias:name or unique terminal label."), ["mode"] = Prop("string", "floating, toggle, hide, regular, detached, pin, promote or split."),
+                ["to"] = Prop("string", "Destination block or tab ID for split"), ["direction"] = Prop("string", "left, right, above or below"), ["size"] = Prop("string", "Percentage for split, e.g. 45%") }, "tab", "mode"),
         Tool("overshell_shortcut", "Assign a runtime shortcut owned by a tab, or remove its shortcuts. Closing the tab releases local and global registrations.",
             new JsonObject { ["tab"] = Prop("string", "Tab ID, alias:name or unique label."), ["keys"] = Prop("string", "Chord or sequence."),
                 ["action"] = Prop("string", "tab.activate or tab.float.toggle (also show/hide)."), ["global"] = Prop("boolean", "System-wide single chord (default false)."),
@@ -390,7 +394,77 @@ public sealed partial class McpServer
         Tool("overshell_return", "Return from the current float or attention chain to the original work and view.", new JsonObject()),
         Tool("overshell_keep", "Keep a scratch tab as an ordinary restorable tab, enable history and retain its output on exit. One-shot commands are not replayed on restoration.",
             new JsonObject { ["tab"] = Prop("string", "Tab ID, alias:name or unique label.") }, "tab"),
+        Tool("overshell_list_apps", "Discover installed apps, hosts, events and availability.", ProjectProperties()),
+        Tool("overshell_list_modes", "Discover installed workspace modes and their commands.", new()),
+        Tool("overshell_mode", "Run an installed workspace mode, for example review. Pass input.url, input.plan, input.tests or before/after images.", new()
+            { ["id"] = Prop("string", "Mode ID, without mode. prefix"), ["action"] = Prop("string", "open (default), hide, show or toggle the mode's linked panes"),
+              ["source"] = Prop("string", "Source block ID"), ["cwd"] = Prop("string", "Project directory"), ["input"] = Prop("object", "Mode input") }, "id"),
+        Tool("overshell_task", "Use id=list to discover project tasks. Run a configured task in an approved project by ID.", ProjectProperties(true), "id"),
+        Tool("overshell_project", "Use id=list to discover project workspaces. Open an approved .overshell workspace recipe by ID.", ProjectProperties(true), "id"),
+        Tool("overshell_pick", "Request a user choice, e.g. files.pick with input.multiple, and wait for the result. Closing the picker cancels it.", PickerProperties(), "intent"),
+        Tool("overshell_smart_open", "Resolve a path, directory, URL, or source location through Open with rules.", SmartProperties(), "target"),
+        Tool("overshell_list_intents", "Discover supported intents and the user's providers.", ProjectProperties()),
+        Tool("overshell_describe_intent", "Describe an intent's input schema and providers.", new() { ["intent"] = Prop("string", "Intent ID"),
+            ["cwd"] = Prop("string", "Project directory"), ["source"] = Prop("string", "Source block ID") }, "intent"),
+        Tool("overshell_list_blocks", "List terminal and content blocks, layouts, companions and submitted form results.", new()),
+        Tool("overshell_open", "Open via a user-defined intent. No activation by default. Use web.browse with input.url to preview a local development server.", OpenProperties(), "intent"),
+        Tool("overshell_open_app", "Run an installed app directly, with its configured instance policy.", OpenProperties(), "app"),
+        Tool("overshell_toggle_app", "Show or hide an installed app using its configured scope. Prefer open for background publication.", OpenProperties(toggle: true), "app"),
+        Tool("overshell_show_ui", "Publish a declarative panel. content: {type:'stack', children:[{type:'heading',text:'Title'}]}. Forms can have fields and a submit button.", OpenProperties(), "content"),
+        Tool("overshell_update_ui", "Replace the content of a UI block by ID.", new() { ["block"] = Prop("string", "Block ID"), ["content"] = Prop("object", "Panel schema"),
+            ["data"] = Prop("object", "Bindings"), ["preserve"] = Prop("boolean", "Keep matching draft fields by ID") }, "block", "content"),
+        Tool("overshell_manage_block", "Manage a block by ID. Prefer explicit show to toggle for automation.", new()
+        {
+            ["block"] = Prop("string", "Block ID"), ["action"] = Prop("string", "show, focus, hide, split, resize, move, stack, neighbor, swap, next, previous, balance, maximize, pin, unpin, detach, float, toggle, roll, sticky, link, unlink, follow, return, promote, navigate, html.update, viewport, back, forward, suspend, resume, zoomIn, zoomOut, zoomReset, refresh, find, preview.open, ui.data, emit, close"),
+            ["width"] = Prop("integer", "Viewport width in CSS pixels"), ["height"] = Prop("integer", "Viewport height in CSS pixels"),
+            ["html"] = Prop("string", "Inline HTML for html.update on a private preview"),
+            ["event"] = Prop("string", "Declared event to emit"),
+            ["text"] = Prop("string", "Find text"), ["line"] = Prop("integer", "One-based line"), ["column"] = Prop("integer", "One-based column"),
+            ["before"] = Prop("string", "Baseline image"), ["after"] = Prop("string", "Updated image"),
+            ["to"] = Prop("string", "Move beside or link to this block"), ["direction"] = Prop("string", "left/right/above/below"),
+            ["size"] = Prop("string", "Pane size e.g. 45%"), ["url"] = Prop("string", "HTTP(S) URL"), ["path"] = Prop("string", "Preview path"),
+            ["data"] = Prop("object", "Panel data"), ["key"] = Prop("string", "Companion key"), ["app"] = Prop("string", "Split app"),
+            ["activate"] = Prop("boolean", "Focus a newly split pane")
+        }, "block", "action"),
     ];
+
+    private static JsonObject ProjectProperties(bool launch = false)
+    {
+        var properties = new JsonObject { ["cwd"] = Prop("string", "Project directory"), ["source"] = Prop("string", "Originating block ID") };
+        if (launch)
+        {
+            properties["id"] = Prop("string", "Configured ID or list");
+            properties["activate"] = Prop("boolean", "Take keyboard focus (default false)");
+        }
+        return properties;
+    }
+
+    private static JsonObject PickerProperties()
+    {
+        var props = OpenProperties();
+        foreach (var key in new[] { "activate", "companion", "new" }) props.Remove(key);
+        props["timeoutSeconds"] = Prop("integer", "Wait for 1–115 seconds (default 110)");
+        return props;
+    }
+
+    private static JsonObject SmartProperties()
+    {
+        var props = OpenProperties();
+        props.Remove("intent");
+        props["target"] = Prop("string", "Path, path:line:column or URL");
+        return props;
+    }
+
+    private static JsonObject OpenProperties(bool toggle = false) => new()
+    {
+        ["intent"] = Prop("string", "Intent ID, e.g. files.browse, files.preview, web.browse"), ["app"] = Prop("string", "Explicit provider ID"),
+        ["title"] = Prop("string", "Short display title"), ["source"] = Prop("string", "Originating block ID; defaults to invoking terminal or focused block"),
+        ["cwd"] = Prop("string", "Starting directory"), ["input"] = Prop("object", "Intent input e.g. {url:'http://localhost:5173'} or {path:'README.md'}"),
+        ["content"] = Prop("object", "Declarative UI definition"), ["activate"] = Prop("boolean", toggle ? "Focus the app when showing it (default true)" : "Take keyboard focus (default false)"),
+        ["new"] = Prop("boolean", "Create another instance"),
+        ["companion"] = Prop("object", "{of: 'self' or source block ID, key: stable short name, follow: true}; opens beside the source"),
+        ["presentation"] = Prop("object", "{mode: tab/split/floating/detached, direction: left/right/above/below, size: '45%'}")
+    };
 
     private async Task<JsonObject> CallToolAsync(string name, JsonObject arguments, CancellationToken cancellation)
     {
@@ -403,6 +477,30 @@ public sealed partial class McpServer
             }
             switch (name)
             {
+                case "overshell_pick": case "overshell_list_modes": case "overshell_mode": case "overshell_smart_open": case "overshell_task": case "overshell_project":
+                {
+                    var op = name switch { "overshell_smart_open" => "smart", "overshell_list_modes" => "modes", _ => name[10..] };
+                    if (op != "modes") Require(arguments, op switch { "pick" => "intent", "smart" => "target", _ => "id" });
+                    var (status, body) = await _http("POST", "/v1/blocks/" + op, arguments, cancellation).ConfigureAwait(false);
+                    return status == 200 ? Text(Pretty(body)) : Failure(status, body);
+                }
+                case "overshell_list_apps": case "overshell_list_intents": case "overshell_describe_intent": case "overshell_list_blocks":
+                case "overshell_open": case "overshell_open_app": case "overshell_toggle_app": case "overshell_manage_block": case "overshell_show_ui": case "overshell_update_ui":
+                {
+                    var op = name switch
+                    {
+                        "overshell_list_apps" => "apps", "overshell_list_intents" => "intents", "overshell_describe_intent" => "describe",
+                        "overshell_list_blocks" => "list", "overshell_manage_block" or "overshell_update_ui" => "manage", "overshell_toggle_app" => "toggle", _ => "open"
+                    };
+                    var payload = arguments.DeepClone().AsObject();
+                    if (name == "overshell_show_ui") payload["intent"] = "ui.show";
+                    if (name == "overshell_update_ui") payload["action"] = "ui.update";
+                    if (op == "manage") { Require(arguments, "block"); Require(payload, "action"); }
+                    if (name is "overshell_describe_intent" or "overshell_open") Require(arguments, "intent");
+                    if (name is "overshell_open_app" or "overshell_toggle_app") Require(arguments, "app");
+                    var (status, body) = await _http("POST", "/v1/blocks/" + op, payload, cancellation).ConfigureAwait(false);
+                    return status == 200 ? Text(Pretty(body)) : Failure(status, body);
+                }
                 case "overshell_set_alias":
                 case "overshell_present":
                 case "overshell_shortcut":

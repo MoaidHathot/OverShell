@@ -29,6 +29,9 @@ public interface IShell
     /// <summary>False after loss of the live session host. Cached tab metadata can still be displayed.</summary>
     bool IsConnected => true;
 
+    /// <summary>All content, including panes without a terminal. Existing tab APIs retain terminal semantics.</summary>
+    Blocks.IBlocks? Blocks => null;
+
     IReadOnlyList<ITab> Tabs { get; }
 
     /// <summary>Grouped tab-strip order, including detached and floating tabs. UI-thread snapshot.</summary>

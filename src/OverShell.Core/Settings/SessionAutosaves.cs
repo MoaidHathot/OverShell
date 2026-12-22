@@ -27,7 +27,7 @@ public static class SessionAutosaves
     public static string? Write(string stateRoot, SessionSnapshot snapshot, int keepDays, out string? error)
     {
         error = null;
-        if (snapshot.Tabs.Count == 0)
+        if (snapshot.Tabs.Count == 0 && snapshot.Blocks?.Blocks is not { Length: > 0 })
         {
             return null;
         }
@@ -36,7 +36,7 @@ public static class SessionAutosaves
         try
         {
             var existing = List(stateRoot);
-            if (existing.Count > 0 && SessionHistory.TabsJson(existing[0].Tabs) == SessionHistory.TabsJson(snapshot.Tabs))
+            if (existing.Count > 0 && SessionHistory.SameContents(existing[0], snapshot))
             {
                 return null;
             }
@@ -60,6 +60,7 @@ public static class SessionAutosaves
                 ActiveIndex = snapshot.ActiveIndex,
                 Window = snapshot.Window,
                 Tabs = snapshot.Tabs,
+                Blocks = snapshot.Blocks,
                 LayoutOverrides = snapshot.LayoutOverrides,
             };
             if (!copy.Save(path, out error))

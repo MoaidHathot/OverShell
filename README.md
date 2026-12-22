@@ -145,11 +145,12 @@ the summon key, ...), each with its current value and a line on what it does; **
 settings.jsonc** opens the file in your editor, written from the commented defaults first. A
 change from the palette is one line written into the file, the rest of it untouched.
 
-All files are JSONC and reload live when saved: `settings.jsonc`, `keybindings.jsonc`,
-`snippets.jsonc`, `agents\*.jsonc`, `layouts\*.jsonc`, `palettes\*.jsonc`, `skins\*.xaml`. Below,
-*the configuration directory* means that root.
+Most settings are JSONC. Apps, intents, workspaces, `companions.jsonc`, Lua and JSONC
+modes, agent rules, layouts, palettes, keybindings, snippets and XAML skins reload when
+saved. Below, *the configuration directory* means that root.
 
-**User extensions** can live in your dotfiles. An entry under `extensions` can name
+**User extensions** can live in your dotfiles. Start with the [Lua workspace SDK](docs/MODES.md)
+to add a mode, app, keybinding or event handler. An entry under `extensions` can also name
 a resident command (PowerShell, a C# file-based app, or any executable) that receives
 change-driven JSON snapshots, or a DLL implementing `IExtension`. OverShell owns
 their lifecycle; the extension supplies its own integration and settings. See
@@ -181,6 +182,45 @@ The **…** menu includes both tab switching and profile creation. Shortcut hint
 your keybindings. See the [guide](docs/GUIDE.md#32-open-a-specific-profile-with-the-keyboard)
 for direct per-profile shortcuts and the [tutorial](docs/TUTORIAL.md#2-tabs-that-remember-who-they-are)
 for a walkthrough.
+
+## Apps, blocks and programmable modes
+
+**Ctrl+Shift+;**, release, then **A** opens the app picker. Try **Project explorer**:
+a shell on the left, a file browser and linked preview on the right. **R** and **D**
+after the same leader split the focused pane right or below. The **⌄** next to New tab
+also offers apps, companions and splits. **Ctrl+Shift+Space** searches live content.
+
+**Ctrl+Shift+;** then **E** runs **Review changes** on the current conversation.
+Switch between the local preview, Git changes, test results, and review notes in a
+single side pane. **X** after the leader puts the mode away and brings it back.
+**Shift+A** after the leader opens **Apps & modes**. Select Review and use **Run
+with…** to choose the URL, report, images and plan, or **Edit definition** to make
+your own copy. The [shipped Review mode](src/OverShell.Core/Resources/modes/review.lua)
+and [Inspect mode](src/OverShell.Core/Resources/modes/inspect.lua) use the same public
+SDK available in `modes/*.lua`. You can also use [a JSONC recipe](docs/blocks/modes/focus.jsonc).
+
+From inside a running window:
+
+```powershell
+overshell app toggle lazygit                    # one live inset per Git worktree
+overshell app open project-explorer             # nested layout, no external tool required
+overshell open files.preview --path README.md --right
+overshell open web.browse --url http://localhost:5173 --companion preview --background
+overshell mode list
+overshell mode review --url http://localhost:5173 --plan 'Check the cart totals'
+overshell mode review --toggle
+overshell pick files --multiple --json
+overshell open README.md --right
+overshell block list
+overshell settings sdk                         # install offline schemas and Lua types
+overshell settings validate                    # check definitions without launching apps
+```
+
+Terminal apps use installed executables. Web previews use the Microsoft Edge WebView2
+Runtime on demand. Choose your own provider for an intent like `files.browse`, define
+apps and reusable layouts in dotfiles, or publish a form from MCP. See the
+[block guide](docs/BLOCKS.md), [mode SDK and walkthrough](docs/MODES.md),
+[Neovim adapter](docs/blocks/overshell.nvim.lua), and [design and evidence](docs/PROGRAMMABLE-WORKSPACE.md).
 
 ## Agents
 
@@ -237,9 +277,10 @@ in a directory with a **first prompt**, delivered once the agent shows its compo
 agents share one repository without touching each other's files. The same is available to
 programs: a **control API** on the loopback endpoint (`GET /v1/tabs`, `.../screen`,
 `.../wait`, `POST /v1/tabs` to spawn, `.../input`, `.../reply`, `DELETE`) and **`OverShell
-mcp`**, an MCP server over stdio with twelve tools for listing, reading, sending,
+mcp`**, an MCP server over stdio with tools for listing, reading, sending,
 replying, spawning, waiting, closing, aliases, presentation, shortcuts, returning and
-keeping scratch tabs - so an agent can oversee the herd itself.
+keeping scratch tabs, discovering apps, intents and modes, opening companions, running
+trusted project tasks and requesting user selections.
 `"endpoint": { "control": false }` turns both off.
 
 **Coming back.** The **herd log** (herd mode `L`) lists everything that happened this run - every

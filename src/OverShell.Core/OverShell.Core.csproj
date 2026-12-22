@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Resources\**\*" />
+    <PackageReference Include="MoonSharp" />
+    <PackageReference Include="SharpYaml" />
   </ItemGroup>
 
   <ItemGroup>

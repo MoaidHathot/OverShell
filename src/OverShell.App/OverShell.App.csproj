@@ -48,6 +48,8 @@
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
     <Content Include="Assets\OverShell.ico" CopyToOutputDirectory="PreserveNewest" Link="OverShell.ico" />
     <Content Include="Assets\Octicons-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="Octicons-LICENSE.txt" />
+    <Content Include="Assets\Mermaid-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="Mermaid-LICENSE.txt" />
+    <EmbeddedResource Include="Assets\mermaid.min.js.br" LogicalName="mermaid.min.js.br" />
   </ItemGroup>
 
   <Target Name="OverShellAllowWindowsToolPack" BeforeTargets="_PackToolValidation">
@@ -62,6 +64,9 @@
     <PackageReference Include="OverShell.Terminal.Wpf" />
     <!-- conpty.dll + OpenConsole.exe, the same pseudoconsole host Windows Terminal ships. -->
     <PackageReference Include="Microsoft.Windows.Console.ConPTY" />
+    <PackageReference Include="Microsoft.Web.WebView2" />
+    <PackageReference Include="Markdig" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
   </ItemGroup>
 
   <ItemGroup>

@@ -18,6 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\..\docs\blocks\modes\*" Link="examples\modes\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\..\src\OverShell.Core\OverShell.Core.csproj" />
     <ProjectReference Include="..\..\src\OverShell.Config\OverShell.Config.csproj" />
     <ProjectReference Include="..\..\src\OverShell.App\OverShell.App.csproj" />

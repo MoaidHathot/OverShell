@@ -1,0 +1,13 @@
+{
+  "$schema": "../sdk/mode.schema.json",
+  "id": "focus",
+  "name": "Reading room",
+  "description": "Keep a document beside the current block",
+  "version": 1,
+  "inputs": { "document": { "type": "path", "required": true, "description": "Choose a document" } },
+  "open": [
+    { "intent": "files.preview", "input": { "path": "{input.document}" },
+      "title": "Notes · {context.title}", "companion": { "key": "reading" },
+      "presentation": { "mode": "split", "direction": "right", "size": "40%" }, "activate": false }
+  ]
+}

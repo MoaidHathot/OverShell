@@ -209,19 +209,28 @@ internal sealed record InstanceRoots(string BaseState, string? Pool)
         Directory.CreateDirectory(stage);
         try
         {
-            foreach (var file in new[] { "settings.jsonc", "keybindings.jsonc", "snippets.jsonc" })
+            foreach (var file in new[] { "settings.jsonc", "keybindings.jsonc", "snippets.jsonc", "companions.jsonc" })
             {
                 var from = Path.Combine(shared, file);
                 if (File.Exists(from)) File.Copy(from, Path.Combine(stage, file));
             }
-            foreach (var section in new[] { "agents", "layouts", "palettes", "skins", "workspaces" })
+            foreach (var section in new[] { "agents", "layouts", "palettes", "skins", "workspaces", "apps", "intents", "modes", "sdk" })
             {
                 var from = Path.Combine(shared, section);
-                if (!Directory.Exists(from)) continue;
+                if (!Directory.Exists(from) || File.GetAttributes(from).HasFlag(FileAttributes.ReparsePoint)) continue;
                 var to = Directory.CreateDirectory(Path.Combine(stage, section));
                 foreach (var file in Directory.EnumerateFiles(from))
-                    if (Path.GetExtension(file).ToLowerInvariant() is ".json" or ".jsonc" or ".xaml")
+                    if (!File.GetAttributes(file).HasFlag(FileAttributes.ReparsePoint) && (Path.GetExtension(file).ToLowerInvariant() is ".json" or ".jsonc" or ".xaml" ||
+                        section is "modes" or "sdk" && file.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)))
                         File.Copy(file, Path.Combine(to.FullName, Path.GetFileName(file)));
+                if (section != "modes") continue;
+                foreach (var module in Directory.EnumerateDirectories(from))
+                {
+                    var script = Path.Combine(module, "init.lua");
+                    if (File.GetAttributes(module).HasFlag(FileAttributes.ReparsePoint) || !File.Exists(script) || File.GetAttributes(script).HasFlag(FileAttributes.ReparsePoint)) continue;
+                    var dest = Directory.CreateDirectory(Path.Combine(to.FullName, Path.GetFileName(module)));
+                    File.Copy(script, Path.Combine(dest.FullName, "init.lua"));
+                }
             }
             Directory.Move(stage, local);
             return local;

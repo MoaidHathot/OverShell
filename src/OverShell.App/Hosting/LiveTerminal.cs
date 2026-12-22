@@ -17,7 +17,7 @@ internal sealed class LiveTerminal : IDisposable
     private readonly HashSet<Outbox> _views = [];
     private readonly ConPtySession _session;
     private readonly Channel<Packet> _input = Channel.CreateBounded<Packet>(4096);
-    private readonly IntegrationEndpoint _endpoint = new();
+    private readonly IntegrationEndpoint _endpoint;
     private readonly TerminalStreamState _stream = new();
     private readonly AgentStateMachine _agent;
     private readonly AttentionLedger _notices = new();
@@ -49,6 +49,7 @@ internal sealed class LiveTerminal : IDisposable
 
         // A child keeps its original environment for life, even when moved to another instance.
         // Scope its report / command endpoint to this terminal; UI control stays with the window.
+        _endpoint = new() { SourceBlock = Id };
         _endpoint.ReportReceived += Report;
         _endpoint.Start();
         _session = new ConPtySession(descriptor with { Environment = _endpoint.EnvironmentFor(Id) });
@@ -164,6 +165,7 @@ internal sealed class LiveTerminal : IDisposable
                 _agent.AttentionSince ?? previous?.Since ?? _tab.WaitingSince, previous is null ? _latest?.Message ?? _tab.Message : $"Before recovery: {previous.Title}", _session.ProcessId)
             {
                 WorkingSince = _agent.WorkingSince, NamingId = saved.NamingId, HasSessionIdentity = true,
+                ControlDenied = _tab.ControlDenied || saved.ControlDenied,
                 SessionId = _latest?.SessionKnown == true ? _latest.SessionId : _latest?.SessionId ?? (_released ? null : saved.SessionId),
             };
         }

@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "OverShell project tasks",
+  "type": "object", "definitions": {
+    "task": {
+      "type": "object", "additionalProperties": false,
+      "oneOf": [{"required":["app"]}, {"required":["process"]}, {"required":["command"]}],
+      "properties": {
+        "command": { "type": "string", "minLength": 1 }, "app": { "$ref": "contracts.json#/definitions/id" },
+        "process": { "$ref": "contracts.json#/definitions/process" }, "companion": { "$ref": "contracts.json#/definitions/open" },
+        "cwd": { "type": "string" }, "allowControl": { "type": "boolean" }, "presentation": { "$ref": "contracts.json#/definitions/placement" }
+      }
+    }
+  },
+  "properties": { "$schema": { "type": "string" }, "tasks": { "type": "object", "additionalProperties": { "$ref": "#/definitions/task" } } },
+  "additionalProperties": { "$ref": "#/definitions/task" }
+}

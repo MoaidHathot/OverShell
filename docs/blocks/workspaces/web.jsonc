@@ -1,0 +1,7 @@
+{
+  "name": "Web development",
+  "tabs": [
+    { "app": "project-explorer", "label": "Project" },
+    { "intent": "web.browse", "label": "Checkout", "input": { "url": "http://localhost:5173/checkout" } }
+  ]
+}

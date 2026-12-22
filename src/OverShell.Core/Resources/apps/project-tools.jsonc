@@ -1,0 +1,23 @@
+{
+  "id": "project-tools",
+  "name": "Project tools",
+  "host": "ui",
+  "provides": ["project.inspect"],
+  "presentation": { "mode": "floating", "width": "53%", "height": "70%" },
+  "instance": { "scope": "worktree" },
+  "content": {
+    "type": "stack",
+    "children": [
+      { "type": "heading", "text": "{context.project}" },
+      { "type": "text", "text": "{context.cwd}" },
+      { "type": "card", "children": [
+        { "type": "text", "text": "Working tree" },
+        { "type": "button", "text": "Browse files", "intent": "files.browse" },
+        { "type": "button", "text": "Review changes", "intent": "git.diff" },
+        { "type": "button", "text": "Manage Git", "intent": "git.manage" }
+      ] },
+      { "type": "button", "text": "Preview local app", "style": "primary", "intent": "web.browse",
+        "arguments": { "url": "http://localhost:5173" } }
+    ]
+  }
+}

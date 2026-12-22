@@ -249,7 +249,29 @@ internal sealed class OverlayHost : Window
         }
     }
 
-    public void HideOverlay()    {
+    /// <summary>Native panes cannot be covered with a WPF Adorner. A click-through
+    /// preview follows the same physical-pixel positioning as the find overlay.</summary>
+    internal void ShowDock(Rect bounds, string label)
+    {
+        var accent = (Brush)Owner.FindResource("Accent.Base");
+        var fill = accent.CloneCurrentValue();
+        fill.Opacity = .14;
+        ShowCells([bounds], [bounds], fill, accent);
+        var badge = new Border
+        {
+            Background = accent, CornerRadius = new(7), Padding = new(12, 6, 12, 6),
+            Child = new TextBlock { Text = label, FontSize = 13, FontWeight = FontWeights.SemiBold,
+                FontFamily = (FontFamily)Owner.FindResource("Font.Ui"), Foreground = (Brush)Owner.FindResource("Accent.OnAccent") }
+        };
+        badge.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var dpi = VisualTreeHelper.GetDpi(this);
+        Canvas.SetLeft(badge, Math.Max(0, (bounds.Width / dpi.DpiScaleX - badge.DesiredSize.Width) / 2));
+        Canvas.SetTop(badge, Math.Max(0, (bounds.Height / dpi.DpiScaleY - badge.DesiredSize.Height) / 2));
+        _canvas.Children.Add(badge);
+    }
+
+    public void HideOverlay()
+    {
         _canvas.Children.Clear();
         _placed = Rect.Empty;
 

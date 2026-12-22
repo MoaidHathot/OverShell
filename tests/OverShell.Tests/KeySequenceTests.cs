@@ -89,8 +89,9 @@ public class KeySequenceTests
                 """);
             var map = KeybindingMap.Load(file);
             Assert.Contains(map.Problems, p => p.Contains("can never fire") && p.Contains("Ctrl+Shift+K J"));
-            Assert.Equal("tab.next", map.Bindings.Single(kv => kv.Key.Length == 2).Value.Command);
-            Assert.True(map.Bindings.Single(kv => kv.Key.Length == 2).Value.Stay);
+            var shadowed = map.Bindings.Single(kv => kv.Key.ToString() == "Ctrl+Shift+K J").Value;
+            Assert.Equal("tab.next", shadowed.Command);
+            Assert.True(shadowed.Stay);
         }
         finally
         {

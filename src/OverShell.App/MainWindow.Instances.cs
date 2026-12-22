@@ -101,14 +101,18 @@ public partial class MainWindow
 
     private LiveTab DescribeLive(TerminalTab tab) => new(CaptureTab(tab), tab.Profile, tab.Scheme, tab.IsOneShot,
         tab.Alias, tab.FontSize, tab.State.ToString(), tab.Session.ProcessId, tab.NeedsAttention, tab.AttentionSince,
-        tab.OpenRequest?.Title ?? tab.Summary, tab.IsFocused, RuntimeShortcuts.Where(r => r.TabId == tab.Id).ToArray(), CaptureLiveFloat(tab));
+        tab.OpenRequest?.Title ?? tab.Summary, tab.IsFocused, RuntimeShortcuts.Where(r => r.TabId == tab.Id).ToArray(), CaptureLiveFloat(tab))
+    {
+        AppId = _blocks.GetValueOrDefault(tab.Id)?.AppId, ControlDenied = _blocks.TryGetValue(tab.Id, out var block) && !Controllable(block),
+        Controlled = _blocks.GetValueOrDefault(tab.Id)?.Controlled == true
+    };
 
     private void PublishLive()
     {
         if (_handoff is not null || _superseded || _staged.Count != 0) return;
         _liveDirty = false;
         _nextFullPublish = Environment.TickCount64 + 30000;
-        var layout = BuildSessionSnapshot(null);
+        var layout = BuildSessionSnapshot(null, live: true);
         var tabs = Tabs.Select(DescribeLive).ToArray();
         // Include scratch, one-shot and exited tabs in a live handoff even when disk restore omits them.
         var state = layout.ComparableJson() + Jsonc.Serialize(tabs);
@@ -192,6 +196,7 @@ public partial class MainWindow
         if (_live.Welcome.Layout is { } layout)
             foreach (var entry in layout.LayoutOverrides) _layoutOverrides[entry.Key] = entry.Value;
         ActiveTab = Tabs[Math.Max(0, Array.FindIndex(tabs, t => t.Id == _live.Welcome.Text))];
+        if (_live.Launch.CloneLayout is null) RestoreBlocks(_live.Welcome.Layout?.Blocks, live: true);
         return _live.Welcome.Layout?.View ?? _settings.View;
     }
 
@@ -200,6 +205,11 @@ public partial class MainWindow
         var saved = info.Saved;
         var tab = AddTab(info.Profile, false, extra: saved.Extra, namingId: saved.NamingId, userLabel: saved.Label,
             scheme: info.Scheme, lifetime: saved.Lifetime, oneShot: info.OneShot, live: info, initialize: t => t.Group = saved.Group);
+        var block = Block(tab.Id);
+        block.ControlDenied = info.ControlDenied || saved.ControlDenied;
+        block.Controlled = info.Controlled;
+        if (info.AppId is { } name and not "terminal" && _apps.Apps.FirstOrDefault(a => a.Id == name && a.Host == "terminal") is { } app)
+            block.Plan = new(app, block.Directory, new(), app.Presentation ?? new(), null, null, null, null);
         tab.SeedResume(saved.SessionId, saved.ResumeCommand, saved.SessionTitle);
         if (info.Alias is not null) _addresses.Assign(tab.Id, info.Alias);
         if (info.Shortcuts is { Length: > 0 }) _incomingShortcuts.AddRange(info.Shortcuts.Where(s => s.TabId == tab.Id));

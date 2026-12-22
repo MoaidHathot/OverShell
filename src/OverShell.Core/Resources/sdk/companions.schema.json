@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "OverShell companion rules",
+  "type": "object", "additionalProperties": false,
+  "definitions": { "placement": { "enum": ["left", "right", "above", "below", "floating", "detached", "tab"] } },
+  "properties": {
+    "$schema": { "type": "string" },
+    "defaults": {
+      "type": "object", "properties": {
+        "placement": { "$ref": "#/definitions/placement" }, "width": { "$ref": "contracts.json#/definitions/percent" },
+        "activate": { "type": "boolean" }, "preserveState": { "type": "boolean" }, "backgroundBehavior": { "enum": ["badge", "tab"] }
+      }
+    },
+    "rules": {
+      "type": "array", "items": {
+        "type": "object", "required": ["when", "companion"], "properties": {
+          "when": { "type": "object", "required": ["app"], "properties": { "app": { "$ref": "contracts.json#/definitions/id" }, "fileType": { "type": "string" } } },
+          "companion": { "type": "object", "required": ["intent"], "properties": {
+            "intent": { "$ref": "contracts.json#/definitions/id" }, "key": { "$ref": "contracts.json#/definitions/id" },
+            "placement": { "$ref": "#/definitions/placement" }, "follow": { "type": "boolean" }
+          } }
+        }
+      }
+    }
+  }
+}

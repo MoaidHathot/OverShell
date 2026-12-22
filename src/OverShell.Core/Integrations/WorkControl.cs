@@ -11,7 +11,7 @@ namespace OverShell.Core.Integrations;
 public sealed record WorkAccess(ShelfSettings Settings, string Workspace, bool Isolated, bool Online)
 {
     private int Level => Settings.Mcp?.ToLowerInvariant() switch { "manage" => 3, "write" => 2, "read" => 1, _ => 0 };
-    public bool Includes(SavedWork item) => Level > 0 && (item.Workspace == Workspace || Level == 3 && !Isolated);
+    public bool Includes(SavedWork item) => Level > 0 && !item.Tab.ControlDenied && (item.Workspace == Workspace || Level == 3 && !Isolated);
     public bool Includes(DirectoryInstance item) => item.Name == Workspace || !Isolated && !item.Isolated;
     public bool Allows(string operation) => operation switch
     {
@@ -61,6 +61,7 @@ public sealed class WorkControl(ShelfStore store, WorkAccess access)
             if (operation == "save_for_later")
             {
                 var item = Snapshot!(Required(args, "tab"), index with { Items = visible });
+                if (!access.Includes(item)) return WorkResponse.Error("Terminal unavailable in this scope", 403);
                 var next = await store.SaveAsync([Edit(item, args)]);
                 var stored = next.Items.Single(i => i.Id == item.Id);
                 Saved?.Invoke(stored);

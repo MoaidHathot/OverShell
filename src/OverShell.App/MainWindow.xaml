@@ -207,6 +207,7 @@
 
             <!-- ============ Find bar (terminal.find) and prompt bar (prompt.toggle) ============ -->
             <StackPanel x:Name="BarsHost" Grid.Row="2">
+                <WrapPanel x:Name="FloatTray" Visibility="Collapsed" Background="{DynamicResource Surface.Chrome}" />
                 <Border x:Name="SavedNotice" Visibility="Collapsed" Background="{DynamicResource Surface.Chrome}" Padding="14,9,12,10">
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Style="{StaticResource DialogIcon}" Content="&#xE711;" Click="DismissSaved" AutomationProperties.Name="Dismiss saved work notice" />
@@ -347,6 +348,7 @@
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <!-- Herd counts: click jumps to the tab that needs you (tab.jumpToAttention). -->
+                        <Button x:Name="ServerPreview" Visibility="Collapsed" Style="{DynamicResource Block.Button}" Padding="8,1" Margin="0,0,12,0" />
                         <TextBlock x:Name="TxtAttention"
                                    TextTrimming="CharacterEllipsis"
                                    Margin="0,0,18,0"

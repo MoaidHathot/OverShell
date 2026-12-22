@@ -24,6 +24,10 @@ public sealed record SavedTab
     /// <summary>The tab's run-time id, the key into <c>session-screens.json</c>; a restored tab gets a new one.</summary>
     public string? Id { get; init; }
 
+    /// <summary>A local-only tool stays local when reopened through history or saved work.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ControlDenied { get; init; }
+
     public string? ProfileId { get; init; }
 
     /// <summary>A unique name can recover the profile after switching Terminal channels or machines.</summary>
@@ -117,6 +121,8 @@ public sealed class SessionSnapshot
     public SavedWindow? Window { get; init; }
 
     public List<SavedTab> Tabs { get; init; } = [];
+
+    public Blocks.SavedBlocks? Blocks { get; init; }
 
     /// <summary>Per-view layout overrides chosen through <c>layout.*</c> during the session.</summary>
     public Dictionary<string, string> LayoutOverrides { get; init; } = new(StringComparer.OrdinalIgnoreCase);

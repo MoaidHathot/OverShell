@@ -53,7 +53,7 @@ public static class ExtensionSnapshot
             });
         }
 
-        return new JsonObject
+        var snapshot = new JsonObject
         {
             ["type"] = "snapshot",
             ["protocol"] = 1,
@@ -62,5 +62,8 @@ public static class ExtensionSnapshot
             ["settings"] = shell.Settings.Extensions.GetValueOrDefault(extensionId)?.DeepClone() ?? new JsonObject(),
             ["tabs"] = tabs,
         };
+        if (shell.Blocks?.Execute("list", new() { ["summary"] = true })["blocks"] is JsonArray blocks)
+            snapshot["blocks"] = blocks.DeepClone();
+        return snapshot;
     }
 }

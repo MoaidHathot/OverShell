@@ -1,0 +1,5 @@
+{
+  "name": "Inspect this project",
+  "description": "Project tools, files, Git and a development server",
+  "default": "project-tools"
+}

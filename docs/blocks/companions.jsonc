@@ -1,0 +1,7 @@
+{
+  "defaults": { "placement": "right", "width": "45%", "activate": false, "backgroundBehavior": "badge", "preserveState": true },
+  "rules": [
+    { "when": { "app": "neovim", "fileType": "markdown" },
+      "companion": { "intent": "markdown.preview", "placement": "right", "key": "docs", "follow": true } }
+  ]
+}

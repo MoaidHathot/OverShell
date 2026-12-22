@@ -20,7 +20,8 @@ public partial class MainWindow
     /// The tab a command acts on: the tear-off's tab while a chord arrives from a tear-off
     /// window, else the main window's active tab.
     /// </summary>
-    internal TerminalTab? TargetTab => _commandTarget ?? FocusedTerminalTab ?? (ActiveTerminalWindow() as TearOffWindow)?.Tab ?? ActiveTab;
+    internal TerminalTab? TargetTab => _commandTarget ?? FocusedTerminalTab ?? (ActiveTerminalWindow() as TearOffWindow)?.Tab ??
+        (_focusedBlock is { } id && _blocks.GetValueOrDefault(id)?.Content is not null ? null : ActiveTab);
 
     private void InitializeTearOff()
     {
@@ -39,6 +40,7 @@ public partial class MainWindow
     /// <param name="placement">Where the window goes (a restored session); null for the default offset from the main window.</param>
     internal TearOffWindow? Detach(TerminalTab tab, Core.Settings.SavedWindow? placement = null)
     {
+        if (ComplexLayout && !tab.Detached) { RunBlock(tab.Id, "detach"); return null; }
         ReleaseFloatsUsing(tab);
         ReleaseFloat(tab, returnFocus: false);
         if (tab.Detached || Tabs.Count < 2)

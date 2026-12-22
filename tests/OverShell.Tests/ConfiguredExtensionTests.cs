@@ -248,7 +248,16 @@ public class ConfiguredExtensionTests
 
         public List<JsonObject> Messages(string path)
         {
-            try { return File.Exists(path) ? File.ReadAllLines(path).Where(line => line.Length > 0).Select(line => JsonNode.Parse(line)!.AsObject()).ToList() : []; }
+            try
+            {
+                // ReadAllLines denies concurrent appends on Windows. The reader was killing
+                // the very PowerShell process whose uninterrupted lifetime we assert above.
+                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(file);
+                var text = reader.ReadToEnd();
+                return text[..(text.LastIndexOf('\n') + 1)].Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(line => JsonNode.Parse(line)!.AsObject()).ToList();
+            }
             catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { return []; }
         }
 

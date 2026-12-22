@@ -108,6 +108,7 @@ namespace OverShellSelfTest
             // A test launched inside OverShell must never inherit that tab's
             // control channel. Fixture terminals receive their own from the host.
             merged.Remove("OVERSHELL_TAB_ID");
+            merged.Remove("OVERSHELL_BLOCK_ID");
             merged.Remove("OVERSHELL_ENDPOINT");
             merged.Remove("OVERSHELL_TOKEN");
             if (env != null) { foreach (DictionaryEntry e in env) { merged[(string)e.Key] = Convert.ToString(e.Value); } }

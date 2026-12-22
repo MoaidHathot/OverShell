@@ -157,6 +157,8 @@ public partial class MainWindow
     {
         get
         {
+            if (_focusedBlock is { } id && _blocks.TryGetValue(id, out var block) &&
+                (_blockWindows.Values.Any(w => w.IsActive) || IsActive && _floatPage is not null)) return block.Terminal;
             var owner = ActiveTerminalWindow();
             if (owner is null) return null;
             if (FloatForOwner(owner) is { } entry && IsFloatFocused(entry)) return entry.Panel.Tab;
@@ -236,6 +238,12 @@ public partial class MainWindow
         internal TabActionResult ShowFloatingIn(string tabId, Window? owner, NavigationPoint? returnTo, bool activate)
         {
             if (!window._tabsById.TryGetValue(tabId, out var tab)) return TabActionResult.Fail("The tab has closed");
+            if (window.ComplexLayout && !tab.Detached)
+            {
+                if (!activate) return TabActionResult.Fail("Choose a block to show the float");
+                if (window._layout.Find(tabId)?.Placement.Mode == "floating") { window.ShowBlock(tabId, true); return TabActionResult.Ok; }
+                return window.FloatBlockOrReturn(tab.Id);
+            }
             if (window.FloatFor(tab) is { } existing)
             {
                 if (activate) window.ActivateFloat(existing);
@@ -309,11 +317,16 @@ public partial class MainWindow
             return TabActionResult.Ok;
         }
 
-        public TabActionResult ToggleFloating(string tabId) => window._tabsById.TryGetValue(tabId, out var tab) && window.FloatFor(tab) is { } entry && window.IsFloatFocused(entry)
+        public TabActionResult ToggleFloating(string tabId) => window._floatPage?.Root.Contains(tabId) == true ? HideFloating(tabId) : window._tabsById.TryGetValue(tabId, out var tab) && window.FloatFor(tab) is { } entry && window.IsFloatFocused(entry)
             ? HideFloating(tabId) : ShowFloating(tabId);
 
         public TabActionResult HideFloating(string tabId, bool returnFocus = true)
         {
+            if (window._layout.Find(tabId) is { Placement.Mode: "floating", Hidden: false })
+            {
+                window.RunBlock(tabId, "hide");
+                return TabActionResult.Ok;
+            }
             if (!window._tabsById.TryGetValue(tabId, out var tab)) return TabActionResult.Fail("The tab has closed");
             window.ReleaseFloat(tab, returnFocus);
             return TabActionResult.Ok;
@@ -322,6 +335,7 @@ public partial class MainWindow
         public TabActionResult ShowNormally(string tabId)
         {
             if (!window._tabsById.TryGetValue(tabId, out var tab)) return TabActionResult.Fail("The tab has closed");
+            if (window._layout.Find(tabId)?.Placement.Mode == "floating") window.RunBlock(tabId, "promote");
             window.ReleaseFloat(tab, returnFocus: false);
             window.ActiveTab = tab;
             if (!tab.Detached)

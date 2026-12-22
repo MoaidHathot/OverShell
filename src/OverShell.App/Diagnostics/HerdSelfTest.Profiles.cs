@@ -123,12 +123,15 @@ internal static partial class HerdSelfTest
 
             var tearOff = window.Detach(first)!;
             tearOff.Activate();
-            await Task.Delay(150);
+            Check(await TransferUntilAsync(() => tearOff.IsActive && ShortcutRouter.FocusedWindow() == first.TerminalHwnd),
+                "the detached terminal owns native input before invoking a picker");
             window.Commands.TryExecute("tab.newWithProfile");
-            await Task.Delay(150);
-            Check(ReferenceEquals(window.Palette?.Owner, tearOff), "a detached terminal owns its profile picker");
+            Check(await TransferUntilAsync(() => window.Palette is { IsActive: true } picker && ReferenceEquals(picker.Owner, tearOff) &&
+                ProfileInput(picker).IsKeyboardFocused), "a detached terminal owns its focused profile picker");
             ProfileKey(window.Palette!, Key.Escape);
-            Check(await TransferUntilAsync(() => ShortcutRouter.FocusedWindow() == first.TerminalHwnd), "Escape returns focus to the detached terminal");
+            Check(await TransferUntilAsync(() => window.Palette == null && tearOff.IsActive && ShortcutRouter.FocusedWindow() == first.TerminalHwnd),
+                "Escape returns focus to the detached terminal");
+            Log($"  dismissed picker: mainActive={window.IsActive} tearOffActive={tearOff.IsActive} focused=0x{ShortcutRouter.FocusedWindow():X} terminal=0x{first.TerminalHwnd:X}");
             window.Commands.TryExecute("palette.commands");
             await Task.Delay(100);
             Check(ReferenceEquals(window.Palette?.Owner, tearOff), "the command palette also belongs to the detached terminal");

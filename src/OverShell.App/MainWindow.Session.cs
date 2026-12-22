@@ -117,7 +117,7 @@ public partial class MainWindow
             }
         }
 
-        _commands.Register("tab.reopenClosed", "Reopen closed tab", "Tabs", () => ReopenClosedTab(), () => _recentlyClosed.Count > 0, "The most recently closed tab, with its directory and agent session");
+        _commands.Register("tab.reopenClosed", "Reopen closed tab or block", "Tabs", ReopenBlock, () => _recentlyClosed.Count > 0 || _closedContent.Count > 0, "Reopen in the original layout where possible");
         _commands.Register("session.history", "Session history", "Settings", OpenSessionHistory, description: "Recently closed tabs and earlier sessions, to bring back");
         _commands.Register("session.autosaves", "Session autosaves", "Settings", OpenAutosaves, description: "Copies of the session every few minutes - open one's tabs, or choose which");
 
@@ -199,7 +199,8 @@ public partial class MainWindow
 
         if (!_restoredSession && LostSessionAutosave() is { } lost)
         {
-            ShowStatusMessage($"Nothing to restore from the last session; its autosave from {lost.SavedAt.ToLocalTime():HH:mm} has {lost.Tabs.Count} tab{(lost.Tabs.Count == 1 ? string.Empty : "s")} - Session autosaves opens it");
+            var contents = lost.Blocks?.Blocks is { Length: > 0 } blocks ? $"{blocks.Length} blocks" : $"{lost.Tabs.Count} tab{(lost.Tabs.Count == 1 ? string.Empty : "s")}";
+            ShowStatusMessage($"Nothing to restore from the last session; its autosave from {lost.SavedAt.ToLocalTime():HH:mm} has {contents} - Session autosaves opens it");
             return;
         }
 
@@ -208,7 +209,7 @@ public partial class MainWindow
             return;
         }
 
-        var count = $"{Tabs.Count} tab{(Tabs.Count == 1 ? string.Empty : "s")}";
+        var count = _blocks.Count > Tabs.Count ? $"{_blocks.Count} block{(_blocks.Count == 1 ? string.Empty : "s")}" : $"{Tabs.Count} tab{(Tabs.Count == 1 ? string.Empty : "s")}";
         if (saved.Interrupted)
         {
             ShowStatusMessage($"Restored {count} from an interrupted session (saved {saved.SavedAt.ToLocalTime():HH:mm}) · new processes");
@@ -226,12 +227,12 @@ public partial class MainWindow
     /// </summary>
     private ArchivedSession? LostSessionAutosave()
     {
-        if (StartFresh || !_settings.Session.Restore || _previousSession is { Tabs.Count: > 0 } || _previousSession?.CloseReason == SessionCloseReason.Closed)
+        if (StartFresh || !_settings.Session.Restore || _previousSession is { Tabs.Count: > 0 } or { Blocks.Blocks.Length: > 0 } || _previousSession?.CloseReason == SessionCloseReason.Closed)
         {
             return null;
         }
 
-        return SessionAutosaves.List(AppPaths.StateRoot).FirstOrDefault(a => a.Tabs.Count > 0 &&
+        return SessionAutosaves.List(AppPaths.StateRoot).FirstOrDefault(a => a.HasContent &&
             (_previousSession?.StartedAt is not { } started || a.StartedAt == started));
     }
 
@@ -299,7 +300,7 @@ public partial class MainWindow
         {
             _trace.Write("session: --fresh, the saved session is not restored (it stays in the history)");
         }
-        else if (_settings.Session.Restore && _previousSession is { Tabs.Count: > 0 } && RestorePolicy.ShouldHold(_previousSession, SessionHistory.List(AppPaths.StateRoot)))
+        else if (_settings.Session.Restore && _previousSession is { Tabs.Count: > 0 } or { Blocks.Blocks.Length: > 0 } && RestorePolicy.ShouldHold(_previousSession, SessionHistory.List(AppPaths.StateRoot)))
         {
             // Two runs in a row died within a minute of starting with this session: whatever
             // is in it may be what brings the program down. Start plain; the session is in
@@ -307,7 +308,7 @@ public partial class MainWindow
             _restoreHeld = true;
             _trace.Write($"session: the last {RestorePolicy.Strikes} runs ended within {RestorePolicy.EarlyDeath.TotalSeconds:F0} s of starting, interrupted; not restoring (held, in the history)");
         }
-        else if (_settings.Session.Restore && _previousSession is { Tabs.Count: > 0 } saved)
+        else if (_settings.Session.Restore && _previousSession is { } saved)
         {
             var plans = SessionRestore.PlanAll(saved.Tabs, saved.ActiveIndex, t => RestoreCommandLine(ProfileFor(t)), _agents.Rules, _settings.Session);
             for (var i = 0; i < saved.Tabs.Count; i++)
@@ -319,9 +320,10 @@ public partial class MainWindow
                 }
             }
 
-            if (Tabs.Count > 0)
+            if (Tabs.Count > 0) ActiveTab = Tabs[Math.Clamp(saved.ActiveIndex, 0, Tabs.Count - 1)];
+            if (saved.Blocks is { } workspace) RestoreBlocks(workspace, live: false);
+            if (_blocks.Count > 0)
             {
-                ActiveTab = Tabs[Math.Clamp(saved.ActiveIndex, 0, Tabs.Count - 1)];
                 foreach (var (viewId, layout) in saved.LayoutOverrides)
                 {
                     _layoutOverrides[viewId] = layout;
@@ -333,10 +335,11 @@ public partial class MainWindow
                 }
 
                 _restoredSession = true;
-                _trace.Write($"session: restored {Tabs.Count} tab(s) from {AppPaths.SessionFile} (saved {saved.SavedAt:HH:mm:ss}, {(saved.Interrupted ? "interrupted" : saved.CloseReason?.ToString().ToLowerInvariant() ?? "v1")})");
+                _trace.Write($"session: restored {_blocks.Count} block(s) from {AppPaths.SessionFile} (saved {saved.SavedAt:HH:mm:ss}, {(saved.Interrupted ? "interrupted" : saved.CloseReason?.ToString().ToLowerInvariant() ?? "v1")})");
+                return view;
             }
         }
-
+        if (Tabs.Count == 0 && !_restoreHeld && _apps.Settings.Startup is { } startup && !StartFresh && OpenConfiguredTab(startup)) return view;
         if (Tabs.Count == 0 && _catalog.DefaultProfile is { } defaultProfile)
         {
             AddTab(defaultProfile, activate: true, WelcomePreamble());
@@ -384,7 +387,7 @@ public partial class MainWindow
         }
 
         var tab = AddTab(profile, activate, PreambleFor(savedTab), savedTab.Extra, savedTab.NamingId ?? savedTab.Id, savedTab.Label, lifetime: savedTab.Lifetime);
-
+        Block(tab.Id).ControlDenied = savedTab.ControlDenied;
         tab.Group = savedTab.Group;
         tab.RecoveredAttention = savedTab.Pending;
         tab.SeedResume(savedTab.SessionId, savedTab.ResumeCommand ?? (plan.Mode == ResumeMode.Typed ? plan.Command : null), savedTab.SessionTitle);
@@ -416,6 +419,7 @@ public partial class MainWindow
     private SavedTab CaptureTab(TerminalTab t, DateTimeOffset? closedAt = null) => new()
     {
         Id = t.Id,
+        ControlDenied = _blocks.TryGetValue(t.Id, out var block) && !Controllable(block),
         NamingId = t.NamingId,
         ProfileId = t.Profile.Id,
         ProfileName = t.Profile.Name,
@@ -462,7 +466,7 @@ public partial class MainWindow
     /// call: a tab whose program Windows ended - a sign-out or a restart ends every shell before
     /// the window hears of it - is saved as its last capture from while it ran.
     /// </summary>
-    private SessionSnapshot BuildSessionSnapshot(SessionCloseReason? reason)
+    private SessionSnapshot BuildSessionSnapshot(SessionCloseReason? reason, bool live = false)
     {
         var windowsEnding = WindowsEnding;
         var retained = new List<TerminalTab>();
@@ -506,6 +510,7 @@ public partial class MainWindow
             ActiveIndex = Math.Max(0, index),
             Window = CaptureWindow(this, _lastVisibleState),
             Tabs = saved,
+            Blocks = CaptureBlocks(live ? Tabs : retained, live),
             LayoutOverrides = new Dictionary<string, string>(_layoutOverrides, StringComparer.OrdinalIgnoreCase),
             RecentlyClosed = _recentlyClosed.TakeLast(SessionSnapshot.RecentlyClosedLimit).ToList(),
         };
@@ -623,7 +628,7 @@ public partial class MainWindow
 
         _lastAutosave = now;
         var snapshot = BuildSessionSnapshot(null);
-        if (snapshot.Tabs.Count == 0)
+        if (snapshot.Tabs.Count == 0 && snapshot.Blocks?.Blocks is not { Length: > 0 })
         {
             return;
         }
@@ -878,9 +883,11 @@ public partial class MainWindow
             return;
         }
 
+        if (ComplexLayout) _closedLocations[tab.Id] = _layout.Capture(tab.Id);
         _recentlyClosed.Add(CaptureTab(tab, DateTimeOffset.Now));
         if (_recentlyClosed.Count > SessionSnapshot.RecentlyClosedLimit)
         {
+            if (_recentlyClosed[0].Id is { } id) _closedLocations.Remove(id);
             _recentlyClosed.RemoveRange(0, _recentlyClosed.Count - SessionSnapshot.RecentlyClosedLimit);
         }
     }
@@ -894,7 +901,6 @@ public partial class MainWindow
             return null;
         }
 
-        _recentlyClosed.Remove(entry);
         var tab = OpenSavedTab(entry, activate: true);
         if (tab is null)
         {
@@ -902,6 +908,8 @@ public partial class MainWindow
             return null;
         }
 
+        _recentlyClosed.Remove(entry);
+        if (entry.Id is { } old && _closedLocations.Remove(old, out var checkpoint)) RestoreGeometry(checkpoint, old, tab.Id);
         _trace.Write($"[{tab.Id}] reopened closed tab ({entry.Label ?? entry.Harness ?? entry.WorkingDirectory ?? "tab"}, closed {entry.ClosedAt:HH:mm:ss})");
         return tab;
     }
@@ -913,6 +921,7 @@ public partial class MainWindow
     internal int ReopenSession(ArchivedSession session, IReadOnlyList<SavedTab>? only = null)
     {
         var tabs = only ?? session.Tabs;
+        var restored = new Dictionary<string, TerminalTab>();
         var plans = SessionRestore.PlanAll(tabs, -1, t => RestoreCommandLine(ProfileFor(t)), _agents.Rules, _settings.Session);
         TerminalTab? first = null;
         var opened = 0;
@@ -921,6 +930,7 @@ public partial class MainWindow
             var tab = OpenSavedTab(tabs[i], activate: false, plans[i], session.SavedAt);
             if (tab is not null)
             {
+                if (tabs[i].NamingId is { } naming) restored.TryAdd(naming, tab);
                 first ??= tab;
                 opened++;
             }
@@ -931,6 +941,12 @@ public partial class MainWindow
             ActiveTab = first;
         }
 
+        if (only == null && session.Blocks != null)
+        {
+            var before = _blocks.Count;
+            RestoreBlocks(session.Blocks, false, restored);
+            opened += _blocks.Count - before;
+        }
         _trace.Write($"session: reopened {opened} tab(s) from {session.Path}");
         ShowStatusMessage($"Reopened {opened} tab{(opened == 1 ? string.Empty : "s")} from the {(IsAutosave(session) ? "autosave" : "session")} saved {session.SavedAt.ToLocalTime():HH:mm}");
         return opened;
@@ -1003,7 +1019,7 @@ public partial class MainWindow
             }));
         }
 
-        foreach (var session in SessionHistory.List(AppPaths.StateRoot).Where(s => s.Tabs.Count > 0))
+        foreach (var session in SessionHistory.List(AppPaths.StateRoot).Where(s => s.HasContent))
         {
             var when = session.SavedAt.ToLocalTime();
             var how = session.Interrupted ? "interrupted" : session.CloseReason == SessionCloseReason.SessionEnding ? "Windows signed out" : "closed";
@@ -1018,7 +1034,7 @@ public partial class MainWindow
         }
 
         // The autosaves have a picker of their own; history says they are there.
-        var autosaves = SessionAutosaves.List(AppPaths.StateRoot).Where(a => a.Tabs.Count > 0).ToList();
+        var autosaves = SessionAutosaves.List(AppPaths.StateRoot).Where(a => a.HasContent).ToList();
         if (autosaves.Count > 0)
         {
             const string title = "Session autosaves";
@@ -1065,7 +1081,7 @@ public partial class MainWindow
     {
         var items = new List<(int Score, int Order, PaletteItem Item)>();
         var order = 0;
-        foreach (var autosave in SessionAutosaves.List(AppPaths.StateRoot).Where(a => a.Tabs.Count > 0))
+        foreach (var autosave in SessionAutosaves.List(AppPaths.StateRoot).Where(a => a.HasContent))
         {
             var title = $"Autosave {autosave.SavedAt.ToLocalTime():ddd HH:mm}{(autosave.StartedAt == _startedAt ? " · this run" : string.Empty)}";
             var score = FuzzyMatcher.Score(query.Text, title, SessionSnapshot.Describe(autosave.Tabs, NameOf),
@@ -1086,11 +1102,11 @@ public partial class MainWindow
     private PaletteItem SessionItem(ArchivedSession session, string title, string glyph) => new()
     {
         Title = title,
-        Detail = SessionSnapshot.Describe(session.Tabs, NameOf),
+        Detail = session.Blocks?.Blocks is { Length: > 0 } blocks ? $"{blocks.Length} blocks · {string.Join(", ", blocks.Select(b => b?.Title ?? b?.App).Distinct().Take(5))}" : SessionSnapshot.Describe(session.Tabs, NameOf),
         Glyph = glyph,
         Preview = () => DescribeSavedTabs(session.Tabs, session.SavedAt),
         Invoke = () => ReopenSession(session),
-        AlternateInvoke = () => OpenSessionTabs(session, title),
+        AlternateInvoke = session.Tabs.Count > 0 ? () => OpenSessionTabs(session, title) : null,
     };
 
     /// <summary>A saved session's tabs, to open all of them, the ones not open now, or one.</summary>

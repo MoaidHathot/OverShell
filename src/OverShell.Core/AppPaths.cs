@@ -64,6 +64,11 @@ public static class AppPaths
     /// <summary>Named tab sets (§12.14), in the configuration root so they travel with the dotfiles.</summary>
     public static string WorkspacesDir => Path.Combine(ConfigRoot, "workspaces");
 
+    public static string AppsDir => Path.Combine(ConfigRoot, "apps");
+    public static string ModesDir => Path.Combine(ConfigRoot, "modes");
+    public static string IntentsDir => Path.Combine(ConfigRoot, "intents");
+    public static string CompanionsFile => Path.Combine(ConfigRoot, "companions.jsonc");
+
     /// <summary>The legacy profile/directory label cache; current labels live in the session snapshot.</summary>
     public static string StateFile => Path.Combine(StateRoot, "state.json");
 

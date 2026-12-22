@@ -36,6 +36,20 @@ public sealed class WorkControlTests : IDisposable
     }
 
     [Fact]
+    public async Task A_local_only_app_stays_local_in_saved_work_even_with_management_access()
+    {
+        var item = Work("main") with { Tab = SavedWork.Capture(new() { Id = "local", ControlDenied = true }, false) };
+        var access = new WorkAccess(new() { Mcp = "manage", McpOutput = true, McpDestructive = true }, "main", false, true);
+        var control = new WorkControl(Store, access) { Snapshot = (_, _) => item };
+        Assert.Equal(403, (await control.RunAsync("save_for_later", new() { ["tab"] = "local" })).Status);
+        Assert.Empty((await Store.ReadAsync()).Items);
+        await Store.SaveAsync([item]);
+        var offline = new WorkControl(Store, access with { Online = false });
+        Assert.Equal(0, (await offline.RunAsync("list_saved", new())).Body["total"]!.GetValue<int>());
+        Assert.Equal(404, (await control.RunAsync("get_saved", new() { ["id"] = item.Id.ToString() })).Status);
+    }
+
+    [Fact]
     public async Task Transcript_and_deletion_permissions_are_independent_of_management_and_stale_revisions_fail()
     {
         var item = Work("main");

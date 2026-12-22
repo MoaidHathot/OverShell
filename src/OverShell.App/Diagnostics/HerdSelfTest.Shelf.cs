@@ -43,10 +43,13 @@ internal static partial class HerdSelfTest
         {
             var tab = window.AddTab(first.Profile with { StartingDirectory = AppPaths.StateRoot }, true, userLabel: "Investigate refresh failures");
             Check(await TransferUntilAsync(() => tab.AcceptsInput && tab.WorkingDirectory is not null), "the fixture shell owns input before saving");
+            await WaitForPromptAsync(tab);
             var directory = tab.WorkingDirectory;
-            tab.SendText("'saved-buffer-marker'; 1..100 | ForEach-Object { 'fixture-line-' + $_ }; 'last-output-line'\r");
-            Check(await TransferUntilAsync(() => tab.ScreenText.Contains("last-output-line", StringComparison.Ordinal) || tab.Agent.LastActivity is not null), "fixture output is flowing");
-            await Task.Delay(600);
+            tab.SendText("Write-Host 'saved-buffer-marker'; 1..100 | ForEach-Object { Write-Host ('fixture-line-' + $_) }; Write-Host 'last-output-line'\r");
+            // Startup and command echo are also activity. Require the actual final row
+            // before invoking Save so the scrollback comparison observes a complete buffer.
+            Check(await TransferUntilAsync(() => { tab.RequestScreen(); return tab.ScreenRows.Any(r => r.Trim() == "last-output-line"); }),
+                "the shell produced the complete scrollback fixture before saving");
             window.Commands.TryExecute("shelf.save");
             var cancel = await Dialog<SaveWorkWindow>();
             Check(cancel.End.IsChecked == true && cancel.Recovery.Text == "Context only", "save defaults to closing with explicit partial recovery");
@@ -67,7 +70,8 @@ internal static partial class HerdSelfTest
             Check(await TransferUntilAsync(() => !window.Tabs.Contains(tab)), "the verified save closes the selected tab");
             var saved = (await window.Shelf.ReadAsync()).Items.Single();
             var transcript = await window.Shelf.TextAsync(saved.Output!);
-            Check(transcript.Contains("fixture-line-3", StringComparison.Ordinal) && transcript.Contains("fixture-line-100", StringComparison.Ordinal),
+            var lines = transcript.ReplaceLineEndings("\n").Split('\n').Select(line => line.Trim()).ToHashSet();
+            Check(Enumerable.Range(1, 100).All(i => lines.Contains($"fixture-line-{i}")),
                 "protected scrollback survives closing and includes rows above the viewport");
             Check(saved.Tab.WorkingDirectory == directory && saved.Tags.SequenceEqual(["release", "Backend"]) && saved.Note == dialog.Note.Text,
                 "directory, labels and next steps survive a fresh read");

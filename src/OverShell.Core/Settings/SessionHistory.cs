@@ -3,7 +3,11 @@ using System.Globalization;
 namespace OverShell.Core.Settings;
 
 /// <summary>One archived session file, as listed for the history picker.</summary>
-public sealed record ArchivedSession(string Path, DateTimeOffset SavedAt, DateTimeOffset? StartedAt, bool Interrupted, SessionCloseReason? CloseReason, IReadOnlyList<SavedTab> Tabs);
+public sealed record ArchivedSession(string Path, DateTimeOffset SavedAt, DateTimeOffset? StartedAt, bool Interrupted, SessionCloseReason? CloseReason, IReadOnlyList<SavedTab> Tabs)
+{
+    public Blocks.SavedBlocks? Blocks { get; init; }
+    public bool HasContent => Tabs.Count > 0 || Blocks?.Blocks is { Length: > 0 };
+}
 
 /// <summary>
 /// Earlier sessions, kept under <c>sessions\</c> in the state root the way a browser keeps
@@ -38,11 +42,11 @@ public static class SessionHistory
             var newest = List(stateRoot).FirstOrDefault();
             // Closing the final tab is a clean run boundary as well. Keep that
             // marker after an interrupted run, even though it has no tabs to reopen.
-            if (snapshot.Tabs.Count == 0 && newest?.Interrupted != true) return null;
+            if (snapshot.Tabs.Count == 0 && snapshot.Blocks?.Blocks is not { Length: > 0 } && newest?.Interrupted != true) return null;
             System.IO.Directory.CreateDirectory(directory);
             if (newest is not null && newest.Interrupted == snapshot.Interrupted &&
                 (!snapshot.Interrupted || newest.StartedAt == snapshot.StartedAt) &&
-                TabsJson(newest.Tabs) == TabsJson(snapshot.Tabs))
+                SameContents(newest, snapshot))
             {
                 return null;
             }
@@ -88,7 +92,7 @@ public static class SessionHistory
         {
             if (SessionSnapshot.Load(file, out _) is { } snapshot)
             {
-                result.Add(new ArchivedSession(file, snapshot.SavedAt, snapshot.StartedAt, snapshot.Interrupted, snapshot.CloseReason, snapshot.Tabs));
+                result.Add(new ArchivedSession(file, snapshot.SavedAt, snapshot.StartedAt, snapshot.Interrupted, snapshot.CloseReason, snapshot.Tabs) { Blocks = snapshot.Blocks });
             }
         }
 
@@ -97,7 +101,11 @@ public static class SessionHistory
 
     /// <summary>The tabs as identity: what they run and where, not where their windows sat or when they closed.</summary>
     internal static string TabsJson(IReadOnlyList<SavedTab> tabs) =>
-        System.Text.Json.JsonSerializer.Serialize(tabs.Select(t => new { t.ProfileId, t.WorkingDirectory, t.Label, t.SessionTitle, t.TerminalTitle, t.Group, t.Harness, t.AgentRunning, t.SessionId, t.ResumeCommand, t.Detached }), Jsonc.SerializerOptions);
+        System.Text.Json.JsonSerializer.Serialize(tabs.Select(t => new { t.ProfileId, t.WorkingDirectory, t.Label, t.SessionTitle, t.TerminalTitle, t.Group, t.Harness, t.AgentRunning, t.SessionId, t.ResumeCommand, t.Detached, t.ControlDenied }), Jsonc.SerializerOptions);
+
+    internal static bool SameContents(ArchivedSession previous, SessionSnapshot snapshot) =>
+        TabsJson(previous.Tabs) == TabsJson(snapshot.Tabs) && (previous.Blocks == null && snapshot.Blocks == null ||
+            System.Text.Json.JsonSerializer.Serialize(previous.Blocks, Jsonc.SerializerOptions) == System.Text.Json.JsonSerializer.Serialize(snapshot.Blocks, Jsonc.SerializerOptions));
 
     private static void Prune(string directory)
     {

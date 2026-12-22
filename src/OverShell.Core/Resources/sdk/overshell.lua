@@ -1,0 +1,125 @@
+---@meta
+-- OverShell Lua SDK v1. Editor declarations only; keep this file in sdk/, not modes/.
+
+---@class OverShellOwner
+---@field id string
+---@field app string
+---@field title string
+---@field cwd string
+---@field session? string
+---@field url? string Last detected loopback server
+---@field summary? string
+
+---@class OverShellContext: OverShellOwner
+---@field workspace string
+---@field host string
+---@field tab string
+---@field controlled boolean
+---@field focused boolean
+---@field mode? string
+---@field blocks {id:string,app:string,title:string,host:string,mode?:string,key?:string,focused:boolean,visible:boolean}[]
+---@field source? string Direct companion owner ID
+---@field owner? OverShellOwner
+---@field key? string Companion key
+---@field event? string
+---@field companions table<string, string> Current session: companion key to block ID
+---@field input table<string, any>
+---@field data table<string, any>
+
+---@class OverShellField
+---@field type? 'string'|'url'|'path'|'integer'|'number'|'boolean'|'array'|'object'
+---@field required? boolean
+---@field default? any
+---@field description? string
+---@field label? string
+---@field multiline? boolean
+
+---@class OverShellMode
+---@field version? 1
+---@field id string
+---@field name? string
+---@field description? string
+---@field keys? string
+---@field allowControl? boolean
+---@field inputs? table<string, OverShellField>
+---@field run fun(ctx:OverShellContext)
+
+---@class OverShellPlacement
+---@field mode? 'tab'|'split'|'floating'|'detached'
+---@field direction? 'left'|'above'|'right'|'below'
+---@field size? string
+---@field width? string
+---@field height? string
+
+---@class OverShellOpen
+---@field app? string
+---@field intent? string
+---@field title? string
+---@field source? string
+---@field cwd? string
+---@field activate? boolean
+---@field new? boolean
+---@field input? table<string, any>
+---@field content? table<string, any>
+---@field presentation? OverShellPlacement
+---@field companion? {of?:string, key?:string, follow?:boolean}
+
+---@class OverShellCompanion: OverShellOpen
+---@field of? string
+---@field key? string
+---@field follow? boolean
+
+---@class OverShellPicker: OverShellOpen
+---@field key? string
+---@field timeoutSeconds? integer
+
+---@class OverShellSmartOpen: OverShellOpen
+---@field target string
+
+---@class OverShellApp
+---@field id string
+---@field name? string
+---@field host? string
+---@field executable? string
+---@field arguments? string[]
+---@field process? {executable:string,arguments?:string[]}
+---@field dataSource? {executable:string,arguments?:string[]}
+---@field profile? string
+---@field cwd? string
+---@field browserProfile? string
+---@field icon? string
+---@field accent? string
+---@field adapter? 'yazi'
+---@field onExit? 'keep'|'closeOnSuccess'|'closeAlways'
+---@field instance? {scope?:string,keepAlive?:boolean,reuse?:boolean,restore?:boolean}
+---@field scope? 'new'|'global'|'window'|'tab'|'block'|'directory'|'worktree'
+---@field presentation? OverShellPlacement|string
+---@field provides? string[]
+---@field events? string[]
+---@field capabilities? string[]
+---@field connections? {from:string,event:string,to:string,action:string,arguments?:table}[]
+---@field content? table<string, any>
+---@field input? table<string, any>
+---@field layout? table<string, any>
+---@field allowControl? boolean
+
+---@class OverShellSDK
+---@field version 1
+---@field mode {register:fun(mode:OverShellMode),open:fun(mode:{id:string,input?:table}),hide:fun(id:string),show:fun(id:string),toggle:fun(id:string)}
+---@field command fun(command:OverShellMode)
+---@field app {register:fun(app:OverShellApp),open:fun(id:string),toggle:fun(id:string)}
+---@field intent {register:fun(intent:{id:string,name?:string,inputs?:table<string,OverShellField>,default?:string,fallback?:string})}
+---@field keymap {set:fun(keys:string,action:string|fun(ctx:OverShellContext))}
+---@field companion {open:fun(request:OverShellCompanion)}
+---@field on fun(event:string, callback:fun(event:OverShellContext))
+---@field open fun(request:OverShellOpen)
+---@field smart fun(request:OverShellSmartOpen)
+---@field manage fun(request:{block?:string,action:string,to?:string,direction?:string,size?:string,path?:string,url?:string,data?:table,content?:table,width?:integer,height?:integer,html?:string,text?:string,preserve?:boolean,event?:string,key?:string,app?:string,activate?:boolean,line?:integer,column?:integer,before?:string,after?:string})
+---@field pick fun(request:OverShellPicker)
+---@field feedback fun(request:{text?:string,history?:boolean}) Opens a confirmation editor or this conversation's history.
+---@field task fun(id:string)
+---@field project fun(id:string)
+---@field notify fun(message:string)
+---@field ui fun(request:OverShellOpen)
+---@type OverShellSDK
+overshell = {}

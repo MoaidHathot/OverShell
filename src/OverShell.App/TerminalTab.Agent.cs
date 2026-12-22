@@ -1166,8 +1166,14 @@ public sealed partial class TerminalTab
         StateChanged?.Invoke(this, transition);
     }
 
+    private string? _reportedSession;
     private void RaiseAgentProperties()
     {
+        if (_reportedSession != SessionId)
+        {
+            _reportedSession = SessionId;
+            Raise(nameof(SessionId));
+        }
         Raise(nameof(State));
         Raise(nameof(StateText));
         Raise(nameof(StateBrush));

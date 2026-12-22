@@ -9,6 +9,27 @@
   // The view shown at start: terminal | herd | dashboard | zen.
   "view": "terminal",
 
+  // App manifests: apps/*.jsonc. Intent contracts: intents/*.jsonc. Rules: companions.jsonc.
+  // Ctrl+Shift+; then A opens the app picker. Use an app ID (including a layout) for startup/newTab.
+  "blocks": {
+    "startup": null,
+    "newTab": null,
+    "allowControl": true,       // in addition to endpoint.control
+    "allowRemoteWeb": false,    // automatic HTTP(S) previews are loopback-only by default
+    "floatDim": 0.29,           // 0 (clear) to 1 (opaque)
+    "suspendAfterSeconds": 60,  // hidden web previews; 0 disables automatic suspension
+    "compactHeaders": false,
+    "autoHideActions": false,
+    "shortcuts": {},             // e.g. { "app.toggle.lazygit": "ctrl+alt+space l g" }
+    "workspaceDefaults": {}    // e.g. { "dev": { "files.browse": "yazi" } }
+  },
+  "intents": {
+    // "files.browse": { "default": "yazi", "fallback": "builtin.files" }
+  },
+  "openRules": [
+    // { "match": { "extensions": [".cs", ".lua"] }, "intent": "files.edit", "presentation": "right" }
+  ],
+
   // Faithful previews: auto shares the live renderer where supported, with styled cell
   // snapshots as fallback. styled always uses snapshots; text uses the legacy last rows.
   // Snapshot refresh is change-driven and only runs for visible previews; live mirrors

@@ -302,7 +302,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
                 {
                     // A picker, another tab or another application may have taken focus
                     // since this was queued. A delayed activation must respect that choice.
-                    if (!_disposed && IsActive && !PresentationParked && Window.GetWindow(View)?.IsActive == true) Surface.Focus();
+                    if (!_disposed && IsActive && !PresentationParked && !SuppressPaneFocus && Window.GetWindow(View)?.IsActive == true) Surface.Focus();
                 }, DispatcherPriority.Input);
             }
         }
@@ -320,7 +320,15 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
     /// <para>A detached tab has a window of its own and is always shown there.</para>
     /// </summary>
     private void UpdateVisibility() =>
-        View.Visibility = (_isActive || _detached || Floating) && _revealed ? Visibility.Visible : Visibility.Hidden;
+        View.Visibility = (_isActive || _detached || Floating || InPane) && _revealed ? Visibility.Visible : Visibility.Hidden;
+
+    internal bool InPane { get; private set; }
+    internal bool SuppressPaneFocus { get; set; }
+    internal void ShowInPane(bool value)
+    {
+        InPane = value;
+        UpdateVisibility();
+    }
 
     public bool Floating { get; private set; }
     internal bool PresentationParked { get; set; }
@@ -375,7 +383,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
             // Earlier activation callbacks may have run while the native surface was
             // still hidden. Complete that focus handoff once it can receive input, unless
             // a picker, another window/tab, or an editing field now owns the keyboard.
-            if (!PresentationParked && (Floating ? FloatingFocusRequested : IsActive || Detached) && Window.GetWindow(View)?.IsActive == true &&
+            if (!PresentationParked && !SuppressPaneFocus && (Floating ? FloatingFocusRequested : IsActive || Detached) && Window.GetWindow(View)?.IsActive == true &&
                 System.Windows.Input.Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase)
                 Surface.Focus();
         }, DispatcherPriority.Render);
@@ -432,8 +440,16 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
     /// The link at an offset in a logical line, if any: a URL printed as text, else an OSC 8
     /// hyperlink whose visible text sits there. Pure text logic; safe on any thread.
     /// </summary>
-    internal LinkMatch? ResolveLink(string line, int offset) =>
-        HyperlinkDetector.MatchUrl(line, offset) ?? _stream.FindOsc8Link(line, offset);
+    internal LinkMatch? ResolveLink(string line, int offset)
+    {
+        if ((HyperlinkDetector.MatchUrl(line, offset) ?? _stream.FindOsc8Link(line, offset)) is { } link) return link;
+        foreach (System.Text.RegularExpressions.Match path in Core.Blocks.SmartOpen.Paths().Matches(line))
+        {
+            var token = path.Value.TrimEnd('.', ',', ';', ')', ']', ':');
+            if (offset >= path.Index && offset < path.Index + token.Length) return new(token, path.Index, token.Length);
+        }
+        return null;
+    }
 
     public string SelectedText() => Surface.GetSelectedText();
 
@@ -487,9 +503,24 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
     /// <summary>The script a PowerShell launch dot-sources for its shell integration; written once per process.</summary>
     private static readonly Lazy<string?> InjectedScript = new(() => IntegrationInstaller.EnsureInjectedScript(AppPaths.ShellIntegrationScript));
 
+    private string? _localServer;
+    private string _pendingAddress = "";
+    internal string? TakeLocalServer() => Interlocked.Exchange(ref _localServer, null);
+
     /// <summary>Runs on the session's I/O thread — keep it cheap and marshal anything UI-facing.</summary>
     private void OnOutput(object? sender, string chunk)
     {
+        if (Session is not Hosting.RemoteSession { Replaying: true } && (_pendingAddress.Length > 0 || chunk.Contains('h', StringComparison.OrdinalIgnoreCase)))
+        {
+            // ConPTY can split even the scheme across two reads. Only retain a bounded
+            // unfinished candidate, never the terminal's whole stream.
+            var text = _pendingAddress.Length == 0 ? chunk : _pendingAddress + chunk;
+            if (Core.Blocks.SmartOpen.Server(text) is { } local) Volatile.Write(ref _localServer, local);
+            var start = text.LastIndexOf("http", StringComparison.OrdinalIgnoreCase);
+            if (start < 0) start = text.LastIndexOfAny(['h', 'H']);
+            _pendingAddress = start >= 0 && text.Length - start <= 512 && !text.AsSpan(start).ContainsAny('\r', '\n', ' ') &&
+                (text.Length - start <= 3 || text.AsSpan(start).StartsWith("http", StringComparison.OrdinalIgnoreCase)) ? text[start..] : "";
+        }
         Interlocked.Increment(ref _outputVersion);
         _stream.Observe(chunk);
         if (Session is not Hosting.RemoteSession { Replaying: true }) NoteOutput();

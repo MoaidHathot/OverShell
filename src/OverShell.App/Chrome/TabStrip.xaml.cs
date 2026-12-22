@@ -87,6 +87,7 @@ public partial class TabStrip : UserControl
                 TabCloseRequested?.Invoke(tab);
                 e.Handled = true;
             }
+            else if (e.Parameter is BlockHeader header) { header.Close(); e.Handled = true; }
         }));
     }
 
@@ -127,7 +128,7 @@ public partial class TabStrip : UserControl
     /// <summary>Live grouping preserves old group positions; navigation uses first appearance in source order.</summary>
     internal void SynchronizeOrder(IReadOnlyList<TerminalTab> order)
     {
-        if (_view is not null && !_view.Cast<TerminalTab>().SequenceEqual(order)) _view.Refresh();
+        if (_view is not null && !_view.OfType<TerminalTab>().SequenceEqual(order)) _view.Refresh();
     }
 
     /// <summary>The overflow button was clicked: the window offers tab switching and creation actions.</summary>
@@ -339,12 +340,13 @@ public partial class TabStrip : UserControl
         var horizontal = _mode == TabsStyle.Strip;
 
         // From the style in force, so a style switch or a skin brings its own.
-        Items.ItemTemplate = (DataTemplate)FindResource(_mode switch
+        var template = (DataTemplate)FindResource(_mode switch
         {
             TabsStyle.List => "TabStrip.ListTemplate",
             TabsStyle.Rail => "TabStrip.RailTemplate",
             _ => "TabStrip.StripTemplate",
         });
+        Items.ItemTemplateSelector = new StripTemplates(template, (DataTemplate)FindResource("BlockHeader"));
 
         var panel = new FrameworkElementFactory(typeof(StackPanel));
         panel.SetValue(StackPanel.OrientationProperty, horizontal ? Orientation.Horizontal : Orientation.Vertical);
@@ -513,6 +515,16 @@ public partial class TabStrip : UserControl
 
     private void Item_MouseDown(object sender, MouseButtonEventArgs e)
     {
+        for (var node = e.OriginalSource as DependencyObject; node is not null && node != Items; node = ParentOf(node))
+        {
+            if (node is Button) return;
+            if (node is not FrameworkElement { DataContext: BlockHeader header } anchor) continue;
+            if (e.ChangedButton == MouseButton.Left) header.Select();
+            if (e.ChangedButton == MouseButton.Right) header.Menu(anchor);
+            if (e.ChangedButton == MouseButton.Middle) header.Close();
+            e.Handled = true;
+            return;
+        }
         if (ItemFrom(e.OriginalSource, Items) is not var (tab, element))
         {
             return;

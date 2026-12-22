@@ -167,8 +167,17 @@ public class InstanceLaunchTests
             var shared = path.CreateSubdirectory("shared").FullName;
             File.WriteAllText(Path.Combine(shared, "settings.jsonc"), "original");
             File.WriteAllText(Path.Combine(shared, "session.json"), "not config");
+            Directory.CreateDirectory(Path.Combine(shared, "modes", "studio"));
+            File.WriteAllText(Path.Combine(shared, "modes", "studio", "init.lua"), "-- installed");
+            File.WriteAllText(Path.Combine(shared, "modes", "studio", "notes.txt"), "not config");
+            File.WriteAllText(Path.Combine(shared, "modes", "focus.jsonc"), "{}");
+            File.WriteAllText(Path.Combine(shared, "companions.jsonc"), "{}");
             var isolated = roots.Configuration("dev", shared, true);
             Assert.False(File.Exists(Path.Combine(isolated, "session.json")));
+            Assert.True(File.Exists(Path.Combine(isolated, "modes", "focus.jsonc")));
+            Assert.True(File.Exists(Path.Combine(isolated, "companions.jsonc")));
+            Assert.True(File.Exists(Path.Combine(isolated, "modes", "studio", "init.lua")));
+            Assert.False(File.Exists(Path.Combine(isolated, "modes", "studio", "notes.txt")));
             File.WriteAllText(Path.Combine(isolated, "settings.jsonc"), "test");
             Assert.Equal(isolated, roots.Configuration("DEV", shared, false));
             Assert.Equal("original", File.ReadAllText(Path.Combine(shared, "settings.jsonc")));

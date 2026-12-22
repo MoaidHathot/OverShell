@@ -70,7 +70,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// <summary>A pointer that stays put is looked at again no more often than this.</summary>
     private static readonly TimeSpan HoverRefresh = TimeSpan.FromMilliseconds(150);
 
-    internal MainWindow(LiveClient client, Core.Shelf.SavedWork[]? savedWork = null)
+    internal MainWindow(LiveClient client, Core.Modes.WorkspacePackages packages, Core.Shelf.SavedWork[]? savedWork = null)
     {
         _live = client;
         _handoff = client.Welcome.Ticket;
@@ -105,9 +105,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         InitializeQuickAccess();
         InitializeFloating();
         InitializeTabCreation();
+        InitializeBlocks(packages.Apps);
+        InitializeSmartOpen();
+        InitializeProjects();
         InitializeWorkspaces();
         InitializeSession();
         InitializeExtensions();
+        InitializeModes(packages);
         InitializeInstances();
 
         // The saved session, else a single terminal — panes and extra tabs are opt-in.
@@ -169,6 +173,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         get => _activeTab;
         internal set
         {
+            if (!_renderingBlocks && !_closingBlocks && value is { Detached: false } && _layout.Find(value.Id) is { } page)
+            {
+                if (ComplexLayout)
+                {
+                    ShowBlock(value.Id, true);
+                    return;
+                }
+                _page = page;
+                _focusedBlock = value.Id;
+            }
             if (!_movingPresentation && value is not null)
             {
                 if (value.Floating) ReleaseFloat(value, returnFocus: false);
@@ -254,6 +268,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 nameof(TerminalTab.WorkingDirectory) or nameof(TerminalTab.Alias) or nameof(TerminalTab.State) or nameof(TerminalTab.IsFocused) or
                 nameof(TerminalTab.Detached) or nameof(TerminalTab.FontSize) or nameof(TerminalTab.Lifetime) or nameof(TerminalTab.Unread)) _liveDirty = true;
             if (e.PropertyName == nameof(TerminalTab.Group)) _shell?.RaiseTabOrderChanged();
+            if (e.PropertyName == nameof(TerminalTab.SessionId))
+            {
+                _serverUrls.Remove(tab.Id);
+                tab.TakeLocalServer();
+                Dispatcher.BeginInvoke(() => SyncBlockSession(tab), DispatcherPriority.Background);
+            }
+            if (e.PropertyName is nameof(TerminalTab.Group) or nameof(TerminalTab.Label) or nameof(TerminalTab.State) or nameof(TerminalTab.Unread) &&
+                !_buildingBlocks && !_renderingBlocks && _blocks.ContainsKey(tab.Id) && ComplexLayout) QueueBlockHeaders();
             if (e.PropertyName == nameof(TerminalTab.Label) && ReferenceEquals(tab, ActiveTab))
             {
                 Title = WindowTitle(tab);
@@ -276,6 +298,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Tabs.Add(tab);
         RefreshTabLabels();
         _tabsById[tab.Id] = tab;
+        RegisterTerminalBlock(tab);
         initialize?.Invoke(tab);
         TerminalHost.Children.Add(tab.View);
         // The surface was created at the configured opacity; the window it lands in may be inactive.
@@ -304,6 +327,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void CloseTab(TerminalTab tab, bool transferred)
     {
+        var wasComplex = ComplexLayout;
         ReleaseFloatsUsing(tab);
         var releasedFloat = ReleaseFloat(tab, returnFocus: false);
         var floatingReturn = releasedFloat?.HadFocus == true ? releasedFloat.Origin : null;
@@ -341,7 +365,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         RefreshTabLabels();
         _tabsById.Remove(tab.Id);
         _notifications?.Viewed(tab.Id);
-        TerminalHost.Children.Remove(tab.View);
+        if (tab.View.Parent is Panel panel) panel.Children.Remove(tab.View);
+        ForgetBlock(tab.Id);
+
+        if (_buildingBlocks) return;
+        if (wasComplex && _blocks.Count > 0)
+        {
+            RenderBlocks(_focusedBlock);
+            RefreshAttention();
+            return;
+        }
 
         if (Tabs.Count == 0)
         {
@@ -365,6 +398,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void ActivateRelative(int delta)
     {
+        if (ComplexLayout) { SelectStripPage(delta, relative: true); return; }
         if (TargetTab is not { } current || Tabs.Count < 2)
         {
             return;
@@ -415,7 +449,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // Hand-delivering Tab and the arrow keys is only necessary — and only correct —
         // when the focused element is a native child HWND (DESIGN.md §7.2c).
         router.ForwardNavigationKeys = () =>
-            ActiveTab?.Surface.Capabilities.HasFlag(SurfaceCapabilities.NativeHwnd) == true;
+            FocusedTerminalTab?.Surface.Capabilities.HasFlag(SurfaceCapabilities.NativeHwnd) == true;
 
         // Hovering previews the link under the pointer; Ctrl turns the pointer into a hand
         // and Ctrl+click opens it.
@@ -537,7 +571,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         switch (e.Kind)
         {
             case TerminalMouseKind.LeftDown or TerminalMouseKind.LeftDoubleClick:
-                if (!e.Control || e.Shift || TabForTerminalHwnd(e.Hwnd) is not { MouseTracking: false } tab)
+                if (_stages.Count > 0 && TabForTerminalHwnd(e.Hwnd) is { InPane: true } pane) PaneInput(pane.Id, true);
+                if (!e.Control || TabForTerminalHwnd(e.Hwnd) is not { MouseTracking: false } tab)
                 {
                     return false;
                 }
@@ -550,7 +585,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     {
                         _swallowNextLeftUp = true;
                         LinkTrace($"click {e.ScreenPoint} -> on hovered link {known.Match.Url}");
-                        OpenLinkOnce(known.Match.Url);
+                        OpenLinkOnce(known.Match.Url, tab, e.Shift);
                         return true;
                     }
 
@@ -669,7 +704,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 LinkTrace($"hover {e.ScreenPoint} -> {Describe(result)} in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms");
 
                 // The tab may have gone, or its window, while the probe was running.
-                if (!Tabs.Contains(tab) || (!tab.Detached && !tab.Floating && !ReferenceEquals(tab, ActiveTab)))
+                if (!Tabs.Contains(tab) || (!tab.Detached && !tab.Floating && !tab.InPane && !ReferenceEquals(tab, ActiveTab)))
                 {
                     break;
                 }
@@ -798,7 +833,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _lastResolved = (held[0].ScreenPoint, link, Stopwatch.GetTimestamp(), tab.OutputVersion);
             SetLinkHover(tab, link);
             LinkTrace($"click -> opened {link.Match.Url}; {held.Length} held message(s) dropped");
-            OpenLinkOnce(link.Match.Url);
+            OpenLinkOnce(link.Match.Url, tab, held[0].Shift);
             return;
         }
 
@@ -810,7 +845,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     }
 
     /// <summary>Opens a link unless the same one was opened within the double-click interval.</summary>
-    private void OpenLinkOnce(string url)
+    private void OpenLinkOnce(string url, TerminalTab tab, bool beside)
     {
         var now = Stopwatch.GetTimestamp();
         if (_lastOpened is { } last &&
@@ -822,7 +857,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         _lastOpened = (url, now);
-        OpenLink(url);
+        if (Uri.TryCreate(url, UriKind.Absolute, out var link) && link.Scheme is "ftp" or "mailto") OpenLink(url);
+        else
+        {
+            var args = new System.Text.Json.Nodes.JsonObject { ["source"] = tab.Id, ["target"] = url };
+            if (beside) args["presentation"] = new System.Text.Json.Nodes.JsonObject { ["mode"] = "split" };
+            Dispatcher.BeginInvoke(() => NotifyBlockResult(BlockRequest("smart", args)));
+        }
     }
 
     // -------------------------------------------------------------- hover UI
@@ -1093,7 +1134,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void PresentNewTab(TerminalTab tab)
     {
         if (_settings.ViewFor(_viewId).Content != ViewContent.Terminal) ApplyView("terminal");
+        var fromSecondary = _tearOffs.Any(w => w.IsActive) || _blockWindows.Values.Any(w => w.IsActive);
         BringToFront();
+        if (fromSecondary) WindowChromeInterop.ActivateLocal(this);
         Dispatcher.BeginInvoke(() => { if (IsActive && ReferenceEquals(ActiveTab, tab)) tab.Surface.Focus(); }, DispatcherPriority.ApplicationIdle);
     }
     /// <summary>
@@ -1194,6 +1237,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             Dispatcher.BeginInvoke(OpenProfilePicker, DispatcherPriority.Input);
         };
         menu.Items.Add(search);
+        menu.Items.Add(new Separator { Style = (Style)FindResource("MenuSeparator") });
+        foreach (var id in new[] { "app.choose", "modes.choose", "app.manage", "smart.open", "block.beside", "companion.choose", "block.choose", "block.split.right", "block.split.below", "app.saveLayout", "block.help" })
+        {
+            if (_commands.Find(id) is not { } cmd) continue;
+            var item = new MenuItem { Header = cmd.Title, InputGestureText = HintFor(id) ?? string.Empty, Style = itemStyle };
+            item.Click += (_, _) => { menu.IsOpen = false; Dispatcher.BeginInvoke(() => _commands.TryExecute(id), DispatcherPriority.Input); };
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new Separator { Style = (Style)FindResource("MenuSeparator") });
         var source = new MenuItem { Header = $"Source: {_catalog.Location.Source}" + (_catalog.Diagnostics.Count > 0 ? $" ({_catalog.Diagnostics.Count} diagnostics)" : string.Empty), Style = itemStyle, ToolTip = ProfileSourceDescription };
         source.Click += (_, _) => ShowStatusMessage(ProfileSourceDescription);
         menu.Items.Add(source);
@@ -1262,7 +1314,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    protected override void OnClosed(EventArgs e)    {
+    protected override void OnClosed(EventArgs e)
+    {
+        _closingBlocks = true;
+        _workspaceLifetime.Cancel();
+        _modeKeys?.Dispose();
+        _appKeys?.Dispose();
         CloseTerminalPreview();
         _statusTimer.Stop();
         _recoveryAttempt?.Cancel();
@@ -1277,6 +1334,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (!_superseded && _handoff is null) SaveSession(force: true, reason: _preserveHost ? null : SessionCloseReason.Closed);
 
         CloseFloats(returnFocus: false);
+        DisposeBlocks();
         CloseTearOffs();
         _shortcuts.Dispose();
         _palette?.Close();
@@ -1470,6 +1528,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// <summary>The window's one heartbeat, twice a second: status text, exit detection, agent timers, hover refresh.</summary>
     private void UpdateStatus()
     {
+        TrackPaneFocus();
+        DetectServers();
         if (!ReferenceEquals(FocusedTerminalTab, _reportedFocusedTab)) UpdateViewed();
         var now = DateTimeOffset.Now;
         if (_sequences is not null)
@@ -1497,12 +1557,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (ActiveTab is not { } active)
         {
-            TxtGrid.Text = string.Empty;
+            TxtGrid.Text = _focusedBlock is { } id && _blocks.TryGetValue(id, out var block) ? block.Title : string.Empty;
             return;
         }
 
         var (columns, rows) = active.Grid;
-        var tabCount = Tabs.Count == 1 ? string.Empty : $"   ·   {Tabs.Count} tabs";
+        var tabCount = ComplexLayout ? $"   ·   {_blocks.Count} blocks" : Tabs.Count == 1 ? string.Empty : $"   ·   {Tabs.Count} tabs";
         TxtGrid.Text = $"{columns}\u00d7{rows}{tabCount}";
 
         RefreshRestingHover(active);

@@ -66,6 +66,9 @@ internal sealed record LiveTab(SavedTab Saved, TerminalProfile Profile, ColorSch
     RuntimeBinding[]? Shortcuts = null, LiveFloat? Floating = null)
 {
     [JsonIgnore] public string Id => Saved.Id ?? throw new InvalidDataException("Missing live terminal ID");
+    public string? AppId { get; init; }
+    public bool ControlDenied { get; init; }
+    public bool Controlled { get; init; }
 }
 
 internal sealed record InstanceInfo(string Name, string? Version, int? UiPid, LiveTab[] Tabs, bool Isolated, bool Temporary, string? Generation = null);

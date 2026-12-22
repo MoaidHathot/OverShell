@@ -16,7 +16,7 @@ public partial class MainWindow
     private void InitializeNavigation()
     {
         Navigation = new WindowNavigation(this);
-        _commands.CaptureContext = () => new CommandContext(TargetTab?.Id, CommandOwner() is TearOffWindow tear ? tear.Tab.Id : null);
+        _commands.CaptureContext = () => new CommandContext(TargetTab?.Id, CommandOwner() is TearOffWindow tear ? tear.Tab.Id : null) { BlockId = CurrentBlock };
         _commands.Register("tab.last", "Switch to the last used tab", "Tabs", () => Navigation.Last(),
             description: "Bounces between the last visited tabs, including detached terminals");
         _commands.Register("navigation.return", "Return to interrupted work", "Tabs", () => Navigation.Return(),
@@ -32,7 +32,8 @@ public partial class MainWindow
     private sealed class WindowNavigation(MainWindow window) : INavigationService
     {
         private readonly System.Runtime.CompilerServices.ConditionalWeakTable<NavigationPoint, WeakReference<System.Windows.Controls.Primitives.TextBoxBase>> _textFocus = new();
-        public bool CanReturn => window._navigationHistory.Origin is not null || window.FloatForOwner(window.ActiveTerminalWindow()) is not null;
+        public bool CanReturn => window._navigationHistory.Origin is not null || window.FloatForOwner(window.ActiveTerminalWindow()) is not null ||
+            window._floatPage is not null || window.CurrentBlock is { } id && window._layout.Links.ContainsKey(id);
 
         public NavigationPoint Capture()
         {
@@ -52,6 +53,8 @@ public partial class MainWindow
 
         public bool Return()
         {
+            if (window._floatPage is { } inset) { window.HideBlock(window.Block(inset.Focused), whole: true); return true; }
+            if (window.CurrentBlock is { } id && window._layout.Links.TryGetValue(id, out var link)) { window.ShowBlock(link.Source, true); return true; }
             if (window.FloatForOwner(window.ActiveTerminalWindow()) is { } floating)
             {
                 window.ReleaseFloat(floating.Panel.Tab, returnFocus: true);

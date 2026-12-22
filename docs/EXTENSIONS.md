@@ -1,6 +1,11 @@
 # User extensions
 
-OverShell can host a resident command or load a .NET DLL implementing `IExtension`.
+For a mode, start with the [Lua and JSONC workspace SDK](MODES.md). Put a script
+in `modes/`, or choose **Apps & modes → + Mode**. It can register apps and intents,
+bind keys and react to events. The shipped `review.lua` and `inspect.lua` are
+examples; `overshell settings sdk` installs editor declarations and schemas.
+
+OverShell can also host a resident command or load a .NET DLL implementing `IExtension`.
 Both are opt-in entries under `extensions` in the existing configuration file,
 `$XDG_CONFIG_HOME/overshell/settings.jsonc` (or the configured OverShell root).
 The implementation can live alongside your dotfiles.
@@ -84,7 +89,12 @@ subsequent snapshots replace it:
 
 `settings` is that extension's complete configuration section, including `process`.
 `tabs` follows display order and includes plain shells, floating and detached tabs.
-Each item has:
+The additional `blocks` array includes non-terminal content, ownership, presentation,
+capabilities and focus. The push feed omits form results. Use `block.open` or
+`block.manage` through the existing command channel, or invoke `mode.ID` with
+`arguments.input`. A native extension can register a WPF provider on `IShell.Blocks`
+and use `ExecuteAsync("mode", arguments)` or `ExecuteAsync("pick", arguments)`.
+See [apps and blocks](BLOCKS.md#extensions). Each terminal entry has:
 
 - Identity: `id`, `label`, `title`, `alias`, `hint`, `harness`, `isAgent`,
   `sessionId`, `sessionTitle`.

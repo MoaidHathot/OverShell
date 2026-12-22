@@ -107,6 +107,7 @@ public partial class MainWindow
         }
         else
         {
+            foreach (var pending in _pickRequests.Values.Where(p => p.Controlled)) pending.Cancel();
             endpoint.Control = null;
             endpoint.Work = null;
             _live.Send(new("control"));
@@ -283,6 +284,8 @@ public partial class MainWindow
         return result;
     }
 
+    internal bool BlockChordPending => _sequences.IsPending || _keyMode != null;
+
     /// <summary>
     /// The router saw a chord: feed it to the sequence dispatcher and run what it says.
     /// Swallow the key when a command took it or a sequence is in progress; let it through
@@ -290,6 +293,8 @@ public partial class MainWindow
     /// </summary>
     private bool OnChord(Key key, ModifierKeys modifiers)
     {
+        if (_dragHeader is not null && key == Key.Escape) { CancelDock(); return true; }
+        TrackPaneFocus();
         if (!ReferenceEquals(FocusedTerminalTab, _reportedFocusedTab)) UpdateViewed();
         if (!_canonicalChords.TryGetValue((key, modifiers), out var chord))
         {
@@ -322,6 +327,8 @@ public partial class MainWindow
         }
 
         var command = decision.Command!.Command;
+        if (ComplexLayout && command == "tab.hints.pick") { ShowPaneHints(true); return true; }
+        if (ComplexLayout && command is "tab.mruNext" or "tab.mruPrevious") { PickBlock("focus"); return true; }
 
         // Route editing commands to the text control even when the user chose a different
         // chord. Returning false only works for WPF's built-in keys, not Ctrl+Shift+V or
@@ -330,6 +337,16 @@ public partial class MainWindow
         if (TextInputHasFocus())
         {
             if (CurrentPrompt.TryClipboardCommand(command) || RouteTextClipboard(command, Keyboard.FocusedElement)) return true;
+        }
+        if (CurrentBlock is { } focused && _blocks.GetValueOrDefault(focused)?.Content is { } content)
+        {
+            if (command.StartsWith("clipboard.", StringComparison.Ordinal)) return false;
+            if (command is "terminal.zoomIn" or "terminal.zoomOut" or "terminal.zoomReset") return content.Invoke(command[9..], new());
+            if (command == "tab.float.toggle") { FloatBlockOrReturn(focused); return true; }
+            if (command == "tab.detach") { RunBlock(focused, "detach"); return true; }
+            if (command == "tab.attach") { RunBlock(focused, "promote"); return true; }
+            if (command == "tab.rename") { RenameBlock(focused); return true; }
+            if (command == "terminal.find") { FindInBlock(); return true; }
         }
 
         // A chord from a tear-off aims at that window's tab.

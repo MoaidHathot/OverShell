@@ -43,6 +43,7 @@ internal sealed class CommandExtension(string id, string configDirectory, string
         shell.TabStateChanged += OnStateChanged;
         shell.ActiveTabChanged += OnFocusChanged;
         shell.FocusedTabChanged += OnFocusChanged;
+        if (shell.Blocks is { } blocks) blocks.Changed += OnBlockChanged;
         shell.SettingsChanged += OnSettingsChanged;
         shell.Heartbeat += OnHeartbeat;
         foreach (var tab in shell.Tabs) OnOpened(tab);
@@ -69,6 +70,7 @@ internal sealed class CommandExtension(string id, string configDirectory, string
     private void MarkDirty() => _dirty = true;
     private void OnStateChanged(ITab tab, AgentTransition transition) => _dirty = true;
     private void OnFocusChanged(ITab? tab) => _dirty = true;
+    private void OnBlockChanged(Core.Blocks.BlockEvent change) => _dirty = true;
 
     private void OnSettingsChanged()
     {
@@ -312,6 +314,7 @@ internal sealed class CommandExtension(string id, string configDirectory, string
             _shell.TabStateChanged -= OnStateChanged;
             _shell.ActiveTabChanged -= OnFocusChanged;
             _shell.FocusedTabChanged -= OnFocusChanged;
+            if (_shell.Blocks is { } blocks) blocks.Changed -= OnBlockChanged;
             _shell.SettingsChanged -= OnSettingsChanged;
             _shell.Heartbeat -= OnHeartbeat;
         }

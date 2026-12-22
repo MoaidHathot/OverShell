@@ -7,6 +7,8 @@
              Background="{StaticResource Surface.Base}">
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Padding="8">
+        <StackPanel>
+        <WrapPanel x:Name="ContentCards" />
         <ItemsControl x:Name="Cards" Focusable="False">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -118,5 +120,6 @@
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
+        </StackPanel>
     </ScrollViewer>
 </UserControl>

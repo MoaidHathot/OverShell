@@ -37,7 +37,7 @@ public partial class App : Application
     private const int StdOutputHandle = -11;
     private const uint FileTypeChar = 0x0002;
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
@@ -46,6 +46,19 @@ public partial class App : Application
         base.OnStartup(e);
 
         var verb = e.Args.Length > 0 ? e.Args[0].ToLowerInvariant() : string.Empty;
+        if (verb == "doctor" || e.Args is ["settings", "validate"] or ["app" or "intent", "explain", _])
+        {
+            var writer = OpenCliOutput();
+            try
+            {
+                var result = Core.Blocks.WorkspaceDoctor.Inspect(Core.AppPaths.ConfigRoot, e.Args, Environment.CurrentDirectory);
+                writer.WriteLine(result.Text);
+                writer.Flush();
+                Shutdown(result.Ok ? 0 : 1);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { writer.WriteLine(ex.Message); writer.Flush(); Shutdown(2); }
+            return;
+        }
 
         // `OverShell integrations …` / `protocol …` / `settings …` / `version` are command-line runs, not a window.
         switch (verb)
@@ -72,6 +85,14 @@ public partial class App : Application
             case "mcp":
                 try { Shutdown(RunMcpCli(e.Args[1..])); }
                 catch (ArgumentException ex) { LaunchError(ex.Message); }
+                return;
+            case "app" or "block" or "open" or "intent" or "mode" or "pick" or "task" or "project":
+                Shutdown(RunBlocksCli(e.Args));
+                return;
+            case "--yazi-block":
+                _ = AttachConsole(AttachParentProcess);
+                try { Shutdown(Blocks.YaziAdapter.Run(e.Args[1..], ControlEndpoint([])).GetAwaiter().GetResult()); }
+                catch (Exception ex) { Console.Error.WriteLine(ex.Message); Shutdown(1); }
                 return;
             case "help" or "--help" or "-h" or "-?" or "/?":
                 Shutdown(RunHelpCli());
@@ -203,6 +224,10 @@ public partial class App : Application
         var unfrozen = Chrome.SkinLoader.PrepareThemeForLiveRecolour();
         Diagnostics.TraceLog.Agents.Write($"theme: {unfrozen} brush(es) made recolourable");
         Diagnostics.HerdSelfTest.SeedState();
+        // Register script-provided startup apps before restoring the first tab. Compile
+        // on a worker while the UI thread initializes the palette and chrome.
+        var configRoot = Core.AppPaths.ConfigRoot;
+        var workspacePackages = Task.Run(() => Core.Modes.WorkspacePackages.Read(configRoot));
         var settings = Core.Settings.AppSettings.Load(File.Exists(Core.AppPaths.SettingsFile) ? Core.AppPaths.SettingsFile : null);
         Chrome.ChromeRendering.Configure(settings.Window);
 
@@ -222,7 +247,7 @@ public partial class App : Application
         }
 
         MainWindow window;
-        try { window = new MainWindow(_client, _savedStart?.Items); }
+        try { window = new MainWindow(_client, await workspacePackages, _savedStart?.Items); }
         catch (Exception ex) when (_savedStart is not null && ex is not OutOfMemoryException) { LaunchError(ex.Message); return; }
         MainWindow = window;
 
@@ -557,6 +582,8 @@ public partial class App : Application
                         ("settings.jsonc", Core.AppPaths.SettingsFile), ("keybindings.jsonc", Core.AppPaths.KeybindingsFile),
                         ("snippets.jsonc", Core.AppPaths.SnippetsFile), ("agents\\", Core.AppPaths.AgentsDir),
                         ("layouts\\", Core.AppPaths.LayoutsDir), ("skins\\", Core.AppPaths.SkinsDir), ("palettes\\", Core.AppPaths.PalettesDir),
+                        ("modes\\", Core.AppPaths.ModesDir), ("apps\\", Core.AppPaths.AppsDir), ("intents\\", Core.AppPaths.IntentsDir),
+                        ("companions.jsonc", Core.AppPaths.CompanionsFile), ("workspaces\\", Core.AppPaths.WorkspacesDir),
                         ("session.json", Core.AppPaths.SessionFile), ("state.json", Core.AppPaths.StateFile),
                         ("sessions\\", Core.Settings.SessionHistory.Directory(Core.AppPaths.StateRoot)),
                         ("sessions\\autosaves\\", Core.Settings.SessionAutosaves.Directory(Core.AppPaths.StateRoot)),
@@ -582,6 +609,10 @@ public partial class App : Application
                     out_.WriteLine("  Saved changes apply live while OverShell runs.");
                     return 0;
 
+                case "sdk":
+                    out_.WriteLine(Core.Blocks.WorkspaceDoctor.WriteSdk(Core.AppPaths.ConfigRoot));
+                    return 0;
+
                 case "open":
                     Core.AppPaths.EnsureCreated();
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Core.AppPaths.ConfigRoot) { UseShellExecute = true });
@@ -589,7 +620,7 @@ public partial class App : Application
 
                 default:
                     out_.WriteLine();
-                    out_.WriteLine("usage: OverShell settings path|init|open");
+                    out_.WriteLine("usage: OverShell settings path|init|open|validate|sdk");
                     return 2;
             }
         }
@@ -773,11 +804,49 @@ public partial class App : Application
     /// </summary>
     private static int RunMcpCli(string[] arguments)
     {
+        var inherited = ControlEndpoint(arguments, out var workspace, out var pool);
+        return ServeMcp(inherited, workspace, pool);
+    }
+
+    private static int RunBlocksCli(string[] arguments)
+    {
+        var writer = OpenCliOutput();
+        try
+        {
+            var options = new List<string>();
+            var command = new List<string>();
+            for (var i = 0; i < arguments.Length; i++)
+            {
+                if (arguments[i] is "--instance" or "--host" && i + 1 < arguments.Length) { options.Add(arguments[i]); options.Add(arguments[++i]); }
+                else command.Add(arguments[i]);
+            }
+            var (operation, args) = BlockClient.Parse(command.ToArray(), Environment.CurrentDirectory);
+            var endpoint = ControlEndpoint(options.ToArray()) ?? EndpointInfo.Read(Core.AppPaths.EndpointFile)
+                ?? throw new InvalidOperationException("Open OverShell with endpoint.control enabled first.");
+            var response = BlockClient.Send(endpoint, operation, args).GetAwaiter().GetResult();
+            if (operation == "pick" && response["cancelled"]?.GetValue<bool>() == true)
+            {
+                if (args["json"] != null) writer.WriteLine(response.ToJsonString());
+                return 3;
+            }
+            if (operation == "pick" && args["json"] is null && response["paths"] is System.Text.Json.Nodes.JsonArray paths)
+                foreach (var path in paths) writer.WriteLine(path?.ToString());
+            else writer.WriteLine(response.ToJsonString());
+            return response["error"] is null ? 0 : 1;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { writer.WriteLine(e.Message); return 2; }
+        finally { writer.Flush(); }
+    }
+
+    private static EndpointInfo? ControlEndpoint(string[] arguments) => ControlEndpoint(arguments, out _, out _);
+
+    private static EndpointInfo? ControlEndpoint(string[] arguments, out string workspace, out string? pool)
+    {
         // A child retains its terminal's stable relay even when the terminal moves.
         // Outside a tab, explicitly select a workspace or use the main endpoint file.
         EndpointInfo? inherited = null;
-        string? pool = null;
-        var workspace = InstanceLaunch.Main;
+        pool = null;
+        workspace = InstanceLaunch.Main;
         if (arguments.Length > 0)
         {
             var target = InstanceLaunch.Parse(arguments);
@@ -792,6 +861,11 @@ public partial class App : Application
             Uri.TryCreate(Environment.GetEnvironmentVariable("OVERSHELL_ENDPOINT"), UriKind.Absolute, out var url) &&
             url.Scheme == "http" && url.Host == "127.0.0.1" && Environment.GetEnvironmentVariable("OVERSHELL_TOKEN") is { Length: > 0 } token)
             inherited = EndpointInfo.Current(url.GetLeftPart(UriPartial.Authority), token);
+        return inherited;
+    }
+
+    private static int ServeMcp(EndpointInfo? inherited, string workspace, string? pool)
+    {
         var stdin = GetStdHandle(StdInputHandle);
         if (stdin == 0 || stdin == -1 || GetFileType(stdin) == FileTypeChar)
         {
@@ -823,6 +897,15 @@ public partial class App : Application
         var out_ = OpenCliOutput();
         out_.WriteLine();
         out_.WriteLine("OverShell - Overseer Shell. A Windows terminal that watches the AI coding agents in its tabs.");
+        out_.WriteLine("  overshell app list | app open|toggle|new ID [--cwd PATH] [--float|--tab|--right|--below|--detached]");
+        out_.WriteLine("  overshell intent list | intent describe ID | open INTENT [--url URL|--path PATH|--input JSON|--content FILE] [--companion KEY] [--background]");
+        out_.WriteLine("  overshell block list | block ACTION [--id BLOCK] [--to BLOCK] [--size 45%] [--instance NAME]");
+        out_.WriteLine("  overshell block viewport --id BLOCK --width 390 --height 844 | block html.update --id BLOCK --html TEXT");
+        out_.WriteLine("  overshell open PATH[:LINE[:COLUMN]]|URL [--right] | pick files [--multiple] [--json]");
+        out_.WriteLine("  overshell mode list | mode ID [--input JSON] [--url URL] [--tests REPORT] [--plan TEXT] [--before PNG --after PNG]");
+        out_.WriteLine("  overshell mode ID --hide|--show|--toggle [--source BLOCK]");
+        out_.WriteLine("  overshell task list|ID | project list|WORKSPACE [--cwd PATH]");
+        out_.WriteLine("  overshell doctor [apps|intents|modes] | settings validate | app explain ID | intent explain ID");
         out_.WriteLine();
         out_.WriteLine("  OverShell                                   open, focus or reconnect your preferred workspace or Main");
         out_.WriteLine("  OverShell --new-instance                    open an independent workspace in a new window");
@@ -846,7 +929,7 @@ public partial class App : Application
         out_.WriteLine("  Add --host POOL for an independent host and state. DNX example: dnx OverShell -- --instance dev");
         out_.WriteLine("  OverShell --fresh                           open without restoring the last session (it stays in the history)");
         out_.WriteLine("  OverShell overshell://focus/<tabId>         focus a tab in the running window (also view/<id>, new?profile=&cwd=)");
-        out_.WriteLine("  OverShell settings path|init|open           configuration and state roots; starter files from the defaults");
+        out_.WriteLine("  OverShell settings path|init|open|sdk       configuration, starter files, offline JSON schemas and Lua types");
         out_.WriteLine("  OverShell palettes list                     every palette, built in and yours, and which one shows");
         out_.WriteLine("  OverShell palettes new <name> [--from <id>] a palette file of yours to edit, every colour listed; applies live");
         out_.WriteLine("  OverShell palettes path|open                where your palettes go");

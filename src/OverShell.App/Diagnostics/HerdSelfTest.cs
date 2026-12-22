@@ -35,7 +35,8 @@ internal static partial class HerdSelfTest
 
     public static void Schedule(MainWindow window, TerminalTab firstTab)
     {
-        if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode is not ("interactions" or "workspacechrome" or "workspacemoves" or "rememberhide" or "rememberend" or "shelf"))
+        if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode is not ("interactions" or "workspacechrome" or "workspacemoves" or "rememberhide" or "rememberend" or "shelf"
+            or "blocks" or "blockrestore1" or "blockrestore2" or "modes" or "providers" or "panes"))
         {
             return;
         }
@@ -66,6 +67,21 @@ internal static partial class HerdSelfTest
                         break;
                     case "interactions":
                         await RunInteractionsAsync(window, firstTab);
+                        break;
+                    case "blocks":
+                        await RunBlocksAsync(window, firstTab);
+                        break;
+                    case "modes":
+                        await RunModesAsync(window, firstTab);
+                        break;
+                    case "providers":
+                        await RunProvidersAsync(window, firstTab);
+                        break;
+                    case "panes":
+                        await RunPanesAsync(window, firstTab);
+                        break;
+                    case "blockrestore1": case "blockrestore2":
+                        await RunBlocksRestoreAsync(window, firstTab);
                         break;
                     case "details":
                         await RunDetailsAsync(window, firstTab);
@@ -937,6 +953,7 @@ internal static partial class HerdSelfTest
             // Exercise discovery of this fixture's endpoint, even if the test
             // itself was launched inside a different OverShell terminal.
             start.Environment.Remove("OVERSHELL_TAB_ID");
+            start.Environment.Remove("OVERSHELL_BLOCK_ID");
             start.Environment.Remove("OVERSHELL_ENDPOINT");
             start.Environment.Remove("OVERSHELL_TOKEN");
             start.Environment["OVERSHELL_STATE_DIR"] = AppPaths.StateRoot;
@@ -969,7 +986,7 @@ internal static partial class HerdSelfTest
                 Check(init?["result"]?["serverInfo"]?["name"]?.GetValue<string>() == "overshell" && init["result"]?["protocolVersion"]?.GetValue<string>() == "2025-06-18", "OverShell mcp answers initialize as 'overshell'");
                 await child.StandardInput.WriteLineAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
                 var tools = await AskAsync("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
-                Check((tools?["result"]?["tools"] as System.Text.Json.Nodes.JsonArray)?.Count == 12, "tools/list names the twelve control tools");
+                Check((tools?["result"]?["tools"] as System.Text.Json.Nodes.JsonArray)?.Count == 28, "tools/list names terminal, block and programmable workspace tools");
                 var list = await AskAsync("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"overshell_list_tabs\",\"arguments\":{}}}");
                 var listText = list?["result"]?["content"]?[0]?["text"]?.GetValue<string>() ?? string.Empty;
                 var found = list?["result"]?["isError"] is null && listText.Contains($"\"id\": \"{first.Id}\"", StringComparison.Ordinal) &&
@@ -1031,6 +1048,20 @@ internal static partial class HerdSelfTest
                     var bad = await AskAsync(System.Text.Json.JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 5, method = "tools/call",
                         @params = new { name = "overshell_reply", arguments = new { tab = first.Id, text = "fixture-only" } } }));
                     Check(bad?["result"]?["isError"]?.GetValue<bool>() == true, "a refused control call is a tool error, not a protocol error");
+                    var panel = await AskAsync("""{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"overshell_show_ui","arguments":{"title":"MCP results","companion":{"key":"report"},"content":{"type":"text","text":"Completed"}}}}""");
+                    var reported = window.Blocks.Values.FirstOrDefault(b => b.Title == "MCP results");
+                    Check(reported is not null && panel?["result"]?["isError"] is null && window.WorkspaceLayout.Links.ContainsKey(reported.Id), "stdio MCP publishes a real panel as a companion");
+                    if (reported is not null) window.BlockRequest("manage", new() { ["action"] = "close", ["block"] = reported.Id });
+                    var discovered = await AskAsync("""{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"overshell_list_modes","arguments":{}}}""");
+                    var modes = JsonNode.Parse(discovered!["result"]!["content"]![0]!["text"]!.ToString())!["modes"]!.AsArray();
+                    var inspect = modes.Single(m => m?["id"]?.ToString() == "inspect")!;
+                    Check(modes.Any(m => m?["id"]?.ToString() == "review" && m["inputs"]?["tests"]?["type"]?.ToString() == "path"), "stdio MCP discovers the installed review mode's input contract");
+                    var modeReply = await AskAsync(System.Text.Json.JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 18, method = "tools/call",
+                        @params = new { name = "overshell_mode", arguments = new { id = inspect["id"]!.ToString(), source = first.Id } } }));
+                    var tree = JsonNode.Parse(modeReply!["result"]!["content"]![0]!["text"]!.ToString())!["blocks"]![0]!.ToString();
+                    Check(window.Blocks[tree].Host == "files" && window.WorkspaceLayout.Links[tree].Source == first.Id && window.CurrentBlock == first.Id,
+                        "stdio MCP runs a mode by its discovered ID alongside the selected source without taking focus");
+                    window.BlockRequest("manage", new() { ["action"] = "close", ["block"] = tree });
                 }
 
                 child.StandardInput.Close();

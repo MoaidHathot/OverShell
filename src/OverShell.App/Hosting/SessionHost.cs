@@ -326,6 +326,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         {
             StartedAt = layout?.StartedAt ?? _started, SavedAt = DateTimeOffset.Now, View = layout?.View ?? "terminal",
             Window = layout?.Window, LayoutOverrides = layout?.LayoutOverrides ?? new(), RecentlyClosed = layout?.RecentlyClosed ?? [],
+            Blocks = layout?.Blocks,
             ActiveIndex = Math.Max(0, tabs.FindIndex(t => t.Id == space.ActiveId)), Tabs = tabs,
         };
         _ = space.Checkpoint.WriteAsync(snapshot, error => { _storageError = error; Volatile.Write(ref space.Dirty, true); });
@@ -660,7 +661,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         lock (_gate)
         {
             var space = _instances.Values.FirstOrDefault(s => s.Terminals.Contains(terminal));
-            return space?.Tabs.Select(t => new TabSummary(t.Id, t.Saved.Label ?? t.Profile.Name, t.Saved.Harness, t.Status ?? "Unknown", t.Saved.Project, null)).ToList() ?? [];
+            return space?.Tabs.Where(t => !t.ControlDenied).Select(t => new TabSummary(t.Id, t.Saved.Label ?? t.Profile.Name, t.Saved.Harness, t.Status ?? "Unknown", t.Saved.Project, null)).ToList() ?? [];
         }
     }
 

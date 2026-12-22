@@ -1,0 +1,80 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "OverShell workspace SDK v1",
+  "definitions": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$" },
+    "percent": { "type": "string", "pattern": "^(?:[5-9]|[1-9][0-9])(?:\\.[0-9]+)?%$|^100%$" },
+    "placement": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "mode": { "enum": ["tab", "split", "floating", "detached"], "default": "tab" },
+        "direction": { "enum": ["left", "right", "above", "below"], "default": "right" },
+        "size": { "type": "string", "pattern": "^(?:[5-9]|[1-8][0-9]|9[0-4])(?:\\.[0-9]+)?%$|^95%$", "description": "Space for the new split (5% to 95%)" },
+        "width": { "$ref": "#/definitions/percent" }, "height": { "$ref": "#/definitions/percent" }
+      }
+    },
+    "inputs": {
+      "type": "object", "propertyNames": { "$ref": "#/definitions/id" },
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "type": { "enum": ["string", "path", "url", "boolean", "integer", "number", "object", "array"] },
+          "required": { "type": "boolean" }, "default": {}, "description": { "type": "string" },
+          "label": { "type": "string" }, "multiline": { "type": "boolean" }
+        }
+      }
+    },
+    "process": {
+      "type": "object", "required": ["executable"], "additionalProperties": false,
+      "properties": {
+        "executable": { "type": "string", "minLength": 1, "description": "Executable name on PATH or path relative to this configuration root" },
+        "arguments": { "type": "array", "items": { "type": "string" }, "description": "One literal per argument. Supports {context.cwd}, {context.gitRoot}, {configDir}, {input.name}." }
+      }
+    },
+    "connection": {
+      "type": "object", "required": ["from", "event", "to", "action"], "additionalProperties": false,
+      "properties": {
+        "from": { "type": "string" }, "to": { "type": "string" }, "event": { "$ref": "#/definitions/id" },
+        "action": { "$ref": "#/definitions/id" }, "arguments": { "type": "object" }
+      }
+    },
+    "component": {
+      "type": "object",
+      "properties": {
+        "$schema": { "type": "string" },
+        "type": { "enum": ["stack", "row", "form", "card", "caption", "heading", "text", "icon", "image", "markdown", "input", "textbox", "button", "checkbox", "select", "menu", "list", "tree", "table", "chart", "progress"] },
+        "id": { "type": "string" }, "title": { "type": "string" }, "text": { "type": "string" }, "label": { "type": "string" },
+        "placeholder": { "type": "string" }, "multiline": { "type": "boolean" }, "style": { "enum": ["primary", "normal"] },
+        "private": { "type": "boolean", "description": "Top level only: do not publish submitted values as a block result" },
+        "path": { "type": "string" }, "value": {}, "options": { "type": "array" }, "items": { "type": "array" },
+        "when": { "type": "string" }, "itemsFrom": { "type": "string" }, "columns": { "type": "array" },
+        "submit": { "type": "string" }, "intent": { "$ref": "#/definitions/id" }, "arguments": { "type": "object" },
+        "children": { "type": "array", "items": { "$ref": "#/definitions/component" } },
+        "fields": { "type": "array", "items": { "$ref": "#/definitions/component" } }
+      }
+    },
+    "open": {
+      "type": "object", "additionalProperties": false, "anyOf": [{"required":["app"]}, {"required":["intent"]}],
+      "properties": {
+        "app": { "$ref": "#/definitions/id" }, "intent": { "$ref": "#/definitions/id" }, "input": { "type": "object" },
+        "source": { "type": "string" }, "cwd": { "type": "string" }, "title": { "type": "string" },
+        "presentation": { "$ref": "#/definitions/placement" }, "content": { "$ref": "#/definitions/component" },
+        "activate": { "type": "boolean" }, "new": { "type": "boolean" },
+        "companion": {
+          "type": "object", "additionalProperties": false,
+          "properties": { "of": { "type": "string" }, "key": { "$ref": "#/definitions/id" }, "follow": { "type": "boolean" } }
+        }
+      }
+    },
+    "layout": {
+      "type": "object", "additionalProperties": false,
+      "anyOf": [{"required":["app"]}, {"required":["intent"]}, {"required":["split", "children"]}],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" }, "app": { "$ref": "#/definitions/id" }, "intent": { "$ref": "#/definitions/id" },
+        "input": { "type": "object" }, "size": { "$ref": "#/definitions/percent" }, "title": { "type": "string" },
+        "split": { "enum": ["horizontal", "vertical", "stack"] },
+        "children": { "type": "array", "minItems": 2, "maxItems": 16, "items": { "$ref": "#/definitions/layout" } }
+      }
+    }
+  }
+}

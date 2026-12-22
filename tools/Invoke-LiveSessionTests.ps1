@@ -10,6 +10,7 @@ param(
     [Parameter(Mandatory)] [string] $Exe,
     [string] $UpgradeExe = $Exe,
     [string] $LegacyExe,
+    [switch] $Blocks,
     [string] $Output = (Join-Path $PSScriptRoot '..\artifacts\selftest\live-instances')
 )
 $ErrorActionPreference = 'Stop'
@@ -66,6 +67,11 @@ function Api($route, $body = $null, $path = $state) {
     $options = @{ Uri=$ep.url + '/v1/tabs' + $route; Headers=@{ Authorization='Bearer ' + $ep.token }; TimeoutSec=5; NoProxy=$true }
     if ($null -ne $body) { $options.Method='Post'; $options.ContentType='application/json'; $options.Body=($body | ConvertTo-Json -Depth 5) }
     Invoke-RestMethod @options
+}
+function BlockApi($op, $data, $path = $state) {
+    $ep = Endpoint $path
+    Invoke-RestMethod -Uri ($ep.url + '/v1/blocks/' + $op) -Headers @{ Authorization='Bearer ' + $ep.token } -TimeoutSec 8 -NoProxy `
+        -Method Post -ContentType 'application/json' -Body ($data | ConvertTo-Json -Depth 8)
 }
 function Text($tab) { (Api "/$tab/screen").rows -join ' ' }
 function Send($tab, $line) { [void](Api "/$tab/input" @{text=$line;enter=$true}) }
@@ -253,6 +259,26 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     Wait-Check { (Text $tab) -match "shell-$terminalPid-retained" } 'same PowerShell PID, variables and working terminal input'
     Send $tab '"current-total-" + (Invoke-RestMethod "$env:OVERSHELL_ENDPOINT/v1/tabs" -Headers @{Authorization="Bearer $env:OVERSHELL_TOKEN"}).tabs.Count'
     Wait-Check { (Text $tab) -match 'current-total-6' } 'the original child integration endpoint follows its current UI after moves'
+    if ($Blocks) {
+        $split = (BlockApi open @{ app='terminal'; source=$tab; presentation=@{mode='split'; direction='below'; size='36%'}; activate=$true }).id
+        Wait-Check { (Api "/$split").acceptsInput } 'a terminal in a mixed pane is attached to the live session host'
+        Send $split "`$PID | Set-Content '$root\pane.txt';`$proof='same pane'"
+        Wait-Check { Test-Path "$root\pane.txt" } 'the split process records an identity before handoff'
+        $panePid = [IO.File]::ReadAllText("$root\pane.txt").Trim()
+        $sheet = BlockApi mode @{id='review';source=$split;input=@{plan='Transient review'}}
+        Check ($sheet.blocks.Count -eq 3) 'a real mode is attached to the split shell before disconnect'
+        $disconnect = Start-Ui @('--disconnect','--instance','main') $UpgradeExe
+        Check ($replacement.WaitForExit(12000) -and $disconnect.WaitForExit(5000)) 'the mixed UI disconnects cleanly'
+        $replacement = Start-Ui @('--instance','main') $UpgradeExe
+        Wait-Check { (Endpoint).pid -eq $replacement.Id -and (Api "/$split").acceptsInput } 'mixed UI reconnects to the original host'
+        $restoredBlocks = (BlockApi list @{}).blocks
+        Check (($restoredBlocks | Where-Object id -eq $tab).tabId -eq ($restoredBlocks | Where-Object id -eq $split).tabId) 'live shell split geometry is restored on reconnect'
+        Check (@($restoredBlocks | Where-Object id -in $sheet.blocks).Count -eq 0) 'externally published panel data is not replayed on attach'
+        Send $split '"reconnected-" + $PID + "-" + $proof'
+        Wait-Check { (Text $split) -match "reconnected-$panePid-same pane" } 'a split terminal keeps its own PID, variables and input'
+        $refreshed = BlockApi mode @{id='review';source=$split;input=@{plan='Republished after reconnect'}}
+        Check ($refreshed.blocks.Count -eq 3 -and $refreshed.source -eq $split) 'the public mode API can republish to the original source ID'
+    }
     Stop-Ui $work
     Stop-Ui $replacement
     Wait-Check { !(WorkerProcesses) } 'clean shutdown releases the session host'

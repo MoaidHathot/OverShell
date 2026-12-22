@@ -27,6 +27,19 @@ internal enum BackdropKind
 /// </summary>
 internal static class WindowChromeInterop
 {
+    [DllImport("user32.dll")]
+    private static extern nint SetActiveWindow(nint hwnd);
+
+    /// <summary>Switch the active window on this dispatcher after an explicit in-app
+    /// choice. Window.Activate asks for system foreground permission; the local handoff
+    /// must work even when Windows does not grant that request.</summary>
+    internal static void ActivateLocal(Window target)
+    {
+        if (!target.IsVisible || !target.IsEnabled || target.WindowState == WindowState.Minimized || target.IsActive) return;
+        var hwnd = new WindowInteropHelper(target).Handle;
+        if (hwnd != 0) _ = SetActiveWindow(hwnd);
+    }
+
     private enum Attribute
     {
         UseImmersiveDarkMode = 20,

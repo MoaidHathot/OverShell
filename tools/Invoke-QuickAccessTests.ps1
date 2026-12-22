@@ -30,13 +30,13 @@ $originalTemp = $env:TEMP
 $originalTmp = $env:TMP
 try {
     foreach ($mode in $Modes) {
-        $group = if ($mode -in @('quickrestore1', 'quickrestore2')) { 'restart' } elseif ($mode -in @('details1', 'details2')) { 'details-restart' } elseif ($mode -in @('signout1', 'signout2')) { 'signout-restart' } else { $mode }
+        $group = if ($mode -in @('quickrestore1', 'quickrestore2')) { 'restart' } elseif ($mode -in @('details1', 'details2')) { 'details-restart' } elseif ($mode -in @('signout1', 'signout2')) { 'signout-restart' } elseif ($mode -in @('blockrestore1', 'blockrestore2')) { 'blocks-restart' } else { $mode }
         $root = Join-Path $Output $group
         $state = Join-Path $root 'state'
         $temp = Join-Path $TempRoot "$Tag-$group"
         $config = Join-Path $temp 'config'
         foreach ($directory in @($root, $config, $temp)) { [IO.Directory]::CreateDirectory($directory) | Out-Null }
-        $keep = $mode -in @('quickrestore2', 'details2', 'signout2')
+        $keep = $mode -in @('quickrestore2', 'details2', 'signout2', 'blockrestore2')
         if (-not $keep) {
             $settings = @{ protocol = @{ register = $false }; session = @{ confirmCloseWithAgents = ($mode -eq 'resilience') }; extensions = @{ summon = @{ enabled = ($mode -eq 'summon') } }; notifications = @{ sinks = @{ sound = @{ enabled = $false }; toast = @{ enabled = $false }; palantir = @{ enabled = $false } } } }
             $settings.session.onWindowClose = 'terminate'
@@ -45,7 +45,7 @@ try {
         }
         $env:TEMP = $temp
         $env:TMP = $temp
-        $environment = @{ OVERSHELL_WT_SETTINGS = $fixture }
+        $environment = @{ OVERSHELL_WT_SETTINGS = $fixture; OVERSHELL_TEST_NVIM_BRIDGE = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../docs/blocks/overshell.nvim.lua')) }
         foreach ($key in $Env.Keys) { $environment[$key] = $Env[$key] }
         $end = if ($mode -in @('details1', 'signout1')) { 'kill' } else { 'close' }
         & (Join-Path $PSScriptRoot 'Invoke-SelfTest.ps1') -Mode $mode -Exe $Exe -ConfigDir $config -StateDir $state -KeepState:$keep -Desktop "overshell-$Tag-$group" -Env $environment -End $end

@@ -149,6 +149,8 @@ internal sealed class ShellHost : IShell, IKeyBindings, IHostUi
     }
 
     public void ShowView(string viewId) => _window.ShowViewById(viewId);
+    public Core.Blocks.IBlocks Blocks => _window;
+
     public ITab? OpenTab(TabRequest request) => _window.OpenTabFor(request);
     public ITab? OpenTab(TabRequest request, out string? error) => _window.OpenTabFor(request, out error);
 

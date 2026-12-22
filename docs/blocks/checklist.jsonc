@@ -1,0 +1,10 @@
+{
+  "type": "form", "title": "Ready to ship?",
+  "fields": [
+    { "type": "text", "text": "Choose a target and leave a note for review." },
+    { "type": "select", "id": "target", "label": "Environment", "options": ["Development", "Staging"] },
+    { "type": "input", "id": "note", "label": "Review notes", "placeholder": "What's left?" },
+    { "type": "checkbox", "id": "tests", "label": "Run integration tests" }
+  ],
+  "submit": "Share choices"
+}

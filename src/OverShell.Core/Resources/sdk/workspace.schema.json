@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "OverShell workspace recipe",
+  "type": "object", "anyOf": [{"required":["tabs"]}, {"required":["blocks"]}],
+  "properties": {
+    "name": { "type": "string" }, "description": { "type": "string" }, "view": { "enum": ["terminal", "herd", "dashboard", "zen"] },
+    "blocks": { "type": "object", "description": "Layout descriptors written by workspace.save" },
+    "tabs": { "type": "array", "items": {
+      "type": "object", "properties": {
+        "app": { "$ref": "contracts.json#/definitions/id" }, "intent": { "$ref": "contracts.json#/definitions/id" },
+        "input": { "type": "object" }, "label": { "type": "string" }, "group": { "type": "string" },
+        "cwd": { "type": "string" }, "profile": { "type": "string" }, "command": { "type": "string" },
+        "detached": { "type": "boolean" }, "prompt": { "type": "string" }, "blockKey": { "type": "string" }
+      }
+    } }
+  }
+}

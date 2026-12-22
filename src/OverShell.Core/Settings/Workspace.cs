@@ -5,6 +5,12 @@ namespace OverShell.Core.Settings;
 /// <summary>One tab a workspace opens.</summary>
 public sealed class WorkspaceTab
 {
+    public string? BlockKey { get; init; }
+    /// <summary>Open a configured app (including a composite layout) or resolve an intent.</summary>
+    public string? App { get; init; }
+    public string? Intent { get; init; }
+    public JsonObject? Input { get; init; }
+
     /// <summary>Profile name or id; the default profile when absent or unknown.</summary>
     public string? Profile { get; init; }
 
@@ -45,6 +51,9 @@ public sealed class Workspace
 
     public List<WorkspaceTab> Tabs { get; init; } = [];
 
+    /// <summary>Optional tree from workspace.save. Terminal keys refer to entries above, never to a live process ID.</summary>
+    public Blocks.SavedBlocks? Blocks { get; init; }
+
     /// <summary>Where it was loaded from, or null for one built in memory.</summary>
     public string? Path { get; init; }
 
@@ -80,6 +89,10 @@ public sealed class Workspace
         foreach (var tab in Tabs)
         {
             var o = new JsonObject();
+            if (tab.BlockKey is not null) o["blockKey"] = tab.BlockKey;
+            if (tab.App is not null) o["app"] = tab.App;
+            if (tab.Intent is not null) o["intent"] = tab.Intent;
+            if (tab.Input is not null) o["input"] = tab.Input.DeepClone();
             if (tab.Profile is not null) { o["profile"] = tab.Profile; }
             if (tab.Cwd is not null) { o["cwd"] = tab.Cwd; }
             if (tab.Label is not null) { o["label"] = tab.Label; }
@@ -93,6 +106,7 @@ public sealed class Workspace
         if (Description is not null) { root["description"] = Description; }
         if (View is not null) { root["view"] = View; }
         root["tabs"] = tabs;
+        if (Blocks is not null) root["blocks"] = System.Text.Json.JsonSerializer.SerializeToNode(Blocks, Jsonc.SerializerOptions);
         return root;
     }
 }
@@ -133,7 +147,7 @@ public sealed class WorkspaceCatalog
         return catalog;
     }
 
-    private void Add(string text, string file)
+    internal void Add(string text, string file)
     {
         var node = Jsonc.Parse(text, out var parseError);
         if (node is not JsonObject obj)
@@ -154,7 +168,7 @@ public sealed class WorkspaceCatalog
             return;
         }
 
-        if (workspace.Tabs.Count == 0)
+        if (string.IsNullOrWhiteSpace(workspace.Name) || workspace.Tabs is null || workspace.Tabs.Any(t => t is null) || workspace.Tabs.Count == 0 && workspace.Blocks?.Blocks is not { Length: > 0 })
         {
             _problems.Add($"{file}: no tabs");
             return;
@@ -166,6 +180,7 @@ public sealed class WorkspaceCatalog
             Description = workspace.Description,
             View = workspace.View,
             Tabs = workspace.Tabs,
+            Blocks = workspace.Blocks,
             Path = file,
         };
     }
