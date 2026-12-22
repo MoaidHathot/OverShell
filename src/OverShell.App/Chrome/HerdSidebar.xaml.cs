@@ -22,7 +22,7 @@ public sealed class HerdGroupView
 
 /// <summary>
 /// The Herd view's sidebar (DESIGN.md §12.5): every tab grouped by project, groups and
-/// rows ordered by who needs you first, then who moved last. The window feeds it the
+/// rows ordered by who needs you first, then who changed state last. The window feeds it the
 /// ordering from <see cref="HerdOrdering"/> on its heartbeat; rows update themselves
 /// through the tabs' property changes.
 /// </summary>
@@ -65,7 +65,8 @@ public partial class HerdSidebar : UserControl
     /// </summary>
     public void Refresh(IReadOnlyList<TerminalTab> tabs)
     {
-        var entries = tabs.Select((t, i) => new HerdEntry(t.Id, ProjectOf(t), t.State, t.Unread, t.IsAgent, t.Agent.LastActivity, i)).ToList();
+        var entries = tabs.Select((t, i) => new HerdEntry(t.Id, ProjectOf(t), t.State, t.Unread, t.IsAgent, t.Agent.LastActivity, i)
+            { StateSince = t.Agent.StateSince });
         var groups = HerdOrdering.Group(entries);
 
         var signature = string.Join("|", groups.Select(g => $"{g.Project}:{g.Rollup}:{g.NeedingAttention}:{string.Join(",", g.Tabs.Select(t => t.TabId))}"));

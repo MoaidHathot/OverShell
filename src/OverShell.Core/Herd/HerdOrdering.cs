@@ -10,16 +10,19 @@ public sealed record HerdEntry(
     bool Unread,
     bool IsAgent,
     DateTimeOffset? LastActivity,
-    int Index);
+    int Index)
+{
+    public DateTimeOffset? StateSince { get; init; }
+    internal DateTimeOffset SortTime => StateSince ?? LastActivity ?? DateTimeOffset.MinValue;
+}
 
 /// <summary>One project's tabs, with the worst state among them as the rollup.</summary>
 public sealed record HerdGroup(string Project, AgentState Rollup, int NeedingAttention, IReadOnlyList<HerdEntry> Tabs);
 
 /// <summary>
 /// The Herd sidebar's order (DESIGN.md §12.5): tabs grouped by project, each group sorted
-/// attention first then most recent; groups by their worst state, then recency, then
-/// name. Pure so the ordering can be tested without a window and re-run on every
-/// heartbeat cheaply.
+/// attention first then most recent state change. The highest-priority row alone
+/// ranks its project: output from an unrelated shell must not move a working agent.
 /// </summary>
 public static class HerdOrdering
 {
@@ -97,17 +100,16 @@ public static class HerdOrdering
         {
             var tabs = byProject
                 .OrderBy(e => AttentionRank(e.State, e.Unread))
-                .ThenByDescending(e => e.LastActivity ?? DateTimeOffset.MinValue)
+                .ThenByDescending(e => e.SortTime)
                 .ThenBy(e => e.Index)
                 .ToList();
 
-            var worst = tabs.MinBy(e => AttentionRank(e.State, e.Unread))!;
-            groups.Add(new HerdGroup(byProject.Key, worst.State, tabs.Count(e => NeedsAttention(e.State, e.Unread)), tabs));
+            groups.Add(new HerdGroup(byProject.Key, tabs[0].State, tabs.Count(e => NeedsAttention(e.State, e.Unread)), tabs));
         }
 
         return groups
-            .OrderBy(g => g.Tabs.Min(e => AttentionRank(e.State, e.Unread)))
-            .ThenByDescending(g => g.Tabs.Max(e => e.LastActivity ?? DateTimeOffset.MinValue))
+            .OrderBy(g => AttentionRank(g.Rollup, g.Tabs[0].Unread))
+            .ThenByDescending(g => g.Tabs[0].SortTime)
             .ThenBy(g => g.Project, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }

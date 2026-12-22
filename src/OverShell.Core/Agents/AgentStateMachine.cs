@@ -58,6 +58,9 @@ public sealed class AgentStateMachine
 
     public AgentState State { get; private set; } = AgentState.Unknown;
 
+    /// <summary>When the current state began. Unlike LastActivity, output and repeat reports do not advance it.</summary>
+    public DateTimeOffset? StateSince { get; private set; }
+
     public AgentAuthority Authority => _authoritySource is null ? AgentAuthority.Detector : AgentAuthority.Integration;
 
     public string? AuthoritySource => _authoritySource;
@@ -803,6 +806,7 @@ public sealed class AgentStateMachine
 
         var from = State;
         State = state;
+        StateSince = now;
 
         if (state is not (AgentState.Blocked or AgentState.Error or AgentState.Done))
         {

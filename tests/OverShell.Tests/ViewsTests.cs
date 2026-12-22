@@ -141,6 +141,34 @@ public class HerdOrderingTests
     }
 
     [Fact]
+    public void Repeated_agent_reports_and_output_do_not_reorder_projects_or_rows_but_requests_still_rise()
+    {
+        var rules = AgentRules.LoadDefaults().Find("opencode")!;
+        var agents = Enumerable.Range(0, 3).Select(_ => new AgentStateMachine(rules, true)).ToArray();
+        void Report(int i, int tick, AgentState state = AgentState.Working) =>
+            agents[i].OnReport("fixture", tick, state, $"token {tick}", null, $"session-{i}", T0.AddSeconds(tick));
+        Report(0, 0);
+        Report(1, 1);
+        Report(2, 2);
+        string[] Order(int tick) => HerdOrdering.Group(agents.Select((a, i) =>
+            new HerdEntry($"agent-{i}", i == 2 ? "UI" : "API", a.State, a.Unread, true, a.LastActivity, i) { StateSince = a.StateSince })
+            .Append(Entry("shell", "API", AgentState.Unknown, secondsAgo: -tick, index: 3, agent: false)))
+            .SelectMany(g => g.Tabs.Select(t => t.TabId)).ToArray();
+        for (var tick = 3; tick < 40; tick++)
+        {
+            Report(tick % 3, tick);
+            agents[tick % 3].OnOutput(T0.AddSeconds(tick));
+            Assert.Equal(T0.AddSeconds(tick), agents[tick % 3].LastActivity);
+            Assert.Equal(["agent-2", "agent-1", "agent-0", "shell"], Order(tick));
+        }
+        Report(0, 40, AgentState.Blocked);
+        Assert.Equal(["agent-0", "agent-1", "shell", "agent-2"], Order(40));
+        Report(0, 41);
+        Assert.Equal(T0.AddSeconds(41), agents[0].StateSince);
+        Assert.Equal("agent-0", Order(41)[0]);
+    }
+
+    [Fact]
     public void A_seen_done_is_ordinary_and_exited_sinks()
     {
         Assert.Equal(HerdOrdering.AttentionRank(AgentState.Idle, false), HerdOrdering.AttentionRank(AgentState.Done, false));
