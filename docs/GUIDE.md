@@ -199,7 +199,8 @@ init` gives you the full default file, commented, as a starting point.
   },
 
   "attention": { "order": "age" },     // which waiting tab a jump goes to: age (waited longest) | strip (next in order)
-  "keys": { "sequenceTimeoutMs": 3000, "hints": true },   // key sequences and the hint bar (§4)
+  "keys": { "leader": "ctrl+shift+semicolon", "sequenceTimeoutMs": 3000, "hints": true,
+            "altFree": false, "vimNavigation": false },    // keyboard shortcuts (§4)
 
   // Features built on top of the shell, each under its id: "enabled" turns one off, the rest
   // is its own (§4). herd.mode: { leader }; tabs.mru: { switcherMode }; summon: { keys, toggle, to }.
@@ -332,12 +333,94 @@ same name/ID resolution: an explicit missing or ambiguous profile produces an er
 
 ## 4. Keys and the command palette
 
-Every chord resolves through `keybindings.jsonc` to a **command id**; nothing is
-hard-wired. `Ctrl+Shift+P` opens the command palette (fuzzy search over titles,
-categories and ids; the bound chord is shown on the right). The defaults:
+Press **Ctrl+Shift+/** (the slash key) or right-click the OverShell logo and choose
+**Keyboard shortcuts**. You can also search for `help.keys` in **Ctrl+Shift+P**.
+The map reads the shortcuts in this window, including apps, modes, extensions,
+live tab shortcuts and global summon. It updates when you save your files.
+
+* Search for a key, title or command ID. Try `Ctrl+Shift+;`, `<leader>lg`,
+  `block.focus` or `mode.review`. Each keycap is one press; release it before
+  the next. **Repeat** means the prefix stays active until **Esc** or timeout.
+* Use **Workspace** or **Herd** to see one leader, **Custom** to find contributed
+  bindings, **Uses Alt** to check for window manager conflicts and **Issues** to
+  find missing commands, invalid keys and unreachable sequences.
+* **↑/↓** browse from search, **Enter** copies the selected keys, **Ctrl+F** returns
+  to search, **Edit bindings…** opens `keybindings.jsonc`. **Esc** closes the map.
+  To **run** a command use the command palette, or the workspace leader then `/`
+  for the pane shortcut picker.
+
+### Leaders, Alt-free shortcuts and Vim motions
+
+A leader is a shortcut you press once, followed by another key. **Ctrl+Shift+;**
+is the workspace leader (`<leader>`); **Ctrl+Shift+K** is the Herd leader (`<herd>`).
+Keeping them separate lets `j` move **down a pane** in one and **to the next tab**
+in the other. Neither uses a bare typing key. Press a leader to see what comes next.
+Change either leader with the buttons at the bottom of the map. Choose a free Ctrl
+chord or function key; an invalid choice in a file is reported under **Issues**.
+
+For a tiling manager that owns Alt and a Vim setup that uses Space, check **Alt-free**
+and **Vim motions** in the map. Both choices are optional and saved immediately.
+The equivalent `settings.jsonc` fragment is:
+
+```jsonc
+{
+  "keys": {
+    "leader": "ctrl+shift+semicolon",
+    "altFree": true,
+    "vimNavigation": true,
+    "hints": true,
+    "sequenceTimeoutMs": 3000
+  },
+  "extensions": { "herd.mode": { "leader": "ctrl+shift+k" } }
+}
+```
+
+**Vim motions** add `h` / `j` / `k` / `l` (left, down, up, right) after the
+workspace leader. Add **Shift** to swap panes. For example, press `Ctrl+Shift+;`,
+release, then `h`, `j`, `Shift+l`, `Esc` to focus left, focus down, swap right and
+return to typing. Arrows still work. LazyGit moves from `l g` to `g` in this profile
+because `l` now completes a motion. [All workspace actions](BLOCKS.md#keyboard-and-mouse).
+
+Neither bare Space, `h j k l` nor `Ctrl+h/j/k/l` starts a motion. With Vim motions
+enabled, a **focused Vim or Neovim terminal** receives both leaders, `Ctrl+V` (visual
+block) and `Shift+Enter` instead of the built-in actions. Entering that pane ends
+repetition. Use `Ctrl+Shift+V` for terminal paste or `Ctrl+Shift+P` for commands.
+Detection uses the Neovim app, the launched program and a background check of local
+child processes. Allow a moment after starting or exiting a nested editor. A remote
+editor behind SSH or WSL may not be visible to Windows; its bare Space still belongs
+to it. [Neovim can also call OverShell directly](MODES.md#neovim).
+
+**Alt-free** moves all 18 stock Alt bindings. Press the **workspace leader** before
+the keys in the last column:
+
+| Action | Default | After the leader, Alt-free |
+|---|---|---|
+| Switch to tab 1–9 | `Alt+1` … `Alt+9` | `1` … `9` |
+| Move tab left / right | `Alt+Shift+Left` / `Alt+Shift+Right` | `[` / `]` |
+| Float a waiting terminal | `Ctrl+Alt+Shift+J` | `y` |
+| New scratch terminal | `Ctrl+Alt+Shift+T` | `Shift+n` |
+| Switch workspace | `Ctrl+Alt+Shift+Space` | `Space` |
+| Current workspace | `Ctrl+Alt+Shift+I` | `i` |
+| Workspace Hub | `Ctrl+Alt+Shift+D` | `Shift+d` |
+| Save for later | `Ctrl+Alt+Shift+S` | `Shift+s` |
+| Saved for later | `Ctrl+Alt+Shift+L` | `Shift+b` |
+
+In the Hub, use `Ctrl+Shift+1`–`7` for filters, `Ctrl+Shift+F` for saved collections
+and `Esc` for Back. The quick switcher and Hub accept leader sequences for workspace
+navigation, leaving terminal actions out of their search fields. Automatic Alt tab
+hints are suppressed. Explicit personal, app, mode and global shortcuts still apply;
+**Uses Alt** shows any that remain. The map cannot detect OS-wide reservations in
+another program.
+
+### Default commands
+
+`Ctrl+Shift+P` searches titles, categories and command IDs. The bound chord is
+shown on the right. These defaults assume both optional profiles are off:
 
 | Chord | Command | What |
 |---|---|---|
+| `Ctrl+Shift+/` | `help.keys` | Open the live keyboard map |
+| `Ctrl+Shift+;` then a key | workspace | [Apps, modes, panes and companions](BLOCKS.md#keyboard-and-mouse) |
 | `Ctrl+Shift+T` | `tab.new` | New tab, default profile (`Ctrl+T` stays with the shell — PSReadLine uses it) |
 | `Ctrl+Shift+N` | `tab.newWithProfile` | Search profiles, then open the selected one with Enter |
 | `Ctrl+Shift+O` | `tab.preview` | Read-only enlarged preview of the current terminal |
@@ -450,11 +533,16 @@ open after the command so the last key repeats:
 [
   { "keys": "ctrl+shift+n", "command": "tab.new" },
   { "keys": "ctrl+shift+t", "command": "unbound" },
-  { "keys": "ctrl+alt+h",   "command": "view.herd" },
-  { "keys": "ctrl+shift+k w", "command": "workspace.save" },        // a sequence of your own
-  { "keys": "ctrl+shift+k j", "command": "tab.mruNext", "stay": true }
+  { "keys": "<leader> v h", "command": "view.herd" },
+  { "keys": "<leader> v s", "command": "workspace.save" },
+  { "keys": "<herd> j", "command": "tab.mruNext", "stay": true }
 ]
 ```
+
+Use `<leader>` and `<herd>` in `keybindings.jsonc`, `blocks.shortcuts`, modes or
+extension defaults to follow leader changes. A literal chord stays literal. The
+commented starter file inherits unedited bindings. Add your overrides at the end
+or use a small file containing just your changes.
 
 While a sequence is pending every key is OverShell's: one that completes a binding runs
 it, one that is not in the sequence ends it without reaching the shell, Esc cancels, and
@@ -538,7 +626,7 @@ layers and scoped one-shot key modes. See [the API notes and evidence](TAB-HINTS
 
 ### Herd mode: the keyboard way around many tabs
 
-Press `Ctrl+Shift+K`, then one key. A hint bar under the terminal lists what the next key
+Press `Ctrl+Shift+K` (or your Herd leader), then one key. A hint bar under the terminal lists what the next key
 can be (your own sequences included); keys marked ↻ *repeat* - the mode stays on, so
 `Ctrl+Shift+K j j j` walks three tabs - the others leave it.
 
@@ -850,6 +938,11 @@ the tabs needing you:
 | **Herd** `Ctrl+Shift+2` | the live tab | plus a sidebar: every tab grouped by project, the ones needing you first, with activity age |
 | **Dashboard** `Ctrl+Shift+3` | one **card per tab** | header (state, label, project · branch), body = a faithful read-only terminal preview, footer (state, framing, summary, activity). A single click on a card or its open button opens the terminal and dismisses its enlarged preview |
 | **Zen** `Ctrl+Shift+4` | the live tab | no tabs, no status bar, slim caption |
+
+**Herd stays put while agents stream.** Blocked and error rows lead, followed by
+unseen completions and working agents. Within a priority, the most recent state
+change wins; a project's first row determines its place. Output updates the activity
+age without moving two working projects back and forth. A new request still rises.
 
 **Views and layouts are toggles.** A view's key, or its **View:** command in the palette,
 run again returns to the view you came from, and several unwind in order. Terminal is
@@ -1273,9 +1366,9 @@ details. F2 lets you correct a moved folder; **More → Open folder in a fresh
 shell** opens a plain PowerShell terminal without resuming an agent.
 
 **Your library.** Open **Workspace Hub → Saved for later** with `Ctrl+Alt+Shift+L`,
-`dnx OverShell -- --saved` or the quick switcher. **Collections** (`Alt+C`) lists
+`dnx OverShell -- --saved` or the quick switcher. **Collections** (`Alt+C`, or `Ctrl+Shift+F` in Alt-free mode) lists
 your collections, saved searches and filters. Select **All saved** to reset them.
-The **Saved** filter (`Alt+7`) in **All terminals** shows only *live* saved terminals.
+The **Saved** filter (`Alt+7`, or `Ctrl+Shift+7` in Alt-free mode) in **All terminals** shows only *live* saved terminals.
 In the library, use
 `Ctrl+F` to search, arrows to navigate, Enter to resume, Space on a row to
 preview, `F2` to edit, `Ctrl+D` to pin, `Ctrl+G` to group and `F5` to refresh.
@@ -1464,8 +1557,8 @@ Your local **Dashboard** (`Ctrl+Shift+3`) shows cards for this window's tabs.
 
 | Where | Keys |
 |---|---|
-| Hub | `Ctrl+B` sections and workspaces, `Ctrl+F` search, arrows navigate from search, `Tab` / `Shift+Tab` move focus, `F5` refresh, `Alt+Left` / `Esc` go back, `Esc` at the root closes |
-| Terminal lists | `Alt+1`–`5` All / Waiting / Working / Done / Errors, `Alt+6` Background, `Alt+7` live saved terminals, `Ctrl+G` group, `Ctrl+I` toggle details |
+| Hub | `Ctrl+B` sections and workspaces, `Ctrl+F` search, arrows navigate from search, `Tab` / `Shift+Tab` move focus, `F5` refresh, `Esc` goes back or closes at the root. `Alt+Left` also goes back unless Alt-free is on. |
+| Terminal lists | `Alt+1`–`5` All / Waiting / Working / Done / Errors, `Alt+6` Background, `Alt+7` live saved terminals. Substitute `Ctrl+Shift` for `Alt` in Alt-free mode. `Ctrl+G` group, `Ctrl+I` toggle details. |
 | Selected terminal | `Enter` open or reconnect, `Shift+Enter` float, `Ctrl+M` manage the workspace, `Shift+F10` workspace actions, `Ctrl+Shift+Delete` review ending the whole workspace |
 | Local terminal preview | `Space` on a row in All terminals or Inbox toggles the preview, `F6` changes framing |
 | Workspace | `Ctrl+1`–`4` Overview / Terminal / Appearance / Advanced. In a narrow window `Esc` returns to the terminal list. |

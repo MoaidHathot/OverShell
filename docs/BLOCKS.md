@@ -42,7 +42,9 @@ work without a running window.
 
 ### Keyboard and mouse
 
-Use **Ctrl+Shift+;**, release it, then:
+**Ctrl+Shift+/** opens the searchable keyboard map. **Workspace** shows your actual
+app, mode and pane shortcuts. Press the workspace leader (`keys.leader`, default
+**Ctrl+Shift+;**), release it, then:
 
 | Key | Action |
 |---|---|
@@ -52,14 +54,20 @@ Use **Ctrl+Shift+;**, release it, then:
 | O / Shift+F / Shift+T | Smart Open / choose files / run a project task |
 | R / D | Split right / below |
 | Arrows / Shift+arrows | Focus / swap with the neighboring pane, repeatable |
+| H J K L / Shift+H J K L | With **Vim motions**, focus / swap left, down, up or right, repeatable |
 | N / P | Next / previous pane, repeatable; Escape leaves the sequence |
 | Q / T | Pick a visible pane by hint / stack with another block |
 | = / U / Shift+U | Balance panes (the `plus` key) / undo / redo layout changes |
 | Z | Maximize the pane or restore its layout |
 | C / S | Add a companion / switch companions |
 | W / F | Browser / preferred file browser |
-| L then G | Toggle LazyGit in this worktree |
+| L then G | Toggle LazyGit in this worktree. With **Vim motions**, use G instead. |
 | / | Show pane shortcuts and run one |
+
+In the map, **Alt-free** moves tab, float and workspace shortcuts under the same
+leader. **Vim motions** yields both leaders to the focused editor when Vim or
+Neovim is detected. The two settings are independent. See the
+[profile guide](GUIDE.md#leaders-alt-free-shortcuts-and-vim-motions) for all alternatives.
 
 The **⌄** beside **+**, tab context menu, and **…** in pane headers lead to the same
 commands. Drag a divider to resize; double-click to balance. Drag a pane header or
@@ -116,7 +124,7 @@ and `overshell settings validate`. `overshell settings sdk` installs local schem
     "compactHeaders": false,
     "autoHideActions": false,
     "suspendAfterSeconds": 60,         // 0 disables automatic browser suspension
-    "shortcuts": { "app.toggle.project-tools": "ctrl+alt+space p" },
+    "shortcuts": { "app.toggle.project-tools": "<leader> v p" },
     "workspaceDefaults": { "work": { "files.browse": "builtin.files" } }
   },
   "intents": {
@@ -183,8 +191,8 @@ Every app registers `app.open.ID`, `app.toggle.ID`, `app.new.ID`; every intent r
 
 ```jsonc
 [
-  { "keys": "ctrl+alt+space l g", "command": "app.toggle.lazygit" },
-  { "keys": "ctrl+alt+space f", "command": {
+  { "keys": "<leader> v g", "command": "app.toggle.lazygit" },
+  { "keys": "<leader> v f", "command": {
     "action": "block.open", "intent": "files.browse", "presentation": { "mode": "split", "direction": "left", "size": "32%" }
   } }
 ]

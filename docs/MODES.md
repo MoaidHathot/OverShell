@@ -64,6 +64,12 @@ for the distinction between updating, hiding and closing.
 from the search field, **Enter** to run, **Ctrl+F** to search again and **Esc** to
 close. The detail panel shows the source file, shortcut and input contract.
 
+**Ctrl+Shift+/** opens the live keyboard map. Search `mode.review` to see the
+effective shortcut. Change the **Workspace** leader there to move all `<leader>`
+bindings together, including bundled Review. `<herd>` follows the **Herd** leader.
+The [keyboard profiles](GUIDE.md#leaders-alt-free-shortcuts-and-vim-motions) can
+keep Alt for your window manager and Space for Neovim.
+
 * **Edit definition** on a bundled mode writes a personal copy and opens it. For
   example, change the fallback checklist in `review.lua`, save, and press the Review
   shortcut again. Rename the copy to `review.lua.disabled` to use the shipped version.
@@ -77,7 +83,7 @@ close. The detail panel shows the source file, shortcut and input contract.
 overshell settings path        # actual configuration and state directories
 overshell settings sdk         # writes missing editor files into sdk\
 overshell settings validate    # parse packages and check configuration offline
-overshell doctor modes         # mode/command IDs, declared shortcuts and source files
+overshell doctor modes         # mode/command IDs, resolved offline shortcuts and source files
 overshell doctor apps          # installed apps and unavailable executables
 overshell intent explain files.browse
 ```
@@ -195,7 +201,7 @@ inside a callback. A request queues an action and has no synchronous return valu
 | `command{…}` | Same declaration, registered as `lua.ID` in the palette, outside the mode picker. |
 | `app.register{…}` | [App manifest](../src/OverShell.Core/Resources/sdk/app.schema.json) with explicit `id`. Short forms: `executable` and `arguments` for `process`, `scope` for `instance.scope`, `presentation='floating'` for `presentation={mode='floating'}`. |
 | `intent.register{…}` | `id`, optional `name`, `description`, `inputs`, `default` and `fallback` provider IDs. Apps advertise their `provides` list. |
-| `keymap.set(keys, action)` | Action is a command ID or `function(ctx) … end`. `'<leader>lg'` expands to `ctrl+shift+semicolon l g`. Use full chord names for arrows and modifiers. Personal `keybindings.jsonc` takes precedence over defaults. |
+| `keymap.set(keys, action)` | Action is a command ID or `function(ctx) … end`. `'<leader>vg'` means the configured workspace leader, then `v`, then `g`. Use spaces for named keys: `'<leader> shift+f8'`. `'<herd> v'` follows the Herd leader. Personal `keybindings.jsonc` takes precedence over defaults. |
 | `on(name, callback)` | One handler per event name per module. Check `ctx.key`, `ctx.app` or `ctx.mode` before responding. |
 
 Each input has `type` (`string`, `path`, `url`, `boolean`, `integer`, `number`,
@@ -303,7 +309,7 @@ approving the corresponding examples. The example `dev` task uses
 ## Calling modes from tools
 
 * **Keybindings and command extensions**: invoke `mode.ID` with `input`, e.g.
-  `{"keys":"ctrl+alt+r","command":{"action":"mode.review","input":{"plan":"Check totals"}}}`
+  `{"keys":"<leader> v r","command":{"action":"mode.review","input":{"plan":"Check totals"}}}`
   in `keybindings.jsonc`. For JSON-lines commands use
   `{"type":"command","command":"mode.review","arguments":{"input":{"plan":"Check totals"}}}`.
 * **CLI**: `overshell mode ID --input JSON [--source BLOCK] [--cwd PATH]`.

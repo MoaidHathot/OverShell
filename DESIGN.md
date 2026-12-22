@@ -1586,7 +1586,13 @@ hidden, UIA still reads them (spike 1) — and gives the window keyboard focus s
 keep routing; switching back refocuses the terminal (verified: Win32 focus = terminal HWND).
 
 **Herd sidebar.** `HerdOrdering` (Core, tested) groups by project and sorts attention →
-recency → tab order; groups by worst state → recency → name. The sidebar recomputes on
+time of entry into the state → tab order. Each project's first row supplies both its
+priority and its time, with project name as the tie-breaker. `AgentStateMachine.StateSince`
+changes only on a transition. Output and repeated reports update `LastActivity` for the
+live age label without reranking working agents. In the `herdorder` desktop fixture,
+24 alternating reports used to change the project order 12 times and the row order
+12 times. Both are now zero, with the same group objects, and a new Blocked request
+still takes first place. The sidebar recomputes on
 the heartbeat but compares a signature string first, so the visual tree is touched only
 when something actually moved; rows bind to the live tabs for everything else. Activity
 age ("12 s ago") is a per-tab property refreshed on the heartbeat.
@@ -2164,13 +2170,31 @@ leaks half a sequence into the shell is worse than none); Esc cancels; the timeo
 of a flat lookup; a chord that ran inside a sequence is always consumed, even by a command
 that declined.
 
+**Effective keyboard map.** `KeyProfile` resolves `<leader>` (`keys.leader`) and
+`<herd>` (`extensions["herd.mode"].leader`) when `KeybindingMap.LoadFor` combines
+stock, extension, mode, app, personal and live tab layers. Unchanged entries in a
+generated starter file inherit the defaults. `help.keys` (`Ctrl+Shift+/`) shows
+the physical sequences with their origin and diagnostics, plus global registrations.
+It never renders command arguments. Shortcut hints and the pane picker use the same
+map, excluding shadowed continuations. The Hub and quick switcher limit sequences
+to navigation and help with a local dispatcher, so a terminal action cannot run there.
+
+`keys.altFree` relocates the 18 stock Alt bindings, including Alt+1–9 which tiling
+managers often own. `keys.vimNavigation` adds repeatable workspace H/J/K/L motions
+and Shift swaps. LazyGit moves from L G to G to keep L unambiguous. Both options
+default off. The Vim guard checks only the focused terminal's launch and cached
+child images. Entering or leaving the alternate screen can advance the asynchronous
+probe. Moving into Vim cancels the pending prefix and suppresses the held key up to
+its release. A new press goes to Vim. Neither profile reserves bare Space.
+
 **Herd mode** (`herd.mode`). `Ctrl+Shift+K`, then: `j`/`k` next / previous (stay), `J`/`K`
 move, `b`/`B` next / previous waiting (stay), `d` next finished unseen, `1-9`, `l` last tab,
 `n` new, `x` close, `r` rename, `g` group, `e` explain, `p` prompt bar, `f` find, `/`
 switcher, `t`/`a` detach / attach, `s`/`c` cursor into the sidebar / cards, `?` the keys. A
 which-key bar built from the key map shows while the leader is pending - navigation
-first, digits as one chip, a repeat mark on stay keys - so a user's own sequences appear
-in it. `tab.last` bounces between the two most recent tabs.
+first, complete motion and tab families grouped, a repeat mark on stay keys - so a
+user's own sequences appear in it. It scrolls within a height limit so the terminal
+stays visible when tiled. `tab.last` bounces between the two most recent tabs.
 
 **Waiting tabs by age.** `HerdOrdering.NextWaiting`: the tab that has waited longest
 (`attention.order: age`, the default; `strip` keeps the old next-in-order), blocked before

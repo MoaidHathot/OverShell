@@ -457,7 +457,7 @@ before it (Terminal is home), and `` Ctrl+Shift+` `` toggles the last two:
 | View | What it is |
 |---|---|
 | **Terminal** | The live tab; tab strip in the caption bar |
-| **Herd** | The live tab plus a sidebar: every tab grouped by project, the ones needing you first |
+| **Herd** | The live tab plus a project sidebar. Requests rise first; streaming output alone never reshuffles working agents. |
 | **Dashboard** | One card per tab with a live terminal mirror or styled viewport snapshot, plus state and activity |
 | **Zen** | Focus mode: just the terminal (`zen` or `focus` in the palette) |
 
@@ -500,24 +500,38 @@ Every configuration file — `settings.jsonc`, `keybindings.jsonc`, `agents\*.js
 
 ## Keys & palette
 
-`Ctrl+Shift+P` commands · `Ctrl+Shift+Q` pick by hint · `Ctrl+Shift+Space` switch tab (fuzzy; `@blocked`, `#repo`; with a
-screen preview) · `Ctrl+Shift+J` jump to the tab that needs you · `Ctrl+Shift+R` rename ·
-`Ctrl+Shift+1..4` views · `Ctrl+Shift+Enter` prompt bar · `Ctrl+Shift+G` group · `Ctrl+Shift+E` explain ·
-`Ctrl+Shift+F` find · `Ctrl+Shift+N` choose a profile · `Ctrl+Shift+O` enlarge terminal preview · `Ctrl+Shift+T` / `Ctrl+Shift+W` / `Ctrl+Shift+D` / `Alt+1..9` tabs (Windows
-Terminal's chords; `Ctrl+T` stays with the shell) · `Ctrl+Tab` / `Ctrl+Shift+Tab` right / left along the
-strip, wrapping (or the most-recent switcher, opt-in) · `Ctrl+Shift+K` then a key: **herd mode** (`j`/`k` tabs, `b` the tab waiting longest,
-`1-9`, `l` last, `s`/`c` a cursor into the sidebar / cards, `i` the inbox, `m`/`w` mute / watch, `N`/`W` spawn an agent / on a worktree, `L` the herd log, `D` what changed while away, `?` the keys) · `` Win+` `` summon from
-anywhere · `@3 ...` / `#group ...` / `@blocked ...` in the prompt bar address it · `Alt+Shift+←/→` reorder ·
-`Ctrl+Shift+C` / `Ctrl+Shift+V` clipboard (`Ctrl+C` copies only with a selection;
-`Ctrl+V` and `Shift+Insert` also paste).
+**Ctrl+Shift+/** opens **Keyboard shortcuts**. You can also right-click the OverShell
+logo or search `help.keys` in **Ctrl+Shift+P**. Find an action by name, command ID or
+key. The map shows the live bindings, where they came from and any conflicts.
+
+| Default keys | What they do |
+|---|---|
+| `Ctrl+Shift+;` then a key | Workspace: `a` apps, `m` modes, `e` Review, `r` / `d` split right / below, arrows focus, Shift+arrows swap, `/` pane shortcuts |
+| `Ctrl+Shift+K` then a key | Herd: `j` / `k` next / previous tab, `b` waiting longest, `i` inbox, `l` last tab, `s` / `c` sidebar / dashboard cursor, `?` hints |
+| `Ctrl+Shift+Space` / `Ctrl+Shift+Q` | Search tabs with previews (`@blocked`, `#repo`) / pick by hint |
+| `Ctrl+Shift` + `T` / `N` / `W` / `D` | New tab / choose profile / close / duplicate. `Ctrl+T` stays with the shell. |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Right / left along the strip, wrapping, or the opt-in most-recent switcher |
+| `Alt+1`–`9` / `Alt+Shift` + `←` or `→` | Jump to a tab / reorder |
+| `Ctrl+Shift` + `J` / `O` / `E` | Jump to attention / enlarge terminal preview / explain the tab's state |
+| `Ctrl+Shift` + `1`–`4` / `R` / `G` / `F` | Views / rename / group / find |
+| `Ctrl+Shift+Enter` | Prompt bar: address `@3`, `#group` or `@blocked` |
+| `Ctrl+Shift+C` / `Ctrl+Shift+V` | Copy / paste. `Ctrl+C` copies only a selection; `Ctrl+V` and `Shift+Insert` also paste. |
+| `` Win+` `` | Summon from anywhere |
+
+**Using a tiling manager or Neovim?** Turn on **Alt-free** and **Vim motions** in
+the map. Press the workspace leader, release it, then `h j k l` to move between
+panes, or add Shift to swap. `Esc` ends repetition. Both leaders yield to a detected
+focused Vim or Neovim process. Space stays yours. [All alternatives and configuration](docs/GUIDE.md#leaders-alt-free-shortcuts-and-vim-motions).
+
 `Ctrl+=` / `Ctrl+-` increase/decrease the focused terminal's font size; `Ctrl+0` resets
 it to the profile size. Zoom belongs to the open tab, including while floating or
 detached. The increment is configurable with `terminal.fontSizeStep` (default: 1 point).
 Right-click a tab, a sidebar row or a card for rename / treat as agent or shell / explain /
 close.
 
-Everything is a command bound in `keybindings.jsonc` (Windows
-Terminal's shape; `"command": "unbound"` removes a default).
+Override commands in `keybindings.jsonc` (Windows Terminal's shape;
+`"command": "unbound"` removes a default). Use `<leader>` or `<herd>` in sequences
+to follow your leader settings. [Full keyboard guide](docs/GUIDE.md#4-keys-and-the-command-palette).
 
 `Ctrl+Shift+Y` interactive float · `Ctrl+Alt+Shift+J` float attention · `Ctrl+Shift+H`
 return to interrupted work · `Ctrl+Alt+Shift+T` scratch float. These are distinct from
