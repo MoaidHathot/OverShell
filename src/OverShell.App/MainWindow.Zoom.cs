@@ -8,6 +8,10 @@ public partial class MainWindow
 {
     private void InitializeFontZoom()
     {
+        _commands.Register("terminal.redraw", "Terminal: Redraw screen", "Terminal", () =>
+        {
+            if (TargetTab?.RequestRedraw() != true) ShowStatusMessage("The terminal is unavailable for redraw");
+        }, () => TargetTab is { AcceptsInput: true }, "Briefly resize the terminal by one row to refresh a full-screen app without sending keys");
         _commands.Register("terminal.zoomIn", "Increase terminal font size", "Terminal", () => AdjustFontSize(1), () => TargetTab?.FontSize is not null);
         _commands.Register("terminal.zoomOut", "Decrease terminal font size", "Terminal", () => AdjustFontSize(-1), () => TargetTab?.FontSize is not null);
         _commands.Register("terminal.zoomReset", "Reset terminal font size", "Terminal", () =>

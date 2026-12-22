@@ -146,7 +146,7 @@ internal sealed class Outbox(Stream pipe)
                 {
                     foreach (var chunk in overflow())
                     {
-                        await LiveProtocol.Write(pipe, new("replay", packet.Id, chunk)).ConfigureAwait(false);
+                        await LiveProtocol.Write(pipe, new("replay", packet.Id, chunk, Flag: packet.Flag)).ConfigureAwait(false);
                     }
                 }
                 else await LiveProtocol.Write(pipe, packet).ConfigureAwait(false);

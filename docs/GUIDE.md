@@ -463,6 +463,7 @@ shown on the right. These defaults assume both optional profiles are off:
 | `Ctrl+=`, `Ctrl++`, `Ctrl+NumPad+` | `terminal.zoomIn` | Increase the focused terminal's font size |
 | `Ctrl+-`, `Ctrl+NumPad-` | `terminal.zoomOut` | Decrease the focused terminal's font size |
 | `Ctrl+0` | `terminal.zoomReset` | Reset to this tab's profile font size |
+| Command palette | `terminal.redraw` | **Terminal: Redraw screen** asks a full-screen app to repaint using a brief, one-row resize |
 | `Ctrl+Shift+1` … `4` | `view.terminal` / `view.herd` / `view.dashboard` / `view.zen` | Views; Herd, Dashboard and Zen again return to the view before |
 | `` Ctrl+Shift+` `` | `view.toggle` | Back to the previous view |
 | `Ctrl+Shift+Enter` | `prompt.toggle` | Show or hide the message composer |
@@ -1782,10 +1783,19 @@ The host retains up to 8 MiB of terminal text per tab, sharing a 128 MiB history
 budget by default. These settings limit journal text, not total process memory.
 Optional encrypted compressed disk overflow is local to a running terminal and
 never used to send commands or replay historical questions. Disk overflow is off
-for temporary instances. Replaying this stream rebuilds the
-terminal's visible content and scrollback within that bound. It isn't a pixel
-snapshot: changes in grid size, clipped older output and full-screen applications
-can affect the redraw. Agent reporting, command polling and stream/process tracking
+for temporary instances. Replaying this stream rebuilds the terminal's visible
+content and scrollback within that bound.
+
+**Missing rows after a live upgrade?** Full-screen apps often update just the
+parts that change. The original frame can fall out of history, leaving a title,
+sidebar or prompt missing on reconnect. After it owns the terminal, OverShell
+asks affected full-screen apps to redraw by briefly changing the height by one
+row. This also works in background tabs. To request another repaint, focus the
+tab and choose **Terminal: Redraw screen** in `Ctrl+Shift+P`. This sends no
+keystrokes and leaves the font size alone. The application decides how to
+respond; a redraw cannot recover scrollback that has already expired.
+
+Agent reporting, command polling and stream/process tracking
 continue in the host. Screen-based heuristics and interactive control require
 an attached UI. Opt in to `notifications.backgroundToast` for native notifications
 while disconnected (respects mute and `notifications.sinks.toast.when`).

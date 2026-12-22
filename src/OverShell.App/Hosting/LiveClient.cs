@@ -182,6 +182,10 @@ internal sealed class LiveClient : IDisposable
 internal sealed class RemoteSession(LiveClient client, string id, SessionDescriptor descriptor, bool attach) : ITerminalSession
 {
     private volatile bool _started, _exited, _closed, _requested;
+    private readonly Lock _viewport = new();
+    private Packet? _restoreSize;
+    private bool? _trimmed;
+    internal bool ReplayTrimmed => _trimmed == true;
     public Func<LiveTab>? Describe { get; set; }
     public SessionDescriptor Descriptor => descriptor;
     public bool HasStarted => _started;
@@ -211,7 +215,10 @@ internal sealed class RemoteSession(LiveClient client, string id, SessionDescrip
     {
         switch (packet.Kind)
         {
-            case "replay" or "output": OutputReceived?.Invoke(this, packet.Text!); break;
+            case "replay":
+                _trimmed ??= packet.Flag ?? TerminalJournal.IsLegacyCheckpoint(packet.Text!);
+                goto case "output";
+            case "output": OutputReceived?.Invoke(this, packet.Text!); break;
             case "started":
                 ProcessId = packet.Pid;
                 EnvironmentSource = packet.Text ?? "session host";
@@ -242,12 +249,56 @@ internal sealed class RemoteSession(LiveClient client, string id, SessionDescrip
 
     public void Resize(int columns, int rows)
     {
-        if (AcceptsInput) client.Send(new("resize", id, X: columns, Y: rows));
+        lock (_viewport)
+        {
+            if (!AcceptsInput || columns is < 1 or > short.MaxValue || rows is < 1 or > short.MaxValue) return;
+            if (_restoreSize is { } pending && pending.X == columns && pending.Y == rows) return;
+            _restoreSize = null; // A real layout change wins over a pending redraw.
+            client.Send(new("resize", id, X: columns, Y: rows));
+        }
+    }
+
+    // A full-screen app may have drawn its static rows hours before the oldest
+    // retained VT block. A same-size resize doesn't ask it to draw them again.
+    // Use existing protocol-1 resize messages, never a keystroke or a shell command.
+    internal bool RequestRedraw(int columns, int rows)
+    {
+        lock (_viewport)
+        {
+            if (!AcceptsInput || columns is < 2 or > short.MaxValue || rows is < 3 or > short.MaxValue) return false;
+            if (_restoreSize is not null) return true;
+            if (!client.Send(new("resize", id, X: columns, Y: rows - 1))) return false;
+            _restoreSize = new("resize", id, X: columns, Y: rows);
+            _ = RestoreSizeAsync(_restoreSize);
+            return true;
+        }
+    }
+
+    private async Task RestoreSizeAsync(Packet size)
+    {
+        // Coalescing both resizes into a single window-size event is a no-op
+        // for applications that read the current grid when the event arrives.
+        await Task.Delay(150).ConfigureAwait(false);
+        lock (_viewport)
+            if (ReferenceEquals(size, _restoreSize)) RestoreSize();
+    }
+
+    private void RestoreSize()
+    {
+        if (_restoreSize is { } size && AcceptsInput) client.Send(size);
+        _restoreSize = null;
     }
 
     public bool Reply(string kind, string? request, string text, PromptBinding? binding = null) => AcceptsInput && client.Send(new("reply", id,
         Command: new TabCommand(0, kind, request, text, DateTimeOffset.Now) { Prompt = binding }));
 
-    public void CloseInput() => _closed = true;
+    public void CloseInput()
+    {
+        lock (_viewport)
+        {
+            RestoreSize();
+            _closed = true;
+        }
+    }
     public void Dispose() { CloseInput(); client.Forget(id); }
 }

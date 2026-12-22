@@ -5,6 +5,7 @@ Runs real, isolated host/UI processes on a private Windows desktop. No input inj
 Uses a unique state root, configuration, pipe namespace and desktop per invocation.
 Pass two different builds to exercise cross-version replacement and rollback.
 Use -IndicatorsOnly to isolate the handoff of a shared agent status publisher.
+Use -RedrawOnly to exercise a long-lived full-screen app after history eviction.
 #>
 [CmdletBinding()]
 param(
@@ -13,6 +14,7 @@ param(
     [string] $LegacyExe,
     [switch] $Blocks,
     [switch] $IndicatorsOnly,
+    [switch] $RedrawOnly,
     [string] $Output = (Join-Path $PSScriptRoot '..\artifacts\selftest\live-instances')
 )
 $ErrorActionPreference = 'Stop'
@@ -99,6 +101,68 @@ function WorkerProcesses {
 }
 Write-Host "Evidence: $root"
 try {
+    if ($RedrawOnly) {
+        # Like a TUI, draw a full frame only at startup or on resize. The rest of
+        # the stream changes one line, long enough to evict the initial frame.
+        $settings = Get-Content "$config\settings.jsonc" -Raw | ConvertFrom-Json -AsHashtable
+        $settings.sessionHost = @{historyMiB=1;diskMiB=0}
+        [IO.File]::WriteAllText("$config\settings.jsonc", ($settings | ConvertTo-Json -Depth 8).Replace("`r`n", "`n"))
+        $worker = Join-Path $root 'viewport.ps1'
+        [IO.File]::WriteAllText($worker, @'
+$ErrorActionPreference = 'Stop'
+$esc = [char]27
+function Draw($size) {
+    $frame = "WORKSPACE $PID $size"
+    [Console]::Write("$esc[0m$esc[2J$esc[H$frame$esc[3;3HUnchanged content$esc[7;3HReady for input")
+    [IO.File]::AppendAllText("$PSScriptRoot\frames.txt", "$frame`n")
+}
+[Console]::Write("$esc[?1049h$esc[?25l")
+try {
+    $size = "$([Console]::WindowWidth)x$([Console]::WindowHeight)"
+    Draw $size
+    $batch = "$esc[5;3H$esc[38;2;99;185;144mUpdating 1$esc[5;3H$esc[38;2;99;144;185mUpdating 2" * 128
+    for ($i=0; $i -lt 100; $i++) { [Console]::Write($batch) }
+    [Console]::Write("$esc[5;3H$esc[0mStream complete")
+    while (!(Test-Path "$PSScriptRoot\stop")) {
+        $next = "$([Console]::WindowWidth)x$([Console]::WindowHeight)"
+        if ($next -ne $size) {
+            $size = $next
+            Draw $size
+            [Console]::Write("$esc[5;3HStream complete")
+        }
+        Start-Sleep -Milliseconds 10
+    }
+} finally { [Console]::Write("$esc[?25h$esc[?1049l") }
+'@)
+        $main = Start-Ui @('--instance','main')
+        Wait-Check { (Endpoint).pid -eq $main.Id -and (Api '').tabs[0].acceptsInput } 'original renderer is ready'
+        $plain = (Api '').tabs[0].id
+        $tab = (Api '' @{label='Full screen';activate=$false}).id
+        Wait-Check { (Api "/$plain").isActive -and (Api "/$tab").acceptsInput } 'the TUI is in a non-selected tab'
+        Send $plain "'unchanged-'+'shell-marker'"
+        Send $tab "& '$worker'"
+        Wait-Check { (Text $tab) -match 'Stream complete' -and (Text $plain) -match 'unchanged-shell-marker' } 'delta stream drained on the original UI'
+        $frame = Get-Content "$root\frames.txt" -Tail 1
+        function FullFrame {
+            $rows = (Api "/$tab/screen").rows
+            $rows[0].Trim() -eq $frame -and $rows[2].Trim() -eq 'Unchanged content' -and $rows[4].Trim() -eq 'Stream complete' -and $rows[6].Trim() -eq 'Ready for input'
+        }
+        function CaptureFrame($name) {
+            [IO.File]::WriteAllText("$root\$name.txt", (((Api "/$tab/screen").rows | ForEach-Object { $_.TrimEnd() }) -join "`n"))
+        }
+        CaptureFrame 'before'
+        Check (FullFrame) "complete initial screen: $frame"
+        $replacement = Start-Ui @('--upgrade','--instance','main') $UpgradeExe
+        Wait-Check { $main.HasExited -and (Endpoint).pid -eq $replacement.Id -and (Api "/$tab").acceptsInput } 'reconnected to the same background terminal'
+        try { Wait-Check { FullFrame } 'the new renderer recovered the static rows, original grid and process without typing' }
+        finally { CaptureFrame 'after' }
+        Check ((Api "/$plain").isActive -and (Text $plain) -match 'unchanged-shell-marker') 'the normal shell kept its focus and contents'
+        Write-Host "Frames: $((Get-Content "$root\frames.txt") -join ', ')"
+        [IO.File]::WriteAllText("$root\stop",'')
+        Wait-Check { (Text $tab) -notmatch 'Stream complete' } 'leaving the alternate screen restores the underlying terminal'
+        Stop-Ui $replacement
+        return
+    }
     if ($IndicatorsOnly) {
         # Model an event-only desktop indicator. It publishes only changes and
         # clears its own output on shutdown, including a realistic cleanup delay.

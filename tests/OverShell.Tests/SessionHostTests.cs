@@ -164,6 +164,23 @@ public sealed class SessionHostTests : IAsyncLifetime
     }
 
     [Fact]
+    public void Eviction_inside_a_colour_or_cursor_sequence_cannot_print_its_suffix_as_text()
+    {
+        foreach (var control in new[] { "\u001b[38;2;99;185;144m", "\u001b[25;71H", "\u001b[?1049h" })
+        {
+            for (var cut = 1; cut < control.Length; cut++)
+            {
+                // The oldest 32-character block ends in this control. The next
+                // line is still using its attributes or private mode.
+                using var history = new TerminalJournal(128);
+                history.Append(new string('x', 32 - cut) + control[..cut]);
+                history.Append((control[cut..] + "text\nfollowing").PadRight(120));
+                Assert.StartsWith(control + "text\nfollowing", string.Concat(history.Snapshot()!()));
+            }
+        }
+    }
+
+    [Fact]
     public void Active_input_and_screen_modes_survive_scrollback_eviction()
     {
         var journal = new TerminalJournal(128);
@@ -323,6 +340,7 @@ public sealed class SessionHostTests : IAsyncLifetime
         var b = await Start(candidate, "shell", true);
         Assert.True(a.Session.AcceptsInput);
         Assert.False(b.Session.AcceptsInput);
+        Assert.False(b.Session.RequestRedraw(180, 30));
         Assert.False(b.Session.Reply("question", "test", "wrong-owner"));
         b.Session.WriteInput("echo wrong-owner\r");
         a.Session.WriteInput("echo old-owner\r");
@@ -331,6 +349,7 @@ public sealed class SessionHostTests : IAsyncLifetime
         await Wait(candidate, "committed");
         await Wait(owner, "replaced");
         Assert.False(a.Session.AcceptsInput);
+        Assert.False(a.Session.RequestRedraw(180, 30));
         Assert.True(b.Session.AcceptsInput);
         Assert.Equal(a.Session.ProcessId, b.Session.ProcessId);
         Assert.DoesNotContain("wrong-owner", b.Text);
@@ -340,6 +359,26 @@ public sealed class SessionHostTests : IAsyncLifetime
         await b.Until("new-owner");
         Assert.DoesNotContain("stale-owner", b.Text);
         candidate.Finish(false);
+    }
+
+    [Fact]
+    public async Task A_user_resize_during_redraw_wins_over_the_old_size()
+    {
+        var owner = await Open("main");
+        var shell = await Start(owner, "shell");
+        shell.Session.WriteInput("echo awaiting-resize\r");
+        await shell.Until("awaiting-resize");
+        Assert.True(shell.Session.RequestRedraw(180, 30));
+        shell.Session.Resize(137, 41);
+        // Ask the actual attached console after the deferred restore is due.
+        await Task.Delay(350);
+        var before = shell.Text.Length;
+        shell.Session.WriteInput("mode con\recho inspected-grid\r");
+        await shell.Until("inspected-grid");
+        var report = shell.Text[before..];
+        Assert.Contains("137", report);
+        Assert.Contains("41", report);
+        owner.Finish(false);
     }
 
     [Fact]

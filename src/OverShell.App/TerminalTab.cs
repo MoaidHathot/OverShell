@@ -32,6 +32,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
     private readonly TerminalAnnouncements _announcements = new();
     private readonly Lock _tailGate = new();
     private readonly TerminalStreamState _stream = new();
+    private bool _redrawOnAttach;
     private readonly Dispatcher _dispatcher;
 
     private string? _shellTitle;
@@ -94,6 +95,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         InitializeAgent(agents, commandLine);
 
         (Session, Surface) = TerminalFactory.Create(agents.Client, Id, descriptor, live is not null);
+        _redrawOnAttach = live is not null;
 
         Surface.ApplyTheme(EffectiveScheme, profile);
         if (live?.FontSize is { } size) Surface.SetFontSize(size);
@@ -242,6 +244,24 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
     {
         Raise(nameof(AcceptsInput));
         Raise(nameof(ReplyChannel));
+        // A staged view must stay read-only until commit. Ordinary reconnects
+        // already own input when Started arrives. Let the surface size itself first.
+        if (!_redrawOnAttach || !AcceptsInput) return;
+        _redrawOnAttach = false;
+        if (Session is not Hosting.RemoteSession { ReplayTrimmed: true }) return;
+        _dispatcher.BeginInvoke(() =>
+        {
+            if (!_disposed && (AlternateScreen || MouseTracking)) RequestRedraw();
+        }, DispatcherPriority.Loaded);
+    }
+
+    internal bool RequestRedraw()
+    {
+        if (_disposed || Session is not Hosting.RemoteSession remote) return false;
+        var (columns, rows) = Grid;
+        if (!remote.RequestRedraw(columns, rows)) return false;
+        _agents.Trace.Write($"[{Id}] requested full-screen redraw at {columns}x{rows} (alternate={AlternateScreen}, mouse={MouseTracking})");
+        return true;
     }
 
     internal void HostDisconnected()

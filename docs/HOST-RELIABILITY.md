@@ -79,6 +79,18 @@ reset. The native viewport cannot export complete emulator state, so no bitmap
 is passed off as an interactive checkpoint. Tests exercise live budget changes,
 split reset, Unicode, cutoff, cleanup and modes surviving eviction.
 
+When eviction cuts through a colour or cursor control, the replay prefix carries
+the incomplete CSI so the terminal can finish parsing it. `replay` frames also
+carry a trim flag. Older protocol-1 hosts send a separate private-mode checkpoint
+on eviction, which the UI can recognise without replacing the host.
+
+After attaching to a clipped alternate-screen or mouse-tracking session, the
+UI waits for input ownership and the initial layout. It then asks the app to
+repaint with a one-row height change followed by the original size. A real
+resize supersedes the pending restore. A rejected destination cannot resize
+the original terminal. `tools/Invoke-LiveSessionTests.ps1 -RedrawOnly` exercises
+this with an inactive tab whose original frame has fallen out of history.
+
 ### 4. Development preset
 
 `--dev` uses `instances.developmentHost` and `instances.developmentName` from
