@@ -1381,8 +1381,10 @@ Claude Code hooks and Codex `notify` follow later; they need a script shim.
   hot-reloaded, documented as trusted config.
 - **Rich tab item.** Two lines (label / state · cwd tail · branch), state dot with an
   open arc throughout work, closed ring when blocked, green until viewed on completion,
-  grey on exit. The brief pulse on entry respects reduced motion. Progress bar, unread
-  badge, harness glyph, pin, colour. Orientation-aware: strip, list, rail.
+  grey on exit. The working arc rotates clockwise in 2.4 seconds. Only the arc's
+  render transform moves; the dot and label stay fixed. The animation clock is removed
+  when hidden, clipped out, minimized, in high contrast or with Windows animations off.
+  Progress bar, unread badge, harness glyph, pin, colour. Orientation-aware: strip, list, rail.
 - **Tab switcher.** A `Popup` — its own HWND, so it renders over the terminal. Fuzzy over
   label/title/cwd/branch/harness/state; filters `@blocked @working #repo >command`; MRU;
   a screen-snapshot preview; **letter hints** for one-keystroke jumps; `Alt+1..9` stays

@@ -7,7 +7,7 @@ using OverShell.Core.Settings;
 
 namespace OverShell.App.Chrome;
 
-/// <summary>Read by templates when created. Never animate terminal geometry or selection.</summary>
+/// <summary>Brief pulse duration retained for existing XAML skins. Built-in indicators use <see cref="WorkingArc"/>.</summary>
 public static class ChromeMotion
 {
     public static Duration Activity => new(SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast

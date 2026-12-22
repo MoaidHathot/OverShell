@@ -8,6 +8,18 @@ namespace OverShell.App.Chrome;
 /// Use the owner's DPI, rather than the primary monitor's logical work area.</summary>
 internal readonly record struct WindowWorkArea(Rect Work, Rect Owner, double Scale)
 {
+    internal static bool OnScreen(Window owner, Rect bounds)
+    {
+        var start = owner.PointToScreen(bounds.TopLeft);
+        var end = owner.PointToScreen(bounds.BottomRight);
+        var pixels = new NativeRect
+        {
+            Left = (int)Math.Floor(start.X), Top = (int)Math.Floor(start.Y),
+            Right = (int)Math.Ceiling(end.X), Bottom = (int)Math.Ceiling(end.Y),
+        };
+        return MonitorFromRect(ref pixels, 0) != 0;
+    }
+
     internal static WindowWorkArea? Read(Window owner)
     {
         var handle = new WindowInteropHelper(owner).Handle;
@@ -57,6 +69,7 @@ internal readonly record struct WindowWorkArea(Rect Work, Rect Owner, double Sca
     }
     [StructLayout(LayoutKind.Sequential)] private struct MonitorInfo { public int Size; public NativeRect Monitor, Work; public uint Flags; }
     [DllImport("user32.dll")] private static extern nint MonitorFromWindow(nint hwnd, uint flags);
+    [DllImport("user32.dll")] private static extern nint MonitorFromRect(ref NativeRect rect, uint flags);
     [DllImport("user32.dll")] private static extern bool GetMonitorInfoW(nint monitor, ref MonitorInfo info);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(nint hwnd);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(nint hwnd, out NativeRect rect);

@@ -726,8 +726,9 @@ in the default label mode. The harness icon identifies the program.
 Look at the dot beside the label, even in a narrow window or with `tabs.twoLine`
 off. A plain shell uses its profile colour. Agent colours follow your theme:
 
-- **Open arc** around the dot: **working**. The arc stays for the whole turn,
-  including when Windows animations are off.
+- **Open arc** around the dot: **working**. The arc rotates clockwise once every
+  2.4 seconds throughout the turn. It stays still with Windows animations off
+  or in high contrast. [Watch a turn of the activity ring](images/agent-indicators.gif).
 - **Closed ring**: **needs you**. Open the tab to answer a question or permission request.
 - **Plain dot**: **done** (usually green until you view the tab), **error**
   (red), **idle** or **exited**. A small badge by the title marks an unread state.
@@ -2169,8 +2170,10 @@ Press `Ctrl+Shift+P`, type `density adaptive` and select **Density: Adaptive**.
 **Setting: Density** → **adaptive** also works. This retains the comfortable heights
 and simplifies crowded horizontal tabs. The label, state, hint and close action
 stay available; the second line and optional icons return when space allows.
-Chrome uses Windows system color pairs in high contrast. A brief pulse marks
-the start of work when animations are enabled. The open arc stays until work stops.
+Chrome uses Windows system color pairs in high contrast. Working arcs stop moving
+when you minimize the window or scroll them out of sight. They resume when visible,
+even if the agent hasn't sent another update. To keep the arcs still, turn off
+**Animation effects** under **Settings → Accessibility → Visual effects** in Windows 11.
 
 ### Skins
 

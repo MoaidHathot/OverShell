@@ -37,7 +37,7 @@
     <!-- A persistent open arc distinguishes work from an ordinary profile dot
          even when the detail line is hidden or motion is disabled. The closed
          ring still belongs exclusively to requests for attention. -->
-    <Style x:Key="WorkingArc" TargetType="Path">
+    <Style x:Key="WorkingArc" TargetType="chrome:WorkingArc">
         <Setter Property="Visibility" Value="Collapsed" />
         <Setter Property="IsHitTestVisible" Value="False" />
         <Setter Property="Width" Value="14" />
@@ -46,7 +46,6 @@
         <Setter Property="StrokeThickness" Value="1.25" />
         <Setter Property="StrokeStartLineCap" Value="Round" />
         <Setter Property="StrokeEndLineCap" Value="Round" />
-        <Setter Property="Data" Value="M7,0.75 A6.25,6.25 0 1 1 0.75,7" />
         <Style.Triggers>
             <MultiDataTrigger>
                 <MultiDataTrigger.Conditions>
@@ -63,21 +62,11 @@
         <Grid Width="14" Height="14">
             <Border x:Name="Ring" Width="14" Height="14" CornerRadius="7" BorderThickness="1.5" BorderBrush="{StaticResource State.Blocked}" Visibility="Collapsed" />
             <Border x:Name="Dot" Width="8" Height="8" CornerRadius="4" Background="{Binding Accent}" />
-            <Path x:Name="WorkMark" Style="{StaticResource WorkingArc}" />
+            <chrome:WorkingArc x:Name="WorkMark" Style="{StaticResource WorkingArc}" />
         </Grid>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding State}" Value="Working">
                 <Setter TargetName="Dot" Property="Background" Value="{StaticResource State.Working}" />
-                <DataTrigger.EnterActions>
-                    <BeginStoryboard x:Name="WorkingPulse">
-                        <Storyboard FillBehavior="Stop">
-                            <DoubleAnimation Storyboard.TargetName="Dot" Storyboard.TargetProperty="Opacity" From="0.45" To="1" Duration="{x:Static chrome:ChromeMotion.Activity}" />
-                        </Storyboard>
-                    </BeginStoryboard>
-                </DataTrigger.EnterActions>
-                <DataTrigger.ExitActions>
-                    <StopStoryboard BeginStoryboardName="WorkingPulse" />
-                </DataTrigger.ExitActions>
             </DataTrigger>
             <DataTrigger Binding="{Binding State}" Value="Blocked">
                 <Setter TargetName="Dot" Property="Background" Value="{StaticResource State.Blocked}" />

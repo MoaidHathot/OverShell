@@ -166,7 +166,7 @@
                         <Grid Width="16" Height="16">
                             <Border x:Name="BlockedRing" Width="14" Height="14" CornerRadius="7" BorderThickness="1.5" BorderBrush="{StaticResource State.Blocked}" Visibility="Collapsed" />
                             <Border x:Name="StateDot" Width="8" Height="8" CornerRadius="4" Background="{Binding Accent}" />
-                            <Path x:Name="WorkMark" Style="{StaticResource WorkingArc}" Stroke="{Binding Background, ElementName=StateDot}" />
+                            <chrome:WorkingArc x:Name="WorkMark" Style="{StaticResource WorkingArc}" Stroke="{Binding Background, ElementName=StateDot}" />
                         </Grid>
                         <Border x:Name="Keycap" Style="{StaticResource Modern.HintKeycap}" Margin="0,2,0,0">
                             <TextBlock x:Name="TabHint" Style="{StaticResource Modern.HintKeycapText}" />
@@ -278,16 +278,6 @@
                 <Setter TargetName="StateDot" Property="Background" Value="{StaticResource StripWorkingInk}" />
                 <Setter TargetName="TabDetail" Property="Foreground" Value="{Binding Background, ElementName=StateDot}" />
                 <Setter TargetName="TabDetail" Property="Opacity" Value="1" />
-                <DataTrigger.EnterActions>
-                    <BeginStoryboard x:Name="WorkingPulse">
-                        <Storyboard FillBehavior="Stop">
-                            <DoubleAnimation Storyboard.TargetName="StateDot" Storyboard.TargetProperty="Opacity" From="0.45" To="1" Duration="{x:Static chrome:ChromeMotion.Activity}" />
-                        </Storyboard>
-                    </BeginStoryboard>
-                </DataTrigger.EnterActions>
-                <DataTrigger.ExitActions>
-                    <StopStoryboard BeginStoryboardName="WorkingPulse" />
-                </DataTrigger.ExitActions>
             </DataTrigger>
             <DataTrigger Binding="{Binding State}" Value="Blocked">
                 <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Blocked}" />
@@ -344,7 +334,7 @@
                         <Grid Width="16" Height="16">
                             <Border x:Name="BlockedRing" Width="14" Height="14" CornerRadius="7" BorderThickness="1.5" BorderBrush="{StaticResource State.Blocked}" Visibility="Collapsed" />
                             <Border x:Name="StateDot" Width="8" Height="8" CornerRadius="4" Background="{Binding Accent}" />
-                            <Path x:Name="WorkMark" Style="{StaticResource WorkingArc}" />
+                            <chrome:WorkingArc x:Name="WorkMark" Style="{StaticResource WorkingArc}" />
                         </Grid>
                         <Border Style="{StaticResource Modern.HintKeycap}" Margin="0,2,0,0">
                             <TextBlock x:Name="TabHint" Style="{StaticResource Modern.HintKeycapText}" />
@@ -414,16 +404,6 @@
                 <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Working}" />
                 <Setter TargetName="TabDetail" Property="Foreground" Value="{StaticResource State.Working}" />
                 <Setter TargetName="TabDetail" Property="Opacity" Value="1" />
-                <DataTrigger.EnterActions>
-                    <BeginStoryboard x:Name="WorkingPulse">
-                        <Storyboard FillBehavior="Stop">
-                            <DoubleAnimation Storyboard.TargetName="StateDot" Storyboard.TargetProperty="Opacity" From="0.45" To="1" Duration="{x:Static chrome:ChromeMotion.Activity}" />
-                        </Storyboard>
-                    </BeginStoryboard>
-                </DataTrigger.EnterActions>
-                <DataTrigger.ExitActions>
-                    <StopStoryboard BeginStoryboardName="WorkingPulse" />
-                </DataTrigger.ExitActions>
             </DataTrigger>
             <DataTrigger Binding="{Binding State}" Value="Blocked">
                 <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Blocked}" />
@@ -470,7 +450,7 @@
                     <Grid Width="16" Height="16" HorizontalAlignment="Center">
                         <Border x:Name="BlockedRing" Width="16" Height="16" CornerRadius="8" BorderThickness="1.5" BorderBrush="{StaticResource State.Blocked}" Visibility="Collapsed" />
                         <Border x:Name="StateDot" Width="10" Height="10" CornerRadius="5" Background="{Binding Accent}" />
-                        <Path x:Name="WorkMark" Style="{StaticResource WorkingArc}" Width="16" Height="16" Stretch="Uniform" />
+                        <chrome:WorkingArc x:Name="WorkMark" Style="{StaticResource WorkingArc}" Width="16" Height="16" Stretch="Uniform" />
                     </Grid>
                     <Border Style="{StaticResource Modern.HintKeycap}" Margin="0,4,0,0">
                         <TextBlock x:Name="TabHint" Style="{StaticResource Modern.HintKeycapText}" />
@@ -503,16 +483,6 @@
             </DataTrigger>
             <DataTrigger Binding="{Binding State}" Value="Working">
                 <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Working}" />
-                <DataTrigger.EnterActions>
-                    <BeginStoryboard x:Name="WorkingPulse">
-                        <Storyboard FillBehavior="Stop">
-                            <DoubleAnimation Storyboard.TargetName="StateDot" Storyboard.TargetProperty="Opacity" From="0.45" To="1" Duration="{x:Static chrome:ChromeMotion.Activity}" />
-                        </Storyboard>
-                    </BeginStoryboard>
-                </DataTrigger.EnterActions>
-                <DataTrigger.ExitActions>
-                    <StopStoryboard BeginStoryboardName="WorkingPulse" />
-                </DataTrigger.ExitActions>
             </DataTrigger>
             <DataTrigger Binding="{Binding State}" Value="Blocked">
                 <Setter TargetName="StateDot" Property="Background" Value="{StaticResource State.Blocked}" />
@@ -587,7 +557,7 @@
                                         <Grid Width="16" Height="16">
                                             <Border x:Name="BlockedRing" Width="14" Height="14" CornerRadius="7" BorderThickness="1.5" BorderBrush="{StaticResource State.Blocked}" Visibility="Collapsed" />
                                             <Border x:Name="StateDot" Width="8" Height="8" CornerRadius="4" Background="{Binding StateBrush}" />
-                                            <Path x:Name="WorkMark" Style="{StaticResource WorkingArc}" />
+                                            <chrome:WorkingArc x:Name="WorkMark" Style="{StaticResource WorkingArc}" />
                                         </Grid>
                                         <Border Style="{StaticResource Modern.HintKeycap}" Margin="0,2,0,0">
                                             <TextBlock x:Name="TabHint" Style="{StaticResource Modern.HintKeycapText}" />
@@ -645,16 +615,6 @@
                             </DataTrigger>
                             <DataTrigger Binding="{Binding State}" Value="Working">
                                 <Setter TargetName="Detail" Property="Foreground" Value="{StaticResource State.Working}" />
-                                <DataTrigger.EnterActions>
-                                    <BeginStoryboard x:Name="WorkingPulse">
-                                        <Storyboard FillBehavior="Stop">
-                                            <DoubleAnimation Storyboard.TargetName="StateDot" Storyboard.TargetProperty="Opacity" From="0.45" To="1" Duration="{x:Static chrome:ChromeMotion.Activity}" />
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </DataTrigger.EnterActions>
-                                <DataTrigger.ExitActions>
-                                    <StopStoryboard BeginStoryboardName="WorkingPulse" />
-                                </DataTrigger.ExitActions>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding State}" Value="Blocked">
                                 <Setter TargetName="BlockedRing" Property="Visibility" Value="Visible" />

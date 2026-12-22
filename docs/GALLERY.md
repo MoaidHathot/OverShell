@@ -12,8 +12,8 @@ keys to browse or press `G` for the thumbnail grid. All pictures are local.
 ## Compose for the herd
 
 **Read the tab strip.** Here tab 2 needs an answer, tab 3 is still working
-and tab 4 has an unread result. The open arc stays visible on a working tab
-even when there's no room for a second line.
+and tab 4 has an unread result. [Watch the working arc rotate](images/agent-indicators.gif).
+The open arc stays visible with reduced motion or without a second line.
 
 ![Four tabs showing idle, needs you, working and done](images/agent-indicators.png)
 

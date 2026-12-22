@@ -3,10 +3,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using OverShell.App.Chrome;
 using OverShell.Core;
 using OverShell.Core.Agents;
 using OverShell.Core.Integrations;
-using ShapePath = System.Windows.Shapes.Path;
 
 namespace OverShell.App.Diagnostics;
 
@@ -36,12 +36,24 @@ internal static partial class HerdSelfTest
                 null, tab.Id + "-conversation", null, Release: false));
             window.Sidebar.Refresh(window.Tabs);
         }
-        static ShapePath[] Arcs(DependencyObject root) => FindAll<ShapePath>(root).Where(p => p.Name == "WorkMark" && p.IsVisible).ToArray();
+        static WorkingArc[] Arcs(DependencyObject root) => FindAll<WorkingArc>(root).Where(p => p.IsVisible).ToArray();
         bool ShowsStates(DependencyObject root) =>
-            Arcs(root) is [{ DataContext: var working, HasAnimatedProperties: false, ActualWidth: >= 14 }] && working == ui &&
+            Arcs(root) is [{ DataContext: var working, ActualWidth: >= 14 } arc] && working == ui &&
+            arc.RenderTransform.HasAnimatedProperties == (SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast) &&
             FindAll<Border>(root).Where(b => b.Name == "BlockedRing" && b.IsVisible).Select(b => b.DataContext).SequenceEqual([api]);
         try
         {
+            // These are real terminals but the agent reports are fixtures. Keep
+            // the second missing-process probe outside the motion/capture run.
+            var settings = Jsonc.Parse(original ?? "{}", out _)!.AsObject();
+            settings["detection"] ??= new System.Text.Json.Nodes.JsonObject();
+            settings["detection"]!["processProbeIntervalMs"] = 60000;
+            void ApplySettings()
+            {
+                File.WriteAllText(AppPaths.SettingsFile, settings.ToJsonString());
+                window.ReloadConfiguration(all: false, settings: true);
+            }
+            ApplySettings();
             window.ShowViewById("herd");
             Check(await TransferUntilAsync(() => window.Tabs.All(t => t.AcceptsInput)), "all source terminals are live");
             Report(api);
@@ -71,6 +83,7 @@ internal static partial class HerdSelfTest
             }
             Check(projects == 0 && rows == 0, $"24 alternating working reports keep project and row positions (projects changed: {projects}, rows changed: {rows})");
             Check(initial.SequenceEqual(window.Sidebar.Items), "no sidebar rebuild or scroll reset for ongoing work");
+            await VerifyActivityMotionAsync(window, tests, Check);
             Report(api, AgentState.Blocked);
             Check(window.SidebarOrder[0] == api, "a genuine request still jumps to the front");
             Report(ui);
@@ -86,24 +99,26 @@ internal static partial class HerdSelfTest
             var pending = previousOverlay.Toasts.ToArray();
             foreach (var style in new[] { "modern", "classic" })
             {
-                var settings = Jsonc.Parse(original ?? "{}", out _)!.AsObject();
                 settings["style"] = style;
                 settings["density"] = "adaptive";
                 settings["palette"] = style == "modern" ? "rose" : "porcelain";
                 settings["accent"] = "system";
-                File.WriteAllText(AppPaths.SettingsFile, settings.ToJsonString());
-                window.ReloadConfiguration(all: false, settings: true);
+                ApplySettings();
                 window.Width = 1160;
                 window.UpdateLayout();
-                await Task.Delay(Chrome.ChromeMotion.Activity.TimeSpan + TimeSpan.FromMilliseconds(60));
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 if (style == "modern")
                     Check(pending.Length > 0 && pending.All(t => t.Timer?.IsEnabled != true) && previousOverlay.Toasts.Count == 0 && !previousOverlay.IsVisible,
                         "reloading settings with live notifications retires the old overlay and its timers before resize");
-                Check(Chrome.StyleManager.Current == style && ShowsStates(window.Strip) && ShowsStates(window.Sidebar),
-                    $"{style}: only Working retains a static arc after the pulse; only Blocked has the closed ring in tabs and Herd");
-                Check(Arcs(window.StatusContext) is [{ DataContext: var active }] && active == ui, $"{style}: the active context shows the working mark");
+                Check(StyleManager.Current == style && ShowsStates(window.Strip) && ShowsStates(window.Sidebar),
+                    $"{style}: only Working has the activity arc; only Blocked has the closed ring in tabs and Herd");
+                Check(Arcs(window.StatusContext) is [{ DataContext: var active } context] && active == ui &&
+                    context.RenderTransform.HasAnimatedProperties == (SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast),
+                    $"{style}: the active context follows the working tab and motion preference");
                 SaveVisual(window.Strip, $"agent-indicators-{style}.png", (Brush)window.FindResource("Surface.Base"));
                 SaveVisual(window.Sidebar, $"agent-indicators-{style}-herd.png", (Brush)window.FindResource("Surface.Base"));
+                if (style == "modern" && Environment.GetEnvironmentVariable("OVERSHELL_CAPTURE_ACTIVITY") == "1")
+                    await CaptureActivityAsync(window);
                 window.Width = 840;
                 Check(await TransferUntilAsync(() => window.Strip.IsCrowded && ShowsStates(window.Strip) &&
                     !FindAll<TextBlock>(window.Strip).Any(t => t.Name == "TabDetail" && t.IsVisible)),
@@ -123,8 +138,8 @@ internal static partial class HerdSelfTest
             ui.SetViewed(true);
             Report(ui, AgentState.Idle);
             window.UpdateLayout();
-            Check(ui.State == AgentState.Idle && Arcs(window.Strip).Length == 0 && Arcs(window.Sidebar).Length == 0 && Arcs(window.StatusContext).Length == 0,
-                "viewed completion clears the working mark in the tabs, Herd and context line");
+            Check(ui.State == AgentState.Idle && !FindAll<WorkingArc>(window).Any(a => a.IsVisible || a.RenderTransform.HasAnimatedProperties),
+                "viewed completion clears all working marks and their clocks in the tabs, Herd and context line");
         }
         finally
         {

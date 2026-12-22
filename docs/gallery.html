@@ -89,7 +89,7 @@ const frames = [
  ['Workspace','panes','Project explorer','Press Ctrl+Shift+; then A. Explore files and preview the selected document beside your terminal.'],
  ['Workspace','lazygit','A floating terminal','Toggle LazyGit with the workspace leader then L, G. With Vim motions on, use G after the leader.'],
  ['Workspace','switcher','Switch or reconnect','Click the logo to reach your workspaces. Reconnect keeps the original process, unlike reopening a historical copy.'],
- ['Workspace','agent-indicators','Who’s still working?','Tab 3 has an open arc while it works. The closed ring on tab 2 means it needs an answer. Tab 4 has a result you haven’t seen yet.'],
+ ['Workspace','agent-indicators','Who’s still working?','Tab 3’s open arc turns once every 2.4 seconds, or stays still with reduced motion. Tab 2’s closed ring means it needs an answer. Tab 4 has an unread result.'],
  ['Workspace','workspace-hub','See who needs you','Workspace Hub brings terminals together by state. Inspect a waiting agent or jump to a running task.'],
  ['Workspace','saved-work','Saved for later','Keep notes, tags, collections and optional output for work you want to return to deliberately.'],
  ['Review','review','Preview a checkout','Start your development server. The workspace leader then E runs Review changes, with the local page docked beside the shell.'],
@@ -108,6 +108,7 @@ const frames = [
  ['Composer','composer-tiled-light','In a narrow tile','The controls adapt to a narrow window. This recipient has no native inbox, so Queue next will wait locally.']
 ];
 const $ = q => document.querySelector(q);
+const still=matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)');
 let group = 'All', visible = frames, index = Math.max(0,frames.findIndex(f=>f[1]===location.hash.slice(1)));
 function grid(on) {
   document.body.classList.toggle('grid',on);
@@ -117,7 +118,8 @@ function grid(on) {
 }
 function show(n) {
   index=(n+visible.length)%visible.length;
-  const [section,file,name,caption]=visible[index], url=`images/${file}.png`;
+  const [section,file,name,caption]=visible[index];
+  const url=`images/${file}.${file==='agent-indicators' && !still.matches ? 'gif' : 'png'}`;
   $('h1').textContent=name; $('#caption').textContent=caption;
   document.title=`${name} · OverShell`;
   $('#photo').src=url; $('#photo').alt=`${section} — ${name}`;
@@ -147,6 +149,7 @@ for (const title of ['All',...new Set(frames.map(f=>f[0]))]) {
   const b=document.createElement('button');b.textContent=title;b.onclick=()=>browse(title);$('nav').append(b);
 }
 function step(d) {grid(false);show(index+d);}
+still.addEventListener('change',()=>{if(visible[index][1]==='agent-indicators')show(index);});
 $('#next').onclick=()=>step(1);$('#prev').onclick=()=>step(-1);
 $('#grid').onclick=()=>grid(!document.body.classList.contains('grid'));
 document.addEventListener('keydown',e=>{
