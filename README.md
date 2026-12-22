@@ -39,7 +39,13 @@ binaries with Azure Artifact Signing; the Windows Terminal control binaries arri
 same way from [our fork](https://github.com/MoaidHathot/terminal), and the ConPTY binaries carry
 Microsoft's signature. `overshell version` prints the version and where it runs from.
 
-**[OverShell 0.12.2](https://github.com/MoaidHathot/OverShell/blob/v0.12.2/docs/RELEASE-0.12.2.md)**
+**[OverShell 0.12.3](https://github.com/MoaidHathot/OverShell/blob/v0.12.3/docs/RELEASE-0.12.3.md)**
+gives working agents a [slowly rotating arc](https://raw.githubusercontent.com/MoaidHathot/OverShell/v0.12.3/docs/images/agent-indicators.gif).
+Live upgrades ask full-screen apps to repaint when the original frame has fallen
+out of history. To refresh a tab yourself, press `Ctrl+Shift+P` and choose
+**Terminal: Redraw screen**.
+
+[OverShell 0.12.2](https://github.com/MoaidHathot/OverShell/blob/v0.12.2/docs/RELEASE-0.12.2.md)
 keeps an open arc around working agents and reserves the closed ring for requests
 that need you. The state comes before long project names. Live UI upgrades now
 hand off status bar publishers such as Taj without clearing the new indicators.
@@ -76,8 +82,8 @@ as a new process; choose **Run in background** for exact live continuity.
 
 Plain launches return to existing work. Closing a persistent window asks whether
 to hide it or end it, unless you've already configured a preference. Learn about
-[saving work](https://github.com/MoaidHathot/OverShell/blob/v0.12.2/docs/GUIDE.md#saved-for-later),
-[live sessions and upgrades](https://github.com/MoaidHathot/OverShell/blob/v0.12.2/docs/GUIDE.md#live-instances-and-upgrades)
+[saving work](https://github.com/MoaidHathot/OverShell/blob/v0.12.3/docs/GUIDE.md#saved-for-later),
+[live sessions and upgrades](https://github.com/MoaidHathot/OverShell/blob/v0.12.3/docs/GUIDE.md#live-instances-and-upgrades)
 and [report feedback](https://github.com/MoaidHathot/OverShell/issues/new).
 
 [OverShell 0.8.0](docs/RELEASE-0.8.0.md) introduced a new look and colours you choose: a modern
