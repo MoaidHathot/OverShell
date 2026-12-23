@@ -422,7 +422,7 @@ public partial class MainWindow
         BlockControls.Dock(surface, bar, Dock.Top);
         if (block.Terminal?.Surface.CapturePreview() is { } frame)
         {
-            var image = PreviewDrawing.Build(frame, block.Terminal.Profile.FontFace ?? "Cascadia Mono", (block.Terminal.FontSize ?? 12) * 96 / 72, default);
+            var image = PreviewDrawing.Build(frame, block.Terminal.Profile.FontFace ?? "Consolas", (block.Terminal.FontSize ?? 12) * 96 / 72, default);
             surface.Children.Add(new Image { Source = image, Stretch = System.Windows.Media.Stretch.Uniform });
         }
         else surface.Children.Add(new TextBlock { Text = "Bring forward  ·  " + block.Title, HorizontalAlignment = HorizontalAlignment.Center,

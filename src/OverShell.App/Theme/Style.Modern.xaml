@@ -181,7 +181,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <chrome:HarnessIcon Grid.Column="0" x:Name="TabGlyph" Tab="{Binding}" Size="12" Margin="0,0,5,0" VerticalAlignment="Center" Fill="{StaticResource Text.Secondary}" Visibility="Collapsed" />
-                            <TextBlock x:Name="TabLabel" Grid.Column="1" Text="{Binding DisplayLabel}" VerticalAlignment="Center" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Secondary}" />
+                            <TextBlock x:Name="TabLabel" Grid.Column="1" Text="{Binding DisplayLabel}" VerticalAlignment="Center" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" FontFamily="{DynamicResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Secondary}" />
                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock x:Name="DetachedMark" Text="&#xE8A7;" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="In its own window" Visibility="Collapsed" />
                                 <TextBlock x:Name="MutedMark" Text="&#xE74F;" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="Muted: no notifications" Visibility="Collapsed" />
@@ -189,7 +189,7 @@
                             </StackPanel>
                             <Border x:Name="UnreadBadge" Grid.Column="3" Width="6" Height="6" Margin="6,0,0,0" CornerRadius="3" VerticalAlignment="Center" Background="{Binding StateBrush}" Visibility="Collapsed" />
                         </Grid>
-                        <TextBlock x:Name="TabDetail" Text="{Binding Detail}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Text.Support}" />
+                        <TextBlock x:Name="TabDetail" Text="{Binding Detail}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" FontFamily="{DynamicResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Text.Support}" />
                     </StackPanel>
                     <Button x:Name="TabClose" Grid.Column="2" Width="20" Height="20" Margin="6,0,0,0" Content="&#xE8BB;" FontSize="8" Opacity="0" Style="{StaticResource ChromeIconButton}"
                             Command="{x:Static chrome:TabStrip.CloseTabCommand}" CommandParameter="{Binding}" />
@@ -349,7 +349,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <chrome:HarnessIcon Grid.Column="0" x:Name="TabGlyph" Tab="{Binding}" Size="12" Margin="0,0,5,0" VerticalAlignment="Center" Fill="{StaticResource Text.Secondary}" Visibility="Collapsed" />
-                            <TextBlock x:Name="TabLabel" Grid.Column="1" Text="{Binding DisplayLabel}" VerticalAlignment="Center" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Secondary}" />
+                            <TextBlock x:Name="TabLabel" Grid.Column="1" Text="{Binding DisplayLabel}" VerticalAlignment="Center" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" FontFamily="{DynamicResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Secondary}" />
                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock x:Name="DetachedMark" Text="&#xE8A7;" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="In its own window" Visibility="Collapsed" />
                                 <TextBlock x:Name="MutedMark" Text="&#xE74F;" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="Muted: no notifications" Visibility="Collapsed" />
@@ -357,7 +357,7 @@
                             </StackPanel>
                             <Border x:Name="UnreadBadge" Grid.Column="3" Width="6" Height="6" Margin="6,0,0,0" CornerRadius="3" VerticalAlignment="Center" Background="{Binding StateBrush}" Visibility="Collapsed" />
                         </Grid>
-                        <TextBlock x:Name="TabDetail" Text="{Binding Detail}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Text.Disabled}" />
+                        <TextBlock x:Name="TabDetail" Text="{Binding Detail}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" FontFamily="{DynamicResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Text.Disabled}" />
                         <ProgressBar x:Name="TabProgress" Height="2" Margin="0,5,0,0" Minimum="0" Maximum="1"
                                      Value="{Binding Progress, Mode=OneWay, TargetNullValue=0}" IsIndeterminate="{Binding ProgressIndeterminate, Mode=OneWay}"
                                      Foreground="{Binding StateBrush}" Background="{StaticResource Keycap.Background}" BorderThickness="0" Visibility="Collapsed" />
@@ -566,13 +566,13 @@
                                     <StackPanel Grid.Column="1">
                                         <StackPanel Orientation="Horizontal" Height="16">
                                             <chrome:HarnessIcon x:Name="Glyph" Tab="{Binding}" Size="12" Margin="0,0,5,0" VerticalAlignment="Center" Fill="{StaticResource Text.Secondary}" Visibility="Collapsed" />
-                                            <TextBlock x:Name="Label" Text="{Binding DisplayLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Primary}" />
+                                            <TextBlock x:Name="Label" Text="{Binding DisplayLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontFamily="{DynamicResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Primary}" />
                                             <TextBlock x:Name="DetachedMark" Text="&#xE8A7;" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="In its own window" Visibility="Collapsed" />
                                             <TextBlock x:Name="MutedMark" Text="&#xE74F;" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="Muted: no notifications" Visibility="Collapsed" />
                                             <TextBlock x:Name="ChangesMark" Text="{Binding ChangesWhileAway, StringFormat=\{0\} changed}" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Accent.Base}" ToolTip="Files changed while you were away (herd mode D)" Visibility="Collapsed" />
                                             <Border x:Name="UnreadBadge" Width="6" Height="6" Margin="6,0,0,0" CornerRadius="3" VerticalAlignment="Center" Background="{Binding StateBrush}" Visibility="Collapsed" />
                                         </StackPanel>
-                                        <TextBlock x:Name="Detail" Text="{Binding SidebarDetail}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Text.Disabled}" />
+                                        <TextBlock x:Name="Detail" Text="{Binding SidebarDetail}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" FontFamily="{DynamicResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Text.Disabled}" />
                                         <ProgressBar x:Name="Progress" Height="2" Margin="0,6,0,0" Minimum="0" Maximum="1"
                                                      Value="{Binding Progress, Mode=OneWay, TargetNullValue=0}" IsIndeterminate="{Binding ProgressIndeterminate, Mode=OneWay}"
                                                      Foreground="{Binding StateBrush}" Background="{StaticResource Keycap.Background}" BorderThickness="0" Visibility="Collapsed" />

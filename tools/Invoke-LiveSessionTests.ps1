@@ -7,6 +7,7 @@ Pass two different builds to exercise cross-version replacement and rollback.
 Use -IndicatorsOnly to isolate the handoff of a shared agent status publisher.
 Use -RedrawOnly to exercise a long-lived full-screen app after history eviction.
 Use -ProgressOnly to exercise terminal progress across a live handoff.
+Use -RenderRecoveryOnly for private WPF font disappearance and persistent layout failures.
 #>
 [CmdletBinding()]
 param(
@@ -17,6 +18,7 @@ param(
     [switch] $IndicatorsOnly,
     [switch] $RedrawOnly,
     [switch] $ProgressOnly,
+    [switch] $RenderRecoveryOnly,
     [string] $Output = (Join-Path $PSScriptRoot '..\artifacts\selftest\live-instances')
 )
 $ErrorActionPreference = 'Stop'
@@ -103,6 +105,10 @@ function WorkerProcesses {
 }
 Write-Host "Evidence: $root"
 try {
+    if ($RenderRecoveryOnly) {
+        . "$PSScriptRoot\Test-RenderRecovery.ps1"
+        return
+    }
     if ($ProgressOnly) {
         $settings = Get-Content "$config\settings.jsonc" -Raw | ConvertFrom-Json -AsHashtable
         $settings.sessionHost = @{historyMiB=1;diskMiB=0}

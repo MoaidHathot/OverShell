@@ -37,7 +37,7 @@
             </Grid>
             <TextBox x:Name="TxtDetails" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="320"
                      Background="Transparent" BorderThickness="0" Padding="0"
-                     Foreground="{StaticResource Text.Primary}" FontFamily="{StaticResource Font.Mono}" FontSize="12"
+                     Foreground="{StaticResource Text.Primary}" FontFamily="{DynamicResource Font.Mono}" FontSize="12"
                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                      AutomationProperties.Name="Running build details" />
             <TextBlock Margin="0,18,0,18" TextWrapping="Wrap"

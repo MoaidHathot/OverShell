@@ -368,7 +368,7 @@
                         </StackPanel>
                         <TextBlock x:Name="TxtGrid"
                                    Foreground="{StaticResource Text.Secondary}"
-                                   FontFamily="{StaticResource Font.Mono}"
+                                   FontFamily="{DynamicResource Font.Mono}"
                                    FontSize="{StaticResource Font.Size.Small}" />
                     </StackPanel>
                 </Grid>

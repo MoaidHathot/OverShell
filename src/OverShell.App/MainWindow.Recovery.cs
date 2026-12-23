@@ -17,6 +17,16 @@ public partial class MainWindow
     private string[] LiveAttachArgs(string name) => [.. _live.Launch.Pool is { } pool ? new[] { "--host", pool } : [],
         "--attach", name, .. _live.Welcome.Generation is { } gen ? new[] { "--expect", gen } : []];
 
+    // Rendering failed repeatedly. Fence terminal input before returning to the
+    // dispatcher. Even a workspace configured to terminate on close must detach.
+    internal (string Workspace, string[] Arguments)? RetireBrokenRenderer()
+    {
+        _preserveHost = true;
+        foreach (var tab in Tabs) tab.SuppressInput();
+        if (!HostConnected || _handoff != null || _sessionEnding || _live.Welcome.Generation is not { Length: > 0 }) return null;
+        return (WorkspaceKey, [.. LiveAttachArgs(_live.Name), "--safe-ui"]);
+    }
+
     private void ShowDisconnectedBanner(Panel bars)
     {
         var command = "OverShell " + string.Join(' ', LiveAttachArgs(_live.Name));

@@ -122,7 +122,7 @@ internal static class SkinLoader
         Revert(app);
         CurrentName = null;
 
-        if (string.IsNullOrWhiteSpace(skinName))
+        if (ChromeRendering.SafeUi || string.IsNullOrWhiteSpace(skinName))
         {
             return null;
         }

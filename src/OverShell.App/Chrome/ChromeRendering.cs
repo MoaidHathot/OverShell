@@ -19,6 +19,7 @@ public static class ChromeMotion
 internal static class ChromeRendering
 {
     private static readonly ChromeRenderingPolicy Policy = new();
+    internal static bool SafeUi { get; set; }
     internal static event Action<bool, double>? ShowMeasured;
     internal static string Description => $"{Policy.Mode} ({RenderOptions.ProcessRenderMode}, tier {RenderCapability.Tier >> 16})";
 
@@ -30,7 +31,7 @@ internal static class ChromeRendering
 
     private static void Apply()
     {
-        var desired = Policy.UseSoftware ? RenderMode.SoftwareOnly : RenderMode.Default;
+        var desired = SafeUi || Policy.UseSoftware ? RenderMode.SoftwareOnly : RenderMode.Default;
         if (RenderOptions.ProcessRenderMode != desired) RenderOptions.ProcessRenderMode = desired;
     }
 

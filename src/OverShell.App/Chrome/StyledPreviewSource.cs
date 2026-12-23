@@ -103,7 +103,7 @@ internal sealed class StyledPreviewSource
                 return;
             }
             _drawing = cancellation = new CancellationTokenSource();
-            var face = string.IsNullOrWhiteSpace(_tab.Profile.FontFace) ? "Cascadia Mono, Consolas" : _tab.Profile.FontFace;
+            var face = string.IsNullOrWhiteSpace(_tab.Profile.FontFace) ? "Consolas" : _tab.Profile.FontFace;
             var points = _tab.FontSize ?? _tab.Profile.FontSize ?? 12;
             var pixels = TerminalFontSize.Normalize(points) * 96d / 72 * VisualTreeHelper.GetDpi(_tab.View).PixelsPerDip;
             PendingDrawings++;

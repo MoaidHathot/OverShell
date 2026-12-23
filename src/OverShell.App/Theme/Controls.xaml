@@ -19,7 +19,7 @@
     </Style>
 
     <Style x:Key="KeycapText" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource Font.Mono}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Mono}" />
         <Setter Property="FontSize" Value="9.5" />
         <Setter Property="Foreground" Value="{StaticResource Keycap.Text}" />
         <Setter Property="HorizontalAlignment" Value="Center" />
@@ -93,7 +93,7 @@
         <Setter Property="ToolTip" Value="{Binding Badge.Help}" />
         <Setter Property="AutomationProperties.Name" Value="{Binding Badge.Text, StringFormat='Tab hint {0}'}" />
         <Setter Property="AutomationProperties.HelpText" Value="{Binding Badge.Help}" />
-        <Setter Property="FontFamily" Value="{StaticResource Font.Mono}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Mono}" />
         <Setter Property="FontSize" Value="10" />
         <Setter Property="Foreground" Value="{StaticResource Text.Secondary}" />
         <Setter Property="Opacity" Value="0.85" />

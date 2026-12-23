@@ -16,6 +16,7 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
 {
     public const string Main = "main";
     public bool Independent { get; init; }
+    public bool SafeUi { get; init; }
     // A private, single-use claim from the source window. Even a host which
     // ignores this field sees a strict attach, never a request to start shells.
     public string? MoveTicket { get; init; }
@@ -49,7 +50,7 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
         }
         LaunchAction? action = null;
         string? name = null, pool = null, clone = null, destination = null, sourceTab = null, expected = null, ticket = null;
-        bool fresh = false, isolated = false, temporary = false, dev = false;
+        bool fresh = false, isolated = false, temporary = false, dev = false, safeUi = false;
         var shelf = false;
         Guid[]? resume = null;
         HistoryWindow? window = null;
@@ -93,6 +94,7 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
                 case "--new-tab": Select(LaunchAction.NewTab); break;
                 case "--new-window": Select(LaunchAction.NewWindow); break;
                 case "--upgrade": Select(LaunchAction.Upgrade); break;
+                case "--safe-ui": safeUi = true; break;
                 case "--upgrade-all": Select(LaunchAction.UpgradeAll); break;
                 case "--rollback": Select(LaunchAction.Rollback); name = NameAfter(name); break;
                 case "--instances": Select(LaunchAction.List); break;
@@ -108,6 +110,8 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
                     break;
             }
         }
+        if (safeUi && (action is not (LaunchAction.Attach or LaunchAction.Upgrade) || ticket != null || links.Count != 0))
+            throw new ArgumentException("Use --safe-ui with --attach NAME or --upgrade --instance NAME.");
         if (links.Count == 1 && action is null && ProtocolRequest.Parse(links[0]) is { Action: ProtocolAction.Focus } focus &&
             focus.Query.TryGetValue("live", out var live) && focus.Query.TryGetValue("instance", out var instance))
         {
@@ -149,7 +153,7 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
         else if (destination is not null) throw new ArgumentException("Use --to with --move-tab or --move-project.");
         if (action is null && name is null && !isolated && !fresh && clone is null) name = Main;
         return new(action ?? LaunchAction.Start, name, pool, fresh, isolated, temporary, clone, links.ToArray(), destination, sourceTab, expected)
-            { Independent = action == LaunchAction.Start && name is null, MoveTicket = ticket, ShowShelf = shelf, ResumeSaved = resume };
+            { Independent = action == LaunchAction.Start && name is null, MoveTicket = ticket, ShowShelf = shelf, ResumeSaved = resume, SafeUi = safeUi };
     }
 
     /// <summary>The host calls this under its instance lock. The most recently focused name is first.</summary>

@@ -36,7 +36,8 @@ internal static partial class HerdSelfTest
     public static void Schedule(MainWindow window, TerminalTab firstTab)
     {
         if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode is not ("interactions" or "workspacechrome" or "workspacemoves" or "rememberhide" or "rememberend" or "shelf"
-            or "blocks" or "blockrestore1" or "blockrestore2" or "modes" or "providers" or "panes" or "herdorder" or "keymap" or "historyhub" or "composer"))
+            or "blocks" or "blockrestore1" or "blockrestore2" or "modes" or "providers" or "panes" or "herdorder" or "keymap" or "historyhub" or "composer"
+            or "fontloss" or "renderloop"))
         {
             return;
         }
@@ -53,6 +54,9 @@ internal static partial class HerdSelfTest
             {
                 switch (Mode)
                 {
+                    case "fontloss" or "renderloop":
+                        await RunFontLossAsync(window, firstTab, Mode == "renderloop");
+                        break;
                     case "rememberhide" or "rememberend":
                         await RememberCloseAsync(window, Mode == "rememberend");
                         break;

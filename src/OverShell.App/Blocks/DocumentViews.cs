@@ -21,7 +21,7 @@ namespace OverShell.App.Blocks;
 internal static partial class DocumentViews
 {
     private static readonly MarkdownPipeline MarkdownSyntax = new MarkdownPipelineBuilder().UsePipeTables().UseAutoLinks().DisableHtml().Build();
-    private static readonly FontFamily Mono = new("Cascadia Mono, Consolas");
+    private static readonly FontFamily Mono = new("Consolas");
 
     [GeneratedRegex(@"(//.*|#.*$|\b(?:public|private|const|def|fn|end|function|return|async|await|class|struct|enum|namespace|let|var|import|using|if|else|for|foreach|while|in|from|export|new|true|false|null|local|then|interface|static|void|string|int|bool|double)\b|""[^""\n]*""|'[^'\n]*'|\b\d+\b)", RegexOptions.CultureInvariant)]
     private static partial Regex Tokens();

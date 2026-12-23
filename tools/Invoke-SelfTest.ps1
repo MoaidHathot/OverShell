@@ -147,6 +147,22 @@ namespace OverShellSelfTest
             return lines.ToArray();
         }
 
+        // Answer only the recovery prompt of this test UI on its private desktop.
+        public static bool AnswerReconnect(string desktopName, int pid, bool yes)
+        {
+            if (!desktopName.StartsWith("live-", StringComparison.Ordinal)) return false;
+            bool posted = false;
+            Enumerate(desktopName, hwnd =>
+            {
+                uint owner; GetWindowThreadProcessId(hwnd, out owner);
+                if (owner != (uint)pid || !IsWindowVisible(hwnd)) return;
+                var sb = new StringBuilder(256); GetWindowTextW(hwnd, sb, 256);
+                if (sb.ToString() == "Reconnect workspace \u2014 OverShell")
+                    posted = PostMessageW(hwnd, 0x0111, new IntPtr(yes ? 6 : 7), IntPtr.Zero);
+            });
+            return posted;
+        }
+
         /// <summary>
         /// Posts WM_CLOSE to the process's visible OverShell windows, the tear-offs last resort only (a
         /// tear-off's close re-attaches its tab instead of ending the session); returns how many were asked.

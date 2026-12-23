@@ -107,7 +107,7 @@
                             </Grid.ColumnDefinitions>
 
                             <chrome:HarnessIcon Grid.Column="0" x:Name="TabGlyph" Tab="{Binding}" Size="12" Margin="0,0,5,0" VerticalAlignment="Center" Fill="{StaticResource Text.Secondary}" Visibility="Collapsed" />
-                            <TextBlock x:Name="TabLabel" Grid.Column="1" Text="{Binding DisplayLabel}" VerticalAlignment="Center" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Secondary}" />
+                            <TextBlock x:Name="TabLabel" Grid.Column="1" Text="{Binding DisplayLabel}" VerticalAlignment="Center" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" FontFamily="{DynamicResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Secondary}" />
                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock x:Name="DetachedMark" Text="&#xE8A7;" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="In its own window" Visibility="Collapsed" />
                                 <TextBlock x:Name="MutedMark" Text="&#xE74F;" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="Muted: no notifications" Visibility="Collapsed" />
@@ -115,7 +115,7 @@
                             </StackPanel>
                             <Border x:Name="UnreadBadge" Grid.Column="3" Width="6" Height="6" Margin="6,0,0,0" CornerRadius="3" VerticalAlignment="Center" Background="{Binding StateBrush}" Visibility="Collapsed" />
                         </Grid>
-                        <TextBlock x:Name="TabDetail" Text="{Binding Detail}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Text.Disabled}" />
+                        <TextBlock x:Name="TabDetail" Text="{Binding Detail}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" FontFamily="{DynamicResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Text.Disabled}" />
                     </StackPanel>
                     <Button x:Name="TabClose" Grid.Column="2" Width="20" Height="20" Margin="7,0,0,0" Content="&#xE8BB;" FontSize="8" Opacity="0" Style="{StaticResource ChromeIconButton}"
                             Command="{x:Static chrome:TabStrip.CloseTabCommand}" CommandParameter="{Binding}" />
@@ -246,7 +246,7 @@
                             </Grid.ColumnDefinitions>
 
                             <chrome:HarnessIcon Grid.Column="0" x:Name="TabGlyph" Tab="{Binding}" Size="12" Margin="0,0,5,0" VerticalAlignment="Center" Fill="{StaticResource Text.Secondary}" Visibility="Collapsed" />
-                            <TextBlock x:Name="TabLabel" Grid.Column="1" Text="{Binding DisplayLabel}" VerticalAlignment="Center" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Secondary}" />
+                            <TextBlock x:Name="TabLabel" Grid.Column="1" Text="{Binding DisplayLabel}" VerticalAlignment="Center" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" FontFamily="{DynamicResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Secondary}" />
                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock x:Name="DetachedMark" Text="&#xE8A7;" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="In its own window" Visibility="Collapsed" />
                                 <TextBlock x:Name="MutedMark" Text="&#xE74F;" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="Muted: no notifications" Visibility="Collapsed" />
@@ -254,7 +254,7 @@
                             </StackPanel>
                             <Border x:Name="UnreadBadge" Grid.Column="3" Width="6" Height="6" Margin="6,0,0,0" CornerRadius="3" VerticalAlignment="Center" Background="{Binding StateBrush}" Visibility="Collapsed" />
                         </Grid>
-                        <TextBlock x:Name="TabDetail" Text="{Binding Detail}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Text.Disabled}" />
+                        <TextBlock x:Name="TabDetail" Text="{Binding Detail}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" FontFamily="{DynamicResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Text.Disabled}" />
                     </StackPanel>
                     <Button x:Name="TabClose" Grid.Column="2" Width="20" Height="20" Margin="4,0,0,0" Content="&#xE8BB;" FontSize="8" Opacity="0" Style="{StaticResource ChromeIconButton}"
                             Command="{x:Static chrome:TabStrip.CloseTabCommand}" CommandParameter="{Binding}" />
@@ -450,7 +450,7 @@
                                 <StackPanel Grid.Column="1">
                                     <StackPanel Orientation="Horizontal">
                                         <chrome:HarnessIcon x:Name="Glyph" Tab="{Binding}" Size="12" Margin="0,0,5,0" VerticalAlignment="Center" Fill="{StaticResource Text.Secondary}" Visibility="Collapsed" />
-                                        <TextBlock x:Name="Label" Text="{Binding DisplayLabel}" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Primary}" />
+                                        <TextBlock x:Name="Label" Text="{Binding DisplayLabel}" TextTrimming="CharacterEllipsis" FontFamily="{DynamicResource Font.Ui}" FontSize="{StaticResource Font.Size.Body}" Foreground="{StaticResource Text.Primary}" />
                                         <TextBlock x:Name="DetachedMark" Text="&#xE8A7;" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="In its own window" Visibility="Collapsed" />
                                         <TextBlock x:Name="MutedMark" Text="&#xE74F;" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Icons}" FontSize="9" Foreground="{StaticResource Text.Disabled}" ToolTip="Muted: no notifications" Visibility="Collapsed" />
                                         <TextBlock x:Name="ChangesMark" Text="{Binding ChangesWhileAway, StringFormat=\{0\} changed}" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Font.Ui}" FontSize="{StaticResource Font.Size.Detail}" Foreground="{StaticResource Accent.Base}" ToolTip="Files changed while you were away (herd mode D)" Visibility="Collapsed" />

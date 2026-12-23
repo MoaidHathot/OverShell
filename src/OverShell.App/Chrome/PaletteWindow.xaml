@@ -94,7 +94,7 @@
 
                             <TextBlock Grid.Column="0" Text="{Binding Number}" Visibility="{Binding NumberVisibility}"
                                        MinWidth="22" Margin="0,0,8,0" VerticalAlignment="Center"
-                                       FontFamily="{StaticResource Font.Mono}" FontSize="{StaticResource Font.Size.Small}"
+                                       FontFamily="{DynamicResource Font.Mono}" FontSize="{StaticResource Font.Size.Small}"
                                        Foreground="{StaticResource Text.Support}" />
                             <Border Grid.Column="1"
                                     Width="8" Height="8"
@@ -129,7 +129,7 @@
                             <TextBlock Grid.Column="3"
                                        Text="{Binding Hint}"
                                        VerticalAlignment="Center"
-                                       FontFamily="{StaticResource Font.Mono}"
+                                       FontFamily="{DynamicResource Font.Mono}"
                                        FontSize="{StaticResource Font.Size.Small}"
                                        Foreground="{StaticResource Text.Support}" />
                         </Grid>
@@ -162,7 +162,7 @@
                         <Grid>
                             <chrome:TerminalPreviewControl x:Name="TerminalPreview" Visibility="Collapsed" />
                             <ScrollViewer x:Name="TextScroller" Focusable="False" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                <TextBlock x:Name="TxtPreview" Margin="12,10" TextWrapping="Wrap" FontFamily="{StaticResource Font.Mono}"
+                                <TextBlock x:Name="TxtPreview" Margin="12,10" TextWrapping="Wrap" FontFamily="{DynamicResource Font.Mono}"
                                            FontSize="{StaticResource Font.Size.Body}" LineHeight="18" Foreground="{StaticResource Text.Primary}" />
                             </ScrollViewer>
                         </Grid>

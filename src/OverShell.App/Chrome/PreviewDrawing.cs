@@ -34,6 +34,17 @@ internal static class PreviewDrawing
 
     public static DrawingImage Build(TerminalPreviewFrame frame, string fontFace, double fontPixels, CancellationToken cancellation)
     {
+        // A preview may use an app-provided terminal font on a worker thread.
+        // Retry the drawing once without changing the live terminal's profile.
+        try { return Draw(frame, fontFace, fontPixels, cancellation); }
+        catch (Exception ex) when (fontFace != "Consolas" && RenderRecovery.IsFontFailure(ex))
+        {
+            return Draw(frame, "Consolas", fontPixels, cancellation);
+        }
+    }
+
+    private static DrawingImage Draw(TerminalPreviewFrame frame, string fontFace, double fontPixels, CancellationToken cancellation)
+    {
         var drawing = new DrawingGroup();
         // Adjacent cell backgrounds must meet at fractional preview scales. Antialiasing
         // each rectangle independently leaves dim seams; text keeps its own antialiasing.

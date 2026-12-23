@@ -38,13 +38,13 @@ public sealed class ExplainWindow : Window
 
         _body = new TextBlock
         {
-            FontFamily = (FontFamily)FindResource("Font.Mono"),
             FontSize = 11.5,
             Foreground = (Brush)FindResource("Text.Primary"),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(16, 12, 16, 14),
         };
 
+        _body.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Mono");
         var header = new TextBlock
         {
             Text = "Explain  ·  Esc to close",

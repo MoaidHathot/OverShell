@@ -11,6 +11,10 @@ public partial class App : Application
 {
     private static readonly string CrashLogPath =
         Path.Combine(Path.GetTempPath(), "overshell-crash.log");
+    private static readonly Diagnostics.CrashLog Crashes = new(CrashLogPath);
+    private readonly Chrome.RenderRecovery _renderRecovery = new();
+    private (string Workspace, string[] Arguments)? _reconnectUi;
+    private bool _retiringRenderer;
 
     private bool _errorShown;
     private LiveClient? _client;
@@ -126,6 +130,9 @@ public partial class App : Application
             return;
         }
 
+        // A running session host can predate this UI-only option. Keep the
+        // launcher's choice locally rather than relying on a round trip.
+        Chrome.ChromeRendering.SafeUi = launch.SafeUi;
         Core.Settings.SessionSnapshot? historyWindow = null;
         try
         {
@@ -236,6 +243,7 @@ public partial class App : Application
         var workspacePackages = Task.Run(() => Core.Modes.WorkspacePackages.Read(configRoot));
         var settings = Core.Settings.AppSettings.Load(File.Exists(Core.AppPaths.SettingsFile) ? Core.AppPaths.SettingsFile : null);
         Chrome.ChromeRendering.Configure(settings.Window);
+        if (Chrome.ChromeRendering.SafeUi) _renderRecovery.UseSystemFonts(this);
 
         // Palettes, then the style: the style dictionary carries the templates the first window
         // instantiates, and its sizes are what that window's StaticResources resolve to.
@@ -270,6 +278,7 @@ public partial class App : Application
         window.Loaded += async (_, _) =>
         {
             window.HandleArguments(launch.Links ?? []);
+            if (Chrome.ChromeRendering.SafeUi) window.ShowStatusMessage("Safe UI · system fonts and software rendering for this window");
             if (_savedStart is { Items.Length: > 0 } saved)
             {
                 try { await saved.CompleteAsync(window); }
@@ -363,6 +372,7 @@ public partial class App : Application
         _client?.Dispose();
         _receipt.GetAwaiter().GetResult(); // a short-lived route/error must finish writing before exit
         base.OnExit(e);
+        if (_reconnectUi is { } target) OfferReconnect(target.Workspace, target.Arguments);
     }
 
     private void LaunchError(string message)
@@ -917,6 +927,7 @@ public partial class App : Application
         out_.WriteLine("  OverShell --new-instance                    open an independent workspace in a new window");
         out_.WriteLine("  OverShell --instance NAME                   open, focus or reconnect a named instance");
         out_.WriteLine("  OverShell --attach NAME                     reconnect only if live; never launch or restore shells");
+        out_.WriteLine("    --safe-ui                                 system fonts, no skin and software chrome for --attach or --upgrade");
         out_.WriteLine("  OverShell --dev                             development pool, named instance and isolated config");
         out_.WriteLine("  OverShell --reuse                           focus the most recent instance or launch one");
         out_.WriteLine("  OverShell --new-tab | --new-window          new tab or separate terminal window in an existing UI");
@@ -958,52 +969,67 @@ public partial class App : Application
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        Record("Dispatcher", e.Exception);
-        if (_launchReply is not null)
+        e.Handled = true;
+        var recorded = Record("Dispatcher", e.Exception);
+        if (_retiringRenderer || Dispatcher.HasShutdownStarted) return;
+        if (_launchReply is not null || _startingWindow)
         {
             // Do not leave the launcher waiting on a modal dialog or terminate
             // existing sessions if initialization failed partway through.
-            e.Handled = true;
             _client?.Dispose();
             LaunchError($"Window startup failed: {e.Exception.Message}");
             return;
         }
 
-        // Keep running: one bad tab shouldn't take the whole shell down.
-        e.Handled = true;
-
-        if (_errorShown)
+        switch (_renderRecovery.Observe(e.Exception, Environment.TickCount64))
         {
-            return;
+            case Chrome.RenderAction.UseSystemFonts:
+                // Unwind the failed measure, then run before WPF's next render.
+                Dispatcher.BeginInvoke(DispatcherPriority.Send, () =>
+                {
+                    if (_retiringRenderer) return;
+                    _renderRecovery.UseSystemFonts(this);
+                    if (MainWindow is MainWindow window) window.ShowStatusMessage("An interface font became unavailable. Switched to system fonts.");
+                });
+                return;
+            case Chrome.RenderAction.Retry:
+                return;
+            case Chrome.RenderAction.RetireWindow when MainWindow is MainWindow broken:
+                _retiringRenderer = true;
+                try { _reconnectUi = broken.RetireBrokenRenderer(); }
+                finally { Shutdown(2); }
+                return;
         }
 
+        if (_errorShown) return;
         _errorShown = true;
 
         MessageBox.Show(
             $"{e.Exception.GetType().Name}: {e.Exception.Message}\n\n"
-          + $"Details written to:\n{CrashLogPath}\n\n"
-          + "Further errors this session will be logged silently.",
+          + (recorded ? $"Details written to:\n{CrashLogPath}\n\n" : "")
+          + "Further errors will be logged silently. Repeated errors are limited.",
             "OverShell",
             MessageBoxButton.OK,
             MessageBoxImage.Error);
     }
 
-    private static void Record(string origin, Exception? exception)
-    {
-        if (exception is null)
-        {
-            return;
-        }
+    private static bool Record(string origin, Exception? exception) => Crashes.Record(origin, exception, Environment.TickCount64);
 
+    // Use a native prompt only after closing the failed WPF surfaces and
+    // releasing the controller. No nested layout loop or automatic relaunch.
+    private static void OfferReconnect(string name, string[] args)
+    {
+        if (MessageBox.Show($"The window for '{name}' stopped drawing. OverShell disconnected it to keep your terminals running.\n\n" +
+            "Reconnect in a new window with system fonts and software rendering? Choose No to leave the workspace in the background.",
+            "Reconnect workspace — OverShell", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         try
         {
-            File.AppendAllText(
-                CrashLogPath,
-                $"[{DateTime.Now:O}] {origin}{Environment.NewLine}{exception}{Environment.NewLine}{Environment.NewLine}");
+            ToolLaunch.DetachAsync(args).GetAwaiter().GetResult();
         }
-        catch
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            // Nothing sensible to do if even logging fails.
+            MessageBox.Show($"{ex.Message}\n\nCheck --instances before retrying. Live reconnect command:\nOverShell {string.Join(' ', args)}",
+                "Reconnect needs attention — OverShell", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 }

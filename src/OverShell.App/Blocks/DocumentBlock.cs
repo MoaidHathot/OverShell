@@ -229,7 +229,8 @@ internal sealed class DocumentBlock : IBlockContent
     {
         var box = new RichTextBox { IsReadOnly = true, IsDocumentEnabled = false, BorderThickness = new Thickness(),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Brushes.Transparent, Padding = new Thickness(12, 6, 12, 10),
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 13 };
+            FontSize = 13 };
+        box.SetResourceReference(Control.FontFamilyProperty, "Font.Mono");
         box.SetResourceReference(Control.ForegroundProperty, "Text.Primary");
         var doc = box.Document;
         doc.Blocks.Clear();

@@ -13,7 +13,9 @@
     <FontFamily x:Key="Font.Ui">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="Font.Display">Segoe UI Variable Display, Segoe UI</FontFamily>
     <FontFamily x:Key="Font.Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
-    <FontFamily x:Key="Font.Mono">Cascadia Mono, Consolas</FontFamily>
+    <!-- Chrome must not hold a font file from a replaceable Terminal app package.
+         Terminal profiles continue to select their own fonts in the native control. -->
+    <FontFamily x:Key="Font.Mono">Consolas</FontFamily>
 
     <sys:Double x:Key="Font.Size.Body">12.5</sys:Double>
     <sys:Double x:Key="Font.Size.Small">11</sys:Double>
