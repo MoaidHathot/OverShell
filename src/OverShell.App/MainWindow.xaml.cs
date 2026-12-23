@@ -1144,8 +1144,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             profile = profile with { StartingDirectory = source.WorkingDirectory };
         }
 
+        var adjacent = TabPage(source.Id) is { IsTab: true } page && (group == null || group.Trim() == (PageGroup(page) ?? ""));
         var request = new Core.Extensibility.TabRequest(Label: label, Activate: activate, Group: group)
-            { Position = position ?? (TabPage(source.Id) is { IsTab: true } ? new(After: source.Id) : new("end")) };
+            { Position = position ?? (adjacent ? new(After: source.Id) : new("end")) };
         var birth = PlanBirth(profile, request, "duplicate", source.Id);
         return AddTab(profile, activate, userLabel: label, scheme: source.Scheme, birth: birth);
     }

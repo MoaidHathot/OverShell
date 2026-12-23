@@ -79,6 +79,8 @@ public class McpServerTests
             "overshell_list_apps", "overshell_list_modes", "overshell_mode", "overshell_task", "overshell_project", "overshell_pick", "overshell_smart_open", "overshell_list_intents", "overshell_describe_intent", "overshell_list_blocks", "overshell_open", "overshell_open_app", "overshell_toggle_app", "overshell_show_ui", "overshell_update_ui", "overshell_manage_block"], names);
         Assert.All(tools, t => Assert.Equal("object", t!["inputSchema"]!["type"]!.GetValue<string>()));
         Assert.Contains("tab", ((JsonArray)tools[1]!["inputSchema"]!["required"]!).Select(r => r!.GetValue<string>()));
+        var positioned = tools.Where(t => t!["inputSchema"]!["properties"]!["position"] != null).Select(t => t!["name"]!.ToString());
+        Assert.Equal(["overshell_spawn", "overshell_smart_open", "overshell_open", "overshell_open_app", "overshell_toggle_app", "overshell_show_ui"], positioned);
     }
 
     [Fact]
@@ -110,10 +112,14 @@ public class McpServerTests
         Assert.Contains("409", ToolText(reply));
         Assert.Contains("no yes/no channel", ToolText(reply));
 
-        var spawn = await server.HandleAsync(Request(5, "tools/call", new JsonObject { ["name"] = "overshell_spawn", ["arguments"] = new JsonObject { ["harness"] = "opencode", ["cwd"] = "C:\\repo", ["prompt"] = "go", ["activate"] = "false" } }), CancellationToken.None);
+        var spawn = await server.HandleAsync(Request(5, "tools/call", new JsonObject { ["name"] = "overshell_spawn", ["arguments"] = new JsonObject
+        {
+            ["harness"] = "opencode", ["cwd"] = "C:\\repo", ["prompt"] = "go", ["activate"] = "false", ["position"] = new JsonObject { ["after"] = "b1" }
+        } }), CancellationToken.None);
         Assert.Contains("\"id\": \"b2\"", ToolText(spawn));
         var opened = wire.Calls.Single(c => c.Path == "/v1/tabs" && c.Method == "POST").Body!;
         Assert.Equal("opencode", opened["harness"]!.GetValue<string>());
+        Assert.Equal("b1", opened["position"]!["after"]?.ToString());
         Assert.False(opened["activate"]!.GetValue<bool>());
 
         var wait = await server.HandleAsync(Request(6, "tools/call", new JsonObject { ["name"] = "overshell_wait", ["arguments"] = new JsonObject { ["tab"] = "b2", ["states"] = new JsonArray("Idle", "Done"), ["timeoutSeconds"] = 5 } }), CancellationToken.None);

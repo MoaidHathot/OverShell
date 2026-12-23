@@ -103,6 +103,12 @@ public static class BlockClient
                 default: throw new ArgumentException($"Unknown block option '{option}'");
             }
         }
+        if (body["position"] is { } position)
+        {
+            _ = Tabs.TabPosition.Parse(position);
+            if (placement["mode"]?.ToString() is not (null or "tab"))
+                throw new ArgumentException("A tab position cannot be used with a split, float or detached window");
+        }
         if (input.Count > 0) body["input"] = input;
         if (placement.Count > 0) body["presentation"] = placement;
         var cwd = body["cwd"]?.ToString() ?? directory;

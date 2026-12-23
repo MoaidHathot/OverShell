@@ -39,6 +39,7 @@ internal static partial class HerdSelfTest
               mark(e)
               if e.data.tab.title=='Auto tag' then t.rename(e.tab,'From event') end
               if e.data.tab.title=='Only once' then t.open{label='Only once',position='end'} end
+              if e.data.tab.title=='Split me' then s.panes.split{source='self',activate=false} end
             end)
             t.on('closed',function(e)
               assert(t.get(e.tab)==nil and e.data.tab.id==e.tab)
@@ -96,6 +97,7 @@ internal static partial class HerdSelfTest
               elseif i.test=='edit' then
                 t.rename(i.tab,'Checkout'); t.group(i.tab,'Work'); t.move{id=i.tab,position='start'}; t.focus(i.tab)
               elseif i.test=='duplicate' then t.duplicate(c.tab,{label='Twin',activate=false})
+              elseif i.test=='copyGroup' then t.duplicate(c.tab,{label='Peer',group='Testing',activate=false})
               elseif i.test=='command' then s.commands.run('lua.sidecar')
               elseif i.test=='native' then s.commands.run('tab.new',{position='start'})
               elseif i.test=='split' then s.panes.split{direction='right',size='40%',activate=false}
@@ -198,6 +200,10 @@ internal static partial class HerdSelfTest
         Check(twin.UserLabel == "Twin" && window.ActiveTab == last, "duplicate is adjacent and backgrounded");
         window.CloseTab(twin);
         await Events("tab.closed");
+        await Probe("copyGroup");
+        var peer = window.Tabs.FirstOrDefault(t => t.UserLabel == "Peer");
+        Check(peer?.Group == "Testing" && window.ActiveTab == last, "an explicit group overrides the implicit adjacent duplicate position");
+        if (peer != null) window.CloseTab(peer);
         await Probe("command");
         Check(window.DisplayOrder[1].UserLabel == "Sidecar" && window.ActiveTab == last, "nested command uses captured page ID");
         await Probe("native");
@@ -219,6 +225,11 @@ internal static partial class HerdSelfTest
         Check(await TransferUntilAsync(() => window.Tabs.Count(t => t.UserLabel == "Only once") == 2), "event can create a background terminal");
         await Events("tab.opened");
         Check(window.Tabs.Count(t => t.UserLabel == "Only once") == 2 && window.ActiveTab == first, "event ancestry prevents recursive tab creation");
+        var previous = window.Tabs.ToHashSet();
+        var background = window.OpenTabFor(new(Label: "Split me", Activate: false) { Position = new("end") })!;
+        Check(await TransferUntilAsync(() => window.Tabs.Count == previous.Count + 2) && layout.Page(background.Id).Root.Ids().Count() == 2 &&
+            layout.Page(first.Id).Root.Ids().Count() == 1 && window.ActiveTab == first, "self means the original background pane, even when another page has focus");
+        foreach (var created in window.Tabs.Except(previous).Reverse().ToArray()) window.CloseTab(created);
         await Probe("window");
         await Probe("split");
         await Probe("balance");

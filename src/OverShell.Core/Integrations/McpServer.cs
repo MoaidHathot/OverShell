@@ -443,7 +443,7 @@ public sealed partial class McpServer
     private static JsonObject PickerProperties()
     {
         var props = OpenProperties();
-        foreach (var key in new[] { "activate", "companion", "new" }) props.Remove(key);
+        foreach (var key in new[] { "activate", "companion", "new", "position" }) props.Remove(key);
         props["timeoutSeconds"] = Prop("integer", "Wait for 1–115 seconds (default 110)");
         return props;
     }

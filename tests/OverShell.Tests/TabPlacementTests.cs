@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using OverShell.Core;
 using OverShell.Core.Blocks;
+using OverShell.Core.Integrations;
 using OverShell.Core.Settings;
 using OverShell.Core.Tabs;
 using Xunit;
@@ -59,6 +60,22 @@ public class TabPlacementTests
         Assert.Null(TabRequestParser.Parse(body, out var error));
         Assert.Contains("position", error);
         Assert.Throws<JsonException>(() => body.Deserialize<OpenBlock>(Jsonc.SerializerOptions));
+    }
+
+    [Fact]
+    public void Command_line_separates_tab_anchors_from_comparison_image_paths()
+    {
+        var root = Directory.GetCurrentDirectory();
+        var open = BlockClient.Parse(["app", "new", "terminal", "--tab", "--position", "afterCurrent", "--background"], root);
+        Assert.Equal("open", open.Operation);
+        Assert.Equal("afterCurrent", open.Body["position"]?.ToString());
+        Assert.False(open.Body["activate"]!.GetValue<bool>());
+        var compare = BlockClient.Parse(["open", "images.compare", "--after-tab", "b1", "--before", "old.png", "--after", "new.png"], root);
+        Assert.Equal("b1", compare.Body["position"]!["after"]?.ToString());
+        Assert.Equal("new.png", compare.Body["input"]!["after"]?.ToString());
+        Assert.Throws<ArgumentException>(() => BlockClient.Parse(["open", "file.md", "--before-tab", "a", "--position", "end"], root));
+        Assert.Throws<ArgumentException>(() => BlockClient.Parse(["open", "file.md", "--before-tab", " "], root));
+        Assert.Throws<ArgumentException>(() => BlockClient.Parse(["open", "file.md", "--position", "start", "--right"], root));
     }
 
     [Fact]

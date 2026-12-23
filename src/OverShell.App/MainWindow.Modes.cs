@@ -301,7 +301,9 @@ public partial class MainWindow
                 else if (op is "open" or "toggle" or "smart")
                 {
                     if (op == "toggle" && passive) throw new ArgumentException("A background mode cannot toggle an app");
-                    args["source"] ??= origin;
+                    // A background event's "self" is its captured source. Resolving
+                    // it in PrepareOpen would use whoever has the keyboard now.
+                    if (Field(args, "source") is null or "self") args["source"] = origin;
                     args["cwd"] ??= directory;
                     if (passive) args["activate"] = false;
                     var actionDir = Field(args, "cwd");
@@ -314,7 +316,7 @@ public partial class MainWindow
                 }
                 else if (op == "manage")
                 {
-                    args["block"] ??= origin;
+                    if (Field(args, "block") is null or "self") args["block"] = origin;
                     var target = Block(Required(args, "block"));
                     if (controlled) CheckControl(target);
                     var action = Required(args, "action");

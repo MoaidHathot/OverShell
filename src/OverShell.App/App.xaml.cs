@@ -924,6 +924,7 @@ public partial class App : Application
         out_.WriteLine();
         out_.WriteLine("OverShell - Overseer Shell. A Windows terminal that watches the AI coding agents in its tabs.");
         out_.WriteLine("  overshell app list | app open|toggle|new ID [--cwd PATH] [--float|--tab|--right|--below|--detached]");
+        out_.WriteLine("  New tabs: --position start|beforeCurrent|afterCurrent|groupStart|groupEnd|projectEnd|end or --before-tab ID / --after-tab ID");
         out_.WriteLine("  overshell intent list | intent describe ID | open INTENT [--url URL|--path PATH|--input JSON|--content FILE] [--companion KEY] [--background]");
         out_.WriteLine("  overshell block list | block ACTION [--id BLOCK] [--to BLOCK] [--size 45%] [--instance NAME]");
         out_.WriteLine("  overshell block viewport --id BLOCK --width 390 --height 844 | block html.update --id BLOCK --html TEXT");
