@@ -129,7 +129,7 @@ public sealed class ShellControl
     public Task<JsonArray> ListAsync() => OnUiAsync(() =>
     {
         var array = new JsonArray();
-        foreach (var tab in _shell.Tabs)
+        foreach (var tab in _shell.DisplayOrder)
         {
             if (_shell.Blocks?.AllowsTerminalControl(tab.Id) == false) continue;
             array.Add(Describe(tab));
@@ -284,7 +284,10 @@ public sealed class ShellControl
             command = string.IsNullOrWhiteSpace(command) ? rules.Launch : $"{rules.Launch} {command}";
         }
 
-        request = request with { Command = command };
+        if ((request.Position?.After ?? request.Position?.Before) is { } anchor &&
+            (_shell.Find(anchor) is null || _shell.Blocks?.AllowsTerminalControl(anchor) == false))
+            return (null, ControlResult.BadRequest("The tab placement anchor is unavailable"));
+        request = request with { Command = command, Controlled = true };
         var tab = _shell.OpenTab(request, out var error);
         if (tab is null)
         {

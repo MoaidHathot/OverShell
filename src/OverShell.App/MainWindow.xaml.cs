@@ -241,10 +241,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     // ------------------------------------------------------------ tab model
 
     internal TerminalTab AddTab(TerminalProfile profile, bool activate, string? preamble = null, IReadOnlyDictionary<string, string>? extra = null, string? namingId = null, string? userLabel = null, ColorScheme? scheme = null,
-        Core.Tabs.TabLifetime? lifetime = null, bool oneShot = false, Action<TerminalTab>? initialize = null, string? processCommandLine = null, LiveTab? live = null)
+        Core.Tabs.TabLifetime? lifetime = null, bool oneShot = false, Action<TerminalTab>? initialize = null, string? processCommandLine = null, LiveTab? live = null,
+        TabBirth? birth = null)
     {
         if (Tabs.Any(t => string.Equals(t.NamingId, namingId, StringComparison.OrdinalIgnoreCase))) namingId = null;
         var tab = new TerminalTab(profile, scheme ?? _catalog.SchemeFor(profile), Dispatcher, _agents, userLabel, preamble, namingId, lifetime, oneShot, processCommandLine, live);
+        tab.Group = birth?.Group ?? live?.Saved.Group;
         if (tab.Session is RemoteSession session) session.Describe = () => DescribeLive(tab);
         tab.Exited += (_, _) =>
         {
@@ -267,7 +269,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (e.PropertyName is nameof(TerminalTab.Label) or nameof(TerminalTab.Group) or nameof(TerminalTab.SessionId) or
                 nameof(TerminalTab.WorkingDirectory) or nameof(TerminalTab.Alias) or nameof(TerminalTab.State) or nameof(TerminalTab.IsFocused) or
                 nameof(TerminalTab.Detached) or nameof(TerminalTab.FontSize) or nameof(TerminalTab.Lifetime) or nameof(TerminalTab.Unread)) _liveDirty = true;
-            if (e.PropertyName == nameof(TerminalTab.Group)) _shell?.RaiseTabOrderChanged();
+            if (e.PropertyName == nameof(TerminalTab.Group) && !_editingOrder) _shell?.RaiseTabOrderChanged();
             if (e.PropertyName == nameof(TerminalTab.SessionId))
             {
                 _serverUrls.Remove(tab.Id);
@@ -296,10 +298,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // needs plain-text snapshots for every tab from the start.
         tab.ScreenWatched = DashboardNeedsText(tab);
 
-        Tabs.Add(tab);
+        Tabs.Insert(birth?.Index ?? Tabs.Count, tab);
         RefreshTabLabels();
         _tabsById[tab.Id] = tab;
-        RegisterTerminalBlock(tab);
+        RegisterTerminalBlock(tab, birth);
         initialize?.Invoke(tab);
         TerminalHost.Children.Add(tab.View);
         // The surface was created at the configured opacity; the window it lands in may be inactive.
@@ -419,28 +421,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// <c>tab.previous</c> and <c>Alt+N</c> count along this, not along the raw collection, so a
     /// grouped strip is walked as the eye reads it.
     /// </summary>
-    internal List<TerminalTab> DisplayOrder
-    {
-        get
-        {
-            var byGroup = new List<(string Group, List<TerminalTab> Tabs)>();
-            foreach (var tab in Tabs)
-            {
-                var key = tab.Group ?? string.Empty;
-                var slot = byGroup.FindIndex(g => string.Equals(g.Group, key, StringComparison.Ordinal));
-                if (slot < 0)
-                {
-                    byGroup.Add((key, [tab]));
-                }
-                else
-                {
-                    byGroup[slot].Tabs.Add(tab);
-                }
-            }
-
-            return byGroup.SelectMany(g => g.Tabs).ToList();
-        }
-    }
+    internal List<TerminalTab> DisplayOrder => Core.Tabs.TabPlacement.Display(Tabs, t => t.Group).ToList();
 
     // ------------------------------------------------------------- commands
 
@@ -1124,11 +1105,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         return 0;
     }
 
-    private void NewTab(TerminalProfile? profile)
+    private void NewTab(TerminalProfile? profile, Core.Tabs.TabPosition? position = null)
     {
         if (profile is not null)
         {
-            var tab = AddTab(profile, activate: true);
+            var tab = AddTab(profile, activate: true, birth: PlanBirth(profile, new() { Position = position }, "new"));
             PresentNewTab(tab);
         }
     }
@@ -1146,7 +1127,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// <paramref name="source"/> - the shell's current directory as OverShell knows it
     /// (OSC 7 / 9;9, or the process probe), not the profile's starting directory.
     /// </summary>
-    internal TerminalTab DuplicateTab(TerminalTab source)
+    internal TerminalTab DuplicateTab(TerminalTab source, Core.Tabs.TabPosition? position = null, bool activate = true, string? label = null, string? group = null)
     {
         var profile = source.Profile;
         if (!string.IsNullOrWhiteSpace(source.WorkingDirectory) && Directory.Exists(source.WorkingDirectory))
@@ -1154,18 +1135,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             profile = profile with { StartingDirectory = source.WorkingDirectory };
         }
 
-        var tab = AddTab(profile, activate: true, scheme: source.Scheme);
-
-        // Move first: MoveTab makes a tab adopt the group of the one it displaces (that is
-        // what a drag across a group header means), which is not what a duplicate wants.
-        var from = Tabs.IndexOf(source);
-        if (from >= 0)
-        {
-            MoveTab(tab, from + 1);
-        }
-
-        tab.Group = source.Group;
-        return tab;
+        var request = new Core.Extensibility.TabRequest(Label: label, Activate: activate, Group: group)
+            { Position = position ?? new(After: source.Id) };
+        var birth = PlanBirth(profile, request, "duplicate", source.Id);
+        return AddTab(profile, activate, userLabel: label, scheme: source.Scheme, birth: birth);
     }
 
     // -------------------------------------------------------- event handlers

@@ -34,14 +34,7 @@ public partial class MainWindow
     private bool ComplexLayout => _paneView is not null || _blockFloat is not null || _blockWindows.Count > 0 ||
         _layout.Pages.Count != Tabs.Count || _blocks.Count != Tabs.Count || _layout.Pages.Any(p => !p.IsTab || p.Root.Stack?.Length != 1);
 
-    private IEnumerable<BlockPage> StripPages()
-    {
-        var seen = new HashSet<BlockPage>();
-        foreach (var tab in DisplayOrder)
-            if (_layout.Find(tab.Id) is { IsTab: true } p && seen.Add(p)) yield return p;
-        foreach (var page in _layout.Pages)
-            if (page.IsTab && seen.Add(page)) yield return page;
-    }
+    private IEnumerable<BlockPage> StripPages() => Core.Tabs.TabPlacement.Display(_layout.Pages.Where(p => p.IsTab), PageGroup);
 
     private void RefreshBlockHeaders()
     {
@@ -70,7 +63,7 @@ public partial class MainWindow
             var detail = new[] { blocks.Length > 1 ? $"{blocks.Length} blocks" : first.Host,
                 attention > 0 ? $"{attention} need you" : waiting > 0 ? $"{waiting} ready" : blocks.Length > 1 ? Block(page.Focused).Title : null };
             items.Add(new BlockHeader(page.Id, page.Name ?? first.Title, string.Join(" · ", detail.Where(s => s is not null)),
-                blocks.Length == 1 ? first.Glyph : "\uE89F", first.Terminal?.Group, page == _page, attention + waiting > 0,
+                blocks.Length == 1 ? first.Glyph : "\uE89F", PageGroup(page), page == _page, attention + waiting > 0,
                 () => RunBlock(page.Focused, "focus"), () => RunBlock(page.Focused, "close"), anchor => BlockMenu(page.Focused, anchor)));
         }
         _tabStrip.Tabs = items;

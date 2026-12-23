@@ -123,14 +123,16 @@ public partial class MainWindow
         foreach (var intent in _apps.Intents) Add("intent.open." + intent.Id, intent.Name ?? intent.Id, null, intent.Id);
     }
 
-    private void NewDefaultTab()
+    private void NewDefaultTab() => NewDefaultTab(null);
+
+    private void NewDefaultTab(TabPosition? position)
     {
-        if (_apps.Settings.NewTab is { } app && OpenConfiguredTab(app)) return;
-        NewTab(_catalog.DefaultProfile);
+        if (_apps.Settings.NewTab is { } app && OpenConfiguredTab(app, position)) return;
+        NewTab(_catalog.DefaultProfile, position);
     }
 
-    private bool OpenConfiguredTab(string app) => NotifyBlockResult(BlockRequest("open", new() { ["app"] = app, ["new"] = true,
-        ["presentation"] = new JsonObject { ["mode"] = "tab" } }));
+    private bool OpenConfiguredTab(string app, TabPosition? position = null) => NotifyBlockResult(BlockRequest("open", new() { ["app"] = app, ["new"] = true,
+        ["position"] = Node(position), ["presentation"] = new JsonObject { ["mode"] = "tab" } }));
 
     private bool NotifyBlockResult(JsonObject result)
     {

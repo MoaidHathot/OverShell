@@ -46,7 +46,7 @@ public partial class MainWindow : IBlocks
         public void Dispose() => Interlocked.Exchange(ref _remove, null)?.Invoke();
     }
 
-    private void RegisterTerminalBlock(TerminalTab terminal)
+    private void RegisterTerminalBlock(TerminalTab terminal, TabBirth? birth)
     {
         _blocks.Add(terminal.Id, new(terminal.Id, terminal, null));
         terminal.View.IsVisibleChanged += (_, e) =>
@@ -54,11 +54,12 @@ public partial class MainWindow : IBlocks
             if (e.NewValue is true && _awaitingPaneFocus == terminal.Id && _blocks.TryGetValue(terminal.Id, out var block))
                 CompletePaneFocus(block, _paneGeneration);
         };
-        _layout.Add(PaneTree.Leaf(terminal.Id));
+        var page = _layout.Add(PaneTree.Leaf(terminal.Id));
+        if (birth != null) _layout.InsertAt(page, birth.PageIndex);
         if (!_buildingBlocks)
         {
             RefreshBlockHeaders();
-            if (BlockEventRaised is not null || _apps.Companions.Rules is { Length: > 0 }) QueueBlockEvent(terminal.Id, "opened", new());
+            if (BlockEventRaised is not null || _apps.Companions.Rules is { Length: > 0 }) QueueBlockEvent(terminal.Id, "opened", new(), birth?.Controlled == true);
         }
     }
 
@@ -165,6 +166,7 @@ public partial class MainWindow : IBlocks
         public string? Command { get; init; }
         public string? Group { get; init; }
         public string? Prompt { get; init; }
+        public bool PreserveOrder { get; init; }
     }
 
     private bool _batchRender;
@@ -223,6 +225,8 @@ public partial class MainWindow : IBlocks
         if (controlled) AppCatalog.CheckLocal(cwd);
         catalog ??= CatalogFor(cwd);
         var plan = catalog.Plan(request, context);
+        if (request.Position != null && plan.Placement.Mode != "tab")
+            throw new ArgumentException("position applies to a new tab, not a split, floating or detached panel");
         var key = plan.ReuseKey ?? (toggle ? "toggle:" + plan.App.Id : null);
         var recipe = BlockRecipe.Compile(catalog, plan, context);
         foreach (var leaf in recipe.Leaves.Values)
@@ -300,12 +304,20 @@ public partial class MainWindow : IBlocks
         var deferred = !activate && (place.Mode is "floating" or "detached" || background && catalog.Defaults.BackgroundBehavior == "badge" && place.Mode == "tab");
         var oldFocus = CurrentBlock;
         var created = new Dictionary<string, LiveBlock>();
+        var fresh = place.Mode == "tab" && !deferred && picker == null && !prepared.PreserveOrder && IsLoaded;
+        var birth = fresh ? PlanBirth(new TabRequest(Profile: plan.App.Profile, Label: plan.Title, Group: prepared.Group,
+            Activate: activate, Scratch: plan.Process != null || prepared.Command != null)
+            { Position = request.Position, Controlled = controlled }, plan.Directory, "app", origin, plan.App.Profile, plan.App.Id)
+            : new TabBirth(Tabs.Count, prepared.Group, _layout.Pages.Count, prepared.PreserveOrder ? "workspace" : place.Mode, controlled);
+        var terminalIndex = birth.Index;
         _buildingBlocks = true;
         try
         {
             foreach (var (name, leaf) in recipe.Leaves)
             {
-                var item = CreateBlock(leaf, controlled, picker, plan.App.Host == "terminal" ? prepared : null);
+                var item = CreateBlock(leaf, controlled, picker, plan.App.Host == "terminal" ? prepared : null,
+                    birth with { Index = terminalIndex, PageIndex = _layout.Pages.Count });
+                if (item.Terminal != null) terminalIndex++;
                 item.ControlDenied = !plan.App.AllowControl || !leaf.App.AllowControl;
                 item.Picker = picker is not null;
                 if (plan.App.Host == "layout") { item.Recipe = plan.App.Id; item.ReuseKey = null; }
@@ -322,6 +334,8 @@ public partial class MainWindow : IBlocks
             var page = _layout.Place(tree, place, target, activate, stack: sibling is not null);
             if (place.Mode != "split")
             {
+                _layout.InsertAt(page, birth.PageIndex);
+                if (!PageTerminals(page).Any()) page.Group = birth.Group;
                 page.ReturnTo = origin;
                 page.Hidden = deferred;
                 if (plan.App.Host == "layout") page.Name = plan.Title ?? plan.App.Name;
@@ -350,7 +364,7 @@ public partial class MainWindow : IBlocks
         finally { _buildingBlocks = false; }
     }
 
-    private LiveBlock CreateBlock(LaunchPlan plan, bool controlled, PickerRequest? picker = null, PreparedOpen? startup = null)
+    private LiveBlock CreateBlock(LaunchPlan plan, bool controlled, PickerRequest? picker = null, PreparedOpen? startup = null, TabBirth? birth = null)
     {
         var app = plan.App;
         if (app.Host == "terminal")
@@ -361,7 +375,7 @@ public partial class MainWindow : IBlocks
             var terminal = OpenTabFor(new TabRequest(Profile: app.Profile, WorkingDirectory: plan.Directory,
                 Label: plan.Title ?? (app.Id == "terminal" ? null : app.Name ?? app.Id), Activate: false,
                 Process: launch, Scratch: scratch, Restore: !scratch && app.Instance?.Restore != false, History: !scratch, OnExit: app.OnExit,
-                Group: startup?.Group, Prompt: startup?.Prompt, Command: startup?.Command), out var problem)
+                Group: startup?.Group, Prompt: startup?.Prompt, Command: startup?.Command), out var problem, birth: birth)
                 ?? throw new ArgumentException(problem);
             var block = Block(terminal.Id);
             if (picker is not null) terminal.Exited += (_, _) => picker.Cancel();

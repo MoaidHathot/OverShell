@@ -83,7 +83,7 @@ public partial class MainWindow
         var open = catalog.Intents.Any(i => i.Id.Equals(target, StringComparison.OrdinalIgnoreCase)) && !File.Exists(Path.Combine(cwd, target)) && !Directory.Exists(Path.Combine(cwd, target))
             ? new OpenBlock(Intent: target, Cwd: cwd) : SmartOpen.Resolve(target, cwd, catalog.OpenRules, controlled && !catalog.Settings.AllowRemoteWeb, localFilesOnly: controlled);
         var request = args.Deserialize<OpenBlock>(Jsonc.SerializerOptions)!;
-        return open with { Source = source, App = request.App ?? open.App, Presentation = request.Presentation ?? open.Presentation,
+        return open with { Source = source, App = request.App ?? open.App, Presentation = request.Presentation ?? open.Presentation, Position = request.Position,
             Title = request.Title, Activate = request.Activate, New = request.New, Companion = request.Companion, Content = request.Content,
             Input = Jsonc.Merge(open.Input ?? new JsonObject(), request.Input ?? new())!.AsObject() };
     }

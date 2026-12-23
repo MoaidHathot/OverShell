@@ -111,7 +111,7 @@ public partial class MainWindow
                     throw new ArgumentException("Use a single command line in a shell tab");
                 var prepared = PrepareOpen(new(app, tab.Intent, source, directory, tab.Input, tab.Label,
                     new(tab.Detached ? "detached" : "tab"), Activate: activate && plans.Count == 0, New: true), controlled, false, catalog);
-                plans.Add(prepared with { Command = tab.Command, Group = tab.Group, Prompt = tab.Prompt });
+                plans.Add(prepared with { Command = tab.Command, Group = tab.Group, Prompt = tab.Prompt, PreserveOrder = true });
             }
             var opened = new JsonArray();
             ApplyBlockBatch(_ =>

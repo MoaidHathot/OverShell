@@ -81,7 +81,10 @@ public sealed record BlockEvent(string Id, string Name, JsonObject Data);
 
 public sealed record SavedBlock(string Id, string App, string Host, string? NamingId = null, string? Title = null,
     string? Directory = null, string? Path = null, string? Url = null, string? ReuseKey = null, bool Controlled = false, bool ControlDenied = false);
-public sealed record SavedPage(PaneTree Root, string? Focused, Placement Placement, bool Pinned, bool Hidden, string? Name, string? ReturnTo);
+public sealed record SavedPage(PaneTree Root, string? Focused, Placement Placement, bool Pinned, bool Hidden, string? Name, string? ReturnTo)
+{
+    public string? Group { get; init; }
+}
 public sealed record SavedBlocks(SavedBlock[] Blocks, SavedPage[] Pages, string? Active,
     Dictionary<string, BlockLink> Links, BlockConnection[] Connections);
 public interface IBlocks

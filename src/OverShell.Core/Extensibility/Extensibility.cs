@@ -120,6 +120,9 @@ public interface IShell
 
     ITab? OpenTab(TabRequest request);
 
+    /// <summary>Reorder by live identity within this workspace. The terminal is never relaunched.</summary>
+    TabActionResult MoveTab(string tabId, TabPosition position) => TabActionResult.Fail("Tab moves unavailable");
+
     /// <summary>Opens a tab with a diagnostic when its requested profile cannot be resolved.</summary>
     ITab? OpenTab(TabRequest request, out string? error)
     {
@@ -359,6 +362,8 @@ public sealed record TabRequest(
 {
     /// <summary>Optional one-shot placement. Omit to consult the window's policy.</summary>
     public TabPosition? Position { get; init; }
+    // The control transport must not expose local-only placement anchors.
+    public bool Controlled { get; init; }
 }
 
 /// <summary>A row in a picker.</summary>

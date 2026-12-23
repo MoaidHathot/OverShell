@@ -34,7 +34,7 @@ internal sealed class ShellHost : IShell, IKeyBindings, IHostUi
         {
             if (e.OldItems is not null && e.Action != System.Collections.Specialized.NotifyCollectionChangedAction.Move)
                 foreach (TerminalTab tab in e.OldItems) _badges.Forget(tab.Id);
-            RaiseTabOrderChanged();
+            if (!_window.EditingOrder) RaiseTabOrderChanged();
         };
     }
 
@@ -152,6 +152,7 @@ internal sealed class ShellHost : IShell, IKeyBindings, IHostUi
     public Core.Blocks.IBlocks Blocks => _window;
 
     public ITab? OpenTab(TabRequest request) => _window.OpenTabFor(request);
+    public Core.Tabs.TabActionResult MoveTab(string tabId, Core.Tabs.TabPosition position) => _window.RepositionTab(tabId, position);
     public ITab? OpenTab(TabRequest request, out string? error) => _window.OpenTabFor(request, out error);
 
     public void Activate(ITab tab)

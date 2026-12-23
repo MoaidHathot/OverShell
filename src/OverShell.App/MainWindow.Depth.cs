@@ -43,7 +43,8 @@ public partial class MainWindow
         InitializeComposer();
         Prompt.HideRequested += () => ShowPromptBar(false);
 
-        _tabStrip.TabMoveRequested += MoveTab;
+        _tabStrip.TabMoveRequested += MoveOnStrip;
+        RegisterPlacementCommands();
 
         _commands.Register("prompt.toggle", "Prompt bar: compose message…", "Prompt", () => ShowPromptBar(CurrentPrompt.Visibility != Visibility.Visible), description: "Compose a message, preview recipients and choose how to deliver it");
         _commands.Register("prompt.broadcast", "Prompt bar: broadcast to all agents", "Prompt", () =>
@@ -59,8 +60,8 @@ public partial class MainWindow
         }, () => Tabs.Any(t => t.State is AgentState.Blocked));
 
         _commands.Register("tab.moveToGroup", "Move tab to group…", "Tabs", MoveActiveTabToGroup, () => TargetTab is not null, "Empty name removes the tab from its group");
-        _commands.Register("tab.moveLeft", "Move tab left / up", "Tabs", () => { if (TargetTab is { } t) MoveTab(t, Tabs.IndexOf(t) - 1); }, () => TargetTab is { } t && Tabs.IndexOf(t) > 0);
-        _commands.Register("tab.moveRight", "Move tab right / down", "Tabs", () => { if (TargetTab is { } t) MoveTab(t, Tabs.IndexOf(t) + 1); }, () => TargetTab is { } t && Tabs.IndexOf(t) < Tabs.Count - 1);
+        _commands.Register("tab.moveLeft", "Move tab left / up", "Tabs", () => { if (TargetTab is { } t) MoveOnStrip(t, StripIndex(t) - 1); }, () => TargetTab is { } t && StripIndex(t) > 0);
+        _commands.Register("tab.moveRight", "Move tab right / down", "Tabs", () => { if (TargetTab is { } t) MoveOnStrip(t, StripIndex(t) + 1); }, () => TargetTab is { } t && StripIndex(t) is var i && i >= 0 && i + 1 < StripPages().Count());
 
         LoadSnippets();
     }
@@ -143,32 +144,6 @@ public partial class MainWindow
 
     // ------------------------------------------------------------- groups & order
 
-    /// <summary>Moves a tab to <paramref name="index"/> in the collection, adopting the group of the tab it displaces.</summary>
-    private void MoveTab(TerminalTab tab, int index)
-    {
-        var from = Tabs.IndexOf(tab);
-        if (from < 0)
-        {
-            return;
-        }
-
-        index = Math.Clamp(index, 0, Tabs.Count - 1);
-        if (index == from)
-        {
-            return;
-        }
-
-        var displaced = Tabs[index];
-        if (displaced.Group != tab.Group)
-        {
-            // Crossing a group boundary means joining that group; the view regroups live.
-            tab.Group = displaced.Group;
-        }
-
-        Tabs.Move(from, index);
-        _trace.Write($"[{tab.Id}] moved {from} -> {index}{(tab.Group is null ? string.Empty : $" (group '{tab.Group}')")}");
-    }
-
     private void MoveActiveTabToGroup()
     {
         if (TargetTab is not { } tab)
@@ -190,20 +165,13 @@ public partial class MainWindow
     internal void SetGroup(TerminalTab tab, string? name)
     {
         var group = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
-        tab.Group = group;
-
-        var others = Tabs.Where(t => !ReferenceEquals(t, tab) && string.Equals(t.Group, group, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (others.Count > 0)
+        if (TabPage(tab.Id) is not { } page) return;
+        var others = _layout.Pages.Where(p => p != page && PageGroup(p) == group).ToArray();
+        if (others.Length == 0)
         {
-            var from = Tabs.IndexOf(tab);
-            var last = Tabs.IndexOf(others[^1]);
-            var target = from < last ? last : last + 1;
-            target = Math.Clamp(target, 0, Tabs.Count - 1);
-            if (target != from)
-            {
-                Tabs.Move(from, target);
-            }
+            foreach (var member in PageTerminals(page)) member.Group = group;
         }
+        else MovePage(page, LocateInsertion(new("groupEnd"), tab.Id, group ?? "", null, "group", false, page));
 
         _trace.Write($"[{tab.Id}] group -> {group ?? "(none)"}");
     }

@@ -37,7 +37,7 @@ internal static partial class HerdSelfTest
     {
         if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode is not ("interactions" or "workspacechrome" or "workspacemoves" or "rememberhide" or "rememberend" or "shelf"
             or "blocks" or "blockrestore1" or "blockrestore2" or "modes" or "providers" or "panes" or "herdorder" or "keymap" or "historyhub" or "composer"
-            or "fontloss" or "renderloop"))
+            or "fontloss" or "renderloop" or "tabplacement"))
         {
             return;
         }
@@ -54,6 +54,9 @@ internal static partial class HerdSelfTest
             {
                 switch (Mode)
                 {
+                    case "tabplacement":
+                        await RunTabPlacementAsync(window, firstTab);
+                        break;
                     case "fontloss" or "renderloop":
                         await RunFontLossAsync(window, firstTab, Mode == "renderloop");
                         break;

@@ -135,7 +135,8 @@ public partial class MainWindow
     /// <summary>Opens a tab the way an extension asks for one: profile by name, directory, label, group, a command typed at the prompt.</summary>
     internal TerminalTab? OpenTabFor(TabRequest request) => OpenTabFor(request, out _);
 
-    internal TerminalTab? OpenTabFor(TabRequest request, out string? error, Core.Tabs.NavigationPoint? returnTo = null)
+    internal TerminalTab? OpenTabFor(TabRequest request, out string? error, Core.Tabs.NavigationPoint? returnTo = null,
+        TabBirth? birth = null, string? source = null, string reason = "open")
     {
         if (!HostConnected) { error = "Session host disconnected"; return null; }
         if (request.Floating && !request.Activate && FocusedFloat is not null)
@@ -191,13 +192,14 @@ public partial class MainWindow
             return null;
         }
         var origin = returnTo ?? Navigation.Capture();
+        try { birth ??= PlanBirth(profile, request, request.Scratch ? "scratch" : reason, source); }
+        catch (ArgumentException ex) { error = ex.Message; return null; }
         var tab = AddTab(profile, request.Activate && !request.Floating, userLabel: request.Label, lifetime: lifetime, oneShot: request.Process is not null, processCommandLine: processCommandLine, initialize: created =>
         {
-            if (!string.IsNullOrWhiteSpace(request.Group)) created.Group = request.Group;
             if (!string.IsNullOrWhiteSpace(request.Alias)) _addresses.Assign(created.Id, request.Alias);
             if (!string.IsNullOrWhiteSpace(request.Command)) created.ScheduleResume(request.Command.Trim());
             if (!string.IsNullOrWhiteSpace(request.Prompt)) created.ScheduleFirstPrompt(request.Prompt.Trim());
-        });
+        }, birth: birth);
         if (request.Floating)
         {
             var shown = Presentations.ShowFloating(tab.Id, returnTo: origin, activate: request.Activate);

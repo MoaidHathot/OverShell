@@ -126,6 +126,8 @@ public sealed class BlockPage(PaneTree root, Placement placement)
     public bool Pinned { get; set; }
     public string? ReturnTo { get; set; }
     public string? Name { get; set; }
+    // A content-only tab has no terminal from which to obtain its strip group.
+    public string? Group { get; set; }
     public bool IsTab => !Hidden && !Pinned && Placement.Mode == "tab";
     public void Focus(string id)
     {
@@ -165,7 +167,7 @@ public sealed class BlockLayout
     public BlockPage? Find(string? id) => id is null ? null : _pages.Find(p => p.Root.Contains(id));
     public BlockPage Page(string id) => Find(id) ?? throw new ArgumentException($"Block '{id}' has closed");
 
-    public LayoutCheckpoint Capture(string? focus) => new(_pages.Select(p => new PageCheckpoint(p, p.Root, p.Focused, p.Placement, p.Hidden, p.Zoomed, p.Pinned, p.ReturnTo, p.Name)).ToArray(), new(_links), focus);
+    public LayoutCheckpoint Capture(string? focus) => new(_pages.Select(p => new PageCheckpoint(p, p.Root, p.Focused, p.Placement, p.Hidden, p.Zoomed, p.Pinned, p.ReturnTo, p.Name) { Group = p.Group }).ToArray(), new(_links), focus);
 
     public string? Restore(LayoutCheckpoint snapshot, IReadOnlyCollection<string> live, IReadOnlySet<string>? park = null)
     {
@@ -188,6 +190,7 @@ public sealed class BlockLayout
             page.Pinned = item.Pinned;
             page.ReturnTo = Remap(item.ReturnTo);
             page.Name = item.Name;
+            page.Group = item.Group;
             _pages.Add(page);
         }
         // Preserve independent work opened since this checkpoint. Only blocks created
@@ -225,6 +228,15 @@ public sealed class BlockLayout
         if (old.Root.Stack?.Length == 1)
         {
             page.Name = old.Name;
+            page.Group = old.Group;
+            var index = Array.IndexOf(snapshot.Pages, old);
+            var next = snapshot.Pages.Skip(index + 1).Select(p => p.Page).FirstOrDefault(_pages.Contains);
+            var previousPage = snapshot.Pages.Take(index).Select(p => p.Page).LastOrDefault(_pages.Contains);
+            if (next != null || previousPage != null)
+            {
+                var slot = next != null ? _pages.IndexOf(next) : _pages.IndexOf(previousPage!) + 1;
+                InsertAt(page, slot > _pages.IndexOf(page) ? slot - 1 : slot);
+            }
             page.Placement = old.Placement.Mode == "split" ? new() : old.Placement;
             page.ReturnTo = Find(old.ReturnTo) != null ? old.ReturnTo : null;
             page.Pinned = old.Pinned && !_pages.Any(p => p.Pinned);
@@ -280,6 +292,15 @@ public sealed class BlockLayout
     }
 
     public void Unlink(string id) => _links.Remove(id);
+
+    public void InsertAt(BlockPage page, int index)
+    {
+        var old = _pages.IndexOf(page);
+        if (old < 0 || index < 0 || index >= _pages.Count) throw new ArgumentException("Invalid page position");
+        if (old == index) return;
+        _pages.RemoveAt(old);
+        _pages.Insert(index, page);
+    }
 
     public BlockPage Add(PaneTree root, Placement? placement = null)
     {
@@ -412,7 +433,10 @@ public sealed record BlockRecipe(PaneTree Tree, Dictionary<string, LaunchPlan> L
     }
 }
 
-public sealed record PageCheckpoint(BlockPage Page, PaneTree Root, string Focused, Placement Placement, bool Hidden, bool Zoomed, bool Pinned, string? ReturnTo, string? Name);
+public sealed record PageCheckpoint(BlockPage Page, PaneTree Root, string Focused, Placement Placement, bool Hidden, bool Zoomed, bool Pinned, string? ReturnTo, string? Name)
+{
+    public string? Group { get; init; }
+}
 public sealed record LayoutCheckpoint(PageCheckpoint[] Pages, Dictionary<string, BlockLink> Links, string? Focus)
 {
     public IReadOnlySet<string>? Created { get; init; }

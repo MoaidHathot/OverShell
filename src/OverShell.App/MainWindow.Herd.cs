@@ -148,7 +148,12 @@ public partial class MainWindow
     {
         var c = _commands;
 
-        c.Register("tab.new", "New tab", "Tabs", NewDefaultTab, description: "Open the default profile or app");
+        c.Register("tab.new", "New tab", "Tabs", invocation =>
+        {
+            try { NewDefaultTab(invocation.Arguments["position"] is { } node ? Core.Tabs.TabPosition.Parse(node) : null); }
+            catch (ArgumentException ex) { ShowStatusMessage(ex.Message); }
+            return true;
+        }, description: "Open the default profile or app");
         c.Register("tab.newWithProfile", "New tab with profile…", "Tabs", OpenProfilePicker, description: "Search profiles, then press Enter to open one");
         c.Register("tab.preview", "Preview terminal…", "Tabs",
             () => OpenTerminalPreview(DashboardVisible && _shell?.Cursor is TerminalTab cursor ? cursor : TargetTab, keyboard: true),

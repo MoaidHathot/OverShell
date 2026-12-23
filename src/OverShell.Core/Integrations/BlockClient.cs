@@ -66,6 +66,12 @@ public static class BlockClient
             switch (option)
             {
                 case "--cwd": body["cwd"] = Path.GetFullPath(Next(), directory); break;
+                case "--position" or "--before-tab" or "--after-tab" when operation is "open" or "smart" or "toggle":
+                    if (body.ContainsKey("position")) throw new ArgumentException("Choose one tab position");
+                    var where = Next();
+                    body["position"] = option == "--position" ? Tabs.TabPlacement.Named(where) ?? throw new ArgumentException("Unknown tab position")
+                        : new JsonObject { [option == "--before-tab" ? "before" : "after"] = where };
+                    break;
                 case "--source": case "--title": case "--app": case "--key": case "--event": body[option[2..]] = Next(); break;
                 case "--to-tab": case "--to": body["to"] = Next(); break;
                 case "--id": body["block"] = Next(); break;

@@ -181,10 +181,10 @@ public partial class MainWindow
         if (index < 0) return false;
         var entry = _closedContent[index];
         if (!CanReopenContent(id)) return false;
-        var result = BlockRequest("open", Node(entry.Request)!.AsObject());
-        if (!NotifyBlockResult(result)) return false;
+        string reopened;
+        try { reopened = OpenPrepared(PrepareOpen(entry.Request, false, false) with { PreserveOrder = true }).Id; }
+        catch (Exception e) when (e is not OutOfMemoryException) { ShowStatusMessage(e.Message); return false; }
         _closedContent.RemoveAll(c => c.Id == id);
-        var reopened = result["id"]!.ToString();
         Block(reopened).ControlDenied |= entry.ControlDenied;
         RestoreGeometry(entry.Layout, entry.Id, reopened);
         HistoryChanged?.Invoke();

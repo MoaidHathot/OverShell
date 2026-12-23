@@ -369,7 +369,7 @@ public partial class MainWindow
     /// the shell otherwise. <paramref name="savedAt"/> is when the archive or autosave it comes
     /// from was written, for the restore note. Null when no launchable profile exists at all.
     /// </summary>
-    internal TerminalTab? OpenSavedTab(SavedTab savedTab, bool activate, ResumePlan? plan = null, DateTimeOffset? savedAt = null)
+    internal TerminalTab? OpenSavedTab(SavedTab savedTab, bool activate, ResumePlan? plan = null, DateTimeOffset? savedAt = null, int? reopenIndex = null)
     {
         var profile = _catalog.ResolveRestoredProfile(savedTab.ProfileId, savedTab.ProfileName, out var profileNote);
         if (profile is null)
@@ -393,9 +393,10 @@ public partial class MainWindow
         // An explicit second copy must not steal the first tab's persisted
         // identity. Otherwise both panes map to one terminal on the next restore.
         if (naming != null && Tabs.Any(t => t.NamingId.Equals(naming, StringComparison.OrdinalIgnoreCase))) naming = null;
-        var tab = AddTab(profile, activate, PreambleFor(savedTab), savedTab.Extra, naming, savedTab.Label, lifetime: savedTab.Lifetime);
+        var at = Math.Clamp(reopenIndex ?? Tabs.Count, 0, Tabs.Count);
+        var tab = AddTab(profile, activate, PreambleFor(savedTab), savedTab.Extra, naming, savedTab.Label, lifetime: savedTab.Lifetime,
+            birth: new(at, savedTab.Group, Math.Min(at, _layout.Pages.Count), "restore"));
         Block(tab.Id).ControlDenied = savedTab.ControlDenied;
-        tab.Group = savedTab.Group;
         tab.RecoveredAttention = savedTab.Pending;
         tab.SeedResume(savedTab.SessionId, savedTab.ResumeCommand ?? (plan.Mode == ResumeMode.Typed ? plan.Command : null), savedTab.SessionTitle);
 
@@ -909,7 +910,7 @@ public partial class MainWindow
             return null;
         }
 
-        var tab = OpenSavedTab(entry, activate: true, plan);
+        var tab = OpenSavedTab(entry, activate: true, plan, reopenIndex: entry.ClosedIndex is >= 0 ? entry.ClosedIndex : null);
         if (tab is null)
         {
             ShowStatusMessage("No launchable profile to reopen the tab with");
@@ -917,8 +918,6 @@ public partial class MainWindow
         }
 
         _recentlyClosed.RemoveAll(t => ReferenceEquals(t, entry));
-        if (entry.ClosedIndex is >= 0 and var position && position < Tabs.Count - 1)
-            Tabs.Move(Tabs.IndexOf(tab), position);
         HistoryChanged?.Invoke();
         if (entry.Id is { } old && _closedLocations.Remove(old, out var checkpoint)) RestoreGeometry(checkpoint, old, tab.Id);
         _trace.Write($"[{tab.Id}] reopened closed tab ({entry.Label ?? entry.Harness ?? entry.WorkingDirectory ?? "tab"}, closed {entry.ClosedAt:HH:mm:ss})");

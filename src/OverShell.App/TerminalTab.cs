@@ -716,7 +716,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
     private static string? Expand(string? value) =>
         value is null ? null : Environment.ExpandEnvironmentVariables(value);
 
-    private static string ResolveStartingDirectory(TerminalProfile profile)
+    internal static string ResolveStartingDirectory(TerminalProfile profile)
     {
         var candidate = Expand(profile.StartingDirectory);
 

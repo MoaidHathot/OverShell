@@ -32,7 +32,7 @@ public partial class MainWindow
         foreach (var p in _layout.Pages)
         {
             if (p.Root.Prune(id => saved.ContainsKey(id) ? id : null) is not { } root) continue;
-            pages.Add(new(root, p.Focused, p.Placement, p.Pinned, p.Hidden, p.Name, p.ReturnTo));
+            pages.Add(new(root, p.Focused, p.Placement, p.Pinned, p.Hidden, p.Name, p.ReturnTo) { Group = p.Group });
         }
         return new(saved.Values.ToArray(), pages.ToArray(), _page?.Focused,
             _layout.Links.Where(l => saved.ContainsKey(l.Key) && saved.ContainsKey(l.Value.Source)).ToDictionary(),
@@ -96,6 +96,7 @@ public partial class MainWindow
                 foreach (var id in ids) { claimed.Add(id); _layout.Remove(id); }
                 var next = _layout.Add(tree, placement.Mode == "detached" ? new() : placement);
                 next.Name = p.Name;
+                next.Group = p.Group;
                 next.ReturnTo = Remap(p.ReturnTo);
                 next.Hidden = p.Hidden || placement.Mode == "floating";
                 next.Pinned = p.Pinned && !_layout.Pages.Any(page => page.Pinned);

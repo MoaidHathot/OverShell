@@ -361,6 +361,7 @@ public sealed partial class McpServer
                 ["prompt"] = Prop("string", "The agent's first prompt, delivered once it is idle."),
                 ["profile"] = Prop("string", "Shell profile name (default: the default profile)."),
                 ["group"] = Prop("string", "Tab group."),
+                ["position"] = PositionProperty(),
                 ["activate"] = Prop("boolean", "Bring the new tab to the front (default false - the user's view is not stolen)."),
                 ["alias"] = Prop("string", "Unique runtime alias; expires when the tab closes."),
                 ["presentation"] = Prop("string", "tab or floating. activate:false shows a float without taking focus."),
@@ -455,6 +456,15 @@ public sealed partial class McpServer
         return props;
     }
 
+    private static JsonObject PositionProperty() => new()
+    {
+        ["description"] = "New tab position or stable live ID anchor",
+        ["oneOf"] = new JsonArray(
+            new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(Tabs.TabPlacement.Strategies.Select(t => (JsonNode?)t.Id).ToArray()) },
+            new JsonObject { ["type"] = "object", ["minProperties"] = 1, ["maxProperties"] = 1, ["additionalProperties"] = false,
+                ["properties"] = new JsonObject { ["before"] = Prop("string", "Live ID"), ["after"] = Prop("string", "Live ID") } })
+    };
+
     private static JsonObject OpenProperties(bool toggle = false) => new()
     {
         ["intent"] = Prop("string", "Intent ID, e.g. files.browse, files.preview, web.browse"), ["app"] = Prop("string", "Explicit provider ID"),
@@ -462,6 +472,7 @@ public sealed partial class McpServer
         ["cwd"] = Prop("string", "Starting directory"), ["input"] = Prop("object", "Intent input e.g. {url:'http://localhost:5173'} or {path:'README.md'}"),
         ["content"] = Prop("object", "Declarative UI definition"), ["activate"] = Prop("boolean", toggle ? "Focus the app when showing it (default true)" : "Take keyboard focus (default false)"),
         ["new"] = Prop("boolean", "Create another instance"),
+        ["position"] = PositionProperty(),
         ["companion"] = Prop("object", "{of: 'self' or source block ID, key: stable short name, follow: true}; opens beside the source"),
         ["presentation"] = Prop("object", "{mode: tab/split/floating/detached, direction: left/right/above/below, size: '45%'}")
     };
@@ -590,6 +601,7 @@ public sealed partial class McpServer
                     {
                         if (ShellControl.Bool(arguments, key) is { } value) payload[key] = value;
                     }
+                    if (arguments["position"] is { } position) payload["position"] = position.DeepClone();
                     if (arguments["process"] is { } process) payload["process"] = process.DeepClone();
 
                     var (status, body) = await _http("POST", "/v1/tabs", payload, cancellation).ConfigureAwait(false);

@@ -66,10 +66,14 @@ public partial class MainWindow
         {
             if (entry.App is not null || entry.Intent is not null)
             {
-                var result = BlockRequest("open", Node(new Core.Blocks.OpenBlock(entry.App, entry.Intent, Cwd: entry.Cwd,
-                    Input: entry.Input, Title: entry.Label, New: true, Presentation: new("tab"), Activate: false))!.AsObject());
-                if (result["error"] is { } problem) errors.Add(problem.ToString());
-                else { if (opened == 0) firstBlock = result["id"]?.ToString(); opened++; }
+                try
+                {
+                    var prepared = PrepareOpen(new(entry.App, entry.Intent, Cwd: entry.Cwd,
+                        Input: entry.Input, Title: entry.Label, New: true, Presentation: new("tab"), Activate: false), false, false);
+                    var block = OpenPrepared(prepared with { PreserveOrder = true, Group = entry.Group });
+                    if (opened++ == 0) firstBlock = block.Id;
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { errors.Add(ex.Message); }
                 continue;
             }
             var profile = _catalog.ResolveProfile(entry.Profile, out var error);
@@ -111,14 +115,8 @@ public partial class MainWindow
                 }
             }
 
-            var tab = AddTab(profile, activate: false);
+            var tab = AddTab(profile, activate: false, userLabel: entry.Label, birth: new(Tabs.Count, entry.Group, _layout.Pages.Count, "workspace"));
             if (entry.BlockKey is { } key) restored.TryAdd(key, tab);
-            if (!string.IsNullOrWhiteSpace(entry.Label))
-            {
-                tab.UserLabel = entry.Label;
-            }
-
-            tab.Group = entry.Group;
             if (plan is { Mode: ResumeMode.Typed, Command: { } command })
             {
                 tab.ScheduleResume(command);
