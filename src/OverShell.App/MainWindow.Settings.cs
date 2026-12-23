@@ -252,6 +252,8 @@ public partial class MainWindow
 
         var snapshot = SharedSetting(knob) ? SettingsFiles.SharedSnapshot() : SettingsFiles.Snapshot();
         var current = knob.DisplayValue(snapshot.Current(knob.Segments));
+        var placement = knob.Path == "tabs.newTabPosition";
+        if (placement) current = _settings.Tabs.EffectiveNewTabPosition;
         var hint = knob.Kind switch
         {
             SettingKind.Number => $"type a number{(double.IsFinite(knob.Min) && double.IsFinite(knob.Max) ? $" from {knob.Min:0.##} to {knob.Max:0.##}" : string.Empty)}, or pick one",
@@ -278,7 +280,7 @@ public partial class MainWindow
 
             foreach (var choice in choices)
             {
-                if (FuzzyMatcher.Score(query.Text, choice.Label, choice.Detail ?? string.Empty) is null)
+                if (FuzzyMatcher.Score(query.Text, choice.Label, choice.Detail ?? string.Empty, placement ? choice.Json : "") is null)
                 {
                     continue;
                 }
@@ -289,7 +291,9 @@ public partial class MainWindow
                 items.Add(new PaletteItem
                 {
                     Title = choice.Label,
-                    Detail = string.IsNullOrEmpty(choice.Detail) ? knob.Path : $"{choice.Detail}  \u00B7  {knob.Path}",
+                    Detail = placement ? choice.Detail : string.IsNullOrEmpty(choice.Detail) ? knob.Path : $"{choice.Detail}  \u00B7  {knob.Path}",
+                    TabPreview = placement ? PositionPreview(SettingKnob.Display(choice.Json)) : null,
+                    Preferred = placement && isCurrent,
                     Hint = isCurrent ? "current" : null,
                     Glyph = isCurrent ? "\uE73E" : SettingsGlyph, // check mark
                     Invoke = () => ApplySetting(knob, captured.Json),
@@ -297,10 +301,18 @@ public partial class MainWindow
             }
 
             return items;
-        }, literalQuery: true, context: SharedSetting(knob) ? "Shared setting · applies to all hosts using this configuration" :
+        }, literalQuery: true, context: placement ? "C is active · B–E are a group · C and D share the new tab’s project · + is new" :
+            SharedSetting(knob) ? "Shared setting · applies to all hosts using this configuration" :
             knob.Path.StartsWith("profiles.", StringComparison.Ordinal) ? ProfileSourceDescription : null);
         if (knob.Path.StartsWith("profiles.", StringComparison.Ordinal)) _palette.ContextSource = () => ProfileSourceDescription;
         _palette.Closed += (_, _) => { _palette = null; RefocusOwner(owner); };
+    }
+
+    private static TabPreviewChip[] PositionPreview(string strategy)
+    {
+        var cells = "ABCDEF".Select(c => new TabPreviewChip(c.ToString(), Current: c == 'C')).ToList();
+        cells.Insert(Core.Tabs.TabPlacement.PreviewIndex(strategy), new("+", Inserted: true));
+        return cells.ToArray();
     }
 
     private static bool SharedSetting(SettingKnob knob) => knob.Path is "notifications.trayIcon" or "instances.onLaunch" or "updates.onNewerLaunch";

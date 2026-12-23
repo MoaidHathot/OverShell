@@ -45,11 +45,15 @@ public static class TabRequestParser
             if (!string.IsNullOrWhiteSpace(ShellControl.Str(body, "command")) || !string.IsNullOrWhiteSpace(ShellControl.Str(body, "harness")))
             { error = "Specify either process or a shell command/harness"; return null; }
         }
+        TabPosition? position;
+        try { position = body["position"] is { } where ? TabPosition.Parse(where) : null; }
+        catch (ArgumentException ex) { error = ex.Message; return null; }
         return new TabRequest(
             Profile: ShellControl.Str(body, "profile"), WorkingDirectory: ShellControl.Str(body, "cwd"),
             Label: ShellControl.Str(body, "label"), Group: ShellControl.Str(body, "group"), Command: ShellControl.Str(body, "command"),
             Activate: ShellControl.Bool(body, "activate") ?? defaultActivate, Prompt: ShellControl.Str(body, "prompt"),
             Alias: ShellControl.Str(body, "alias"), Floating: presentation == "floating", Scratch: ShellControl.Bool(body, "scratch") ?? false,
-            Process: process, OnExit: onExit, Restore: ShellControl.Bool(body, "restore"), History: ShellControl.Bool(body, "history"));
+            Process: process, OnExit: onExit, Restore: ShellControl.Bool(body, "restore"), History: ShellControl.Bool(body, "history"))
+            { Position = position };
     }
 }

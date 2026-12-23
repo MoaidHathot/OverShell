@@ -348,6 +348,9 @@
   // Tab items: twoLine shows project and state under the session/task label (strip and list);
   // showHarnessGlyph shows the harness icon (OpenCode, Copilot, ...) on agent tabs.
   "tabs": {
+    // start | beforeCurrent | afterCurrent | groupStart | groupEnd | projectEnd | end
+    // Applies to fresh tabs. Duplicates, restored tabs and transfers keep their own order.
+    "newTabPosition": "end",
     // Keep machine IDs out of normal labels; selector numbers and tab hints are separate.
     "showDuplicateIds": false,
     "showPickerNumbers": true,

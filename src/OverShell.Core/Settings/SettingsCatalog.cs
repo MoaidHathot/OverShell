@@ -287,6 +287,8 @@ public static class SettingsCatalog
         new("tabs.showPickerNumbers", "Tab selector numbers", "Show small tab-order numbers in tab pickers; @number selects one. Numbers are never added to tab names.", SettingKind.Toggle, [On, Off]),
         new("tabs.aliasDisplay", "Tab alias display", "Show the runtime alias beside the label, as the primary name, or only in discovery and tooltips.", SettingKind.Choice,
             [new("\"badge\"", "badge"), new("\"primary\"", "primary"), new("\"hidden\"", "hidden")]),
+        new("tabs.newTabPosition", "New tab position", "Where new tabs open in the strip. Applies live unless a Lua placement rule decides.", SettingKind.Choice,
+            Tabs.TabPlacement.Strategies.Select(s => new SettingChoice(JsoncEdit.ToJson(s.Id), s.Title, s.Detail)).ToArray()),
         new("tabs.labelMode", "Tab labels", "Automatic tab names. Manual names take priority; duplicate names are qualified. Applies live.", SettingKind.Choice,
         [
             new("\"session\"", "session", "Session/task title first (default)"),

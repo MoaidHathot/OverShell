@@ -355,7 +355,11 @@ public sealed record TabRequest(
     ProcessLaunch? Process = null,
     TabExitBehavior? OnExit = null,
     bool? Restore = null,
-    bool? History = null);
+    bool? History = null)
+{
+    /// <summary>Optional one-shot placement. Omit to consult the window's policy.</summary>
+    public TabPosition? Position { get; init; }
+}
 
 /// <summary>A row in a picker.</summary>
 public sealed record PickItem(

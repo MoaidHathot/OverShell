@@ -43,6 +43,10 @@ public sealed class NotificationSettings
 
 public sealed class TabSettings
 {
+    public string NewTabPosition { get; init; } = OverShell.Core.Tabs.TabPlacement.Default;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string EffectiveNewTabPosition => OverShell.Core.Tabs.TabPlacement.Named(NewTabPosition) ?? OverShell.Core.Tabs.TabPlacement.Default;
+
     public bool ShowDuplicateIds { get; init; }
     public bool ShowPickerNumbers { get; init; } = true;
     public string AliasDisplay { get; init; } = "badge";
@@ -531,6 +535,8 @@ public sealed class AppSettings
             settings.Problems.Add("updates.preferredVersion: expected a package version or null");
         if (settings.Updates.OnNewerLaunch?.ToLowerInvariant() is not ("ask" or "upgrade" or "keep" or "separate"))
             settings.Problems.Add("updates.onNewerLaunch: expected ask, upgrade, keep or separate; using ask");
+        if (OverShell.Core.Tabs.TabPlacement.Named(settings.Tabs.NewTabPosition) == null)
+            settings.Problems.Add($"tabs.newTabPosition: unknown value '{settings.Tabs.NewTabPosition}'; using end");
         if (!OverShell.Core.Tabs.TabLabels.TryMode(settings.Tabs.LabelMode, out _))
             settings.Problems.Add($"tabs.labelMode: unknown value '{settings.Tabs.LabelMode}'; using session");
         if (settings.Tabs.AliasDisplay?.ToLowerInvariant() is not ("badge" or "primary" or "hidden"))

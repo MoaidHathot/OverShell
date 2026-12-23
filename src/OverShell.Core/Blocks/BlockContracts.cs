@@ -52,7 +52,10 @@ public sealed record BlockSettings(string? Startup = null, string? NewTab = null
     int SuspendAfterSeconds = 60, bool CompactHeaders = false, bool AutoHideActions = false, Dictionary<string, string>? Shortcuts = null);
 public sealed record OpenBlock(string? App = null, string? Intent = null, string? Source = null, string? Cwd = null,
     JsonObject? Input = null, string? Title = null, Placement? Presentation = null, Companion? Companion = null,
-    bool? Activate = null, bool New = false, JsonObject? Content = null);
+    bool? Activate = null, bool New = false, JsonObject? Content = null)
+{
+    public TabPosition? Position { get; init; }
+}
 
 /// <summary>Capture the owner, directory and address before opening a picker or dispatching async work.</summary>
 public sealed record BlockContext(string Source, string Tab, string Window, string Cwd, string? Workspace = null,

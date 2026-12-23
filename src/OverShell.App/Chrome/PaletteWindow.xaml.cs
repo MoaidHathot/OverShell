@@ -8,6 +8,8 @@ using OverShell.Core.Settings;
 
 namespace OverShell.App.Chrome;
 
+public sealed record TabPreviewChip(string Text, bool Current = false, bool Inserted = false);
+
 /// <summary>One row in the palette. <see cref="Invoke"/> runs after the window has closed.</summary>
 public sealed class PaletteItem
 {
@@ -21,6 +23,8 @@ public sealed class PaletteItem
     /// <summary>An ephemeral selection address, separate from the tab's displayed name and runtime ID.</summary>
     public int? Number { get; init; }
     public Visibility NumberVisibility => Number is null ? Visibility.Collapsed : Visibility.Visible;
+    public IReadOnlyList<TabPreviewChip>? TabPreview { get; init; }
+    public Visibility TabPreviewVisibility => TabPreview == null ? Visibility.Collapsed : Visibility.Visible;
 
     public string? Glyph { get; init; }
 

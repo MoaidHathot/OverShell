@@ -90,6 +90,7 @@
                                 <ColumnDefinition Width="22" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
                             <TextBlock Grid.Column="0" Text="{Binding Number}" Visibility="{Binding NumberVisibility}"
@@ -126,8 +127,34 @@
                                            Visibility="{Binding DetailVisibility}" />
                             </StackPanel>
 
-                            <TextBlock Grid.Column="3"
-                                       Text="{Binding Hint}"
+                            <ItemsControl Grid.Column="3" VerticalAlignment="Center" Margin="0,0,10,0" ItemsSource="{Binding TabPreview}"
+                                          Visibility="{Binding TabPreviewVisibility}" IsHitTestVisible="False" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="Chip" CornerRadius="4" Margin="1" Width="21" Height="23" BorderThickness="1"
+                                                Background="{DynamicResource Surface.Chrome}">
+                                            <TextBlock x:Name="Letter" Text="{Binding Text}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       Style="{StaticResource SectionLabel}" />
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Current}" Value="True">
+                                                <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource Border.Focus}" />
+                                                <Setter TargetName="Letter" Property="Foreground" Value="{DynamicResource Text.Primary}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Inserted}" Value="True">
+                                                <Setter TargetName="Chip" Property="Background" Value="{DynamicResource Accent.Base}" />
+                                                <Setter TargetName="Letter" Property="Foreground" Value="{Binding Background.Color, ElementName=Chip, Converter={StaticResource WorkspaceInk}}" />
+                                                <Setter TargetName="Letter" Property="FontSize" Value="15" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Grid.Column="4"
+                                        Text="{Binding Hint}"
                                        VerticalAlignment="Center"
                                        FontFamily="{DynamicResource Font.Mono}"
                                        FontSize="{StaticResource Font.Size.Small}"
