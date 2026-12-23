@@ -68,6 +68,35 @@ There is no implicit cold start on a lost transport. Listing and strict attach
 no longer start an empty host. A connection outage and a dead host are distinct:
 only the original live generation qualifies for automatic renderer replacement.
 
+#### Missing fonts and failed WPF layout
+
+A running WPF process can retain a font collection after an application update
+has removed its files. Selecting another face can then throw `FileNotFoundException`
+inside DirectWrite during `TextBlock.MeasureOverride`. A font-family fallback list
+alone cannot handle an exception after face selection. Marking every dispatcher
+exception handled and logging every retry previously kept a broken layout alive.
+
+Tab hints now default to Consolas and use dynamic font resources. A font fault
+switches those resources in memory before the next render. A burst of three
+render faults in five seconds fences input and retires the window with **keep
+running** semantics. The native prompt appears after shutdown of its WPF surfaces.
+An accepted retry uses `--attach NAME --expect GENERATION --safe-ui` in the same
+pool; the command cannot create a new workspace. Safe UI skips the skin and uses
+software WPF rendering. See the [recovery guide](GUIDE.md#recover-a-window-that-stops-drawing).
+
+Crash logging deduplicates by origin, exception type, HRESULT and throw site
+before formatting a trace. A bounded set limits distinct samples per minute.
+An exclusive writer checks the length before each append and recycles the same
+file at 1 MiB without reading an oversized log or creating a large backup.
+
+`tools/Invoke-LiveSessionTests.ps1 -Exe <current-exe> -RenderRecoveryOnly`
+loads private copies of a font into real tab badges, removes those copies and
+requires another face. It verifies both in-place recovery and a deliberately
+pinned broken face, exercises both answers to the reconnect prompt and checks
+the original PowerShell PID, variable and input. With a different `-UpgradeExe`,
+the fixture first upgrades the renderer on the selected source host. All of this
+runs on a private desktop without changing installed fonts.
+
 ### 3. History
 
 The host apportions retained UTF-16 text across all terminals. Budgeting is for

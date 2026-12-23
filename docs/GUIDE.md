@@ -1848,6 +1848,33 @@ They track changes during disconnect, including pending requests. Recovered
 questions are informational until an integration supplies a live request. See
 [the architecture](LIVE-SESSIONS.md) and [reliability evidence](HOST-RELIABILITY.md).
 
+### Recover a window that stops drawing
+
+If the selected tab and the visible terminal disagree, **pause typing**. Starting
+with 0.12.5, tab-number badges use a Windows system font. If a font file disappears
+while WPF is measuring text, OverShell switches the interface to system fonts
+and tries the layout again. Your terminal profile keeps its own font.
+
+If layout or rendering fails three times within five seconds, OverShell disconnects
+the affected window, even when its normal close action is **End workspace**.
+The **Reconnect workspace** prompt runs after the damaged window closes. Choose
+**Yes** to reconnect to the same live workspace in a safe UI, or **No** to leave
+it in the background. UI-only drafts may be lost. Shell processes and running
+agents stay with the session host.
+
+To do this manually, run the 0.12.5 or newer executable from a separate PowerShell window:
+
+```powershell
+.\OverShell.exe --instances                          # check the current owner
+.\OverShell.exe --upgrade --instance main --safe-ui  # replace a broken, attached UI
+.\OverShell.exe --attach main --safe-ui              # reconnect a hidden workspace
+```
+
+Choose the command that matches the current owner. Add `--host NAME` for a named
+pool. Safe UI uses system fonts, skips the skin and renders WPF in software for this
+window. It does not edit settings or restart the host. Use **Workspace: Restart UI**
+to return to normal rendering once the issue is resolved.
+
 ### Measuring responsiveness
 
 If the command palette or Workspace Hub pauses when opening, try **Setting:
@@ -2288,8 +2315,11 @@ a .NET tool the command is `overshell`; the wrapper returns at once for the wind
 | `OVERSHELL_WT_SETTINGS` | read this Windows Terminal `settings.json` instead of the installed one |
 | `OVERSHELL_PROFILE_ROOT` | where `integrations install shell` looks for the PowerShell profile folders instead of Documents |
 
-Crashes always go to `%TEMP%\overshell-crash.log`. `tools\Show-LinkTestCard.ps1` prints
-the manual test card for everything a human should confirm.
+Crash diagnostics go to `%TEMP%\overshell-crash.log`. Each process samples a
+repeating error once per minute and writes at most 12 samples per minute. The
+next entry reports the suppressed count. The file is recycled before it would
+exceed **1 MiB**, including when a previous build left an oversized file.
+`tools\Show-LinkTestCard.ps1` prints the manual test card.
 
 **A tab says "working" but the agent is waiting.** Nothing on screen matched a `blocked`
 pattern — by design OverShell never infers "needs you" from silence. Install the harness's
