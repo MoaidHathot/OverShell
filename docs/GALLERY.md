@@ -99,6 +99,22 @@ In an ordinary shell you get an editable draft. [Walk through Review](MODES.md#r
 
 ## Make it yours
 
+**Right-click +** for a one-off position or choose **Change new tab position…**.
+Each row shows where the new tab goes. Here C is active and B–E are grouped.
+
+![Seven placement strategies with the new tab highlighted in each row](images/tab-position-picker.png)
+
+**Ctrl+Shift+P → Install a Lua example…** Read the source before copying an
+editable script to your configuration. [Try the examples](LUA.md#try-a-working-example).
+
+![Lua example picker with the Tab flow script visible](images/lua-example-picker.png)
+
+**Leader → V → P** after installing **Workspace pulse**. This native panel is
+[written in Lua](blocks/modes/pulse.lua). In this test workspace Build is working
+and Release notes needs a response. **Refresh snapshot** updates the same panel.
+
+![Workspace pulse showing one waiting agent and one working agent](images/lua-workspace-pulse.png)
+
 **Leader → Shift+A.** Inspect the apps and modes in your configuration. Edit a
 copy of a bundled Lua mode, create a JSONC recipe, or assign a shortcut.
 

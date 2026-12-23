@@ -327,6 +327,23 @@ An ordinary CLI open activates by default; HTTP/MCP opens default to background
 unless configured otherwise. Toggle is an explicit show/hide request. Mode opens
 through control are passive, and picks always request attention.
 
+For a **new tab**, `open` and `app open|new|toggle` accept one of `--position
+STRATEGY`, `--before-tab ID` or `--after-tab ID`. Use `--tab` when a provider
+would normally split or float. `--before` / `--after` still name comparison
+images. Reusing an existing instance doesn't reposition it.
+
+```powershell
+overshell app new terminal --tab --position afterCurrent --background
+overshell block list
+overshell open README.md --tab --before-tab $pageId  # use a live ID from the list
+```
+
+For HTTP and MCP pass `"position":"projectEnd"` or `"position":{"after":"LIVE_ID"}`.
+Block opens accept live page or pane IDs. `POST /v1/tabs` and `overshell_spawn`
+use a terminal ID from the tab list. Explicit positions override [Lua and JSONC
+placement](LUA.md#choose-where-a-new-tab-goes). Stale or inaccessible anchors are
+refused. Temporary pickers and split panes don't take a strip position.
+
 | Operation | CLI | MCP |
 |---|---|---|
 | `apps` | `app list` | `overshell_list_apps` |

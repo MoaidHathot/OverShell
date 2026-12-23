@@ -4,6 +4,114 @@ Start with [Review changes and the SDK](MODES.md) or [apps and panes](BLOCKS.md)
 This is the engineering record: what the host owns, what a package can replace,
 and what was measured on the Windows x64 verification machine.
 
+## Tab placement and Lua API level 2
+
+The [user guide and examples](LUA.md) cover the public contract. The engineering
+question was whether a script could decide where a new terminal goes without
+making scripts own the UI, the live terminal or its conversation.
+
+### Research and decisions
+
+* [Windows Terminal](https://learn.microsoft.com/windows/terminal/customize-settings/appearance#new-tab-position)
+  offers after-last and after-current. [VS Code](https://code.visualstudio.com/docs/configure/settings)
+  exposes `workbench.editor.openPositioning`. [Neovim](https://neovim.io/doc/user/tabpage.html)
+  opens a page after the current one and moves a whole page. [WezTerm](https://wezterm.org/config/lua/keyassignment/MoveTabRelative.html)
+  exposes an explicit Lua move action. Keep append as the compatible default,
+  offer a one-shot override and make the selected page available by identity.
+* A WPF `ListCollectionView` with live grouping was given A and C in one group
+  and B in another. Inserting X in B's group at source index zero displayed
+  `ACXB` instead of `XBAC`. Refreshing the view corrected it. A move then showed
+  `BXAC` until refresh. Use first group appearance and order within groups for
+  navigation; synchronize the WPF projection when it diverges. Resolve a drag
+  against the actual header, including split and content-only pages.
+* Compute the page and terminal insertion slots before publication. A page may
+  have zero, one or several terminals. Give the page, each terminal and each
+  workspace generation their own IDs. Placement uses the focused pane's working
+  directory for an existing page. Use Git **worktree** roots, including `.git`
+  files, and directory paths outside Git. Do not group by the last path segment.
+* Keep the Lua module format at v1. Load an embedded facade into each restricted
+  MoonSharp state. The `ui` table has a host-provided call metamethod so existing
+  `ui{…}` code keeps working. The host captures UI values on the dispatcher;
+  worker queries cache catalogs and project discovery for that invocation.
+  No WPF references are handed to Lua. Callbacks return data actions only.
+
+### Placement timing
+
+Native creation needs a synchronous answer. Try the catalog semaphore without
+queueing, run the callback on a worker and wait up to 40 ms. A timed-out worker
+keeps the semaphore until it unwinds. Reject stale results; an explicit request
+never invokes the rule. The 100,000-instruction coroutine budget is separate from
+the elapsed-time limit. A regression holds an event inside a query and verifies
+that placement immediately declines and later sees the committed module state.
+
+The initial snapshot-only probe took 0.14–4.61 ms median across 5–512 entries.
+The integrated probe called `ModeCatalog.DecidePlacement` 60 times per size
+after a warm-up, scanning backward to the first matching page. It measured the
+worker handoff, conversion of an already captured JSON snapshot, Lua execution
+and result decoding. It excludes WPF capture, filesystem lookup, painting and
+shell startup. These are local observations, not an upper bound.
+
+| Pages | Median (ms) | p95 (ms) | Missed decisions |
+|---:|---:|---:|---:|
+| 5 | 0.13 | 12.28 | 0 |
+| 30 | 0.49 | 14.58 | 0 |
+| 150 | 1.20 | 11.40 | 0 |
+| 512 | 3.83 | 17.06 | 0 |
+
+### Review and reproduction
+
+* A provider failure after a rename, group change, move and active open left the
+  discarded terminal selected. The batch now buffers callbacks until commit,
+  restores page geometry and existing labels, groups, order and focus, and
+  releases only newly created blocks on failure.
+* A background callback using `source='self'` split the foreground page. Resolve
+  `self` against the invocation, validate again after worker execution and
+  prevent passive actions from hiding or focusing existing work. In a controlled
+  mixed page, keep accessible pane rows but omit the joint header if private IDs
+  would be exposed.
+* A second notification for the same module contents reset a running file picker.
+  The watcher compares effective module names and contents. The test explicitly
+  touches the file while the picker is open. A genuine edit still replaces the
+  catalog atomically and rejects stale actions.
+* New UI processes load before the live host transfers ownership. A staged UI
+  emits `workspace.ready` after commit. The live test checks one delivery,
+  no replay on ordinary moves, retained process IDs, a reply to the original
+  pending request, and pane identity after reconnect. The examples fixture uses
+  synthetic agent reports with real terminals, controls and keyboard handlers.
+
+```powershell
+dotnet test OverShell.slnx -c Release -p:Platform=x64 -p:Version=0.13.0-lua.1 -warnaserror -m:1
+node --experimental-vm-modules --test tests/OverShell.Tests/OpenCodeV2Bridge.test.mjs
+dotnet publish src/OverShell.App/OverShell.App.csproj -c Release -p:Platform=x64 -p:Version=0.13.0-lua.1 -r win-x64 --self-contained true -o artifacts/programmable-tabs-preview
+$ui = 'artifacts/programmable-tabs-preview/OverShell.exe'
+./tools/Invoke-QuickAccessTests.ps1 -Exe $ui -Tag lua-verify -Modes tabplacement,luasdk,luaexamples,modes,blocks,panes,hints,overflow,keymap,historyhub,blockrestore1,blockrestore2
+./tools/Invoke-LiveSessionTests.ps1 -Exe 'artifacts/public-v0.12.5/win-x64/OverShell.exe' -UpgradeExe $ui -Blocks -LuaSdk
+```
+
+The last command needs an extracted 0.12.5 build at the indicated path. These
+fixtures use private desktops and disposable configuration roots. The editor
+check used LuaLS 3.19.1 against the **exported** SDK and four installed examples,
+including LSP completion requests for namespaces, tab operations, the current
+page, `ctx.new`, UI methods and command context fields.
+
+The Windows x64 self-contained preview was published from a clean checkout of
+`5524913`, using `0.13.0-lua.1` as the build version. All of the following passed
+with zero skips. Evidence paths are relative to `artifacts/selftest/programmable-tabs/`.
+
+| Verification | Passed | Local evidence |
+|---|---:|---|
+| Release solution, clean checkout | 864 | `release-clean/final.trx` |
+| Node bridge | 19 | `bridge.log` |
+| Placement, Lua SDK and installed examples | 118 | `desktop-final/summary.json` |
+| Modes, blocks, panes, hints, overflow, keymap, History and two-stage restore | 331 | `desktop-final/summary.json` |
+| Upgrade from 0.12.5, rollback, transfer, reconnect and recovery | 99 | `live-final/live-*/checks.log` |
+| Archive contents compared with the publish directory | 424 files | `archive.json` |
+
+The timing samples are in `review/placement-timings.json`. `preview-cli/` contains
+example installation and LuaLS results. The separate `guide-check/` workspace
+validated the Lua and JSONC snippets from the guide. The sections below document
+the original modes implementation and its earlier verification runs.
+
 ## Research before integration
 
 * Local changes on `f740780`: 696 passing .NET tests. A `git merge-tree` rehearsal

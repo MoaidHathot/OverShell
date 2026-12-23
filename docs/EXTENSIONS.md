@@ -1,9 +1,10 @@
 # User extensions
 
-For a mode, start with the [Lua and JSONC workspace SDK](MODES.md). Put a script
-in `modes/`, or choose **Apps & modes → + Mode**. It can register apps and intents,
-bind keys and react to events. The shipped `review.lua` and `inspect.lua` are
-examples; `overshell settings sdk` installs editor declarations and schemas.
+Start with [Lua API level 2](LUA.md) for commands, tab placement, event handlers,
+pane layouts, agent state, keyboard shortcuts, settings or a native dashboard.
+Use **Install a Lua example…** or put a module in `modes/`. The [Lua and JSONC
+mode SDK](MODES.md) also supports apps and intents. `overshell settings sdk`
+installs editor declarations and schemas. No compiled extension is needed for these.
 
 OverShell can also host a resident command or load a .NET DLL implementing `IExtension`.
 Both are opt-in entries under `extensions` in the existing configuration file,
@@ -196,6 +197,34 @@ The existing `IShell` API supplies events, tabs, settings, commands, keybindings
 and host UI. `Initialize` and ordinary host events run on the UI thread. Keep I/O
 asynchronous and use `IShell.Post` to return to the host thread. `Dispose` must
 unsubscribe events and remove owned commands, key layers, and other contributions.
+
+### Native tab placement
+
+`IShell.Tabs` enumerates terminals in source order. `IShell.DisplayOrder` follows
+the grouped terminal order. For a split or a content-only page use the block layout
+through `IShell.Blocks`. A `TabRequest` may set its optional `Position` initializer:
+
+```csharp
+using OverShell.Core.Extensibility;
+using OverShell.Core.Tabs;
+
+static void OpenBeside(IShell shell)
+{
+    if (shell.TargetTab is not { } origin) return;
+    var sidecar = shell.OpenTab(new TabRequest(WorkingDirectory: origin.WorkingDirectory,
+        Label: "Tests", Activate: false) { Position = new TabPosition(After: origin.Id) }, out var issue);
+    if (sidecar is null) { shell.Trace(issue ?? "Cannot open tab"); return; }
+    // Later, to move that live page without replacing the terminal:
+    var result = shell.MoveTab(sidecar.Id, new TabPosition("groupEnd"));
+    if (!result.Success) shell.Trace(result.Error ?? "Cannot move tab");
+}
+```
+
+Use exactly one named strategy, `Before` or `After`. `OpenBlock.Position` uses the
+same `TabPosition` for a new page. Omitting it consults the [Lua rule and setting](LUA.md#choose-where-a-new-tab-goes).
+`MoveTab` uses a live ID, carries the whole page, and reports invalid targets.
+Observe `TabOrderChanged` and resolve subsequent choices by ID. Positions and
+shortcuts can change while a picker is open.
 
 ### Interaction measurements
 

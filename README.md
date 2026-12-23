@@ -6,7 +6,7 @@ running in its tabs so you know which one needs you.
 
 ![Review changes: a PowerShell test run on the left and its live checkout preview on the right](docs/images/review.png)
 
-**[Screenshot tour](docs/GALLERY.md)** · [First ten minutes](docs/TUTORIAL.md) · [Keyboard map](docs/GUIDE.md#4-keys-and-the-command-palette) · [Apps and panes](docs/BLOCKS.md) · [Review and Lua](docs/MODES.md) · [History](docs/HISTORY.md)
+**[Screenshot tour](docs/GALLERY.md)** · [First ten minutes](docs/TUTORIAL.md) · [Keyboard map](docs/GUIDE.md#4-keys-and-the-command-palette) · [Apps and panes](docs/BLOCKS.md) · [Lua SDK](docs/LUA.md) · [Review](docs/MODES.md) · [History](docs/HISTORY.md)
 
 The terminal emulation is Microsoft's: VT/ANSI parsing, the text buffer, the GPU-accelerated
 DirectWrite renderer, selection and scrollback all come from `Microsoft.Terminal.Control.dll`,
@@ -186,12 +186,33 @@ Most settings are JSONC. Apps, intents, workspaces, `companions.jsonc`, Lua and 
 modes, agent rules, layouts, palettes, keybindings, snippets and XAML skins reload when
 saved. Below, *the configuration directory* means that root.
 
-**User extensions** can live in your dotfiles. Start with the [Lua workspace SDK](docs/MODES.md)
-to add a mode, app, keybinding or event handler. An entry under `extensions` can also name
+**User extensions** can live in your dotfiles. Start with the [Lua workspace SDK](docs/LUA.md)
+to add commands, tab rules, shortcuts, native panels and event handlers. An entry under `extensions` can also name
 a resident command (PowerShell, a C# file-based app, or any executable) that receives
 change-driven JSON snapshots, or a DLL implementing `IExtension`. OverShell owns
 their lifecycle; the extension supplies its own integration and settings. See
 [the extension protocol and examples](docs/EXTENSIONS.md).
+
+### New tabs, right where you want them
+
+Right-click **+** to place just the next tab, or press **Ctrl+Shift+P** and choose
+**Setting: New tab position**. For a new tab right beside the one you're working in,
+merge this into `settings.jsonc`:
+
+```jsonc
+{ "tabs": { "newTabPosition": "afterCurrent" } }
+```
+
+The default is `end`. [Seven strategies](docs/LUA.md#choose-where-a-new-tab-goes)
+include group edges and the end of a Git worktree. Drag a tab or choose **Move tab
+to position…** to move its whole split layout with the processes still running.
+
+![The new tab position picker showing all seven insertion slots](docs/images/tab-position-picker.png)
+
+Want a rule instead? Choose **Install a Lua example…** for a source preview, or run
+`overshell settings example tab-tools`. Press **Ctrl+Shift+;**, then **V**, **N**
+to open a background shell in the current folder. **V**, **B** jumps back to your
+previous tab. [See the code and customize it](docs/blocks/modes/tab-tools.lua).
 
 ### Profiles and tab controls
 
@@ -249,6 +270,8 @@ overshell mode review --toggle
 overshell pick files --multiple --json
 overshell open README.md --right
 overshell block list
+overshell app new terminal --tab --position afterCurrent
+overshell settings example                     # list opt-in Lua examples
 overshell settings sdk                         # install offline schemas and Lua types
 overshell settings validate                    # check definitions without launching apps
 ```
@@ -653,6 +676,10 @@ Tutorial**. The first start says so above the first prompt.
 every setting, keys and commands, views and layouts, agents and integrations,
 notifications, prompt bar, sessions, `overshell://`, skins, the command line,
 troubleshooting.
+
+**[Lua customization](docs/LUA.md)** — placement policies, native actions, events,
+LuaLS setup and examples. See [programmable modes](docs/MODES.md) for Review,
+project recipes, providers and the Neovim adapter.
 
 **[DESIGN.md](DESIGN.md)** - what it is, why it is built this way, the architecture
 decision behind embedding Windows Terminal, the configuration pipeline, field notes on

@@ -1,4 +1,8 @@
-# Programmable modes · workspace SDK v1
+# Programmable modes · workspace SDK v1, API level 2
+
+For tab placement, pane and window actions, agents, settings, commands, keymaps
+and lifecycle events see **[Customize OverShell with Lua](LUA.md)**. You can use
+these APIs from any personal module, even without registering a mode.
 
 A **mode** is a command that arranges tools around the block you are working in.
 It can also respond to events, publish a panel or ask you to choose something.
@@ -86,6 +90,8 @@ keep Alt for your window manager and Space for Neovim.
 ```powershell
 overshell settings path        # actual configuration and state directories
 overshell settings sdk         # writes missing editor files into sdk\
+overshell settings example     # list the four opt-in Lua modules
+overshell settings example pulse  # install the refreshable Workspace pulse panel
 overshell settings validate    # parse packages and check configuration offline
 overshell doctor modes         # mode/command IDs, resolved offline shortcuts and source files
 overshell doctor apps          # installed apps and unavailable executables
@@ -117,7 +123,8 @@ can contain letters, digits, dots, underscores and dashes. Prefer short names.
 Saving triggers a debounced reload. A broken live edit reports a problem and keeps
 the previous working set. A failed mode load at startup falls back to bundled modes.
 Fix the file and save again. A successful reload replaces registrations and Lua
-state together. Open controls live on; run the mode again to update their content.
+state together. Duplicate write notifications for unchanged files preserve state
+and open pickers. Open controls live on; run the mode again to update their content.
 The offline doctor loads your installed modules but does not invoke their commands
 or start their providers.
 
@@ -219,11 +226,11 @@ fallbacks in the app's own `input` object too.
 
 | Function | Effect |
 |---|---|
-| `open{app=…, intent=…, …}` | Open by app or intent; specifying both selects an explicit provider. Optional `source`, `cwd`, `input`, `title`, `presentation`, `new`, `activate`, `content`, `companion`. |
+| `open{app=…, intent=…, …}` | Open by app or intent; specifying both selects an explicit provider. Optional `source`, `cwd`, `input`, `title`, `presentation`, `new`, `activate`, `content`, `companion`, and a [position](LUA.md#choose-where-a-new-tab-goes) for a fresh tab. |
 | `app.open(id)`, `app.toggle(id)` | Open or toggle the installed app with its configured reuse scope. |
 | `companion.open{key=…, …}` | Like `open` with `key`, `of` and `follow` at the top level. A stable key identifies the pane within a source and conversation. |
 | `smart{target=…, …}` | Route a path, `file:line:column`, directory or URL through the user's rules. |
-| `ui{content=…, …}` | Open the `ui.show` intent with a [declarative panel](BLOCKS.md#panels). |
+| `ui{content=…, …}` | Open `ui.show` with a [declarative panel](BLOCKS.md#panels). The same call is available as `ui.panel{…}` and `ui.open{…}`. |
 | `manage{block=…, action=…, …}` | Address an existing block. Defaults to the caller. Use `action='ui.data'` with `data`, `action='navigate'` with `url`, or another [management action](BLOCKS.md#cli-control-api-and-mcp). |
 | `mode.open{id=…, input=…}` | Expand another mode into this batch, with the same source and control policy. Pass its input explicitly. Newly linked panes belong to the outer mode. |
 | `mode.hide(id)`, `mode.show(id)`, `mode.toggle(id)` | Change the presentation of the existing mode group for this conversation. Use IDs without `mode.`. |
@@ -249,6 +256,8 @@ block's keys to IDs for this session. `ctx.blocks` contains summaries (`id`, `ap
 | `ctx.event` | `ctx.data` or trigger |
 |---|---|
 | `opened`, `focused`, `layout.changed` | A block opened, received pane input, or a layout was rendered. |
+| `tab.opened`, `tab.focused`, `tab.moved`, `tab.grouped`, `tab.renamed`, `tab.closed` | A strip page changed. `data.tab` describes the affected page. See [page versus pane IDs](LUA.md#live-identities-and-snapshots). |
+| `workspace.ready`, `settings.changed`, `agent.stateChanged` | Workspace ownership, configuration or an agent transition. See [event payloads](LUA.md#events-and-safety-boundaries). |
 | `selection.changed`, `directory.changed`, `file.changed`, `file.opened` | `path` from a provider; file opens can include `paths`. |
 | `server.ready`, `browser.ready` | A loopback `url` appeared in terminal output; or a browser navigation succeeded. Detection does not probe the server. |
 | `agent.completed`, `session.changed` | Agent entered Done; or its `session` changed, including leaving a conversation. |
@@ -261,7 +270,8 @@ An app can also declare its own `events`. Have its process report one through
 `overshell block emit --event NAME --data JSON`. The host coalesces bursts by
 block and name, ignores recursive Lua deliveries, and caps connection depth at
 eight. Treat events as notifications rather than a durable queue. Native
-`IBlocks.Changed` also observes `closed`; there is no live Lua context after close.
+`IBlocks.Changed` also observes block `closed`. Lua `tab.closed` has a final page
+snapshot and allows notifications, never an action on a replacement tab.
 
 ## Lifetime
 
@@ -373,9 +383,11 @@ object. Avoid mixed keys, cycles and functions in action data.
 
 Each module file is limited to 256 KiB and Lua source to 128 Ki characters. Each
 module load or callback has a 100,000-instruction budget. The host limits calls to
-32 actions including nested opens, four levels of nested modes, and 64 in-flight
+32 actions including nested opens, four levels of nested modes or commands, 128
+snapshot reads per callback, 128 contributions per module and 64 in-flight
 invocations. It validates opens before applying the layout and discards newly
-created blocks if that batch fails. Existing content updates, external process
+created blocks if that batch fails. It also restores live tab order, labels,
+groups and focus. Existing content updates, external process
 side effects and later actions such as picks and tasks are not transactional.
 
 `endpoint.control` and `blocks.allowControl` govern external workspace operations.

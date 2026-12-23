@@ -1,5 +1,9 @@
 # OverShell — user guide
 
+**[Customize with Lua](LUA.md)** — choose where tabs open, bind your own commands,
+inspect panes and agents, and build native panels. Press **Ctrl+Shift+P** and choose
+**Install a Lua example…** to read an example before installing it.
+
 **[Apps, nested panes and companions](BLOCKS.md)** — configure a ToggleTerm-style
 shortcut, open a web preview, connect Yazi to a file viewer, create UI from JSONC,
 and use the block CLI, HTTP and MCP APIs. Start with **Ctrl+Shift+;** then **A**.
@@ -132,7 +136,7 @@ applies the way a hand edit does, live. Files under the configuration root:
 | `skins\*.xaml` | XAML overrides over the style and palette ([§13](#13-appearance-styles-palettes-and-skins)) |
 | `workspaces\*.jsonc` | Named sets of tabs to open together ([§11](#11-sessions-restore-resume-and-history)) |
 | `apps\*.jsonc`, `intents\*.jsonc`, `companions.jsonc` | [Providers, new intents and file-follow rules](BLOCKS.md#configure) |
-| `modes\*.lua`, `modes\*\init.lua`, `modes\*.jsonc` | [Mode packages and commands](MODES.md) |
+| `modes\*.lua`, `modes\*\init.lua`, `modes\*.jsonc` | [Lua customization](LUA.md), [mode packages and commands](MODES.md) |
 
 **Every one of them reloads live** when saved (a 400 ms debounce lets editors finish
 writing). A broken file is reported in the status bar and the trace log and the
@@ -236,7 +240,7 @@ init` gives you the full default file, commented, as a starting point.
 
   "notifications": { "sinks": { /* see §9 */ } },
 
-  "tabs": { "labelMode": "session", "twoLine": true, "showHarnessGlyph": true }
+  "tabs": { "newTabPosition": "end", "labelMode": "session", "twoLine": true, "showHarnessGlyph": true }
 }
 ```
 
@@ -428,6 +432,10 @@ shown on the right. These defaults assume both optional profiles are off:
 | `Ctrl+Shift+/` | `help.keys` | Open the live keyboard map |
 | `Ctrl+Shift+;` then a key | workspace | [Apps, modes, panes and companions](BLOCKS.md#keyboard-and-mouse) |
 | `Ctrl+Shift+T` | `tab.new` | New tab, default profile (`Ctrl+T` stays with the shell — PSReadLine uses it) |
+| Right-click **+** | `tab.new.STRATEGY` | Use a [one-off position](#where-new-tabs-open), e.g. `tab.new.afterCurrent` |
+| Palette | `settings.set.tabs.newTabPosition` | Choose and save a default with insertion previews |
+| Palette | `tab.move` | Move the complete live page before or after another tab |
+| Palette | `modes.examples` | Preview and install a [Lua example](LUA.md#try-a-working-example) |
 | `Ctrl+Shift+N` | `tab.newWithProfile` | Search profiles, then open the selected one with Enter |
 | `Ctrl+Shift+O` | `tab.preview` | Read-only enlarged preview of the current terminal |
 | `Ctrl+Shift+Y` | `tab.float.toggle` | Show/hide the current tab's interactive float |
@@ -714,6 +722,34 @@ is. The box follows the active tab, and a tear-off window has one of its own. Pl
 only — no regular expressions.
 
 ## 5. Tabs, groups, reorder, tear-off windows
+
+### Where new tabs open
+
+Right-click **+** to open once at a specific position. For a lasting preference,
+choose **Change new tab position…** from the same menu or search for **Setting:
+New tab position** with **Ctrl+Shift+P**. Type to filter, use the arrow keys and
+press **Enter** to save. **Esc** cancels. The setting applies live.
+
+![Position picker with After current tab highlighted and At the end marked current](images/tab-position-picker.png)
+
+For the Neovim-style choice, merge `"newTabPosition": "afterCurrent"` into your
+existing `tabs` object in `settings.jsonc`. The options are `start`, `beforeCurrent`,
+`afterCurrent`, `groupStart`, `groupEnd`, `projectEnd` and `end` (default).
+The group options use the selected or requested group. `projectEnd` uses a Git
+worktree root, or the working directory outside Git. A duplicate normally stays
+next to its source, and opening a recipe or restoring a session preserves its order.
+
+**A tab is a page.** Splitting a tab adds a pane to that page. Dragging the header,
+using **Move tab to position…**, or pressing the reorder keys moves all its panes,
+including live agent terminals. **Move beside…** on a pane moves just that block.
+With [Alt-free](#leaders-alt-free-shortcuts-and-vim-motions), use the leader then
+`[` or `]` to move the tab left or right.
+
+For per-project rules, a background sidecar or stable before/after IDs, see
+[the Lua guide](LUA.md#choose-where-a-new-tab-goes). An explicit placement takes
+priority over a Lua rule, which can fall back to this setting.
+
+### Labels, status and groups
 
 A tab has a **label** (your name for it, else its session/task name) and a
 **detail** line, also called the **subtitle**. In the tab strip and Herd, active
