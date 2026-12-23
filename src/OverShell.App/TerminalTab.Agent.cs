@@ -21,6 +21,7 @@ namespace OverShell.App;
 public sealed partial class TerminalTab
 {
     private readonly ConcurrentQueue<TerminalSignal> _signals = new();
+    private TerminalProgress? _replayedProgress;
     private readonly Dictionary<string, string> _projectCache = new(StringComparer.OrdinalIgnoreCase);
 
     private AgentServices _agents = null!;
@@ -947,9 +948,32 @@ public sealed partial class TerminalTab
     /// <summary>I/O thread: a bell, notification, progress or prompt mark.</summary>
     private void OnSignal(TerminalSignal signal)
     {
-        if (Session is Hosting.RemoteSession { Replaying: true }) return;
+        if (Session is Hosting.RemoteSession { Replaying: true })
+        {
+            // Older hosts have no progress snapshot. Fold just the last OSC
+            // into display state, including a clear. Never enqueue old events.
+            if (signal.Kind == TerminalSignalKind.Progress)
+                _replayedProgress = TerminalProgress.FromOsc(signal.State, signal.Percent);
+            return;
+        }
         _signals.Enqueue(signal);
         ScheduleDrain();
+    }
+
+    private void SessionStarted()
+    {
+        if (_disposed) return;
+        // The pipe orders this callback after the restored conversation and
+        // before new live output. A host snapshot (even a clear) always wins.
+        if (Session is Hosting.RemoteSession { IsRunning: true } remote &&
+            (remote.InitialProgress ?? _replayedProgress) is { } progress)
+        {
+            Agent.RestoreProgress(progress);
+            Raise(nameof(Progress));
+            Raise(nameof(ProgressIndeterminate));
+        }
+        Raise(nameof(IsRunning));
+        InputAvailabilityChanged();
     }
 
     private void ScheduleDrain()

@@ -162,6 +162,56 @@ public class AgentStateMachineTests
     }
 
     [Fact]
+    public void Restoring_terminal_progress_does_not_replay_agent_detector_events()
+    {
+        var tab = new AgentStateMachine(Rules.Find("opencode")!, isAgent: true);
+        tab.SetViewed(false, T0);
+        var events = new List<AgentAttention>();
+        tab.AttentionRequested += events.Add;
+        // For this harness live OSC 9;4;1 would mean a question, and 3 would
+        // mean work. Neither should change the agent on a history replay.
+        tab.RestoreProgress(TerminalProgress.FromOsc(1, 0));
+        Assert.Equal(0d, tab.Progress);
+        tab.RestoreProgress(TerminalProgress.FromOsc(1, 63));
+        Assert.Equal(0.63, tab.Progress);
+        tab.RestoreProgress(TerminalProgress.FromOsc(3, 0));
+        Assert.True(tab.ProgressIndeterminate);
+        Assert.Null(tab.Progress);
+        Assert.Equal(AgentState.Unknown, tab.State);
+        Assert.Null(tab.LastActivity);
+        Assert.False(tab.Unread);
+        Assert.Empty(events);
+        tab.OnProgress(0, 0, At(1));
+        Assert.False(tab.ProgressIndeterminate);
+        Assert.Null(tab.Progress);
+    }
+
+    [Fact]
+    public void A_completed_or_replaced_agent_does_not_inherit_a_busy_line()
+    {
+        var tab = Claude(viewed: false);
+        tab.OnReport("bridge", 1, AgentState.Working, null, null, "a", At(1));
+        tab.OnProgress(3, 0, At(2));
+        var busy = tab.CurrentProgress;
+        tab.OnReport("bridge", 2, AgentState.Working, null, null, "a", At(3), sessionTitle: "Updated", metadataOnly: true);
+        Assert.True(tab.ProgressIndeterminate);
+        tab.OnReport("bridge", 3, AgentState.Working, null, null, "b", At(4));
+        Assert.False(tab.ProgressIndeterminate);
+        tab.RestoreProgress(busy);
+        Assert.Equal(At(4), tab.WorkingSince);
+        Assert.Equal("bridge", tab.AuthoritySource);
+        tab.OnReport("bridge", 4, AgentState.Idle, null, null, "b", At(5));
+        Assert.Equal(AgentState.Done, tab.State);
+        Assert.False(tab.ProgressIndeterminate);
+        tab.RestoreProgress(busy);
+        Assert.False(tab.ProgressIndeterminate);
+        Assert.True(tab.Unread);
+        tab.OnExit(0, At(6));
+        tab.RestoreProgress(busy);
+        Assert.False(tab.ProgressIndeterminate);
+    }
+
+    [Fact]
     public void OpenCode_progress_and_title_icons_drive_state()
     {
         var oc = new AgentStateMachine(Rules.Find("opencode")!, isAgent: true);

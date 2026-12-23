@@ -5,6 +5,7 @@ using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using OverShell.App.Terminal;
+using OverShell.Core.Agents;
 using OverShell.Core.Integrations;
 using OverShell.Core.Extensibility;
 
@@ -186,6 +187,7 @@ internal sealed class RemoteSession(LiveClient client, string id, SessionDescrip
     private Packet? _restoreSize;
     private bool? _trimmed;
     internal bool ReplayTrimmed => _trimmed == true;
+    internal TerminalProgress? InitialProgress { get; private set; }
     public Func<LiveTab>? Describe { get; set; }
     public SessionDescriptor Descriptor => descriptor;
     public bool HasStarted => _started;
@@ -222,6 +224,7 @@ internal sealed class RemoteSession(LiveClient client, string id, SessionDescrip
             case "started":
                 ProcessId = packet.Pid;
                 EnvironmentSource = packet.Text ?? "session host";
+                InitialProgress = packet.Progress;
                 _started = true;
                 Started?.Invoke(this, EventArgs.Empty);
                 break;

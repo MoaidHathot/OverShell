@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using System.Threading.Channels;
 using OverShell.App.Terminal;
 using OverShell.Config;
+using OverShell.Core.Agents;
 using OverShell.Core.Extensibility;
 using OverShell.Core.Input;
 using OverShell.Core.Integrations;
@@ -82,6 +83,9 @@ internal sealed record Packet(string Kind, string? Id = null, string? Text = nul
     InstanceRequest? Management = null, bool? MoveReceipts = null, string? PreviousVersion = null, bool? CanRollBack = null)
 {
     [JsonIgnore] public Func<IEnumerable<string>>? Overflow { get; init; }
+    // Only on the subscription's started frame. Missing means a legacy host;
+    // a present but empty value supersedes any progress in the replay.
+    public TerminalProgress? Progress { get; init; }
 }
 
 /// <summary>One ordered writer per pipe. A stalled UI loses its connection, never the terminal.</summary>

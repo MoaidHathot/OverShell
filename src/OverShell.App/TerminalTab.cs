@@ -107,7 +107,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         Surface.View.Margin = ViewMargin;
 
         Session.OutputReceived += OnOutput;
-        Session.Started += (_, _) => _dispatcher.BeginInvoke(() => { Raise(nameof(IsRunning)); InputAvailabilityChanged(); });
+        Session.Started += (_, _) => _dispatcher.BeginInvoke(SessionStarted);
         Session.Exited += (_, _) => _dispatcher.BeginInvoke(NotifyExited);
         Surface.Ready += (_, _) => MarkRevealed();
         Surface.DropHandler = data =>

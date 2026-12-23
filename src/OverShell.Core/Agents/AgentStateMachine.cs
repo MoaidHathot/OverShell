@@ -6,6 +6,18 @@ public sealed record AgentTransition(AgentState From, AgentState To, string Reas
 /// <summary>Something the user should hear about, with the agent's own words when it had any.</summary>
 public sealed record AgentAttention(AgentState State, string Reason, string? Message, DateTimeOffset At);
 
+/// <summary>Display state of the OSC 9;4 line. The default is an explicit clear,
+/// distinct from both zero percent and an indeterminate task.</summary>
+public readonly record struct TerminalProgress(double? Value, bool Indeterminate)
+{
+    public static TerminalProgress FromOsc(int state, int percent) => state switch
+    {
+        0 => default,
+        3 => new(null, true),
+        _ => new(Math.Clamp(percent, 0, 100) / 100.0, false),
+    };
+}
+
 /// <summary>
 /// Decides what one tab's agent is doing from whatever evidence arrives, in the order it
 /// arrives. Pure: every input carries its own timestamp, so the same sequence always gives
@@ -89,9 +101,11 @@ public sealed class AgentStateMachine
     public bool NeedsAttention => State is AgentState.Blocked or AgentState.Error || (State == AgentState.Done && Unread);
 
     /// <summary>0–1 when a determinate progress is known.</summary>
-    public double? Progress { get; private set; }
+    public double? Progress => CurrentProgress.Value;
 
-    public bool ProgressIndeterminate { get; private set; }
+    public bool ProgressIndeterminate => CurrentProgress.Indeterminate;
+
+    public TerminalProgress CurrentProgress { get; private set; }
 
     /// <summary>One line describing what the agent is doing, from the integration or the screen.</summary>
     public string? Summary { get; private set; }
@@ -152,8 +166,7 @@ public sealed class AgentStateMachine
             // Back to a plain shell: the agent's evidence no longer applies — except an
             // unseen Done, which is the whole point of the mark; viewing clears it.
             _fromTitle = _fromScreen = _fromProgress = null;
-            Progress = null;
-            ProgressIndeterminate = false;
+            CurrentProgress = default;
             Summary = null;
             _authoritySource = null;
             SessionId = null;
@@ -209,32 +222,18 @@ public sealed class AgentStateMachine
         }
     }
 
+    /// <summary>A reattached view needs the line, not a new detector observation.
+    /// Historical progress must not change authority, recency or attention.</summary>
+    public void RestoreProgress(TerminalProgress progress)
+    {
+        CurrentProgress = State is AgentState.Idle or AgentState.Done or AgentState.Exited ? default : progress;
+    }
+
     /// <summary>OSC 9;4 progress: state 0 clear, 1 normal, 2 error, 3 indeterminate, 4 paused/warning.</summary>
     public void OnProgress(int state, int percent, DateTimeOffset now)
     {
-        if (!_isAgent && state == 0)
-        {
-            Progress = null;
-            ProgressIndeterminate = false;
-            return;
-        }
-
-        switch (state)
-        {
-            case 0:
-                Progress = null;
-                ProgressIndeterminate = false;
-                break;
-            case 3:
-                Progress = null;
-                ProgressIndeterminate = true;
-                break;
-            default:
-                Progress = Math.Clamp(percent, 0, 100) / 100.0;
-                ProgressIndeterminate = false;
-                break;
-        }
-
+        if (State == AgentState.Exited) return;
+        CurrentProgress = TerminalProgress.FromOsc(state, percent);
         if (!_isAgent)
         {
             return;
@@ -398,8 +397,7 @@ public sealed class AgentStateMachine
     {
         LastActivity = now;
         _authoritySource = null;
-        Progress = null;
-        ProgressIndeterminate = false;
+        CurrentProgress = default;
         Set(AgentState.Exited, code is { } c ? $"process exited with code {c}" : "session ended", now);
         if (!_viewed)
         {
@@ -473,6 +471,8 @@ public sealed class AgentStateMachine
                 break;
 
             case AgentState.Idle or AgentState.Done:
+                CurrentProgress = default;
+                _fromProgress = null;
                 if (State == AgentState.Done && !_viewed)
                 {
                     // Still unseen: a second "idle" (OpenCode sends session.status and
@@ -531,8 +531,7 @@ public sealed class AgentStateMachine
                     _fromTitle = _fromScreen = _fromProgress = null;
                     _lastOutput = _firstOutputInBurst = _workingSince = null;
                     _authoritySource = null;
-                    Progress = null;
-                    ProgressIndeterminate = false;
+                    CurrentProgress = default;
                     Set(AgentState.Unknown, "session changed", now);
                 }
             }
@@ -554,6 +553,8 @@ public sealed class AgentStateMachine
         }
 
         _authoritySource = null;
+        CurrentProgress = default;
+        _fromProgress = null;
         _reportSequences.Remove(source);
         SessionTitleIsSeeded = SessionTitleKnown || SessionTitleIsSeeded;
         SessionTitleKnown = false;
@@ -600,6 +601,7 @@ public sealed class AgentStateMachine
                 break;
 
             case AgentState.Idle or AgentState.Done:
+                CurrentProgress = default;
                 if (State == AgentState.Done && !_viewed)
                 {
                     Explain = reason;

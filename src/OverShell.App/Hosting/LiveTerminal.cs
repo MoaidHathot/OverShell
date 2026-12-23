@@ -287,7 +287,9 @@ internal sealed class LiveTerminal : IDisposable
             if (replay is not null) view.Send(new Packet("replay", Id, Flag: _journal.Trimmed) { Overflow = replay });
             if (_latest is not null) view.Send(new("report", Id, Report: _latest, Flag: true));
             if (_listening) view.Send(new("listening", Id, Flag: true));
-            if (_started is not null) view.Send(_started);
+            // Capture the line at the same boundary as the journal and agent report.
+            // The OSC that started it may have scrolled out of history hours ago.
+            if (_started is not null) view.Send(_started with { Progress = _agent.CurrentProgress });
             if (_exited is not null) view.Send(_exited);
         }
     }

@@ -6,6 +6,7 @@ Uses a unique state root, configuration, pipe namespace and desktop per invocati
 Pass two different builds to exercise cross-version replacement and rollback.
 Use -IndicatorsOnly to isolate the handoff of a shared agent status publisher.
 Use -RedrawOnly to exercise a long-lived full-screen app after history eviction.
+Use -ProgressOnly to exercise terminal progress across a live handoff.
 #>
 [CmdletBinding()]
 param(
@@ -15,6 +16,7 @@ param(
     [switch] $Blocks,
     [switch] $IndicatorsOnly,
     [switch] $RedrawOnly,
+    [switch] $ProgressOnly,
     [string] $Output = (Join-Path $PSScriptRoot '..\artifacts\selftest\live-instances')
 )
 $ErrorActionPreference = 'Stop'
@@ -101,6 +103,96 @@ function WorkerProcesses {
 }
 Write-Host "Evidence: $root"
 try {
+    if ($ProgressOnly) {
+        $settings = Get-Content "$config\settings.jsonc" -Raw | ConvertFrom-Json -AsHashtable
+        $settings.sessionHost = @{historyMiB=1;diskMiB=0}
+        $settings.detection = @{processProbeIntervalMs=60000}
+        [IO.File]::WriteAllText("$config\settings.jsonc", ($settings | ConvertTo-Json -Depth 8).Replace("`r`n", "`n"))
+        $main = Start-Ui @('--instance','main')
+        Wait-Check { (Endpoint).pid -eq $main.Id -and (Api '').tabs[0].acceptsInput } 'initial terminal attached'
+        $tab = (Api '').tabs[0].id
+        function ReportProgressState($id,$seq,$stateName,$conversation=$id) {
+            $ep = Endpoint
+            $msg = @{tab=$id;source='progress-test';harness='fixture';state=$stateName;seq=$seq;session=@{id=$conversation}} | ConvertTo-Json
+            [void](Invoke-RestMethod -Uri "$($ep.url)/v1/report" -Method Post -Headers @{Authorization="Bearer $($ep.token)"} -NoProxy -ContentType 'application/json' -Body $msg)
+        }
+        $measured = (Api '' @{label='Measurable';activate=$false}).id
+        $cleared = (Api '' @{label='Cleared';activate=$false}).id
+        Wait-Check { (Api "/$measured").acceptsInput -and (Api "/$cleared").acceptsInput } 'background terminals attached'
+        foreach ($id in $tab,$measured,$cleared) { ReportProgressState $id 1 'working' }
+        Send $tab '$e=[char]27; $a=[char]7; Write-Host "${e}]777;notify;fixture;old${a}${a}${e}]9;4;3;0${a}"; Write-Host ("started-" + "block")'
+        Send $measured '$e=[char]27; $a=[char]7; Write-Host "${e}]9;4;3;0${a}${e}]9;4;1;63${a}"'
+        Send $cleared '$e=[char]27; $a=[char]7; Write-Host "${e}]9;4;3;0${a}${e}]9;4;0;0${a}"'
+        $trace = Join-Path $root 'overshell-agents.log'
+        Wait-Check { (Text $tab) -match 'started-block' -and (Select-String -LiteralPath $trace -Pattern 'signal Progress').Count -ge 5 } 'the original UI saw the progress changes and final clear'
+        # Inspect the rendered WPF controls, including in previously released
+        # builds. The helper runs on the same private desktop as the fixture.
+        $probe = Join-Path $root 'progress-probe.ps1'
+        [IO.File]::WriteAllText($probe, @'
+param([long]$Handle,[string]$OutFile)
+$ErrorActionPreference='Stop'
+try {
+    Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+    $window = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]::new($Handle))
+    $condition=[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::ProgressBar)
+    $elements=$window.FindAll([System.Windows.Automation.TreeScope]::Descendants,$condition)
+    $bar=foreach ($element in $elements) {
+        $pattern=$null
+        $value=if ($element.TryGetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern,[ref]$pattern)) { $pattern.Current.Value } else { 'busy' }
+        if ($element.Current.AutomationId -eq 'TabProgress' -and !$element.Current.IsOffscreen -and $element.Current.BoundingRectangle.Width -gt 0) { $value }
+    }
+    [IO.File]::WriteAllText($OutFile,(ConvertTo-Json -InputObject @($bar) -Compress))
+} catch { [IO.File]::WriteAllText($OutFile,$_.Exception.Message) }
+'@)
+        function Check-Bars($process,$stage,[string]$expected) {
+            $windows=[OverShellSelfTest.Desktop]::Windows($tag, $process.Id)
+            $handle = [long](($windows | Where-Object {$_ -match 'OverShell' } | Select-Object -First 1) -split '\|')[0]
+            $file = "$root\$stage.json"
+            $probeId = [OverShellSelfTest.Desktop]::Start($tag,"$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe",[string[]]@('-NoProfile','-ExecutionPolicy','Bypass','-File',$probe,[string]$handle,$file),$envBlock)
+            $reader=[Diagnostics.Process]::GetProcessById($probeId)
+            try {
+                if (!$reader.WaitForExit(12000)) { $reader.Kill(); throw 'Timed out reading the test desktop' }
+                $actual = @(Get-Content -Raw -LiteralPath $file | ConvertFrom-Json) -join ','
+                Check ($actual -eq $expected) "$stage visible progress: [$actual], expected [$expected]"
+            } finally { $reader.Dispose() }
+        }
+        Check-Bars $main 'initial' 'busy,0.63'
+        $events = @(Select-String -LiteralPath $trace -Pattern 'signal (Bell|Notification|Progress|PromptMark)').Count
+        $replacement = Start-Ui @('--upgrade','--instance','main') $UpgradeExe
+        Wait-Check { $main.HasExited -and (Endpoint).pid -eq $replacement.Id -and (Api "/$tab").state -eq 'Working' } 'the same agent is still working after replacement'
+        Check-Bars $replacement 'upgraded' 'busy,0.63'
+        Check (@(Select-String -LiteralPath $trace -Pattern 'signal (Bell|Notification|Progress|PromptMark)').Count -eq $events) 'no historical signals entered the live event queue'
+        $dev = Join-Path $state 'instances\id-dev'
+        $other = Start-Ui @('--instance','dev') $UpgradeExe
+        Wait-Check { (Endpoint $dev).pid -eq $other.Id -and (Api '' $null $dev).tabs[0].acceptsInput } 'destination workspace ready'
+        $move = Start-Ui @('--instance','main','--move-tab',$measured,'--to','dev') $UpgradeExe
+        Wait-Check { $move.HasExited -and (Api "/$measured" $null $dev).acceptsInput } 'the measured terminal moved live'
+        Check-Bars $other 'moved' '0.63'
+        Check-Bars $replacement 'source' 'busy'
+        if ($Exe -eq $UpgradeExe) {
+            # A current host can restore progress even after all its OSC bytes
+            # are gone. Previous hosts only have the retained stream available.
+            Send $tab '[Console]::Write(("z" * 600000)); Write-Host ("after-" + "eviction")'
+            Wait-Check { (Text $tab) -match 'after-eviction' } 'the progress marker aged out of the 1 MiB journal'
+            # The journal still ends in a busy OSC, but it belongs to the
+            # previous conversation. A host's explicit clear must take priority.
+            Send $cleared 'Write-Host "${e}]9;4;3;0${a}"'
+            Wait-Check { @(Select-String -LiteralPath $trace -SimpleMatch "[$cleared] signal Progress state=3").Count -eq 2 } 'another conversation emitted its own busy signal'
+            ReportProgressState $cleared 2 'working' 'replacement-conversation'
+            Wait-Check { (Api "/$cleared").sessionId -eq 'replacement-conversation' } 'another conversation took ownership of that tab'
+        }
+        $hide = Start-Ui @('--disconnect','--instance','main') $UpgradeExe
+        Wait-Check { $hide.HasExited -and $replacement.HasExited } 'Main disconnected while working'
+        $back = Start-Ui @('--attach','main') $UpgradeExe
+        Wait-Check { (Endpoint).pid -eq $back.Id -and (Api "/$tab").state -eq 'Working' } 'reconnected without another task'
+        Check-Bars $back 'reattached' 'busy'
+        Send $tab 'Write-Host "${e}]9;4;0;0${a}"'
+        Wait-Check { Select-String -LiteralPath $trace -SimpleMatch "[$tab] signal Progress state=0" -Quiet } 'a live clear supersedes the restored progress'
+        Check-Bars $back 'cleared' ''
+        Stop-Ui $other
+        Stop-Ui $back
+        return
+    }
     if ($RedrawOnly) {
         # Like a TUI, draw a full frame only at startup or on resize. The rest of
         # the stream changes one line, long enough to evict the initial frame.

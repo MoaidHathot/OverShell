@@ -140,6 +140,20 @@ internal static partial class HerdSelfTest
             window.UpdateLayout();
             Check(ui.State == AgentState.Idle && !FindAll<WorkingArc>(window).Any(a => a.IsVisible || a.RenderTransform.HasAnimatedProperties),
                 "viewed completion clears all working marks and their clocks in the tabs, Herd and context line");
+            if (!OnInputDesktop && Environment.GetEnvironmentVariable("OVERSHELL_CAPTURE_ACTIVITY") == "progress")
+            {
+                settings["style"] = "modern";
+                settings["palette"] = "rose";
+                ApplySettings();
+                window.Width = 1160;
+                Report(ui);
+                Report(tests);
+                ui.SendText("Write-Host ([string][char]27 + ']9;4;3;0' + [char]7)\r");
+                tests.SendText("Write-Host ([string][char]27 + ']9;4;1;63' + [char]7)\r");
+                Check(await TransferUntilAsync(() => ui.ProgressIndeterminate && tests.Progress == 0.63), "the tab strip shows both forms of terminal progress");
+                await Task.Delay(800);
+                await CaptureActivityAsync(window);
+            }
         }
         finally
         {
