@@ -43,7 +43,8 @@ public partial class MainWindow
         InitializeComposer();
         Prompt.HideRequested += () => ShowPromptBar(false);
 
-        _tabStrip.TabMoveRequested += MoveOnStrip;
+        _tabStrip.TabMoveRequested += (tab, index) => MoveOnStrip(tab.Id, index);
+        _tabStrip.PageMoveRequested += MoveOnStrip;
         RegisterPlacementCommands();
 
         _commands.Register("prompt.toggle", "Prompt bar: compose message…", "Prompt", () => ShowPromptBar(CurrentPrompt.Visibility != Visibility.Visible), description: "Compose a message, preview recipients and choose how to deliver it");
@@ -59,9 +60,9 @@ public partial class MainWindow
             ShowPromptBar(true);
         }, () => Tabs.Any(t => t.State is AgentState.Blocked));
 
-        _commands.Register("tab.moveToGroup", "Move tab to group…", "Tabs", MoveActiveTabToGroup, () => TargetTab is not null, "Empty name removes the tab from its group");
-        _commands.Register("tab.moveLeft", "Move tab left / up", "Tabs", () => { if (TargetTab is { } t) MoveOnStrip(t, StripIndex(t) - 1); }, () => TargetTab is { } t && StripIndex(t) > 0);
-        _commands.Register("tab.moveRight", "Move tab right / down", "Tabs", () => { if (TargetTab is { } t) MoveOnStrip(t, StripIndex(t) + 1); }, () => TargetTab is { } t && StripIndex(t) is var i && i >= 0 && i + 1 < StripPages().Count());
+        _commands.Register("tab.moveToGroup", "Move tab to group…", "Tabs", () => { if (TargetPage is { } page) ChoosePageGroup(page); }, () => TargetPage != null, "Empty name removes the tab from its group");
+        _commands.Register("tab.moveLeft", "Move tab left / up", "Tabs", () => MoveRelative(-1), () => StripIndex() > 0);
+        _commands.Register("tab.moveRight", "Move tab right / down", "Tabs", () => MoveRelative(1), () => StripIndex() is var i && i >= 0 && i + 1 < StripPages().Count());
 
         LoadSnippets();
     }
@@ -144,16 +145,15 @@ public partial class MainWindow
 
     // ------------------------------------------------------------- groups & order
 
-    private void MoveActiveTabToGroup()
+    private void ChoosePageGroup(Core.Blocks.BlockPage page)
     {
-        if (TargetTab is not { } tab)
-        {
-            return;
-        }
-
         _palette?.Close();
         var owner = CommandOwner();
-        _palette = PaletteWindow.Prompt(owner, "Group name — empty removes the tab from its group", tab.Group ?? string.Empty, name => SetGroup(tab, name));
+        _palette = PaletteWindow.Prompt(owner, "Group name — empty removes the tab from its group", PageGroup(page) ?? string.Empty, name =>
+        {
+            if (page.IsTab && _layout.Pages.Contains(page)) SetPageGroup(page, name);
+            else ShowStatusMessage("That tab is no longer in the strip");
+        });
         _palette.Closed += (_, _) =>
         {
             _palette = null;

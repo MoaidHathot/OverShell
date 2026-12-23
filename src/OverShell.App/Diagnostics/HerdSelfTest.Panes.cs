@@ -70,6 +70,11 @@ internal static partial class HerdSelfTest
             Act(file, "focus");
             var presenter = FindAll<ContentPresenter>(window.Strip).First(p => p.Content is Chrome.BlockHeader h && h.Id == layout.Page(tab).Id);
             var header = presenter.PointToScreen(new Point(presenter.ActualWidth / 2, presenter.ActualHeight / 2));
+            Check(window.Strip.IndexAt(window.Strip.PointFromScreen(header)) == 1, "drag reorder recognizes a content-only target on the real strip");
+            Check(window.Commands.TryExecute("tab.moveRight") && layout.Pages.First(p => p.IsTab) == layout.Page(tab) && layout.Page(file) == layout.Page(first.Id),
+                "keyboard move from a focused document carries the entire split page");
+            Check(window.Commands.TryExecute("tab.moveLeft") && layout.Pages.First(p => p.IsTab) == layout.Page(file), "move the live split back across a document tab");
+            window.UpdateLayout();
             var tabDrop = window.DockTarget(file, header);
             Check(tabDrop?.Destination == tab && tabDrop.Zone == "stack", "the real tab strip accepts a stack drop into a background tab");
             window.ApplyDrop(file, tabDrop!);

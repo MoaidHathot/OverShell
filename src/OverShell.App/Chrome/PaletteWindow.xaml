@@ -54,6 +54,20 @@
                          VerticalContentAlignment="Center"
                          TextChanged="Input_TextChanged"
                          PreviewKeyDown="Input_PreviewKeyDown" />
+                <TextBlock x:Name="FilterHint" Grid.Column="1" Margin="4,0,0,0" IsHitTestVisible="False"
+                           VerticalAlignment="Center" FontFamily="{StaticResource Font.Ui}" FontSize="14"
+                           Foreground="{StaticResource Text.Support}" TextTrimming="CharacterEllipsis">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Text, ElementName=Input}" Value="">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
             </Grid>
 
             <Border Height="1" Background="{StaticResource Surface.Border}" />
@@ -104,7 +118,7 @@
                                     VerticalAlignment="Center"
                                     Background="{Binding Dot}"
                                     Visibility="{Binding DotVisibility}" />
-                            <TextBlock Grid.Column="1"
+                            <TextBlock x:Name="ItemGlyph" Grid.Column="1"
                                        Text="{Binding Glyph}"
                                        FontFamily="{Binding GlyphFont}"
                                        HorizontalAlignment="Left"
@@ -140,6 +154,10 @@
                                                        Style="{StaticResource SectionLabel}" />
                                         </Border>
                                         <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Outer}" Value="True">
+                                                <Setter TargetName="Chip" Property="Background" Value="Transparent" />
+                                                <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource Surface.Border}" />
+                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding Current}" Value="True">
                                                 <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource Border.Focus}" />
                                                 <Setter TargetName="Letter" Property="Foreground" Value="{DynamicResource Text.Primary}" />
@@ -154,12 +172,17 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <TextBlock Grid.Column="4"
-                                        Text="{Binding Hint}"
+                                       Text="{Binding Hint}"
                                        VerticalAlignment="Center"
                                        FontFamily="{DynamicResource Font.Mono}"
                                        FontSize="{StaticResource Font.Size.Small}"
                                        Foreground="{StaticResource Text.Support}" />
                         </Grid>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding CurrentPosition}" Value="True">
+                                <Setter TargetName="ItemGlyph" Property="Foreground" Value="{DynamicResource Accent.Base}" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>

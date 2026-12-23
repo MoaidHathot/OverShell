@@ -247,6 +247,11 @@ public partial class MainWindow
         Add("Stack with…", "stack", () => PickBlock("stack", id));
         if (page.Root.Stack is null) Add("Balance panes", "balance");
         Add("Rename…", "rename", () => RenameBlock(id));
+        if (page.IsTab)
+        {
+            if (StripPages().Skip(1).Any()) Chrome.WorkspaceMenus.Add(menu, "Move tab to position…", () => PickMove(page), HintFor("tab.move"));
+            Chrome.WorkspaceMenus.Add(menu, "Move tab to group…", () => ChoosePageGroup(page), HintFor("tab.moveToGroup"));
+        }
         if (page.Root.Stack?.Length != 1) Add(page.Zoomed ? "Restore panes" : "Maximize pane", "maximize");
         Rule();
         Add("Open companion…", "", () => ChooseApp(id, companion: true));

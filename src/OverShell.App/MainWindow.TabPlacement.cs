@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using OverShell.App.Chrome;
 using OverShell.Config;
 using OverShell.Core.Blocks;
 using OverShell.Core.Extensibility;
@@ -172,20 +173,49 @@ public partial class MainWindow
         }
     }
 
-    private void MoveOnStrip(TerminalTab tab, int index)
+    private BlockPage? TargetPage => TabPage(CurrentBlock) is { IsTab: true } page ? page : null;
+    private int StripIndex() => TargetPage is { } page ? StripPages().ToList().IndexOf(page) : -1;
+
+    private void MoveRelative(int delta)
+    {
+        if (TargetPage is { } page) MoveOnStrip(page.Id, StripIndex() + delta);
+    }
+
+    private void MoveOnStrip(string id, int index)
     {
         var strip = StripPages().ToList();
-        var from = strip.FindIndex(p => p.Root.Contains(tab.Id));
+        var from = strip.FindIndex(p => p.Id == id || p.Root.Contains(id));
         if (index < 0 || index >= strip.Count || from < 0 || from == index) return;
         var target = strip[index];
-        var result = RepositionTab(tab.Id, from < index ? new(After: target.Id) : new(Before: target.Id));
+        var result = RepositionTab(id, from < index ? new(After: target.Id) : new(Before: target.Id));
         if (!result.Success) ShowStatusMessage(result.Error!);
     }
 
-    private int StripIndex(TerminalTab tab) => StripPages().ToList().FindIndex(p => p.Root.Contains(tab.Id));
-
     private void RegisterPlacementCommands()
     {
+        _tabStrip.BtnNewTab.MouseRightButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            var button = _tabStrip.BtnNewTab;
+            var menu = WorkspaceMenus.MenuFor(button);
+            var source = CurrentBlock;
+            var context = _commands.CaptureContext?.Invoke();
+            foreach (var strategy in TabPlacement.Strategies)
+            {
+                var command = "tab.new." + strategy.Id;
+                var selected = strategy.Id == _settings.Tabs.EffectiveNewTabPosition;
+                WorkspaceMenus.Add(menu, strategy.Title, () =>
+                {
+                    if (source != CurrentBlock) { ShowStatusMessage("The source tab changed. Choose a position again."); return; }
+                    _commands.TryExecute(command, context: context);
+                }, selected ? (_modes?.PlacementSource == null ? "default" : "fallback") : HintFor(command));
+            }
+            WorkspaceMenus.Separate(menu);
+            WorkspaceMenus.Add(menu, "Change new tab position…", () => _commands.TryExecute("settings.set.tabs.newTabPosition"), glyph: SettingsGlyph);
+            button.ContextMenu = menu;
+            menu.Closed += (_, _) => button.ContextMenu = null;
+            menu.IsOpen = true;
+        };
         foreach (var strategy in TabPlacement.Strategies)
         {
             var at = new TabPosition(strategy.Id);
@@ -193,29 +223,34 @@ public partial class MainWindow
         }
         _commands.Register("tab.move", "Move tab to position…", "Tabs", invocation =>
         {
-            if (TargetTab is not { } tab) return false;
+            if (TabPage(CommandBlock(invocation)) is not { IsTab: true } tab) return false;
             if (invocation.Arguments["position"] is { } node)
             {
                 try
                 {
-                    var result = RepositionTab(tab.Id, TabPosition.Parse(node), ActiveTab?.Id);
+                    var result = RepositionTab(tab.Id, TabPosition.Parse(node), _page?.Id);
                     if (!result.Success) ShowStatusMessage(result.Error!);
                 }
                 catch (ArgumentException ex) { ShowStatusMessage(ex.Message); }
             }
             else PickMove(tab);
             return true;
-        }, () => TargetTab != null && Tabs.Count > 1);
+        }, () => TargetPage != null && StripPages().Skip(1).Any(), "Move a complete tab, including all its panes, before or after another tab");
     }
 
-    private async void PickMove(TerminalTab tab)
+    private async void PickMove(BlockPage tab)
     {
-        var choices = new List<PickItem> { new("First tab", Tag: new TabPosition("start")), new("Last tab", Tag: new TabPosition("end")) };
-        foreach (var page in StripPages().Where(p => !p.Root.Contains(tab.Id)))
+        var moving = "Move “" + PageTitle(tab) + "”";
+        var choices = new List<PickItem> { new("First tab", moving, Tag: new TabPosition("start")), new("Last tab", moving, Tag: new TabPosition("end")) };
+        var index = 0;
+        foreach (var page in StripPages())
         {
+            index++;
+            if (page == tab) continue;
             var title = PageTitle(page);
-            choices.Add(new("Before · " + title, Block(page.Focused).Directory, Tag: new TabPosition(Before: page.Id)));
-            choices.Add(new("After · " + title, Block(page.Focused).Directory, Tag: new TabPosition(After: page.Id)));
+            var detail = (PageGroup(page) is { } group ? group + "  ·  " : "") + Block(page.Focused).Directory;
+            choices.Add(new("Before · " + title, detail, $"#{index}", Tag: new TabPosition(Before: page.Id)));
+            choices.Add(new("After · " + title, detail, $"#{index}", Tag: new TabPosition(After: page.Id)));
         }
         if ((await _shell.Ui.PickAsync("↔", "Choose a tab position", choices))?.Tag is not TabPosition at) return;
         var result = RepositionTab(tab.Id, at);

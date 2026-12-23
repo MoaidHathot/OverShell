@@ -41,15 +41,27 @@ internal static partial class HerdSelfTest
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             var choices = ProfileRows(picker);
             Check(choices.Count == 7 && choices.All(c => c.TabPreview?.Count(chip => chip.Inserted) == 1), "seven illustrated strategies");
+            var previews = FindAll<ItemsControl>(picker).Where(c => c.ItemsSource is Chrome.TabPreviewChip[]).ToList();
+            Check(previews.Count == 7 && previews.Select(c => c.TranslatePoint(new Point(), picker).X).Distinct().Count() == 1,
+                "all seven previews share a baseline grid including the current setting");
             ((ListBox)picker.FindName("List")).SelectedIndex = choices.FindIndex(c => c.Title == "After current tab");
             picker.UpdateLayout();
-            if (!OnInputDesktop) SaveVisual((FrameworkElement)picker.Content, "tab-position-picker.png");
+            if (!OnInputDesktop) SaveVisual((FrameworkElement)VisualTreeHelper.GetParent((FrameworkElement)picker.Content), "tab-position-picker.png");
             ProfileKey(picker, Key.Enter);
             Check(await TransferUntilAsync(() => window.CurrentSettings.Tabs.EffectiveNewTabPosition == "afterCurrent"), "picker writes the setting and reloads live");
             window.ActiveTab = second;
             window.Strip.BtnNewTab.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var plus = window.ActiveTab!;
             Check(Order(first, second, plus, third) && observed[^1].Index == 2, "plus button publishes in the intended slot");
+            var button = window.Strip.BtnNewTab;
+            button.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Right) { RoutedEvent = UIElement.MouseRightButtonUpEvent });
+            var menu = button.ContextMenu!;
+            Check(menu.IsOpen && menu.Items.OfType<MenuItem>().Count() == 8, "right-click plus offers one-off placements and the default picker");
+            menu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, "Before current tab")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check(await TransferUntilAsync(() => window.Tabs.Count == 5) && window.ActiveTab is { } inserted && Order(first, second, inserted, plus, third) &&
+                window.CurrentSettings.Tabs.EffectiveNewTabPosition == "afterCurrent", "one-off placement targets the live tab without saving a new default");
+            if (window.Tabs.Count == 5) window.CloseTab(window.ActiveTab!);
+            window.ActiveTab = plus;
             var background = window.OpenTabFor(new(Label: "Tests", Activate: false) { Position = new("start") })!;
             Check(Order(background, first, second, plus, third) && window.ActiveTab == plus, "explicit start wins without taking focus");
             var before = window.OpenTabFor(new(Label: "Review", Activate: false) { Position = new(Before: third.Id) })!;

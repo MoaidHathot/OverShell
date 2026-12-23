@@ -281,7 +281,11 @@ public partial class MainWindow
         Add("Duplicate tab", HintFor("tab.duplicate"), () => DuplicateTab(tab));
         Add(tab.IsAgent ? "Treat as a shell" : "Treat as an agent", null, () => { if (tab.IsAgent) tab.MarkAsShell(); else tab.MarkAsAgent(); });
         Add("Explain state", HintFor("tab.explain"), () => ExecuteForTab("tab.explain", tab));
-        Add("Move to group…", HintFor("tab.moveToGroup"), () => ExecuteForTab("tab.moveToGroup", tab));
+        if (TabPage(tab.Id) is { IsTab: true } page)
+        {
+            Add("Move tab to position…", HintFor("tab.move"), () => PickMove(page), StripPages().Skip(1).Any());
+            Add("Move to group…", HintFor("tab.moveToGroup"), () => ChoosePageGroup(page));
+        }
         Add("Move to workspace…", HintFor("instance.moveTab"), () => ExecuteForTab("instance.moveTab", tab));
         Add("Save for later…", HintFor("shelf.save"), () => ExecuteForTab("shelf.save", tab));
         if (tab.Detached)

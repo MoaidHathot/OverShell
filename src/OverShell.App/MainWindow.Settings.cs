@@ -291,26 +291,36 @@ public partial class MainWindow
                 items.Add(new PaletteItem
                 {
                     Title = choice.Label,
-                    Detail = placement ? choice.Detail : string.IsNullOrEmpty(choice.Detail) ? knob.Path : $"{choice.Detail}  \u00B7  {knob.Path}",
+                    Detail = placement ? (isCurrent ? "Current  ·  " : "") + choice.Detail :
+                        string.IsNullOrEmpty(choice.Detail) ? knob.Path : $"{choice.Detail}  \u00B7  {knob.Path}",
                     TabPreview = placement ? PositionPreview(SettingKnob.Display(choice.Json)) : null,
                     Preferred = placement && isCurrent,
-                    Hint = isCurrent ? "current" : null,
-                    Glyph = isCurrent ? "\uE73E" : SettingsGlyph, // check mark
+                    Hint = !placement && isCurrent ? "current" : null,
+                    Glyph = isCurrent ? "\uE73E" : placement ? null : SettingsGlyph,
                     Invoke = () => ApplySetting(knob, captured.Json),
                 });
             }
 
             return items;
-        }, literalQuery: true, context: placement ? "C is active · B–E are a group · C and D share the new tab’s project · + is new" :
+        }, literalQuery: true, context: placement ? PlacementLegend() :
             SharedSetting(knob) ? "Shared setting · applies to all hosts using this configuration" :
-            knob.Path.StartsWith("profiles.", StringComparison.Ordinal) ? ProfileSourceDescription : null);
+            knob.Path.StartsWith("profiles.", StringComparison.Ordinal) ? ProfileSourceDescription : null,
+            filterHint: placement ? "New tab position  ·  Type to filter" : null);
         if (knob.Path.StartsWith("profiles.", StringComparison.Ordinal)) _palette.ContextSource = () => ProfileSourceDescription;
         _palette.Closed += (_, _) => { _palette = null; RefocusOwner(owner); };
     }
 
+    private string PlacementLegend()
+    {
+        const string legend = "C is active  ·  B–E are grouped  ·  C and D share a project  ·  + is new";
+        return _modes?.PlacementSource is { } source
+            ? legend + $"\nLua rule: {Path.GetFileName(source)}  ·  This setting is its fallback."
+            : legend;
+    }
+
     private static TabPreviewChip[] PositionPreview(string strategy)
     {
-        var cells = "ABCDEF".Select(c => new TabPreviewChip(c.ToString(), Current: c == 'C')).ToList();
+        var cells = "ABCDEF".Select(c => new TabPreviewChip(c.ToString(), Current: c == 'C', Outer: c is 'A' or 'F')).ToList();
         cells.Insert(Core.Tabs.TabPlacement.PreviewIndex(strategy), new("+", Inserted: true));
         return cells.ToArray();
     }

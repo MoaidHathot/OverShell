@@ -8,7 +8,7 @@ using OverShell.Core.Settings;
 
 namespace OverShell.App.Chrome;
 
-public sealed record TabPreviewChip(string Text, bool Current = false, bool Inserted = false);
+public sealed record TabPreviewChip(string Text, bool Current = false, bool Inserted = false, bool Outer = false);
 
 /// <summary>One row in the palette. <see cref="Invoke"/> runs after the window has closed.</summary>
 public sealed class PaletteItem
@@ -25,6 +25,7 @@ public sealed class PaletteItem
     public Visibility NumberVisibility => Number is null ? Visibility.Collapsed : Visibility.Visible;
     public IReadOnlyList<TabPreviewChip>? TabPreview { get; init; }
     public Visibility TabPreviewVisibility => TabPreview == null ? Visibility.Collapsed : Visibility.Visible;
+    public bool CurrentPosition => TabPreview != null && Preferred;
 
     public string? Glyph { get; init; }
 
@@ -146,9 +147,14 @@ public partial class PaletteWindow : Window
     /// switcher does, through <paramref name="source"/>.
     /// </summary>
     public static PaletteWindow Picker(Window owner, string glyph, string emptyText, Func<PaletteQuery, IReadOnlyList<PaletteItem>> source,
-        bool literalQuery = false, string? context = null)
+        bool literalQuery = false, string? context = null, string? filterHint = null)
     {
         var window = new PaletteWindow(owner, source, accept: null) { _promptGlyph = glyph, _emptyText = emptyText, _literalQuery = literalQuery };
+        if (filterHint != null)
+        {
+            window.FilterHint.Text = filterHint;
+            System.Windows.Automation.AutomationProperties.SetName(window.Input, filterHint);
+        }
         window.SetContext(context);
         window.Refresh();
         window.Place();

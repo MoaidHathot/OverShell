@@ -31,7 +31,7 @@ public partial class TabStrip : UserControl
 
     private TabsStyle _mode = TabsStyle.Strip;
     private ListCollectionView? _view;
-    private TerminalTab? _pressed;
+    private object? _pressed;
     private Point _pressedAt;
     private bool _dragging;
     private bool _adaptive;
@@ -136,7 +136,7 @@ public partial class TabStrip : UserControl
 
     public void SetActionHints(string? newTab, string? profiles)
     {
-        BtnNewTab.ToolTip = "New tab" + (newTab is null ? string.Empty : $"  ({newTab})");
+        BtnNewTab.ToolTip = "New tab" + (newTab is null ? string.Empty : $"  ({newTab})") + "\nRight-click to choose where it opens";
         BtnProfiles.ToolTip = "Open a specific profile" + (profiles is null ? string.Empty : $"  ({profiles})");
     }
 
@@ -162,13 +162,13 @@ public partial class TabStrip : UserControl
     /// <summary>The part of the strip that shows tabs: what scrolls them, and what clips them.</summary>
     internal FrameworkElement Viewport => Scroller;
 
-    private static FrameworkElement? FindPresenter(DependencyObject root, TerminalTab tab)
+    private static FrameworkElement? FindPresenter(DependencyObject root, object tab)
     {
         var count = VisualTreeHelper.GetChildrenCount(root);
         for (var i = 0; i < count; i++)
         {
             var child = VisualTreeHelper.GetChild(root, i);
-            if (child is ContentPresenter { DataContext: TerminalTab t } presenter && ReferenceEquals(t, tab))
+            if (child is ContentPresenter presenter && ReferenceEquals(presenter.DataContext, tab))
             {
                 return presenter;
             }
@@ -286,6 +286,7 @@ public partial class TabStrip : UserControl
 
     /// <summary>The user dragged a tab onto another position: move it there in the collection.</summary>
     public event Action<TerminalTab, int>? TabMoveRequested;
+    internal event Action<string, int>? PageMoveRequested;
 
     public event Action? NewTabRequested;
 
@@ -459,11 +460,11 @@ public partial class TabStrip : UserControl
         var target = IndexAt(position);
         if (target is { } index && _view is not null)
         {
-            var current = _view.IndexOf(_pressed);
-            if (current >= 0 && index != current)
-            {
-                TabMoveRequested?.Invoke(_pressed, index);
-            }
+            // A split or document header is rebuilt on every focus change.
+            // Continue following its live page ID, not the old WPF row.
+            if (_pressed is BlockHeader header) PageMoveRequested?.Invoke(header.Id, index);
+            else if (_pressed is TerminalTab tab && _view.IndexOf(tab) is var current && current >= 0 && index != current)
+                TabMoveRequested?.Invoke(tab, index);
         }
     }
 
@@ -495,7 +496,7 @@ public partial class TabStrip : UserControl
         {
             // Grouped tabs use the group's generator, not the top-level generator
             // (which returns group headers). Hit-test the actual tab presenter.
-            if (_view.GetItemAt(i) is not TerminalTab tab || FindPresenter(Items, tab) is not { IsVisible: true } container)
+            if (FindPresenter(Items, _view.GetItemAt(i)) is not { IsVisible: true } container)
             {
                 continue;
             }
@@ -519,7 +520,13 @@ public partial class TabStrip : UserControl
         {
             if (node is Button) return;
             if (node is not FrameworkElement { DataContext: BlockHeader header } anchor) continue;
-            if (e.ChangedButton == MouseButton.Left) header.Select();
+            if (e.ChangedButton == MouseButton.Left)
+            {
+                header.Select();
+                _pressed = header;
+                _pressedAt = e.GetPosition(this);
+                _dragging = false;
+            }
             if (e.ChangedButton == MouseButton.Right) header.Menu(anchor);
             if (e.ChangedButton == MouseButton.Middle) header.Close();
             e.Handled = true;
