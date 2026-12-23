@@ -164,16 +164,29 @@ public partial class MainWindow
     /// <summary>Sets the group and moves the tab next to that group's last member, so source order stays the visible order.</summary>
     internal void SetGroup(TerminalTab tab, string? name)
     {
-        var group = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
-        if (TabPage(tab.Id) is not { } page) return;
-        var others = _layout.Pages.Where(p => p != page && PageGroup(p) == group).ToArray();
-        if (others.Length == 0)
-        {
-            foreach (var member in PageTerminals(page)) member.Group = group;
-        }
-        else MovePage(page, LocateInsertion(new("groupEnd"), tab.Id, group ?? "", null, "group", false, page));
+        if (TabPage(tab.Id) is { } page) SetPageGroup(page, name);
+    }
 
-        _trace.Write($"[{tab.Id}] group -> {group ?? "(none)"}");
+    private void SetPageGroup(Core.Blocks.BlockPage page, string? name)
+    {
+        var group = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+        if (PageGroup(page) == group && PageTerminals(page).All(t => t.Group == group)) return;
+        if (page.IsTab && StripPages().Any(p => p != page && PageGroup(p) == group))
+            MovePage(page, LocateInsertion(new("groupEnd"), page.Id, group ?? "", null, "group", false, page));
+        else
+        {
+            _editingOrder = true;
+            try
+            {
+                page.Group = PageTerminals(page).Any() ? null : group;
+                foreach (var member in PageTerminals(page)) member.Group = group;
+            }
+            finally { _editingOrder = false; }
+            _shell.RaiseTabOrderChanged();
+            if (ComplexLayout) RefreshBlockHeaders();
+            TabEvent(page, "grouped", "group");
+        }
+        _trace.Write($"[{page.Id}] group -> {group ?? "(none)"}");
     }
 
     // ------------------------------------------------------------- explain

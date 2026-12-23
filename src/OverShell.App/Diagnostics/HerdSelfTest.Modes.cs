@@ -324,6 +324,12 @@ internal static partial class HerdSelfTest
             var choice = sdk.ExecuteAsync("mode", new() { ["id"] = "choice", ["source"] = first.Id, ["cwd"] = root });
             Check(await TransferUntilAsync(() => window.Blocks.Values.Any(b => b.Picker)), "Lua can await a user picker through a keyed event");
             var active = window.Blocks.Values.Single(b => b.Picker);
+            // Editors and sync providers can emit a second write notification
+            // for identical content while a picker is awaiting a real answer.
+            var loaded = window.ModeLoad;
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(1));
+            Check(await TransferUntilAsync(() => loaded != window.ModeLoad), "a duplicate module write reaches the watcher while picking");
+            await window.ModeLoad;
             window.UpdateLayout();
             var choices = FindAll<ListBox>(active.View).First();
             await TransferUntilAsync(() => choices.Items.Count > 0);

@@ -62,7 +62,7 @@ public partial class MainWindow
             var attention = blocks.Count(b => b.Terminal?.NeedsAttention == true);
             var detail = new[] { blocks.Length > 1 ? $"{blocks.Length} blocks" : first.Host,
                 attention > 0 ? $"{attention} need you" : waiting > 0 ? $"{waiting} ready" : blocks.Length > 1 ? Block(page.Focused).Title : null };
-            items.Add(new BlockHeader(page.Id, page.Name ?? first.Title, string.Join(" · ", detail.Where(s => s is not null)),
+            items.Add(new BlockHeader(page.Id, PageTitle(page), string.Join(" · ", detail.Where(s => s is not null)),
                 blocks.Length == 1 ? first.Glyph : "\uE89F", PageGroup(page), page == _page, attention + waiting > 0,
                 () => RunBlock(page.Focused, "focus"), () => RunBlock(page.Focused, "close"), anchor => BlockMenu(page.Focused, anchor)));
         }
@@ -207,6 +207,9 @@ public partial class MainWindow
         var generation = ++_paneGeneration;
         try
         {
+            // A promotion, split, or geometry replay can reorder pages without
+            // going through a strip move. Keep native order aligned on reflow.
+            SyncTerminalOrder();
             var previous = Keyboard.FocusedElement;
             ReleaseStages();
             _floatOrder.RemoveAll(p => p.Hidden || !_layout.Pages.Contains(p) || p.Placement.Mode != "floating");
@@ -288,6 +291,7 @@ public partial class MainWindow
                 TerminalHost.Children.Add(_paneView);
             }
             RefreshFloatTray();
+            NoteTabFocus(_focusedBlock);
             foreach (var p in _layout.Pages.Where(p => !p.Hidden && p.Placement.Mode == "detached"))
             {
                 if (!_blockWindows.TryGetValue(p, out var w))
@@ -345,6 +349,7 @@ public partial class MainWindow
         if (_renderingBlocks || _buildingBlocks || _closingBlocks || _focusedBlock == id || !_blocks.TryGetValue(id, out var block) ||
             !block.View.IsVisible || _layout.Find(id) is not { } page || _floatPage is not null && _floatPage != page && page.Placement.Mode != "detached") return;
         _focusedBlock = id;
+        NoteTabFocus(id);
         TouchBlock(id);
         page.Focus(id);
         block.Unread = false;

@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using MoonSharp.Interpreter;
 using OverShell.Core.Blocks;
 using OverShell.Core.Input;
+using OverShell.Core.Tabs;
 
 namespace OverShell.Core.Modes;
 
@@ -33,14 +34,20 @@ public sealed record WorkspacePackages(ModeCatalog Modes, AppCatalog Apps, strin
 /// <summary>Built entirely off the dispatcher; swapping the catalog drops the old callbacks and shortcut layer together.</summary>
 public sealed class ModeCatalog
 {
-    private readonly Dictionary<string, Func<JsonObject, IReadOnlyList<ModeEffect>>> _calls = new(StringComparer.OrdinalIgnoreCase);
+    private delegate IReadOnlyList<ModeEffect> Callback(JsonObject context, Func<string, JsonNode?>? query);
+    private readonly Dictionary<string, Callback> _calls = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<LuaWorkspace>> _listeners = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _serial = new(1, 1);
+    private LuaWorkspace? _placement;
+    public string? PlacementSource { get; private set; }
+    public IEnumerable<string> Events => _listeners.Keys;
     private readonly List<ModeCommand> _commands = [];
     private readonly List<Keybinding> _keys = [];
     private readonly List<AppManifest> _apps = [];
     private readonly List<IntentManifest> _intents = [];
     private readonly Dictionary<string, string> _sources = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<(string Name, string Text)> _modules = [];
+    public bool SameModules(ModeCatalog other) => _modules.SequenceEqual(other._modules);
     public IReadOnlyList<ModeCommand> Commands => _commands;
     public IReadOnlyList<Keybinding> Keys => _keys;
     public IReadOnlyList<AppManifest> Apps => _apps;
@@ -67,7 +74,9 @@ public sealed class ModeCatalog
             {
                 try
                 {
-                    var mode = JsonSerializer.Deserialize<DeclarativeMode>(Read(file), Jsonc.SerializerOptions);
+                    var text = Read(file);
+                    var mode = JsonSerializer.Deserialize<DeclarativeMode>(text, Jsonc.SerializerOptions);
+                    catalog._modules.Add((file, text));
                     if (mode is not { Version: 1, Open.Length: > 0 and <= 32 } || !AppCatalog.Identifier(mode.Id) || string.IsNullOrWhiteSpace(mode.Name) || mode.Open.Any(o => o is null || o.App is null && o.Intent is null))
                         throw new ArgumentException("Expected id, name and 1–32 open actions (version 1)");
                     AppCatalog.CheckInputs(mode.Inputs);
@@ -82,7 +91,7 @@ public sealed class ModeCatalog
                         catalog._keys.Add(new(mode.Keys, id));
                     }
                     var templates = mode.Open.Select(Template).ToArray();
-                    catalog._calls.Add(id, ctx => templates.Select(t => t(ctx)).ToArray());
+                    catalog._calls.Add(id, (ctx, _) => templates.Select(t => t(ctx)).ToArray());
                 }
                 catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException)
                 { throw new ArgumentException($"{file}: {e.Message}", e); }
@@ -93,12 +102,19 @@ public sealed class ModeCatalog
             try
             {
                 if (!AppCatalog.Identifier(id)) throw new ArgumentException("Invalid module ID");
+                catalog._modules.Add(file);
                 var vm = new LuaWorkspace(id + ".lua", file.Text);
+                if (vm.HasPlacement)
+                {
+                    if (catalog._placement != null) throw new ArgumentException($"Tab placement already registered by {catalog.PlacementSource}");
+                    catalog._placement = vm;
+                    catalog.PlacementSource = file.Name;
+                }
                 foreach (var command in vm.Commands)
                 {
                     AppCatalog.CheckInputs(command.Inputs);
                     catalog._sources.Add(command.Id, file.Name);
-                    catalog._calls.Add(command.Id, ctx => vm.Invoke(command.Id, ctx));
+                    catalog._calls.Add(command.Id, (ctx, query) => vm.Invoke(command.Id, ctx, query));
                     catalog._commands.Add(command);
                 }
                 foreach (var name in vm.Events)
@@ -152,9 +168,26 @@ public sealed class ModeCatalog
 
     public static string Message(Exception e) => (e as InterpreterException)?.DecoratedMessage ?? e.Message;
 
+    /// <summary>Native creation is synchronous. Do not queue behind another
+    /// callback, pump the dispatcher, or run script code on the UI thread.</summary>
+    public (TabPosition? Position, string? Error) DecidePlacement(JsonObject snapshot)
+    {
+        if (_placement is not { } vm) return default;
+        if (!_serial.Wait(0)) return (null, "Lua is busy");
+        var task = Task.Run<(TabPosition?, string?)>(() =>
+        {
+            try { return (vm.Decide(snapshot), null); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { return (null, Message(ex)); }
+            finally { _serial.Release(); }
+        });
+        // Never use a result delivered after the insertion. The worker owns
+        // the semaphore until it unwinds, even if its caller has timed out.
+        return task.Wait(40) ? task.Result : (null, "Placement exceeded 40 ms");
+    }
+
     // Expand nested modes on the worker, before any action reaches WPF. All nested calls
     // share the same control policy, source, depth, and action limit.
-    private IReadOnlyList<ModeEffect> Expand(string id, JsonObject context, CancellationToken token)
+    private IReadOnlyList<ModeEffect> Expand(string id, JsonObject context, CancellationToken token, Func<string, JsonNode?>? query)
     {
         var result = new List<ModeEffect>();
         var remaining = 32;
@@ -165,11 +198,18 @@ public sealed class ModeCatalog
             {
                 token.ThrowIfCancellationRequested();
                 if (--remaining < 0) throw new ArgumentException("Mode action limit exceeded");
-                if (action.Operation != "mode") { result.Add(action); continue; }
-                if (action.Arguments["input"] is not (null or JsonObject)) throw new ArgumentException("Mode input must be an object");
+                var nestedId = action.Operation switch
+                {
+                    "mode" => "mode." + action.Arguments["id"],
+                    "commands.run" when _calls.ContainsKey(action.Arguments["id"]?.ToString() ?? "") => action.Arguments["id"]!.ToString(),
+                    _ => null,
+                };
+                if (nestedId == null) { result.Add(action); continue; }
+                var input = action.Arguments[action.Operation == "mode" ? "input" : "arguments"];
+                if (input is not (null or JsonObject)) throw new ArgumentException("Mode input must be an object");
                 var nested = ctx.DeepClone().AsObject();
-                nested["input"] = action.Arguments["input"]?.DeepClone() ?? new JsonObject();
-                Invoke("mode." + action.Arguments["id"], nested, depth + 1);
+                nested["input"] = input?.DeepClone() ?? new JsonObject();
+                Invoke(nestedId, nested, depth + 1);
             }
         }
         void Invoke(string commandId, JsonObject ctx, int depth)
@@ -181,7 +221,7 @@ public sealed class ModeCatalog
             var input = ctx["input"] as JsonObject ?? new JsonObject();
             ctx["input"] ??= input;
             AppCatalog.ApplyInputs(commandId, command.Inputs, input);
-            Append(call(ctx), ctx, depth);
+            Append(call(ctx, query), ctx, depth);
         }
         if (_calls.ContainsKey(id)) Invoke(id, context.DeepClone().AsObject(), 0);
         else if (id.StartsWith("event:") && _listeners.TryGetValue(id[6..], out var listeners))
@@ -189,7 +229,7 @@ public sealed class ModeCatalog
             foreach (var vm in listeners)
             {
                 var start = result.Count;
-                try { Append(vm.Invoke(id, context), context, 0); }
+                try { Append(vm.Invoke(id, context, query), context, 0); }
                 catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException) && remaining >= 0)
                 {
                     result.RemoveRange(start, result.Count - start);
@@ -201,12 +241,13 @@ public sealed class ModeCatalog
         return result;
     }
 
-    public async Task<IReadOnlyList<ModeEffect>> InvokeAsync(string id, JsonObject context, CancellationToken token = default)
+    public async Task<IReadOnlyList<ModeEffect>> InvokeAsync(string id, JsonObject context, CancellationToken token = default,
+        Func<string, JsonNode?>? query = null)
     {
         await _serial.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            return await Task.Run(() => Expand(id, context, token), token).ConfigureAwait(false);
+            return await Task.Run(() => Expand(id, context, token, query), token).ConfigureAwait(false);
         }
         finally { _serial.Release(); }
     }

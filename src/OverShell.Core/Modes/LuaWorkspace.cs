@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using MoonSharp.Interpreter;
 using OverShell.Core.Blocks;
 using OverShell.Core.Input;
+using OverShell.Core.Tabs;
 
 namespace OverShell.Core.Modes;
 
@@ -21,6 +22,12 @@ public sealed class LuaWorkspace
     private readonly List<IntentManifest> _intents = [];
     private readonly List<Keybinding> _bindings = [];
     private List<ModeEffect>? _batch;
+    private JsonObject? _snapshot;
+    private Func<string, JsonNode?>? _query;
+    private int _reads;
+    private DynValue? _placement;
+    public bool HasPlacement => _placement != null;
+    private static readonly Lazy<string> Library = new(() => EmbeddedResources.Read("lua/workspace.lua"));
     private int _nodes;
     private int _characters;
     public IReadOnlyList<ModeCommand> Commands => _commands;
@@ -108,7 +115,41 @@ public sealed class LuaWorkspace
         // Lua modules are installed code, not terminal input. Keep library access explicit.
         _script.Globals["print"] = DynValue.Nil;
         _script.Globals["collectgarbage"] = DynValue.Nil;
+        // Only snapshots and data effects cross this boundary. The helper
+        // functions are captured privately by the bundled library.
+        var callUi = Run(_script.LoadString(Library.Value, null, "overshell/sdk"),
+            DynValue.FromObject(_script, (Func<string, DynValue>)ReadSnapshot),
+            DynValue.FromObject(_script, (Action<string, Table>)Effect),
+            DynValue.FromObject(_script, (Action<DynValue>)RegisterPlacement));
+        sdk.Get("ui").Table.MetaTable = new Table(_script) { ["__call"] = callUi };
         Run(_script.LoadString(source, null, fileName));
+    }
+
+    private DynValue ReadSnapshot(string key)
+    {
+        if (_snapshot == null) throw new InvalidOperationException("Workspace queries require a callback");
+        if (++_reads > 128) throw new InvalidOperationException("Lua snapshot query limit exceeded; keep the list in a local variable");
+        return ToLua(_snapshot[key] ?? _query?.Invoke(key));
+    }
+
+    private void RegisterPlacement(DynValue callback)
+    {
+        Loading();
+        if (_placement != null || callback.Type != DataType.Function) throw new ArgumentException("Register one tab placement function");
+        _placement = callback;
+    }
+
+    internal TabPosition? Decide(JsonObject context)
+    {
+        if (_placement == null) return null;
+        _snapshot = context;
+        _nodes = _characters = _reads = 0;
+        try
+        {
+            var result = Run(_placement, ToLua(context));
+            return result.IsNil() ? null : TabPosition.Parse(FromLua(result, 0));
+        }
+        finally { _snapshot = null; }
     }
 
     private static string Chord(string text)
@@ -118,7 +159,7 @@ public sealed class LuaWorkspace
 
     private void Loading()
     {
-        if (_batch is not null || _handlers.Count + _apps.Count + _intents.Count + _bindings.Count >= 128)
+        if (_snapshot is not null || _handlers.Count + _apps.Count + _intents.Count + _bindings.Count + (HasPlacement ? 1 : 0) >= 128)
             throw new ArgumentException("Register up to 128 contributions during module load");
     }
 
@@ -146,21 +187,25 @@ public sealed class LuaWorkspace
             throw new ArgumentException($"Invalid or duplicate Lua handler '{name}'");
     }
 
-    private void Run(DynValue function, params DynValue[] args)
+    private DynValue Run(DynValue function, params DynValue[] args)
     {
         var coroutine = _script.CreateCoroutine(function).Coroutine;
         coroutine.AutoYieldCounter = 100000;
-        if (coroutine.Resume(args).Type == DataType.YieldRequest || coroutine.State != CoroutineState.Dead)
+        var result = coroutine.Resume(args);
+        if (result.Type == DataType.YieldRequest || coroutine.State != CoroutineState.Dead)
             throw new InvalidOperationException("Lua instruction budget exceeded");
+        return result;
     }
 
-    public IReadOnlyList<ModeEffect> Invoke(string id, JsonObject context)
+    public IReadOnlyList<ModeEffect> Invoke(string id, JsonObject context, Func<string, JsonNode?>? query = null)
     {
         if (!_handlers.TryGetValue(id, out var fn)) throw new ArgumentException($"Unknown callback '{id}'");
         _batch = [];
-        _nodes = _characters = 0;
+        _snapshot = context;
+        _query = query;
+        _nodes = _characters = _reads = 0;
         try { Run(fn, ToLua(context)); return _batch; }
-        finally { _batch = null; }
+        finally { _query = null; _batch = null; _snapshot = null; }
     }
 
     private void Effect(string op, Table args) => Emit(op, Object(args));

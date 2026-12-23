@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using OverShell.Config;
 using OverShell.Core.Blocks;
 using OverShell.Core.Extensibility;
@@ -14,7 +15,13 @@ public partial class MainWindow
     private bool _editingOrder;
     internal bool EditingOrder => _editingOrder;
 
-    private string? PageGroup(BlockPage page) => PageTerminals(page).FirstOrDefault()?.Group ?? page.Group;
+    private string? PageGroup(BlockPage page) => PageTerminals(page).FirstOrDefault() is { } tab ? tab.Group : page.Group;
+    private string PageTitle(BlockPage page)
+    {
+        var first = Block(page.Root.Ids().First());
+        if (page.Root.Stack?.Length == 1 && first.Terminal != null) return first.Terminal.DisplayLabel;
+        return page.Name ?? first.Title;
+    }
     private IEnumerable<TerminalTab> PageTerminals(BlockPage page) => page.Root.Ids().Select(id => _tabsById.GetValueOrDefault(id)).OfType<TerminalTab>();
     private BlockPage? TabPage(string? id) => id == null ? null : _layout.Find(id) ?? _layout.Pages.FirstOrDefault(p => p.Id == id);
 
@@ -25,6 +32,28 @@ public partial class MainWindow
 
     private TabBirth PlanBirth(TabRequest request, string cwd, string reason, string? source, string? profile, string app)
     {
+        if (request.Position == null && _modes?.PlacementSource is { } policy && IsLoaded && _handoff == null)
+        {
+            var snapshot = LuaStrip(source, request.Controlled);
+            if (snapshot["current"] is JsonObject current)
+            {
+                snapshot["id"] = source;
+                snapshot["tab"] = Field(current, "id");
+            }
+            snapshot["new"] = Node(new { cwd, profile, app, reason, request.Group, request.Label, request.Scratch,
+                request.Activate, request.Floating, OneShot = request.Process != null });
+            var (choice, error) = _modes.DecidePlacement(snapshot);
+            if (choice != null)
+            {
+                try { return LocateInsertion(choice, source, request.Group, cwd, reason, request.Controlled); }
+                catch (ArgumentException ex) { error = ex.Message; }
+            }
+            if (error != null)
+            {
+                _trace.Write($"tab placement: {policy}: {error}");
+                if (error != "Lua is busy") ShowStatusMessage($"Tab placement · {error} · using {_settings.Tabs.EffectiveNewTabPosition}");
+            }
+        }
         var where = request.Position?.Checked() ?? new TabPosition(_settings.Tabs.EffectiveNewTabPosition);
         if (where.Strategy == TabPlacement.Default && request.Group == null)
             return new(Tabs.Count, null, _layout.Pages.Count, reason, request.Controlled);
@@ -82,6 +111,7 @@ public partial class MainWindow
             current ??= CurrentBlock;
             if (TabPage(current) == page && where.Strategy is "afterCurrent" or "beforeCurrent") return TabActionResult.Ok;
             var group = where.Strategy is "groupStart" or "groupEnd" ? PageGroup(page) ?? "" : null;
+            if (group != null && !StripPages().Any(p => p != page && PageGroup(p) == PageGroup(page))) return TabActionResult.Ok;
             if (where.Strategy == "end")
             {
                 if (StripPages().LastOrDefault() == page) return TabActionResult.Ok;
@@ -97,6 +127,8 @@ public partial class MainWindow
 
     private void MovePage(BlockPage page, TabBirth at)
     {
+        var oldGroup = PageGroup(page);
+        var from = StripPages().ToList().IndexOf(page) + 1;
         var members = Tabs.Where(t => page.Root.Contains(t.Id)).ToArray();
         _editingOrder = true;
         try
@@ -113,6 +145,8 @@ public partial class MainWindow
         _shell.RaiseTabOrderChanged();
         if (ComplexLayout) RefreshBlockHeaders();
         if (ActiveTab != null) _tabStrip.EnsureVisible(ActiveTab);
+        if (oldGroup != PageGroup(page)) TabEvent(page, "grouped", at.Reason);
+        if (from != StripPages().ToList().IndexOf(page) + 1) TabEvent(page, "moved", at.Reason, from: from);
     }
 
     private void SyncTerminalOrder()
@@ -120,8 +154,22 @@ public partial class MainWindow
         // Move only, never remove/recreate: aliases, HWNDs and captured hints survive.
         var pages = _layout.Pages.SelectMany((p, i) => p.Root.Ids().Select(id => (id, i))).ToDictionary(t => t.id, t => t.i);
         var order = Tabs.OrderBy(t => pages.GetValueOrDefault(t.Id, int.MaxValue)).ToArray();
-        for (var i = 0; i < order.Length; i++)
-            if (Tabs[i] != order[i]) Tabs.Move(Tabs.IndexOf(order[i]), i);
+        if (Tabs.SequenceEqual(order)) return;
+        var editing = _editingOrder;
+        _editingOrder = true;
+        try { RestoreTabOrder(order); }
+        finally { _editingOrder = editing; }
+        if (!editing) _shell.RaiseTabOrderChanged();
+    }
+
+    private void RestoreTabOrder(IEnumerable<TerminalTab> order)
+    {
+        var index = 0;
+        foreach (var tab in order)
+        {
+            if (Tabs[index] != tab) Tabs.Move(Tabs.IndexOf(tab), index);
+            index++;
+        }
     }
 
     private void MoveOnStrip(TerminalTab tab, int index)
@@ -165,7 +213,7 @@ public partial class MainWindow
         var choices = new List<PickItem> { new("First tab", Tag: new TabPosition("start")), new("Last tab", Tag: new TabPosition("end")) };
         foreach (var page in StripPages().Where(p => !p.Root.Contains(tab.Id)))
         {
-            var title = page.Name ?? Block(page.Focused).Title;
+            var title = PageTitle(page);
             choices.Add(new("Before · " + title, Block(page.Focused).Directory, Tag: new TabPosition(Before: page.Id)));
             choices.Add(new("After · " + title, Block(page.Focused).Directory, Tag: new TabPosition(After: page.Id)));
         }

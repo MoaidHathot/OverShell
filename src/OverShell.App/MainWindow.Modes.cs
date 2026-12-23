@@ -45,8 +45,15 @@ public partial class MainWindow
         BlockEventRaised += OnModeEvent;
         _shell.TabStateChanged += (tab, change) =>
         {
+            if (tab.IsAgent && _modes?.Listens("agent.stateChanged") == true)
+                QueueBlockEvent(tab.Id, "agent.stateChanged", new() { ["from"] = change.From.ToString(), ["to"] = change.To.ToString(), ["at"] = change.At.ToString("o") });
             if (change.To == Core.Agents.AgentState.Done) QueueBlockEvent(tab.Id, "agent.completed", new());
         };
+        _shell.SettingsChanged += () =>
+        {
+            if (CurrentBlock is { } id && _modes?.Listens("settings.changed") == true) QueueBlockEvent(id, "settings.changed", new());
+        };
+        Loaded += (_, _) => NotifyWorkspaceReady();
         try { InstallModes(packages.Modes); }
         catch (ArgumentException error) { ModeProblem = error.Message; }
         if ((ModeProblem ?? packages.Problem) is { } problem)
@@ -106,7 +113,7 @@ public partial class MainWindow
         _modeKeys!.Replace(next.Keys);
     }
 
-    private async Task ReloadModes()
+    private async Task ReloadModes(bool fromWatcher = false)
     {
         var generation = ++_modeGeneration;
         try
@@ -115,7 +122,9 @@ public partial class MainWindow
             var packages = await Task.Run(() => WorkspacePackages.Read(root));
             if (_closingBlocks || generation != _modeGeneration) return;
             if (packages.Problem is { } problem) throw new ArgumentException(problem);
-            InstallModes(packages.Modes);
+            // Duplicate filesystem notifications must not reset module state
+            // or invalidate a picker. An explicit reload always starts fresh.
+            if (!fromWatcher || _modes?.SameModules(packages.Modes) != true) InstallModes(packages.Modes);
             InstallBlockCatalog(packages.Apps);
             ModeProblem = null;
         }
@@ -231,54 +240,67 @@ public partial class MainWindow
             var directory = Path.GetFullPath(cwd ?? ".", source.Directory);
             if (controlled) AppCatalog.CheckLocal(directory);
             var page = _layout.Page(origin);
+            var foreground = !controlled && !isEvent && CurrentBlock == origin;
             var owner = link == null ? null : Block(link.Source);
             var ownerSession = owner?.Terminal?.SessionId;
             if (link?.Session != null && link.Session != ownerSession) throw new ArgumentException("The companion belongs to a different conversation");
             await _modeLoad.WaitAsync(lifetime.Token);
             var catalog = _modes ?? throw new ArgumentException(ModeProblem ?? "Modes unavailable");
+            CheckSource();
+            if (page != _layout.Find(origin) || isEvent && input["tab"] is JsonObject eventTab &&
+                command.StartsWith("event:tab.", StringComparison.OrdinalIgnoreCase) && Field(eventTab, "id") != page.Id)
+                throw new InvalidOperationException("The originating page changed");
             var current = CurrentBlock;
+            var visibleOwner = owner != null && !owner.Picker && (!controlled || Controllable(owner));
             var context = new JsonObject
             {
                 ["id"] = origin, ["title"] = source.Title, ["app"] = source.AppId, ["cwd"] = directory,
                 ["workspace"] = _live.Name, ["session"] = session, ["summary"] = source.Terminal?.Summary,
-                ["url"] = _serverUrls.GetValueOrDefault(origin), ["source"] = link?.Source, ["key"] = link?.Key,
-                ["owner"] = owner is null || controlled && !Controllable(owner) ? null : new JsonObject
+                ["url"] = _serverUrls.GetValueOrDefault(origin), ["source"] = visibleOwner ? link?.Source : null, ["key"] = link?.Key,
+                ["owner"] = !visibleOwner || owner == null ? null : new JsonObject
                 {
                     ["id"] = owner.Id, ["title"] = owner.Title, ["cwd"] = owner.Directory, ["session"] = ownerSession,
                     ["url"] = _serverUrls.GetValueOrDefault(owner.Id), ["summary"] = owner.Terminal?.Summary, ["app"] = owner.AppId
                 },
                 ["tab"] = page.Id, ["host"] = source.Host, ["focused"] = current == origin,
                 ["event"] = isEvent ? command[6..] : null, ["mode"] = link?.Mode,
-                ["blocks"] = Node(_blocks.Values.Where(b => !b.Picker && (!controlled || Controllable(b))).Select(b => new
-                {
-                    b.Id, App = b.AppId, b.Title, b.Host, Mode = _layout.Links.GetValueOrDefault(b.Id)?.Mode, Focused = b.Id == current,
-                    Visible = b.View.IsVisible, Key = _layout.Links.GetValueOrDefault(b.Id)?.Key
-                })),
                 ["input"] = input.DeepClone(), ["data"] = input.DeepClone(), ["controlled"] = controlled,
-                ["companions"] = Node(_layout.Links.Where(kv => kv.Value.Source == origin && kv.Value.Session == session && (!controlled || Controllable(Block(kv.Key))))
+                ["companions"] = Node(_layout.Links.Where(kv => kv.Value.Source == origin && kv.Value.Session == session && !Block(kv.Key).Picker && (!controlled || Controllable(Block(kv.Key))))
                     .ToDictionary(kv => kv.Value.Key, kv => kv.Key))
             };
-            var actions = await catalog.InvokeAsync(command, context, lifetime.Token);
+            var queries = LuaQueries(context, current, directory, controlled, lifetime.Token);
+            var actions = await catalog.InvokeAsync(command, context, lifetime.Token, queries);
             void CheckSource()
             {
                 lifetime.Token.ThrowIfCancellationRequested();
                 EnsureBlockAccess(controlled);
                 if (controlled) CheckControl(source);
-                if (!ReferenceEquals(catalog, _modes) || _blocks.GetValueOrDefault(origin) != source || session != source.Terminal?.SessionId ||
-                    link != _layout.Links.GetValueOrDefault(origin) || owner?.Terminal?.SessionId != ownerSession)
-                    throw new InvalidOperationException("The source or mode changed; try again");
+                if (catalog != _modes) throw new InvalidOperationException("The Lua module was reloaded; try again");
+                if (_blocks.GetValueOrDefault(origin) != source) throw new InvalidOperationException("The source block has closed");
+                if (session != source.Terminal?.SessionId || link != _layout.Links.GetValueOrDefault(origin) || owner?.Terminal?.SessionId != ownerSession)
+                    throw new InvalidOperationException("The conversation or companion changed; try again");
             }
             CheckSource();
+            if (_layout.Find(origin) != page) throw new InvalidOperationException("The originating pane moved; try again");
             var opened = new JsonArray();
-            var focus = CurrentBlock;
-            var passive = controlled || isEvent || focus != origin;
+            var passive = !foreground || current != origin || CurrentBlock != origin;
+            void CheckForeground()
+            {
+                CheckSource();
+                if (CurrentBlock != origin) throw new InvalidOperationException("Focus changed; try again");
+            }
             var plans = new Queue<PreparedOpen>();
+            var tabActions = new Queue<Action<JsonArray>>();
+            var localActions = new Queue<Func<Task>>();
             var keys = new Dictionary<string, string>();
             var apps = actions.Any(a => a.Operation is "open" or "toggle" or "smart") ? CatalogFor(directory) : _apps;
             foreach (var (op, args) in actions)
             {
-                if (op is "open" or "toggle" or "smart")
+                if (TabOperation(op)) tabActions.Enqueue(PrepareTabAction(op, args, origin, directory, controlled, passive, context["tabs"]!.AsArray()));
+                else if (LocalOperation(op)) localActions.Enqueue(PrepareLocalAction(op, args, passive, CheckForeground));
+                else if (op is "open" or "toggle" or "smart")
                 {
+                    if (op == "toggle" && passive) throw new ArgumentException("A background mode cannot toggle an app");
                     args["source"] ??= origin;
                     args["cwd"] ??= directory;
                     if (passive) args["activate"] = false;
@@ -297,10 +319,11 @@ public partial class MainWindow
                     if (controlled) CheckControl(target);
                     var action = Required(args, "action");
                     if (action == "close" && actions.Count > 1) throw new ArgumentException("Close must be a standalone mode action");
-                    if (passive && action is "focus" or "show" or "return" or "neighbor" or "next" or "previous" or "float" or "detach" or "toggle" or "move" or "stack" or "follow" or "promote" or "pin" or "unpin")
+                    if (passive && action is "focus" or "show" or "return" or "neighbor" or "next" or "previous" or "float" or "detach" or "toggle" or "move" or "stack" or "follow" or "promote" or "pin" or "unpin" or "hide" or "close" or "maximize" or "roll")
                         throw new ArgumentException("A background mode cannot move keyboard focus");
                     if (passive && action == "split") args["activate"] = false;
                 }
+                else if (op == "presentation" && passive) throw new ArgumentException("A background mode cannot change companion visibility");
             }
             var mode = command.StartsWith("mode.", StringComparison.OrdinalIgnoreCase) ? command[5..] : null;
             ApplyBlockBatch(initial =>
@@ -314,6 +337,7 @@ public partial class MainWindow
                 }
                 foreach (var (op, args) in actions)
                 {
+                    if (TabOperation(op)) { tabActions.Dequeue()(opened); continue; }
                     switch (op)
                     {
                         case "open": case "toggle": case "smart":
@@ -329,9 +353,10 @@ public partial class MainWindow
                     }
                 }
             }, track: !passive);
-            foreach (var (op, args) in actions.Where(a => a.Operation is not ("open" or "toggle" or "smart" or "manage")))
+            foreach (var (op, args) in actions.Where(a => !TabOperation(a.Operation) && a.Operation is not ("open" or "toggle" or "smart" or "manage")))
             {
                 CheckSource();
+                if (LocalOperation(op)) { await localActions.Dequeue()(); continue; }
                 switch (op)
                 {
                     case "diagnostic": _trace.Write($"{command}: {args["text"]}"); break;

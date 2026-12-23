@@ -63,6 +63,7 @@ internal static partial class HerdSelfTest
             window.CloseTab(background);
             window.CloseTab(before);
             window.SetGroup(first, "Source");
+            Check(shell.MoveTab(first.Id, new("groupStart")).Success && Order(first, second, third), "moving the only member to its group start keeps the group in place");
             window.SetGroup(third, "Source");
             window.ActiveTab = first;
             var copy = window.DuplicateTab(first);

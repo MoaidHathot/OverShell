@@ -14,6 +14,13 @@ public partial class MainWindow
         public bool Contains(string name) => Name.Equals(name, StringComparison.OrdinalIgnoreCase) || Parent?.Contains(name) == true;
     }
     private readonly AsyncLocal<EventPath?> _eventPath = new();
+    private readonly List<Action> _batchEvents = [];
+
+    private void PostBlockEvent(Action dispatch)
+    {
+        if (_batchDepth != 0) _batchEvents.Add(dispatch);
+        else if (!Dispatcher.HasShutdownStarted) Dispatcher.BeginInvoke(dispatch, DispatcherPriority.Background);
+    }
 
     private void RaiseBlockEvent(BlockEvent change)
     {
@@ -77,13 +84,13 @@ public partial class MainWindow
         var path = new EventPath(name, _eventPath.Value, controlled || _eventPath.Value?.Controlled == true);
         if (path.Depth > 8) { _trace.Write("blocks: connection depth exceeded"); return; }
         var copy = data.DeepClone().AsObject();
-        Dispatcher.BeginInvoke(() =>
+        PostBlockEvent(() =>
         {
             var previous = _eventPath.Value;
             _eventPath.Value = path;
             try { EmitBlock(id, name, copy); }
             finally { _eventPath.Value = previous; }
-        }, DispatcherPriority.Background);
+        });
     }
 
     private void EmitBlock(string id, string name, JsonObject data)

@@ -33,7 +33,8 @@ public partial class MainWindow
 
     private void NewTerminalWindow()
     {
-        if (_catalog.DefaultProfile is { } profile) Detach(AddTab(profile, activate: false));
+        if (_catalog.DefaultProfile is { } profile)
+            Detach(AddTab(profile, activate: false, birth: PlanBirth(profile, new(Activate: false), "window")));
     }
 
     /// <summary>Moves a tab's surface into a new window. The main window shows its neighbour meanwhile.</summary>

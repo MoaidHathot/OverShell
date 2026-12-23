@@ -375,6 +375,7 @@ public partial class MainWindow
                 if (initial)
                 {
                     RestoreLiveFloats();
+                    NotifyWorkspaceReady();
                     ReplacementFinished?.Invoke(null);
                 }
                 CompleteCollection(packet);

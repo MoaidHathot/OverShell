@@ -560,7 +560,7 @@ public partial class MainWindow
 
         var apps = paths.Any(p => p.StartsWith(AppPaths.AppsDir, StringComparison.OrdinalIgnoreCase) ||
             p.StartsWith(AppPaths.IntentsDir, StringComparison.OrdinalIgnoreCase) || string.Equals(p, AppPaths.CompanionsFile, StringComparison.OrdinalIgnoreCase));
-        if (modes || ModeProblem is not null && (apps || settings)) _modeLoad = ReloadModes();
+        if (modes || ModeProblem is not null && (apps || settings)) _modeLoad = ReloadModes(fromWatcher: true);
         else if (apps && !settings) ReloadBlockCatalog();
         ReloadConfiguration(all: false, settings, keys, agents, layouts, skins, snippets, workspaces, palettes);
     }

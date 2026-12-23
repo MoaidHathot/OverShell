@@ -229,6 +229,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             // An open find bar searches whatever the window shows.
             _findBar?.Retarget(_activeTab);
             _shell?.RaiseActiveTabChanged(_activeTab);
+            if (!_renderingBlocks) NoteTabFocus(_activeTab?.Id);
 
             Raise();
             UpdateViewed();
@@ -270,6 +271,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 nameof(TerminalTab.WorkingDirectory) or nameof(TerminalTab.Alias) or nameof(TerminalTab.State) or nameof(TerminalTab.IsFocused) or
                 nameof(TerminalTab.Detached) or nameof(TerminalTab.FontSize) or nameof(TerminalTab.Lifetime) or nameof(TerminalTab.Unread)) _liveDirty = true;
             if (e.PropertyName == nameof(TerminalTab.Group) && !_editingOrder) _shell?.RaiseTabOrderChanged();
+            if (!_editingOrder && e.PropertyName is nameof(TerminalTab.Group) or nameof(TerminalTab.UserLabel) &&
+                _layout.Find(tab.Id) is { } changedPage)
+                TabEvent(changedPage, e.PropertyName == nameof(TerminalTab.Group) ? "grouped" : "renamed", "edit");
             if (e.PropertyName == nameof(TerminalTab.SessionId))
             {
                 _serverUrls.Remove(tab.Id);
@@ -304,12 +308,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         RegisterTerminalBlock(tab, birth);
         initialize?.Invoke(tab);
         TerminalHost.Children.Add(tab.View);
+        if (!_buildingBlocks && birth is { Reason: not ("restore" or "workspace") })
+            TabEvent(_layout.Page(tab.Id), "opened", birth.Reason, birth.Controlled);
         // The surface was created at the configured opacity; the window it lands in may be inactive.
         tab.Surface.BackgroundOpacity = TerminalFactory.BodyOpacityFor(IsActive);
 
         if (activate)
         {
-            ActiveTab = tab;
+            if (_batchDepth != 0) ShowBlock(tab.Id, true);
+            else ActiveTab = tab;
         }
 
         // A tab opened in the background is not being looked at; say so now rather than at the next activation.
@@ -347,6 +354,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             Attach(tab);
         }
 
+        if (!transferred && _layout.Find(tab.Id) is { Root.Stack.Length: 1 } closingPage)
+            TabEvent(closingPage, "closed", "close");
         // Remembered while its directory and session id are still readable.
         if (!transferred)
         {
@@ -1136,7 +1145,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         var request = new Core.Extensibility.TabRequest(Label: label, Activate: activate, Group: group)
-            { Position = position ?? new(After: source.Id) };
+            { Position = position ?? (TabPage(source.Id) is { IsTab: true } ? new(After: source.Id) : new("end")) };
         var birth = PlanBirth(profile, request, "duplicate", source.Id);
         return AddTab(profile, activate, userLabel: label, scheme: source.Scheme, birth: birth);
     }

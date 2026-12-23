@@ -59,7 +59,11 @@ public static class WorkspaceDoctor
                 foreach (var rule in apps.OpenRules) apps.Intent(rule.Intent);
                 foreach (var preset in new[] { apps.Settings.Startup, apps.Settings.NewTab }) if (preset != null) apps.App(preset);
                 if (arguments is ["doctor", "modes"])
+                {
+                    lines.Add($"Tab placement: {modes.PlacementSource ?? "settings"} · tabs.newTabPosition = {settings.Tabs.EffectiveNewTabPosition}");
+                    foreach (var name in modes.Events.Order()) lines.Add("Event: " + name);
                     foreach (var command in modes.Commands) lines.Add($"{command.Id,-24} {map.FirstChordFor(command.Id) ?? "—"}  ·  {modes.Source(command.Id)}");
+                }
                 if (project is not null) lines.Add($"Project: {project.Root} · {project.Tasks.Count} tasks · {project.Workspaces.All.Count} workspaces · {(project.Approved(AppPaths.StateRoot) ? "trusted" : "review required")}");
             }
         }

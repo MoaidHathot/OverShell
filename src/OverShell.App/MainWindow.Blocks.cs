@@ -48,7 +48,7 @@ public partial class MainWindow : IBlocks
 
     private void RegisterTerminalBlock(TerminalTab terminal, TabBirth? birth)
     {
-        _blocks.Add(terminal.Id, new(terminal.Id, terminal, null));
+        _blocks.Add(terminal.Id, new(terminal.Id, terminal, null) { Controlled = birth?.Controlled == true });
         terminal.View.IsVisibleChanged += (_, e) =>
         {
             if (e.NewValue is true && _awaitingPaneFocus == terminal.Id && _blocks.TryGetValue(terminal.Id, out var block))
@@ -172,12 +172,15 @@ public partial class MainWindow : IBlocks
     private bool _batchRender;
     private string? _batchFocus;
 
-    // A synchronous UI turn owns the new views. A provider can still reject content
-    // after preflight; discard just the new blocks and render the original tree once.
+    // A provider can still reject content after preflight. Hold lifecycle events
+    // until commit, and restore metadata as well as geometry on the original objects.
     private void ApplyBlockBatch(Action<IReadOnlySet<string>> apply, bool track)
     {
         var before = _layout.Capture(CurrentBlock);
         var initial = _blocks.Keys.ToHashSet();
+        var tabs = Tabs.Select(t => (Tab: t, t.Group, t.UserLabel)).ToArray();
+        var labels = _blocks.Values.Select(b => (Block: b, b.Label, b.Unread)).ToArray();
+        var pending = _batchEvents.Count;
         _batchDepth++;
         try
         {
@@ -187,13 +190,28 @@ public partial class MainWindow : IBlocks
         catch
         {
             foreach (var id in _blocks.Keys.Except(initial).Reverse().ToList()) DiscardBlock(id);
-            if (_batchRender) RestoreGeometry(before);
+            RestoreGeometry(before);
+            _editingOrder = true;
+            try
+            {
+                foreach (var (block, label, unread) in labels) { block.Label = label; block.Unread = unread; }
+                foreach (var (tab, group, label) in tabs) { tab.Group = group; tab.UserLabel = label; }
+                RestoreTabOrder(tabs.Select(t => t.Tab).Where(Tabs.Contains));
+            }
+            finally { _editingOrder = false; }
+            _shell.RaiseTabOrderChanged();
+            _batchEvents.RemoveRange(pending, _batchEvents.Count - pending);
             _batchFocus = null;
             throw;
         }
         finally
         {
             _batchDepth--;
+            if (_batchDepth == 0 && _batchEvents.Count > 0)
+            {
+                foreach (var dispatch in _batchEvents) PostBlockEvent(dispatch);
+                _batchEvents.Clear();
+            }
             if (_batchDepth == 0 && _batchRender)
             {
                 var desired = _batchFocus ?? before.Focus;
@@ -306,9 +324,10 @@ public partial class MainWindow : IBlocks
         var created = new Dictionary<string, LiveBlock>();
         var fresh = place.Mode == "tab" && !deferred && picker == null && !prepared.PreserveOrder && IsLoaded;
         var birth = fresh ? PlanBirth(new TabRequest(Profile: plan.App.Profile, Label: plan.Title, Group: prepared.Group,
-            Activate: activate, Scratch: plan.Process != null || prepared.Command != null)
+            Activate: activate, Scratch: plan.Process != null || prepared.Command != null, Process: plan.Process)
             { Position = request.Position, Controlled = controlled }, plan.Directory, "app", origin, plan.App.Profile, plan.App.Id)
-            : new TabBirth(Tabs.Count, prepared.Group, _layout.Pages.Count, prepared.PreserveOrder ? "workspace" : place.Mode, controlled);
+            : new TabBirth(Tabs.Count, prepared.Group ?? (place.Mode == "split" && owner != null ? PageGroup(owner) : null),
+                _layout.Pages.Count, prepared.PreserveOrder ? "workspace" : place.Mode, controlled);
         var terminalIndex = birth.Index;
         _buildingBlocks = true;
         try
@@ -345,6 +364,7 @@ public partial class MainWindow : IBlocks
                 _connections.Add(wire with { From = created[wire.From].Id, To = created[wire.To].Id });
             _buildingBlocks = false;
             first.Unread = !activate && (background || deferred || sibling is not null);
+            if (fresh) TabEvent(page, "opened", birth.Reason, controlled);
             if (activate || _page is null) ShowBlock(first.Id, focus: true);
             else if (page == _page || page.Pinned || page.Placement.Mode == "detached" && !page.Hidden)
                 RenderBlocks(oldFocus, focus: false);
@@ -421,6 +441,9 @@ public partial class MainWindow : IBlocks
         {
             case "emit":
                 var name = Required(args, "event");
+                if (name.StartsWith("tab.", StringComparison.OrdinalIgnoreCase) || name.Equals("settings.changed", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("workspace.ready", StringComparison.OrdinalIgnoreCase) || name.Equals("agent.stateChanged", StringComparison.OrdinalIgnoreCase))
+                    throw new ArgumentException("Reserved workspace lifecycle event");
                 if (block.Plan?.App.Events?.Contains(name) != true || name is "intent.open" or "opened" or "submit" or "closed" or "file.opened" or
                     "link.open" or "viewport.choose" or "viewport.beside" or "capture.before" or "capture.after" or "browser.ready" or "pick.result")
                     throw new ArgumentException("Event is not declared by this app");
@@ -568,6 +591,7 @@ public partial class MainWindow : IBlocks
     {
         if (!_blocks.TryGetValue(id, out var block)) return;
         if (block.Terminal is not null) { CloseTab(block.Terminal); return; }
+        if (_layout.Find(id) is { Root.Stack.Length: 1 } closingPage) TabEvent(closingPage, "closed", "close");
         if (!_pickRequests.ContainsKey(id)) RememberContent(block);
         if (block.View.Parent is Panel panel) panel.Children.Remove(block.View);
         ForgetBlock(id);

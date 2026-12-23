@@ -212,7 +212,7 @@ public partial class MainWindow
                 return null;
             }
         }
-        else if (request.Activate) PresentNewTab(tab);
+        else if (request.Activate && _batchDepth == 0) PresentNewTab(tab);
         return tab;
     }
 

@@ -14,6 +14,7 @@ param(
     [Parameter(Mandatory)] [string] $Exe,
     [string] $UpgradeExe = $Exe,
     [string] $LegacyExe,
+    [switch] $LuaSdk,
     [switch] $Blocks,
     [switch] $IndicatorsOnly,
     [switch] $RedrawOnly,
@@ -28,6 +29,21 @@ $UpgradeExe = (Resolve-Path -LiteralPath $UpgradeExe).Path
 $tag = 'live-' + [Guid]::NewGuid().ToString('N')
 $root = [IO.Directory]::CreateDirectory((Join-Path $Output $tag)).FullName
 $config = [IO.Directory]::CreateDirectory((Join-Path $root 'config')).FullName
+if ($LuaSdk) {
+    $modes = [IO.Directory]::CreateDirectory((Join-Path $config 'modes')).FullName
+    [IO.File]::WriteAllText((Join-Path $modes 'lifecycle.lua'), @'
+local s = overshell
+if (s.apiLevel or 1) < 2 then return end
+local ready, reconnected = 0, false
+s.events.on('workspace.ready', function(e)
+  ready, reconnected = ready + 1, e.data.reconnected
+end)
+s.mode.register{id='check-ready',run=function(c)
+  assert(ready == 1 and reconnected, 'expected one workspace.ready after attachment')
+  assert(s.tabs.get(c.id).id == c.tab and s.panes.get(c.id).tab == c.tab)
+end}
+'@)
+}
 $state = [IO.Directory]::CreateDirectory((Join-Path $root 'state')).FullName
 $fixture = Join-Path $root 'profiles.json'
 [IO.File]::WriteAllText($fixture, '{"defaultProfile":"QA","profiles":{"list":[{"guid":"302a0b80-f71f-49ed-83d2-057c26d389db","name":"QA","commandline":"powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass"}]}}')
@@ -412,6 +428,9 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     Wait-Check { (Api "/$tab").floating } 'a committed UI upgrade restores the floating panel'
     [void](Api "/$tab/presentation" @{mode='hide'})
     Check-Shortcuts 'replacement'
+    if ($LuaSdk) {
+        Wait-Check { (BlockApi mode @{id='check-ready';source=$tab}).source -eq $tab } 'Lua sees one ready workspace after a staged UI upgrade commits'
+    }
     $workerImage = @(WorkerProcesses)[0].ExecutablePath
     Check ($replacement.Path -eq $UpgradeExe -and $workerImage -eq $Exe) "running UI $((Get-Item $replacement.Path).VersionInfo.ProductVersion) on original host $((Get-Item $workerImage).VersionInfo.ProductVersion)"
     if ($Exe -ne $UpgradeExe) {
@@ -455,6 +474,9 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
     $merge = Start-Ui @('--instance','dev','--merge-into','main')
     Wait-Check { $merge.HasExited -and $work.HasExited -and (Api '').tabs.Count -eq 6 -and (Api '/alias:companion').id -eq $companion } 'merge transfers the remaining live set and retires the empty window'
     Check-Shortcuts 'return and merge'
+    if ($LuaSdk) {
+        Check ((BlockApi mode @{id='check-ready';source=$tab}).source -eq $tab) 'ordinary tab transfers do not replay workspace.ready'
+    }
     [void](Api "/$tab/shortcut" @{remove=$true})
     Check ((Api "/$companion/shortcut" @{keys=$shortcuts[0]}).tabId -eq $companion) 'explicit removal frees the original key after transfer'
     $n = @(Heartbeat).Count
@@ -481,6 +503,9 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
         Check ($replacement.WaitForExit(12000) -and $disconnect.WaitForExit(5000)) 'the mixed UI disconnects cleanly'
         $replacement = Start-Ui @('--instance','main') $UpgradeExe
         Wait-Check { (Endpoint).pid -eq $replacement.Id -and (Api "/$split").acceptsInput } 'mixed UI reconnects to the original host'
+        if ($LuaSdk) {
+            Wait-Check { (BlockApi mode @{id='check-ready';source=$split}).source -eq $split } 'Lua resolves a restored live pane after a mixed-layout reconnect'
+        }
         $restoredBlocks = (BlockApi list @{}).blocks
         Check (($restoredBlocks | Where-Object id -eq $tab).tabId -eq ($restoredBlocks | Where-Object id -eq $split).tabId) 'live shell split geometry is restored on reconnect'
         Check (@($restoredBlocks | Where-Object id -in $sheet.blocks).Count -eq 0) 'externally published panel data is not replayed on attach'
