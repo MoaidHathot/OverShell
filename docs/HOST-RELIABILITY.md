@@ -91,6 +91,19 @@ resize supersedes the pending restore. A rejected destination cannot resize
 the original terminal. `tools/Invoke-LiveSessionTests.ps1 -RedrawOnly` exercises
 this with an inactive tab whose original frame has fallen out of history.
 
+On a live subscription, the host captures terminal progress under the same lock
+as history and the latest integration report. The `started` frame carries an
+optional `Progress` value: a fraction (including zero), an indeterminate line,
+or an explicit clear. Only a missing field permits fallback to the last OSC 9;4
+in the retained stream. This is additive to protocol 1. The renderer applies the
+line once after the restored report, without feeding past events to the detector
+or the notification pipeline. Progress is never read from a cold session file.
+
+`tools/Invoke-LiveSessionTests.ps1 -ProgressOnly` reads the actual WPF bars via
+Windows UI Automation on a private desktop. Use a released `-Exe` and newer
+`-UpgradeExe` for compatibility, or just `-Exe` with the current build to also
+exercise eviction and a conversation change before reattaching.
+
 ### 4. Development preset
 
 `--dev` uses `instances.developmentHost` and `instances.developmentName` from

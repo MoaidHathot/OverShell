@@ -733,7 +733,20 @@ off. A plain shell uses its profile colour. Agent colours follow your theme:
 - **Plain dot**: **done** (usually green until you view the tab), **error**
   (red), **idle** or **exited**. A small badge by the title marks an unread state.
 
-The thin progress bar shows OSC 9;4 progress separately. A reported agent-session
+**The thin line under a tab** shows progress reported by the program (`OSC 9;4`).
+A moving segment means work is under way with no percentage yet. A filled line
+shows the reported fraction. An agent can be working without reporting progress,
+so the rotating arc can appear on its own.
+
+![Tab 3 shows a moving progress segment and tab 4 shows 63 percent](images/agent-progress.png)
+
+The line follows a running terminal through live UI upgrades, reconnects and
+moves between windows. Session hosts from 0.12.4 keep the current value even
+when its original signal has left scrollback. With an older host, the UI uses
+the last retained progress signal. If none remains, the next live signal will
+update the line. A clear removes it, even while the agent is still working.
+
+A reported agent-session
 directory owns its project context while that integration is active. Shell
 announcements are remembered separately for returning to the shell, and background
 tool processes cannot replace the selected session's project. During OpenCode

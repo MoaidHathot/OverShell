@@ -17,6 +17,12 @@ The open arc stays visible with reduced motion or without a second line.
 
 ![Four tabs showing idle, needs you, working and done](images/agent-indicators.png)
 
+**Follow a task through an upgrade.** The moving line under Test checkout
+shows activity without a percentage. Run tests reports 63%. Both indicators
+follow their running terminals when the UI reconnects.
+
+![Two working agents showing indeterminate and measured progress](images/agent-progress.png)
+
 **Ctrl+Shift+B** targets all agents. These three are busy or waiting for input.
 The [delivery guide](GUIDE.md#10-the-prompt-bar-and-snippets) explains what happens next.
 
