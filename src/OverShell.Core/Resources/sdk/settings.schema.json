@@ -3,6 +3,18 @@
   "title": "OverShell workspace settings (other settings are allowed)",
   "type": "object",
   "properties": {
+    "tabs": {
+      "type": "object", "properties": {
+        "newTabPosition": {
+          "description": "Default for fresh tabs when neither an explicit position nor a Lua rule decides.",
+          "default": "end", "allOf": [{ "$ref": "contracts.json#/definitions/tabStrategy" }]
+        },
+        "labelMode": { "enum": ["session", "project", "harness"] },
+        "aliasDisplay": { "enum": ["badge", "primary", "hidden"] },
+        "twoLine": { "type": "boolean" }, "showHarnessGlyph": { "type": "boolean" },
+        "showPickerNumbers": { "type": "boolean" }, "showDuplicateIds": { "type": "boolean" }
+      }
+    },
     "prompts": {
       "type": "object", "properties": {
         "delivery": { "enum": ["whenReady", "sendNow", "queueNext", "draft"], "default": "whenReady" },

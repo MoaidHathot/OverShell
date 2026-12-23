@@ -60,6 +60,10 @@ public static class WorkspaceDoctor
                 foreach (var preset in new[] { apps.Settings.Startup, apps.Settings.NewTab }) if (preset != null) apps.App(preset);
                 if (arguments is ["doctor", "modes"])
                 {
+                    lines.Add("Lua SDK v1 · API level 2");
+                    var types = Path.Combine(root, "sdk", "overshell.lua");
+                    if (File.Exists(types) && !File.ReadLines(types).Any(s => s.Contains("@field apiLevel 2", StringComparison.Ordinal)))
+                        lines.Add("Older Lua editor types: move sdk/ aside, then run overshell settings sdk again.");
                     lines.Add($"Tab placement: {modes.PlacementSource ?? "settings"} · tabs.newTabPosition = {settings.Tabs.EffectiveNewTabPosition}");
                     foreach (var name in modes.Events.Order()) lines.Add("Event: " + name);
                     foreach (var command in modes.Commands) lines.Add($"{command.Id,-24} {map.FirstChordFor(command.Id) ?? "—"}  ·  {modes.Source(command.Id)}");
@@ -102,12 +106,7 @@ public static class WorkspaceDoctor
     public static string WriteMode(string root, string id, string title, string format)
     {
         if (!AppCatalog.Identifier(id) || format is not ("lua" or "jsonc")) throw new ArgumentException("Choose a mode ID and lua or jsonc");
-        var dir = Path.Combine(root, "modes");
-        Directory.CreateDirectory(dir);
-        var file = Path.Combine(dir, id + "." + format);
-        if (File.Exists(Path.Combine(dir, id + ".jsonc")) || File.Exists(Path.Combine(dir, id + ".lua")) || File.Exists(Path.Combine(dir, id, "init.lua")))
-            throw new IOException("A mode file with this name already exists");
-        WriteSdk(root);
+        var file = NewModulePath(root, id, format);
         var name = title.Replace("\\", "\\\\").Replace("'", "\\'");
         if (name.Any(char.IsControl)) throw new ArgumentException("Enter a single-line name");
         var text = format == "lua" ? $$"""
@@ -127,6 +126,46 @@ public static class WorkspaceDoctor
             });
         WriteNew(file, text + "\n");
         return file;
+    }
+
+    public sealed record Example(string Id, string Title, string Detail)
+    {
+        public string Script => EmbeddedResources.Read($"examples/{Id}.lua");
+    }
+
+    public static IReadOnlyList<Example> Examples { get; } =
+    [
+        new("tab-flow", "Tab flow", "Open nearby or by project"),
+        new("tab-tools", "Tab tools", "Sidecar, jump back and move"),
+        new("pulse", "Workspace pulse", "Agent activity at a glance"),
+        new("studio", "Studio", "Notes, files and a picker"),
+    ];
+
+    public static string WriteExample(string root, string id)
+    {
+        var example = Examples.FirstOrDefault(e => e.Id == id) ?? throw new ArgumentException("Choose an example from overshell settings example");
+        var path = NewModulePath(root, id, "lua");
+        var current = ModeCatalog.Load(root);
+        var script = example.Script;
+        var module = new LuaWorkspace(id + ".lua", script);
+        if (module.HasPlacement && current.PlacementSource is { } policy)
+            throw new ArgumentException($"A tab placement rule is already installed in {policy}");
+        if (module.Commands.FirstOrDefault(c => current.Contains(c.Id)) is { } duplicate)
+            throw new ArgumentException($"{duplicate.Id} is already installed in {current.Source(duplicate.Id)}");
+        if (module.Apps.Any(a => current.Source("app.open." + a.Id) != null) || module.Intents.Any(i => current.Source("intent.open." + i.Id) != null))
+            throw new ArgumentException("An app or intent from this example is already installed");
+        WriteNew(path, script);
+        return path;
+    }
+
+    private static string NewModulePath(string root, string id, string format)
+    {
+        var dir = Path.Combine(root, "modes");
+        Directory.CreateDirectory(dir);
+        if (File.Exists(Path.Combine(dir, id + ".jsonc")) || File.Exists(Path.Combine(dir, id + ".lua")) || File.Exists(Path.Combine(dir, id, "init.lua")))
+            throw new IOException($"A module named {id} already exists in {dir}");
+        WriteSdk(root);
+        return Path.Combine(dir, id + "." + format);
     }
 
     private static void WriteNew(string path, string text)

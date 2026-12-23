@@ -629,6 +629,16 @@ public partial class App : Application
                     out_.WriteLine(Core.Blocks.WorkspaceDoctor.WriteSdk(Core.AppPaths.ConfigRoot));
                     return 0;
 
+                case "example" when args.Length == 1:
+                    out_.WriteLine("Install with: overshell settings example <id>");
+                    foreach (var example in Core.Blocks.WorkspaceDoctor.Examples)
+                        out_.WriteLine($"  {example.Id,-12} {example.Detail}");
+                    return 0;
+
+                case "example" when args.Length == 2:
+                    out_.WriteLine(Core.Blocks.WorkspaceDoctor.WriteExample(Core.AppPaths.ConfigRoot, args[1]));
+                    return 0;
+
                 case "open":
                     Core.AppPaths.EnsureCreated();
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Core.AppPaths.ConfigRoot) { UseShellExecute = true });
@@ -636,11 +646,11 @@ public partial class App : Application
 
                 default:
                     out_.WriteLine();
-                    out_.WriteLine("usage: OverShell settings path|init|open|validate|sdk");
+                    out_.WriteLine("usage: OverShell settings path|init|open|validate|sdk|example [id]");
                     return 2;
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or ArgumentException or InvalidOperationException)
         {
             out_.WriteLine();
             out_.WriteLine($"error: {ex.Message}");
@@ -947,6 +957,7 @@ public partial class App : Application
         out_.WriteLine("  OverShell --fresh                           open without restoring the last session (it stays in the history)");
         out_.WriteLine("  OverShell overshell://focus/<tabId>         focus a tab in the running window (also view/<id>, new?profile=&cwd=)");
         out_.WriteLine("  OverShell settings path|init|open|sdk       configuration, starter files, offline JSON schemas and Lua types");
+        out_.WriteLine("  OverShell settings example [id]             list or install an editable Lua example in modes/");
         out_.WriteLine("  OverShell palettes list                     every palette, built in and yours, and which one shows");
         out_.WriteLine("  OverShell palettes new <name> [--from <id>] a palette file of yours to edit, every colour listed; applies live");
         out_.WriteLine("  OverShell palettes path|open                where your palettes go");

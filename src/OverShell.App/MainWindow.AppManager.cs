@@ -9,6 +9,7 @@ using OverShell.Core;
 using OverShell.Core.Blocks;
 using OverShell.Core.Extensibility;
 using OverShell.Core.Input;
+using OverShell.Core.Search;
 using OverShell.Core.Settings;
 using OverShell.Core.Tabs;
 
@@ -26,6 +27,7 @@ public partial class MainWindow
         _commands.Register("app.copy", "Copy block definition", "Apps", () => SaveRecipe(true, true));
         _commands.Register("app.fromCommand", "Create app from a command…", "Apps", () => AppAction("add", null));
         _commands.Register("modes.new", "Create a mode…", "Modes", () => AppAction("mode", null));
+        _commands.Register("modes.examples", "Install a Lua example…", "Modes", ChooseLuaExample, description: "Preview and install tab rules, commands, panels and shortcuts");
         _commands.Register("modes.sdk", "Install editor schemas and Lua types", "Modes", () => AppAction("sdk", null));
         _commands.Register("workspace.doctor", "Check workspace configuration…", "Apps", async () =>
         {
@@ -37,6 +39,35 @@ public partial class MainWindow
             }
             catch (Exception e) when (e is not OutOfMemoryException) { ShowStatusMessage(e.Message); }
         });
+    }
+
+    private void ChooseLuaExample()
+    {
+        var owner = CommandOwner();
+        _palette?.Close();
+        _palette = PaletteWindow.Picker(owner, "\uE943", "No matching Lua example", query => WorkspaceDoctor.Examples
+            .Where(e => FuzzyMatcher.Score(query.Text, e.Id, e.Title, e.Detail) != null)
+            .Select(e => new PaletteItem
+            {
+                Title = e.Title, Detail = e.Detail, Glyph = "\uE943",
+                Hint = File.Exists(Path.Combine(AppPaths.ModesDir, e.Id + ".lua")) ? "installed" : e.Id + ".lua",
+                Preview = () => e.Script, Invoke = () => Install(e)
+            }).ToList(), literalQuery: true, context: "Enter installs one editable file in modes/ and reloads Lua. Existing files are kept.",
+            filterHint: "Lua examples  ·  Type to filter");
+        _palette.Closed += (_, _) => { _palette = null; RefocusOwner(owner); };
+
+        async void Install(WorkspaceDoctor.Example example)
+        {
+            try
+            {
+                var root = AppPaths.ConfigRoot;
+                var file = await Task.Run(() => WorkspaceDoctor.WriteExample(root, example.Id));
+                if (_closingBlocks) return;
+                await (_modeLoad = ReloadModes());
+                if (!_closingBlocks && ModeProblem == null) ShowStatusMessage($"Installed {example.Title}  ·  {Path.GetRelativePath(root, file)}");
+            }
+            catch (Exception e) when (e is not OutOfMemoryException) { if (!_closingBlocks) ShowStatusMessage(e.Message); }
+        }
     }
 
     private void ManageApps()

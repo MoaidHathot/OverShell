@@ -4,11 +4,12 @@
   "definitions": {
     "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$" },
     "percent": { "type": "string", "pattern": "^(?:[5-9]|[1-9][0-9])(?:\\.[0-9]+)?%$|^100%$" },
+    "tabStrategy": { "enum": ["start", "end", "beforeCurrent", "afterCurrent", "groupStart", "groupEnd", "projectEnd"] },
     "tabPosition": {
       "oneOf": [
-        { "enum": ["start", "end", "beforeCurrent", "afterCurrent", "groupStart", "groupEnd", "projectEnd"] },
+        { "$ref": "#/definitions/tabStrategy" },
         { "type": "object", "minProperties": 1, "maxProperties": 1, "additionalProperties": false,
-          "properties": { "before": {"type":"string", "minLength":1}, "after": {"type":"string", "minLength":1} } }
+          "properties": { "before": {"type":"string", "pattern":"^\\S{1,128}$"}, "after": {"type":"string", "pattern":"^\\S{1,128}$"} } }
       ]
     },
     "placement": {

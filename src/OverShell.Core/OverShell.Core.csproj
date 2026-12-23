@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Resources\**\*" />
+    <!-- The optional templates installed by the picker are the actual documented examples. -->
+    <EmbeddedResource Include="..\..\docs\blocks\modes\*.lua" LogicalName="OverShell.Core.Resources.examples.%(Filename)%(Extension)" />
     <PackageReference Include="MoonSharp" />
     <PackageReference Include="SharpYaml" />
   </ItemGroup>

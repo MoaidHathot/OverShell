@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using OverShell.Core;
 using OverShell.Core.Blocks;
 using OverShell.Core.Modes;
 using OverShell.Core.Tabs;
@@ -25,6 +26,59 @@ public sealed class LuaCustomizationTests : IDisposable
          "agents":[{"id":"b1","state":"Working"}],"settings":{"tabs.newTabPosition":"end"},
          "instance":{"name":"main"},"projects":[{"id":"checkout"}],"windows":[{"id":"main"}]}
         """)!.AsObject();
+
+    [Fact]
+    public async Task Optional_examples_are_the_documented_scripts_and_work_together_without_replacing_user_code()
+    {
+        foreach (var example in WorkspaceDoctor.Examples)
+        {
+            var installed = WorkspaceDoctor.WriteExample(_root, example.Id);
+            var file = Path.Combine(AppContext.BaseDirectory, "examples", "modes", example.Id + ".lua");
+            Assert.Equal(File.ReadAllText(file), File.ReadAllText(installed));
+            Assert.Throws<IOException>(() => WorkspaceDoctor.WriteExample(_root, example.Id));
+        }
+        Assert.Throws<ArgumentException>(() => WorkspaceDoctor.WriteExample(_root, "../other"));
+        var (modes, _, problem) = WorkspacePackages.Read(_root);
+        Assert.Null(problem);
+        var ctx = Snapshot();
+        ctx["cwd"] = _root;
+        ctx["companions"] = new JsonObject();
+        Assert.Equal(new TabPosition("projectEnd"), modes.DecidePlacement(ctx).Position);
+        ctx["current"]!["isAgent"] = false;
+        Assert.Equal(new TabPosition(After: "p1"), modes.DecidePlacement(ctx).Position);
+        var open = Assert.Single(await modes.InvokeAsync("lua.sidecar", ctx));
+        Assert.Equal("p1", open.Arguments["position"]!["after"]!.ToString());
+        Assert.False(open.Arguments["activate"]!.GetValue<bool>());
+        var pulse = Assert.Single(await modes.InvokeAsync("lua.pulse", ctx));
+        Assert.Equal("ui.show", pulse.Arguments["intent"]!.ToString());
+        Assert.Contains("All clear.", pulse.Arguments["content"]!.ToString());
+        ctx["controlled"] = true;
+        Assert.Null(modes.DecidePlacement(ctx).Position);
+        await Assert.ThrowsAsync<ArgumentException>(() => modes.InvokeAsync("lua.sidecar", ctx));
+        var valid = WorkspaceDoctor.Inspect(_root, ["doctor", "modes"], _root);
+        Assert.True(valid.Ok, valid.Text);
+    }
+
+    [Fact]
+    public void Installing_a_template_cannot_displace_an_existing_policy_or_command()
+    {
+        Load("overshell.tabs.placement(function() return 'end' end)\novershell.command{id='pulse',run=function() end}");
+        foreach (var name in new[] { "tab-flow", "pulse" })
+        {
+            Assert.Throws<ArgumentException>(() => WorkspaceDoctor.WriteExample(_root, name));
+            Assert.False(File.Exists(Path.Combine(_root, "modes", name + ".lua")));
+        }
+    }
+
+    [Fact]
+    public void Exported_position_schemas_follow_runtime_strategies()
+    {
+        var contracts = JsonNode.Parse(EmbeddedResources.Read("sdk/contracts.json"))!;
+        Assert.Equal(TabPlacement.Strategies.Select(s => s.Id).Order(),
+            contracts["definitions"]!["tabStrategy"]!["enum"]!.AsArray().Select(value => value!.ToString()).Order());
+        var schema = JsonNode.Parse(EmbeddedResources.Read("sdk/settings.schema.json"))!;
+        Assert.Equal(TabPlacement.Default, schema["properties"]!["tabs"]!["properties"]!["newTabPosition"]!["default"]!.ToString());
+    }
 
     [Fact]
     public void Placement_can_inspect_an_ordered_snapshot_and_decline_or_return_a_live_anchor()
