@@ -214,13 +214,17 @@ OverShell.slnx
 ### Dependency graph
 
 ```
-OverShell.Terminal.Wpf 1.26.260930.3        (our fork of microsoft/terminal, signed, §12.20; was CI.Microsoft.Terminal.Wpf 1.25.260303002)
+OverShell.Terminal.Wpf                 (our signed fork of microsoft/terminal, §12.20)
 ├── Microsoft.Terminal.Wpf.dll          (managed HwndHost wrapper, ITerminalConnection)
 └── Microsoft.Terminal.Control.dll      (native — the real WT control, 1.6 MB)
-Microsoft.Windows.Console.ConPTY 1.24.260710001
+Microsoft.Windows.Console.ConPTY       (Microsoft's signed redistributable)
 ├── conpty.dll                          (pseudoconsole API; prefers a sibling OpenConsole)
 └── x64\OpenConsole.exe                 (the console host Windows Terminal ships)
 ```
+
+The [two version pins](Directory.Packages.props) advance independently. The UI loads
+the renderer and the session host loads [ConPTY](docs/CONPTY.md). A live UI handoff
+can therefore replace the renderer without restarting the terminal processes.
 
 `EasyWindowsTerminalControl` was the original glue between the two and is gone: the
 pseudoconsole is driven directly (`ConPtySession`) and the control is hosted directly

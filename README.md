@@ -133,12 +133,10 @@ node --experimental-vm-modules --test tests/OverShell.Tests/OpenCodeV2Bridge.tes
 Requires the .NET 10 SDK and Windows 10 19041+ (Windows 11 22621+ for the system
 backdrop). x64 only. The OpenCode bridge tests additionally use Node.js 22.13+ (CI uses 24).
 
-The first restore caches [Microsoft's corrected ConPTY package](https://github.com/microsoft/terminal/releases/tag/v1.25.3551.0)
-in `artifacts/conpty/` and checks its SHA-256 before NuGet uses it. This is the
-December reissue for machines without AVX. For offline builds, place the original
-`Microsoft.Windows.Console.ConPTY.1.25.261221001.nupkg` in that folder. If your
-machine enforces package source mapping, also mirror the verified package to a
-permitted feed. See [the pinned download and checksum](build/ConPty.targets).
+The UI uses our fork's Windows Terminal renderer. The session host uses Microsoft's
+separately versioned ConPTY package. When a stable release leads NuGet.org, restore
+caches its verified `.nupkg` in `artifacts/conpty/`. See [ConPTY updates and offline
+builds](docs/CONPTY.md) for the current pin, source mapping and weekly update workflow.
 
 | Environment variable | Values | Purpose |
 |---|---|---|

@@ -1,0 +1,65 @@
+name: ConPTY updates
+
+on:
+  schedule:
+    - cron: '47 6 * * 1' # Mondays, 06:47 UTC
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Check and verify only (clear to open a PR if needed)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: conpty-updates
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'MoaidHathot/OverShell'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    outputs:
+      proposal: ${{ steps.verify.outputs.proposal }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Verify stable Microsoft release and check NuGet.org
+        id: verify
+        shell: pwsh
+        run: |
+          $update = ./build/Update-ConPty.ps1
+          $update | Format-List
+          $link = "https://github.com/microsoft/terminal/releases/tag/$($update.Tag)"
+          "## ConPTY: $($update.Action)" >> $env:GITHUB_STEP_SUMMARY
+          "Pinned: $($update.Previous). Stable: $($update.Version) via $($update.Source) ([$($update.Tag)]($link))." >> $env:GITHUB_STEP_SUMMARY
+          "Verified Microsoft signatures and GitHub SHA-256: $($update.Sha256)" >> $env:GITHUB_STEP_SUMMARY
+          if ($update.Action -eq 'Update') {
+            "proposal=$($update | ConvertTo-Json -Compress)" >> $env:GITHUB_OUTPUT
+          }
+
+  propose:
+    needs: check
+    if: >-
+      github.ref == 'refs/heads/main' && needs.check.outputs.proposal != '' &&
+      (github.event_name == 'schedule' || inputs.dry_run == false)
+    runs-on: windows-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write      # the version-specific dependency branch
+      pull-requests: write # open a PR for review
+      actions: write       # explicitly dispatch the ordinary read-only CI workflow
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Propose the verified pin and start CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONPTY_PROPOSAL: ${{ needs.check.outputs.proposal }}
+        run: ./build/Submit-ConPtyUpdate.ps1
