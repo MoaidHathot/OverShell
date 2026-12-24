@@ -47,6 +47,7 @@
   <ItemGroup>
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
     <Content Include="Assets\OverShell.ico" CopyToOutputDirectory="PreserveNewest" Link="OverShell.ico" />
+    <Content Include="..\..\examples\brewday\*" Link="examples\brewday\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" />
     <Content Include="Assets\Octicons-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="Octicons-LICENSE.txt" />
     <Content Include="Assets\Mermaid-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="Mermaid-LICENSE.txt" />
     <EmbeddedResource Include="Assets\mermaid.min.js.br" LogicalName="mermaid.min.js.br" />

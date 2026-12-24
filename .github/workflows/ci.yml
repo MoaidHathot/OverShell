@@ -65,6 +65,9 @@ jobs:
       - name: Test OpenCode V2 bridge
         run: node --experimental-vm-modules --test tests/OverShell.Tests/OpenCodeV2Bridge.test.mjs
 
+      - name: Test the Brewday sample
+        run: node --test tests/Brewday.test.mjs
+
       # Same script the release runs, minus signing - so packaging cannot rot between tags.
       - name: Release artifacts (dry run)
         run: ./build/Release.ps1 -Version 0.0.0-ci.${{ github.run_number }}
