@@ -10,6 +10,28 @@ namespace OverShell.Tests;
 public class UiUpdateTests
 {
     [Fact]
+    public async Task Nuget_folder_feed_and_flat_releases_share_one_picker_and_keep_the_root_as_source()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var versions = dir.CreateSubdirectory("overshell");
+            var nested = versions.CreateSubdirectory("0.13.0");
+            var file = Path.Combine(nested.FullName, "overshell.0.13.0.nupkg");
+            using (var zip = ZipFile.Open(file, ZipArchiveMode.Create))
+            using (var writer = new StreamWriter(zip.CreateEntry("OverShell.nuspec").Open()))
+                writer.Write("<package><metadata><id>OverShell</id><version>0.13.0</version></metadata></package>");
+            var settings = new UpdateSettings { LocalFeed = dir.FullName };
+            var item = Assert.Single(await UpdateCatalog.DiscoverAsync(settings));
+            Assert.Equal("0.13.0", item.Version);
+            Assert.Equal(dir.FullName, item.Source);
+            File.Copy(file, Path.Combine(dir.FullName, "OverShell.0.13.0.nupkg"));
+            Assert.Single(await UpdateCatalog.DiscoverAsync(settings));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
     public async Task An_offline_feed_is_inspected_without_installing_and_a_preferred_prerelease_can_be_pinned()
     {
         var dir = Directory.CreateTempSubdirectory();

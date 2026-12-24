@@ -1781,8 +1781,10 @@ current UI version and PID of each workspace.
 **Upgrade: Check for updates and release notes** reads NuGet metadata on demand.
 Choose a version to see its notes, try a temporary host, apply the version or pin
 it for **Upgrade: Apply pinned version**. To use a local feed, set `updates.localFeed`
-to the folder containing your tool packages and `updates.prerelease` to `true` for
-preview packages. An update pin doesn't override versions chosen externally by DNX.
+to the feed root (for example, `"C:\\nuget\\local-feed"`). The picker reads both
+flat release directories and NuGet's `overshell/<version>/` folders. Set
+`updates.prerelease` to `true` for preview packages. An update pin doesn't
+override versions chosen externally by DNX.
 The previous UI executable must still exist for rollback. Batch upgrades commit
 individually, so one failing window doesn't stop the others from running.
 

@@ -55,7 +55,7 @@ public static partial class UpdateCatalog
             var directory = Path.GetFullPath(Environment.ExpandEnvironmentVariables(options.LocalFeed), AppPaths.ConfigRoot);
             await Task.Run(() =>
             {
-                foreach (var file in Directory.EnumerateFiles(directory, "OverShell.*.nupkg"))
+                foreach (var file in LocalPackages(directory))
                 {
                     cancellation.ThrowIfCancellationRequested();
                     using var package = ZipFile.OpenRead(file);
@@ -85,6 +85,23 @@ public static partial class UpdateCatalog
         }
         return items.Where(i => Valid(i.Version) && (options.Prerelease || !i.Version.Contains('-') || i.Version == options.PreferredVersion))
             .DistinctBy(i => i.Version, StringComparer.OrdinalIgnoreCase).OrderByDescending(i => i.Version, Comparer<string>.Create(Compare)).ToList();
+    }
+
+    // Release directories are flat. `dotnet nuget push` also produces the
+    // hierarchical <feed>/overshell/<version>/overshell.<version>.nupkg layout.
+    // Keep the configured feed root as the DNX source in both cases.
+    private static IEnumerable<string> LocalPackages(string directory)
+    {
+        foreach (var file in Directory.EnumerateFiles(directory, "OverShell.*.nupkg")) yield return file;
+        var packages = Path.Combine(directory, "overshell");
+        if (!Directory.Exists(packages)) yield break;
+        foreach (var folder in Directory.EnumerateDirectories(packages, "*", new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint }))
+        {
+            var version = Path.GetFileName(folder);
+            if (!Valid(version)) continue;
+            var candidate = Path.Combine(folder, $"overshell.{version}.nupkg");
+            if (File.Exists(candidate)) yield return candidate;
+        }
     }
 
     internal static void ReadPage(JsonElement page, List<UiRelease> items)
