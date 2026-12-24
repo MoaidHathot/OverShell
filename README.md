@@ -39,7 +39,13 @@ binaries with Azure Artifact Signing; the Windows Terminal control binaries arri
 same way from [our fork](https://github.com/MoaidHathot/terminal), and the ConPTY binaries carry
 Microsoft's signature. `overshell version` prints the version and where it runs from.
 
-**[OverShell 0.13.0](https://github.com/MoaidHathot/OverShell/blob/v0.13.0/docs/RELEASE-0.13.0.md)**
+**[OverShell 0.13.1](https://github.com/MoaidHathot/OverShell/blob/v0.13.1/docs/RELEASE-0.13.1.md)**
+updates the [Windows Terminal control](https://www.nuget.org/packages/OverShell.Terminal.Wpf/1.26.261221.1)
+and Microsoft's ConPTY host binaries with December servicing fixes. A live UI
+upgrade updates the renderer while jobs keep running. Use a reviewed host restart
+when you're ready to start new processes with the new ConPTY build.
+
+[OverShell 0.13.0](https://github.com/MoaidHathot/OverShell/blob/v0.13.0/docs/RELEASE-0.13.0.md)
 lets you place new tabs next to the current one, in a group or by Git worktree.
 Right-click **+** or choose **Setting: New tab position**. Use **Install a Lua
 example…** to try [custom commands, panels and placement rules](https://github.com/MoaidHathot/OverShell/blob/v0.13.0/docs/LUA.md).
@@ -492,7 +498,7 @@ dnx OverShell -- --attach main               # live only; never restart a shell
 ```
 
 **Need the new host too?** From a separate PowerShell window, run
-`dotnet dnx OverShell@0.13.0 -- --upgrade-host --preview` for a read-only check.
+`dotnet dnx OverShell@0.13.1 -- --upgrade-host --preview` for a read-only check.
 Then `--upgrade-host` opens a [review for the whole pool](docs/GUIDE.md#restart-the-host-and-restore-workspaces).
 After confirmation it saves recovery copies in History, **ends the processes**
 and reopens eligible tabs and conversations. Use `--upgrade` when jobs and shell
@@ -572,7 +578,7 @@ with styled cell snapshots for opaque terminals. `styled` selects snapshots expl
 `smart` (zoom past blank space), `fit` (entire grid) or `readable` (larger recent
 output, which can crop long lines). Visible previews share change-driven cell
 measurements; styled consumers share a drawing. Hidden/scrolled-out previews release
-their work. The native preview API ships in **OverShell.Terminal.Wpf 1.26.260930.5**;
+their work. The native preview API ships in **OverShell.Terminal.Wpf 1.26.261221.1**;
 its dependency and validation details are in the [build notes](docs/DASHBOARD-PREVIEWS.md#native-preview-dependency).
 
 A view is a **layout** plus what the middle shows. Layouts are small JSONC files: where

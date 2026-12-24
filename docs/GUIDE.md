@@ -1772,6 +1772,13 @@ capabilities reported by the live host. **Unverified** means the host predates
 that reporting. A UI upgrade cannot install new host features. A longer handoff
 shows actual terminal readiness and offers cancellation before ownership changes.
 
+**Which terminal engine gets updated?** The UI loads the embedded Windows Terminal
+WPF control (parser, text buffer and renderer). The session host runs Microsoft's
+ConPTY binaries (`conpty.dll` and `OpenConsole.exe`). Updating the UI replaces the
+control, while a [host restart](#restart-the-host-and-restore-workspaces) starts
+new processes with the new ConPTY build. Updating the separate Windows Terminal
+application doesn't replace either bundled component.
+
 `--upgrade-all` waits for the results of all attached windows. Each window commits
 independently; a failure in one does not undo another's successful replacement.
 `--rollback NAME` checks that the previous executable took ownership of that same
@@ -1804,14 +1811,14 @@ pool is selected unless you add `--host NAME`. A pool can have several windows,
 so `--instance` is deliberately unavailable here.
 
 ```powershell
-dotnet dnx OverShell@0.13.0 -- --instances                  # check the UI and host versions
-dotnet dnx OverShell@0.13.0 -- --upgrade-host --preview     # read-only check; no dialog
-dotnet dnx OverShell@0.13.0 -- --upgrade-host               # review an immediate restart
-dotnet dnx OverShell@0.13.0 -- --upgrade-host --when-idle   # review a scheduled restart
-dotnet dnx OverShell@0.13.0 -- --upgrade-host --host lab --preview
+dotnet dnx OverShell@0.13.1 -- --instances                  # check the UI and host versions
+dotnet dnx OverShell@0.13.1 -- --upgrade-host --preview     # read-only check; no dialog
+dotnet dnx OverShell@0.13.1 -- --upgrade-host               # review an immediate restart
+dotnet dnx OverShell@0.13.1 -- --upgrade-host --when-idle   # review a scheduled restart
+dotnet dnx OverShell@0.13.1 -- --upgrade-host --host lab --preview
 ```
 
-With a downloaded build, replace `dotnet dnx OverShell@0.13.0 --` with
+With a downloaded build, replace `dotnet dnx OverShell@0.13.1 --` with
 `.\OverShell.exe`. If all you need is the new UI, Lua or tab placement, use
 `--upgrade --instance main` or `--upgrade-all` and leave the host running.
 
@@ -2407,6 +2414,11 @@ OverShell --saved                           # browse Saved for later
 OverShell --resume-saved ID[,ID...]         # resume by saved ID
 OverShell --reuse                           # focus an existing instance or launch
 OverShell --instances                       # list live instances and terminals
+OverShell --upgrade --instance main         # live UI and renderer replacement
+OverShell --upgrade-all                     # replace all attached UIs in the pool
+OverShell --upgrade-host --preview          # inspect restart readiness only
+OverShell --upgrade-host                    # review restarting all processes in the pool
+OverShell --upgrade-host --when-idle        # schedule a confirmed restart when supported
 OverShell --fresh                           # the window without the last session (kept in the history)
 OverShell overshell://focus/<tabId>         # same, with a request for the running window
 OverShell settings path|init|open
