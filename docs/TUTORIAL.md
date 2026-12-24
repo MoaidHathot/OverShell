@@ -1,5 +1,9 @@
 # OverShell in ten minutes
 
+New here? [Open your first workspace](https://moaidhathot.github.io/OverShell/start/)
+or [try a working checkout](../examples/brewday/README.md) without an agent.
+This longer tour goes deeper into keyboard navigation, tools and agent workflows.
+
 A hands-on walk through what OverShell does, in the order you will meet it: one shell, then
 a few, then an agent in one of them, then a herd of agents and the ways to keep up with it.
 Every step says what to do and what you should see. The [guide](GUIDE.md) has the whole story

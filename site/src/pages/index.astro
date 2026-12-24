@@ -1,0 +1,180 @@
+---
+import '../styles/home.css';
+const home = import.meta.env.BASE_URL.replace(/\/$/, '') + '/';
+const link = (path: string) => home + path;
+const asset = (file: string) => link('generated/' + file);
+const repo = 'https://github.com/MoaidHathot/OverShell';
+const views = [
+  ['Checkout', '04-review', 'The live checkout beside the terminal that ran the tests.'],
+  ['Brief', '02-policy', 'A JSONC mode opens the shipping brief beside the prompt.'],
+  ['Decision', '03-choice', 'An MCP client asks for a delivery rule in a native tab.'],
+  ['Tests', '05-tests', 'Three delivery cases in the test viewer, one click from the preview.'],
+  ['Receipt', '06-receipt', 'A Lua mode turns the result into a tab of its own.'],
+];
+const chapters = [
+  [0, 'The $42 basket', 'A local checkout adds a $4 delivery charge.'],
+  [6, 'Read the policy', 'A JSONC mode brings the brief into view.'],
+  [11, 'Choose a threshold', 'A native tab takes the decision over MCP.'],
+  [18, 'See the new total', 'The Lua Review mode opens the updated site.'],
+  [25, 'Check the boundary', 'Inspect the three cases in the test report.'],
+  [31, 'Keep the receipt', 'Lua builds a summary from the result.'],
+];
+const recipes = [
+  ['JSONC', 'Put the brief beside your shell.', 'Describe which tool to open and where it belongs. Give the mode a name, then run it from the palette.', '02-policy', 'policy.jsonc', 'customize/'],
+  ['MCP', 'Ask the question as a form.', 'An agent or script can offer a choice, read the response and update the same native tab.', '03-choice', 'flow.mjs', 'mcp/'],
+  ['Lua', 'Turn the answer into a tool.', 'Listen for events, decide where a tab opens and build controls around live data. Edit the script and save to reload.', '06-receipt', 'receipt.lua', 'manual/lua/'],
+];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>OverShell · The programmable, AI-native terminal for Windows</title>
+    <meta name="description" content="A native Windows terminal and local multiplexer. Mix shells, browsers and native panels. Program your workspace with Lua, JSONC and MCP." />
+    <link rel="canonical" href={new URL(home, Astro.site)} />
+    <link rel="icon" href={asset('orbit.svg')} type="image/svg+xml" />
+    <link rel="preload" href={asset('manrope.woff2')} as="font" type="font/woff2" crossorigin />
+    <meta property="og:image" content={new URL(asset('social.png'), Astro.site)} />
+    <meta property="og:title" content="OverShell · Start with a shell. Build a workspace." />
+    <meta property="og:description" content="An AI-native Windows terminal with live sessions, programmable tabs and tools your agents can use." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script is:inline>
+      try {
+        const stored = localStorage.getItem('starlight-theme');
+        document.documentElement.dataset.theme = stored === 'light' || stored === 'dark' ? stored : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <svg aria-hidden="true" style="display:none" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></symbol>
+      <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></symbol>
+    </svg>
+    <header class="width mast">
+      <a href={home} class="logo"><img alt="" src={asset('orbit.svg')} width="38" height="38" />OverShell</a>
+      <nav aria-label="Main">
+        <a href={link('start/')}>Docs</a><a href={link('manual/cookbook/')}>Cookbook</a>
+        <a href={link('releases/')}>Changelog</a><a href={repo}>GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+      <button class="theme" aria-label="Switch colour scheme" title="Switch colour scheme" hidden>
+        <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>
+        <svg class="moon" viewBox="0 0 24 24"><path d="M20 14a8.5 8.5 0 0 1-10-10 8.6 8.6 0 1 0 10 10Z"/></svg>
+      </button>
+      <a class="small button" href={link('download/')}>Download <svg><use href="#download"/></svg></a>
+    </header>
+    <main id="main">
+      <section class="width hero">
+        <div class="intro">
+          <p class="kicker"><i></i>AI-native terminal for Windows</p>
+          <h1>Start with a shell.<br/><em>Build a workspace.</em></h1>
+          <p class="lede">OverShell is a native Windows terminal and local multiplexer. Put a browser beside your shell, build a tab in Lua, or let an agent open the same tools through MCP.</p>
+          <div class="actions">
+            <a class="primary button" href={link('download/')}><svg><use href="#download"/></svg>Get OverShell</a>
+            <a class="watch button" href="#tour"><svg viewBox="0 0 24 24"><path d="M7 4L20 12 7 20Z"/></svg>Watch 37 seconds</a>
+          </div>
+          <div class="quick"><button title="Copy command" aria-label="Copy dotnet dnx OverShell" data-copy="dotnet dnx OverShell"><span aria-hidden="true">›</span> dotnet dnx OverShell <svg viewBox="0 0 24 24"><path d="M8 8h12v13H8zM15 5V3H4v13h1"/></svg></button><span aria-live="polite">.NET 10 SDK</span></div>
+        </div>
+        <div class="stage">
+          <svg aria-hidden="true" class="orbits" viewBox="0 0 840 680" fill="none">
+            <g transform="translate(439 340) rotate(-23)"><ellipse rx="450" ry="309"/><ellipse rx="484" ry="341"/><ellipse rx="521" ry="373"/><circle cx="245" cy="-294" r="6"/><circle cx="-286" cy="249" r="4"/></g>
+          </svg>
+          <figure aria-label="Explore the Brewday workspace">
+            <div class="glass">
+              {views.map(([label, shot, description], i) => <a href={asset(`images/brewday/${shot}.png`)} data-screen={i} hidden={i !== 0} title="Open the full-sized capture">
+                <img width="1650" height="965" src={asset(`images/brewday/${shot}.png`)} alt={description} fetchpriority={i === 0 ? 'high' : 'low'} />
+              </a>)}
+            </div>
+            <figcaption><div class="choices" aria-label="Choose a view" role="group" hidden>
+              {views.map(([label], i) => <button data-view={i} aria-pressed={i === 0 ? 'true' : 'false'}>{label}</button>)}
+            </div><span class="sr" aria-live="polite" id="selected"></span></figcaption>
+          </figure>
+        </div>
+      </section>
+      <div class="width information"><strong>Windows 10 &amp; 11 · x64</strong><span>Built on the Windows Terminal engine</span><a href={repo + '/releases/latest'}>Signed releases ↗</a><a href={repo + '/blob/main/LICENSE'}>MIT licence ↗</a></div>
+      <section class="width chapter" id="workspace">
+        <p class="kicker">01 / Your everyday terminal</p>
+        <h2>Keep your place.</h2>
+        <div class="split">
+          <a class="screenshot" href={asset('images/panes.png')}><img loading="lazy" src={asset('images/panes.png')} alt="OverShell project explorer with a live terminal, file tree and Markdown in one tab" /></a>
+          <div class="points">
+            <article><h3>Bring your profiles.</h3><p>Open your usual PowerShell or WSL profile. OverShell reads your Windows Terminal settings without rewriting them.</p><a href={link('start/')}>First session <svg><use href="#arrow"/></svg></a></article>
+            <article><h3>Leave the build running.</h3><p>Disconnect the window. Reconnect to the same shell, variables and live processes while the local session host is running.</p><a href={link('multiplex/')}>Try a reconnect <svg><use href="#arrow"/></svg></a></article>
+            <article><h3>See what needs you.</h3><p>When an agent asks a question, open the Inbox. Check the request and its reply route before answering.</p><a href={link('integrations/')}>Connect your tools <svg><use href="#arrow"/></svg></a></article>
+          </div>
+        </div>
+      </section>
+      <section id="tour" class="film">
+        <div class="width chapter">
+          <p class="kicker">02 / The walkthrough <span>00:37</span></p>
+          <h2>A $4 decision.</h2>
+          <p class="lede">A customer has $42 in the basket. Should delivery be free? Follow one change from the brief to the boundary test.</p>
+          <div class="cinema">
+            <video controls playsinline preload="none" poster={asset('images/brewday/01-checkout.png')} aria-label="A $4 decision. Silent walkthrough with captions." width="1600" height="900">
+              <source src={link('brewday.mp4')} type="video/mp4" />
+              <track kind="captions" src={link('brewday.vtt')} srclang="en" label="English"/>
+            </video>
+            <ol aria-label="Jump to a chapter">
+              {chapters.map(([time, label, description]) => <li><button data-time={time}><small>0:{String(time).padStart(2, '0')}</small><span>{label}<sub>{description}</sub></span></button></li>)}
+            </ol>
+          </div>
+          <div class="credit"><p>Real OverShell captures · Scripted MCP client · No model required</p><a href={link('brewday/')}>Run Brewday yourself <svg><use href="#arrow"/></svg></a></div>
+        </div>
+      </section>
+      <section class="width chapter" id="program">
+        <p class="kicker">03 / Beyond the prompt</p>
+        <h2>Give a script a tab.</h2>
+        <p class="lede">The shipping brief, decision and receipt are three small pieces you can take apart. Make one your own.</p>
+        <div class="recipes">
+          {recipes.map(([language, title, body, still, file, guide]) => <article>
+            <a class="shot" href={asset(`images/brewday/${still}.png`)}><img loading="lazy" alt={title} src={asset(`images/brewday/${still}.png`)}/></a>
+            <a class="code" href={`${repo}/blob/main/examples/brewday/${file}`}>{language} <span>{file} ↗</span></a>
+            <h3>{title}</h3><p>{body}</p><a class="recipe-link" href={link(guide)}>Explore {language} <svg><use href="#arrow"/></svg></a>
+          </article>)}
+        </div>
+      </section>
+      <section class="width finish">
+        <div><p class="kicker">Open source · MIT</p><h2>Open your first tab.</h2></div>
+        <div class="actions"><a class="primary button" href={link('download/')}>Get OverShell <svg><use href="#download"/></svg></a><a href={link('start/')}>Read the guide <svg><use href="#arrow"/></svg></a></div>
+      </section>
+    </main>
+    <footer class="width"><a href={home} class="logo"><img alt="" src={asset('orbit.svg')} width="30" height="30"/>OverShell</a>
+      <a href={link('manual/guide/')}>Reference</a><a href={link('media/')}>Media kit</a><a href={repo + '/issues/new/choose'}>Feedback</a><a href={repo + '/blob/main/SECURITY.md'}>Security</a><a href={repo}>GitHub ↗</a>
+    </footer>
+    <script>
+      const theme = document.querySelector<HTMLButtonElement>('.theme')!;
+      theme.hidden = false;
+      theme.onclick = () => {
+        const root = document.documentElement;
+        root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+        try { localStorage.setItem('starlight-theme', root.dataset.theme); } catch {}
+      };
+      document.querySelector<HTMLElement>('.choices')!.hidden = false;
+      const views = document.querySelectorAll<HTMLButtonElement>('[data-view]');
+      const screens = document.querySelectorAll<HTMLAnchorElement>('[data-screen]');
+      views.forEach((button, index) => {
+        button.onclick = () => {
+          views.forEach((btn, i) => btn.setAttribute('aria-pressed', String(index === i)));
+          screens.forEach((shot, i) => shot.hidden = i !== index);
+          document.getElementById('selected')!.textContent = screens[index].querySelector('img')!.alt;
+        };
+      });
+      const copy = document.querySelector<HTMLButtonElement>('[data-copy]')!;
+      copy.onclick = async () => {
+        try { await navigator.clipboard.writeText(copy.dataset.copy!); copy.nextElementSibling!.textContent = 'Copied'; }
+        catch { copy.nextElementSibling!.textContent = 'Select and copy'; }
+      };
+      const video = document.querySelector('video')!;
+      const parts = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-time]'));
+      const play = (time: number) => { video.currentTime = time; video.play().catch(() => video.focus()); };
+      document.querySelector<HTMLAnchorElement>('.watch')!.onclick = () => play(0);
+      parts.forEach(btn => btn.onclick = () => play(Number(btn.dataset.time)));
+      video.ontimeupdate = () => {
+        const current = parts.findLast(b => Number(b.dataset.time) <= video.currentTime);
+        parts.forEach(b => b.setAttribute('aria-current', String(b === current)));
+      };
+    </script>
+  </body>
+</html>

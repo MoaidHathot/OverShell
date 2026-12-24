@@ -1,0 +1,60 @@
+---
+title: A $4 decision
+description: Run a local checkout, choose a delivery rule and inspect its effect in a real OverShell workspace.
+---
+
+A shopper has $42 of coffee and ceramics in their basket. Delivery costs $4.
+What if free delivery started at $40 instead of $50?
+
+<video controls playsinline preload="none" poster="/OverShell/generated/images/brewday/04-review.png" src="/OverShell/brewday.mp4" aria-label="Brewday walkthrough, 37 seconds, silent with captions"><track kind="captions" src="/OverShell/brewday.vtt" srclang="en" label="English" /></video>
+
+## Run the sample
+
+[Download Brewday](/OverShell/generated/brewday.zip) and extract it. You'll need
+[OverShell 0.13.1 or newer](/OverShell/download/), [Node.js 22+](https://nodejs.org/)
+and WebView2. From the extracted `brewday` directory:
+
+```powershell
+node start.mjs
+```
+
+Using a ZIP build? Pass the full path: `node start.mjs 'C:\Tools\OverShell\OverShell.exe'`.
+The sample uses a scripted MCP client in place of an agent, so no model, key or
+subscription is required. Each run opens a separate workspace with its own files.
+
+## 1. Read the brief
+
+Your prompt and the browser show the same order. Press **Enter** in the terminal.
+[policy.jsonc](https://github.com/MoaidHathot/OverShell/blob/main/examples/brewday/policy.jsonc)
+opens the policy document beside the running process.
+
+![The shipping brief appears in the right pane](/OverShell/generated/images/brewday/02-policy.png)
+
+## 2. Pick a rule
+
+Press **Enter** again. The client uses `overshell_show_ui` to present two choices
+in a tab of their own. Choose **Try the $40 threshold**. The client reads the
+result and runs three boundary cases against the same pricing function as the preview.
+
+![The two delivery options in a native OverShell tab](/OverShell/generated/images/brewday/03-choice.png)
+
+## 3. Review what changed
+
+The client calls `overshell_mode` with the new preview URL and a JUnit file.
+The bundled [Lua Review mode](https://github.com/MoaidHathot/OverShell/blob/main/src/OverShell.Core/Resources/modes/review.lua)
+brings those tools together. Check the **$42** total, then choose **Tests**.
+
+![Delivery boundary checks passing below, at and above the threshold](/OverShell/generated/images/brewday/05-tests.png)
+
+## 4. Give the result a home
+
+Click the terminal and press **Enter**. [receipt.lua](https://github.com/MoaidHathot/OverShell/blob/main/examples/brewday/receipt.lua)
+builds the summary tab. Select **Brewday** to return to the original terminal.
+Close the sample window to stop the local server. You can delete the sample's
+`OverShell-Brewday-*` directory under `%TEMP%` after closing.
+
+![A native Lua tab shows the $4 saving](/OverShell/generated/images/brewday/06-receipt.png)
+
+Run it again and keep the $50 rule. Expect **$46**. To try your own copy, edit
+`Shipping.md` or `receipt.lua` in the extracted directory before relaunching.
+[See the full client](https://github.com/MoaidHathot/OverShell/blob/main/examples/brewday/flow.mjs).

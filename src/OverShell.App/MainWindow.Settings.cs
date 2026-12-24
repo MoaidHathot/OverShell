@@ -50,8 +50,10 @@ public partial class MainWindow
             c.Register($"settings.set.{knob.Path}", $"Setting: {knob.Title}", "Settings", () => OpenValuePicker(captured), description: knob.Description);
         }
 
-        c.Register("help.tutorial", "Help: Tutorial", "Help", () => OpenLink(DocsUrl + "TUTORIAL.md"),
-            description: "Ten minutes, hands on: tabs, an agent, herd mode, triage, sessions, the look (opens in the browser)");
+        c.Register("help.tutorial", "Help: Tutorial", "Help", () => OpenLink("https://moaidhathot.github.io/OverShell/start/"),
+            description: "Your first shell, file preview and native Lua panel (opens in the browser)");
+        c.Register("help.brewday", "Help: Try the Brewday checkout", "Help", () => OpenLink("https://moaidhathot.github.io/OverShell/brewday/"),
+            description: "Watch or run an example of JSONC, Lua and MCP working together");
         c.Register("help.guide", "Help: User guide", "Help", () => OpenLink(DocsUrl + "GUIDE.md"),
             description: "Everything, by topic: settings, keys, agents, integrations, sessions, the control API (opens in the browser)");
         c.Register("help.keys", "Keyboard shortcuts", "Help", OpenShortcutMap,
