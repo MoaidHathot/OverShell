@@ -1,0 +1,26 @@
+<Project>
+  <!-- Microsoft's repaired ConPTY package shipped as a Windows Terminal release
+       asset before it was available on NuGet. Keep normal PackageReference handling
+       and add this one verified package to the restore graph. The application
+       ships Microsoft's original signed binaries. -->
+  <PropertyGroup>
+    <_ConPtyFeed>$(ArtifactsPath)/conpty</_ConPtyFeed>
+    <RestoreAdditionalProjectSources>$(RestoreAdditionalProjectSources);$(_ConPtyFeed)</RestoreAdditionalProjectSources>
+  </PropertyGroup>
+
+  <Target Name="PrepareConPty" BeforeTargets="_GetRestoreSettings" Condition="'$(MSBuildProjectName)' == 'OverShell.App'">
+    <PropertyGroup>
+      <_ConPtyName>Microsoft.Windows.Console.ConPTY.$(ConPtyVersion).nupkg</_ConPtyName>
+      <_ConPtyUrl>https://github.com/microsoft/terminal/releases/download/v1.25.3551.0/$(_ConPtyName)</_ConPtyUrl>
+      <_ConPtyHash>96FED34FB8BC8B48ECA8B092CA5A11EA39235938AD92827490A108877DCFF237</_ConPtyHash>
+      <_ConPtyPackage>$(_ConPtyFeed)/$(_ConPtyName)</_ConPtyPackage>
+      <_ConPtyCandidate Condition="Exists('$(_ConPtyPackage)')">$(_ConPtyPackage)</_ConPtyCandidate>
+    </PropertyGroup>
+    <DownloadFile Condition="'$(_ConPtyCandidate)' == ''" SourceUrl="$(_ConPtyUrl)" DestinationFolder="$(_ConPtyFeed)"
+                  DestinationFileName="$(_ConPtyName).$([System.Guid]::NewGuid()).tmp" Retries="2">
+      <Output TaskParameter="DownloadedFile" PropertyName="_ConPtyCandidate" />
+    </DownloadFile>
+    <VerifyFileHash File="$(_ConPtyCandidate)" Algorithm="SHA256" Hash="$(_ConPtyHash)" />
+    <Move SourceFiles="$(_ConPtyCandidate)" DestinationFiles="$(_ConPtyPackage)" Condition="!Exists('$(_ConPtyPackage)')" />
+  </Target>
+</Project>

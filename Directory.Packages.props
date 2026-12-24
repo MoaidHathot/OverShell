@@ -3,6 +3,8 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+    <!-- Windows Terminal v1.25.3551.0, the reissue for non-AVX CPUs. See build/ConPty.targets. -->
+    <ConPtyVersion>1.25.261221001</ConPtyVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -21,7 +23,7 @@
       Microsoft's redistributable pseudoconsole: conpty.dll plus the OpenConsole.exe it
       launches, so ConPTY behaviour does not depend on the OS's conhost.exe.
     -->
-    <PackageVersion Include="Microsoft.Windows.Console.ConPTY" Version="1.25.260930003" />
+    <PackageVersion Include="Microsoft.Windows.Console.ConPTY" Version="[$(ConPtyVersion)]" />
     <PackageVersion Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
     <PackageVersion Include="MoonSharp" Version="2.0.0" />
     <PackageVersion Include="Markdig" Version="1.3.2" />
@@ -29,12 +31,9 @@
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />
 
     <!-- Tests only. -->
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
-    <!-- 4.0.1 is on nuget.org but not yet on the proxy feeds the reference machine restores through (NU1102);
-         a test runner's patch release is not worth a local build that cannot restore. Dependabot is told to
-         skip that one version (.github/dependabot.yml); lift both when the feed has it. -->
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.0" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
   </ItemGroup>
 
 </Project>
