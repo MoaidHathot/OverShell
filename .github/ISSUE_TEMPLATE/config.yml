@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation and examples
+    url: https://moaidhathot.github.io/OverShell/start/
+    about: Find commands, integration steps and working examples.
+  - name: Private security report
+    url: https://github.com/MoaidHathot/OverShell/security/advisories/new
+    about: Report security issues privately to the maintainer.

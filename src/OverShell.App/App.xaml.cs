@@ -1029,7 +1029,7 @@ public partial class App : Application
         out_.WriteLine("  OverShell mcp [--instance NAME]             MCP over stdio; defaults to the calling tab's window or main");
         out_.WriteLine("  OverShell version");
         out_.WriteLine();
-        out_.WriteLine("  Tutorial: https://github.com/MoaidHathot/OverShell/blob/main/docs/TUTORIAL.md");
+        out_.WriteLine("  Tutorial: https://moaidhathot.github.io/OverShell/start/");
         out_.WriteLine("  Guide:    https://github.com/MoaidHathot/OverShell/blob/main/docs/GUIDE.md");
         out_.Flush();
         return 0;

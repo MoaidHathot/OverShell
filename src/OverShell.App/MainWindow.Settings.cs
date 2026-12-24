@@ -410,12 +410,12 @@ public partial class MainWindow
         string Key(string command, string fallback) => HintFor(command) ?? fallback;
         var lines = new[]
         {
-            "OverShell - one window for your shells and the agents working in them.",
+            "OverShell · Start with a shell. Build a workspace.",
             $"  {Key("palette.commands", "Ctrl+Shift+P"),-18} commands - type to search; every feature is in there",
             $"  {Key("tab.new", "Ctrl+Shift+T"),-18} new tab        {Key("palette.tabs", "Ctrl+Shift+Space"),-18} switch tabs",
             $"  {Key("tab.newWithProfile", "Ctrl+Shift+N"),-18} choose a profile - type to search, Enter to open",
             $"  {Key("tab.jumpToAttention", "Ctrl+Shift+J"),-18} jump to the agent that needs you",
-            "  Help: Tutorial (in the palette) walks you through the rest in ten minutes.",
+            "  Help: Tutorial in the palette opens your first workspace guide.",
         };
         var sb = new System.Text.StringBuilder("\u001b[2m");
         foreach (var line in lines)

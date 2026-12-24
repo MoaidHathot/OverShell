@@ -1,0 +1,27 @@
+name: Report a bug
+description: Something in a terminal, workspace or integration behaved unexpectedly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: For security issues, use [private reporting](https://github.com/MoaidHathot/OverShell/security/advisories/new). Remove personal paths, prompts and tokens before sharing logs.
+  - type: input
+    id: environment
+    attributes:
+      label: Windows, OverShell and install method
+      description: Include the version from About OverShell or `overshell version`. For reconnects, include the UI and host versions.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      placeholder: Start with a fresh window, open a profile, then…
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and what did you expect?
+    validations:
+      required: true

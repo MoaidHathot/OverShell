@@ -1,0 +1,18 @@
+name: Suggest a workflow
+description: Propose a capability, shortcut or quality-of-life improvement.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What are you trying to do?
+      description: Walk us through the steps you take today and where you lose time.
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What would a better workflow look like?
+      description: A small example, sketch or sequence of keys helps.
+    validations:
+      required: true
