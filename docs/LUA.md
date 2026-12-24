@@ -5,7 +5,7 @@ Use Lua when the answer depends on what you're doing, or when you want your own
 commands, shortcuts, panels or responses to events. Save a file in `modes/`.
 OverShell reloads it in the running window. No DLL or external Lua runtime is required.
 
-This guide covers **Lua API level 2** in the 0.13 Lua preview. The module format
+This guide covers **Lua API level 2** in OverShell 0.13.0 and later. The module format
 stays at `overshell.version == 1`. Run `overshell doctor modes` with the matching
 executable to see the API level and active placement policy.
 See [modes and providers](MODES.md) for the original API, [the type library](../src/OverShell.Core/Resources/sdk/overshell.lua)

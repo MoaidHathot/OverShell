@@ -39,7 +39,15 @@ binaries with Azure Artifact Signing; the Windows Terminal control binaries arri
 same way from [our fork](https://github.com/MoaidHathot/terminal), and the ConPTY binaries carry
 Microsoft's signature. `overshell version` prints the version and where it runs from.
 
-**[OverShell 0.12.5](https://github.com/MoaidHathot/OverShell/blob/v0.12.5/docs/RELEASE-0.12.5.md)**
+**[OverShell 0.13.0](https://github.com/MoaidHathot/OverShell/blob/v0.13.0/docs/RELEASE-0.13.0.md)**
+lets you place new tabs next to the current one, in a group or by Git worktree.
+Right-click **+** or choose **Setting: New tab position**. Use **Install a Lua
+example…** to try [custom commands, panels and placement rules](https://github.com/MoaidHathot/OverShell/blob/v0.13.0/docs/LUA.md).
+Live UI upgrades preserve running jobs. The new, separately confirmed
+[host restart](https://github.com/MoaidHathot/OverShell/blob/v0.13.0/docs/GUIDE.md#restart-the-host-and-restore-workspaces)
+saves recovery copies and opens new processes for eligible workspaces.
+
+[OverShell 0.12.5](https://github.com/MoaidHathot/OverShell/blob/v0.12.5/docs/RELEASE-0.12.5.md)
 recovers tab badges when a font file disappears. Repeated rendering failures
 offer a safe reconnect to the original terminals. Crash logging is capped at
 1 MiB. [Recover a window](https://github.com/MoaidHathot/OverShell/blob/v0.12.5/docs/GUIDE.md#recover-a-window-that-stops-drawing).
