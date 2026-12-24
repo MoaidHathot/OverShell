@@ -34,10 +34,11 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>overshell</ToolCommandName>
     <PackageId>OverShell</PackageId>
-    <Description>Overseer Shell - a Windows terminal built on the Windows Terminal engine that watches the AI coding agents in its tabs: who is working, who needs you, who finished.</Description>
-    <PackageTags>terminal;windows-terminal;ai-agents;opencode;copilot-cli;claude-code;codex;wpf</PackageTags>
+    <Description>A programmable, AI-native terminal and local multiplexer for Windows. Keep live shells, browsers, Git diffs and native panels in one workspace. Build modes with Lua or JSONC and let agents open the same tools through MCP.</Description>
+    <PackageTags>terminal;windows-terminal;multiplexer;lua;jsonc;mcp;ai-agents;opencode;copilot-cli;claude-code;codex;wpf</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/MoaidHathot/OverShell</PackageProjectUrl>
+    <PackageProjectUrl>https://moaidhathot.github.io/OverShell/</PackageProjectUrl>
+    <PackageIcon>overshell.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageReleaseNotes>https://github.com/MoaidHathot/OverShell/releases/tag/v$(Version)</PackageReleaseNotes>
     <RepositoryType>git</RepositoryType>
@@ -45,7 +46,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\brand\overshell.png" Pack="true" PackagePath="\" />
+    <None Include="..\..\build\nuget\README.md" Pack="true" PackagePath="\" />
     <Content Include="Assets\OverShell.ico" CopyToOutputDirectory="PreserveNewest" Link="OverShell.ico" />
     <Content Include="..\..\examples\brewday\*" Link="examples\brewday\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" />
     <Content Include="Assets\Octicons-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="Octicons-LICENSE.txt" />
