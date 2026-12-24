@@ -50,9 +50,14 @@ Pick one:
 
 | | |
 |---|---|
-| **winget** | `winget install MoaidHathot.OverShell` — installs the .NET 10 Desktop Runtime when it is missing and puts `overshell` on your PATH. `winget upgrade` keeps it current. |
 | **.NET tool** | `dotnet tool install -g OverShell`, then `overshell`. Or without installing: `dnx OverShell`. Update with `dotnet tool update -g OverShell`. |
 | **Zip** | From the [releases page](https://github.com/MoaidHathot/OverShell/releases): `OverShell-<version>-win-x64.zip` needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0); `OverShell-<version>-win-x64-selfcontained.zip` needs nothing. Unzip anywhere, run `OverShell.exe`. `SHA256SUMS.txt` lists every asset. |
+
+**Try a complete workspace.** With Node.js 22+ and WebView2 installed, run
+`overshell --demo` or `dotnet dnx OverShell -- --demo`. Choose a delivery rule
+in a native tab, then inspect the checkout and three boundary tests. The
+[Brewday walkthrough](https://moaidhathot.github.io/OverShell/brewday/) uses a
+scripted MCP client, JSONC and Lua. Close the separate sample window to stop it.
 
 Started from a tool wrapper (`overshell`, `dnx`), the prompt returns once the window
 loads, the session host accepts a route to an existing window, or a replacement UI
@@ -1811,14 +1816,14 @@ pool is selected unless you add `--host NAME`. A pool can have several windows,
 so `--instance` is deliberately unavailable here.
 
 ```powershell
-dotnet dnx OverShell@0.13.1 -- --instances                  # check the UI and host versions
-dotnet dnx OverShell@0.13.1 -- --upgrade-host --preview     # read-only check; no dialog
-dotnet dnx OverShell@0.13.1 -- --upgrade-host               # review an immediate restart
-dotnet dnx OverShell@0.13.1 -- --upgrade-host --when-idle   # review a scheduled restart
-dotnet dnx OverShell@0.13.1 -- --upgrade-host --host lab --preview
+dotnet dnx OverShell@0.14.0 -- --instances                  # check the UI and host versions
+dotnet dnx OverShell@0.14.0 -- --upgrade-host --preview     # read-only check; no dialog
+dotnet dnx OverShell@0.14.0 -- --upgrade-host               # review an immediate restart
+dotnet dnx OverShell@0.14.0 -- --upgrade-host --when-idle   # review a scheduled restart
+dotnet dnx OverShell@0.14.0 -- --upgrade-host --host lab --preview
 ```
 
-With a downloaded build, replace `dotnet dnx OverShell@0.13.1 --` with
+With a downloaded build, replace `dotnet dnx OverShell@0.14.0 --` with
 `.\OverShell.exe`. If all you need is the new UI, Lua or tab placement, use
 `--upgrade --instance main` or `--upgrade-all` and leave the host running.
 
@@ -2414,6 +2419,7 @@ OverShell --saved                           # browse Saved for later
 OverShell --resume-saved ID[,ID...]         # resume by saved ID
 OverShell --reuse                           # focus an existing instance or launch
 OverShell --instances                       # list live instances and terminals
+OverShell --demo                            # run the local Brewday workspace (Node.js 22+, WebView2)
 OverShell --upgrade --instance main         # live UI and renderer replacement
 OverShell --upgrade-all                     # replace all attached UIs in the pool
 OverShell --upgrade-host --preview          # inspect restart readiness only

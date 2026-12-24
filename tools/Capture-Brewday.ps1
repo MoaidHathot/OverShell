@@ -17,7 +17,9 @@ try {
     if ($LASTEXITCODE) { throw 'Brewday setup failed' }
     $env:TEMP = $env:TMP = $root
     $vars = @{ OVERSHELL_WT_SETTINGS = "$root/profiles.json"; OVERSHELL_BREWDAY_KEEP = [int]$KeepPrice.IsPresent }
-    & "$PSScriptRoot/Invoke-SelfTest.ps1" -Mode brewday -Exe $exePath -ConfigDir "$root/config" -StateDir "$root/state" -Desktop "brewday-$([guid]::NewGuid())" -Env $vars
+    # Tool-store executables normally hand off to a detached window. The runner
+    # needs the lifetime of the actual UI, including for a staged NuGet tool.
+    & "$PSScriptRoot/Invoke-SelfTest.ps1" -Mode brewday -Exe $exePath -Arguments @('--no-detach') -ConfigDir "$root/config" -StateDir "$root/state" -Desktop "brewday-$([guid]::NewGuid())" -Env $vars
     if ($LASTEXITCODE) { throw "See $root/overshell-selftest.log" }
     Get-ChildItem -LiteralPath $root -Filter '0?-*.png' | Copy-Item -Destination $dir -Force
 } finally { $env:TEMP = $oldTemp; $env:TMP = $oldTmp }

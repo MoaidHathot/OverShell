@@ -72,10 +72,12 @@ public partial class App : Application
                 {
                     if (e.Args.Length != 1) throw new ArgumentException("Usage: OverShell --demo");
                     var script = Path.Combine(AppContext.BaseDirectory, "examples", "brewday", "start.mjs");
+                    if (!File.Exists(script)) throw new FileNotFoundException("Extract the full OverShell package to run the Brewday sample.");
                     var node = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';')
                         .Select(path => path.Trim().Trim('"')).Where(Path.IsPathFullyQualified)
                         .Select(path => Path.Combine(path, "node.exe")).FirstOrDefault(File.Exists);
-                    if (node == null) throw new InvalidOperationException("The Brewday sample requires Node.js 22 or later on PATH.");
+                    if (node == null || System.Diagnostics.FileVersionInfo.GetVersionInfo(node).ProductMajorPart < 22)
+                        throw new InvalidOperationException("The Brewday sample requires Node.js 22 or later on PATH. Watch it at https://moaidhathot.github.io/OverShell/brewday/");
                     var start = new System.Diagnostics.ProcessStartInfo(node) { UseShellExecute = false, CreateNoWindow = true };
                     start.ArgumentList.Add(script);
                     start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "OverShell.exe"));

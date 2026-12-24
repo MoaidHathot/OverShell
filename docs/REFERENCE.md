@@ -380,7 +380,7 @@ dnx OverShell -- --attach main               # live only; never restart a shell
 ```
 
 **Need the new host too?** From a separate PowerShell window, run
-`dotnet dnx OverShell@0.13.1 -- --upgrade-host --preview` for a read-only check.
+`dotnet dnx OverShell@0.14.0 -- --upgrade-host --preview` for a read-only check.
 Then `--upgrade-host` opens a [review for the whole pool](GUIDE.md#restart-the-host-and-restore-workspaces).
 After confirmation it saves recovery copies in History, **ends the processes**
 and reopens eligible tabs and conversations. Use `--upgrade` when jobs and shell
@@ -460,7 +460,7 @@ with styled cell snapshots for opaque terminals. `styled` selects snapshots expl
 `smart` (zoom past blank space), `fit` (entire grid) or `readable` (larger recent
 output, which can crop long lines). Visible previews share change-driven cell
 measurements; styled consumers share a drawing. Hidden/scrolled-out previews release
-their work. The native preview API ships in **OverShell.Terminal.Wpf 1.26.261221.1**;
+their work. The native preview API ships in **OverShell.Terminal.Wpf 1.26.261221.2**;
 its dependency and validation details are in the [build notes](DASHBOARD-PREVIEWS.md#native-preview-dependency).
 
 A view is a **layout** plus what the middle shows. Layouts are small JSONC files: where

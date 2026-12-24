@@ -10,9 +10,15 @@ What if free delivery started at $40 instead of $50?
 
 ## Run the sample
 
-[Download Brewday](/OverShell/generated/brewday.zip) and extract it. You'll need
-[OverShell 0.13.1 or newer](/OverShell/download/), [Node.js 22+](https://nodejs.org/)
-and WebView2. From the extracted `brewday` directory:
+With [OverShell 0.14.0 or newer](/OverShell/download/), [Node.js 22+](https://nodejs.org/)
+and WebView2, run `overshell --demo`. You can also launch it directly with the .NET SDK:
+
+```powershell
+dotnet dnx OverShell -- --demo
+```
+
+To edit the example or use OverShell 0.13.1, [download Brewday](/OverShell/generated/brewday.zip)
+and extract it. From the extracted `brewday` directory:
 
 ```powershell
 node start.mjs

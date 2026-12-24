@@ -90,6 +90,9 @@ jobs:
       - name: Test OpenCode V2 bridge
         run: node --experimental-vm-modules --test tests/OverShell.Tests/OpenCodeV2Bridge.test.mjs
 
+      - name: Test the Brewday sample
+        run: node --test tests/Brewday.test.mjs
+
       - name: Publish, pack, stage for signing
         # The interactive bridge ships inside the application resources.
         run: ./build/Release.ps1 -Version ${{ steps.version.outputs.version }} -Phase build
@@ -136,12 +139,12 @@ jobs:
           prerelease: ${{ steps.version.outputs.prerelease == 'true' }}
           generate_release_notes: true
           fail_on_unmatched_files: true
+          body_path: docs/RELEASE-${{ steps.version.outputs.version }}.md
           body: |
             ## Install
 
             | Channel | Command |
             |---|---|
-            | winget | `winget install MoaidHathot.OverShell` (after the winget-pkgs pull request merges) |
             | .NET tool | `dotnet tool install -g OverShell` then `overshell`, or `dnx OverShell` |
             | Zip | `OverShell-${{ steps.version.outputs.version }}-win-x64.zip` needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0); the `-selfcontained` zip needs nothing |
 
