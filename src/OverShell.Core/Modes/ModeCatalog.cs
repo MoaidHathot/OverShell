@@ -170,19 +170,24 @@ public sealed class ModeCatalog
 
     /// <summary>Native creation is synchronous. Do not queue behind another
     /// callback, pump the dispatcher, or run script code on the UI thread.</summary>
-    public (TabPosition? Position, string? Error) DecidePlacement(JsonObject snapshot)
+    public (TabPosition? Position, string? Error) DecidePlacement(JsonObject snapshot) =>
+        PlacementWithinBudget(EvaluatePlacementAsync(snapshot));
+
+    // The UI deadline includes thread-pool scheduling. A late worker still owns
+    // the VM until it unwinds, but cannot apply its result to an existing tab.
+    internal static (TabPosition? Position, string? Error) PlacementWithinBudget(Task<(TabPosition?, string?)> task) =>
+        task.Wait(40) ? task.Result : (null, "Placement exceeded 40 ms");
+
+    internal Task<(TabPosition? Position, string? Error)> EvaluatePlacementAsync(JsonObject snapshot)
     {
-        if (_placement is not { } vm) return default;
-        if (!_serial.Wait(0)) return (null, "Lua is busy");
-        var task = Task.Run<(TabPosition?, string?)>(() =>
+        if (_placement is not { } vm) return Task.FromResult<(TabPosition?, string?)>(default);
+        if (!_serial.Wait(0)) return Task.FromResult<(TabPosition?, string?)>((null, "Lua is busy"));
+        return Task.Run<(TabPosition?, string?)>(() =>
         {
             try { return (vm.Decide(snapshot), null); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { return (null, Message(ex)); }
             finally { _serial.Release(); }
         });
-        // Never use a result delivered after the insertion. The worker owns
-        // the semaphore until it unwinds, even if its caller has timed out.
-        return task.Wait(40) ? task.Result : (null, "Placement exceeded 40 ms");
     }
 
     // Expand nested modes on the worker, before any action reaches WPF. All nested calls
