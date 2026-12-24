@@ -7,6 +7,8 @@ Pass two different builds to exercise cross-version replacement and rollback.
 Use -IndicatorsOnly to isolate the handoff of a shared agent status publisher.
 Use -RedrawOnly to exercise a long-lived full-screen app after history eviction.
 Use -ProgressOnly to exercise terminal progress across a live handoff.
+Use -HostUpgradeOnly to exercise a confirmed, process-replacing host upgrade.
+Use -HostUpgradeFailures with a current build for refusal and partial recovery.
 Use -RenderRecoveryOnly for private WPF font disappearance and persistent layout failures.
 #>
 [CmdletBinding()]
@@ -19,12 +21,18 @@ param(
     [switch] $IndicatorsOnly,
     [switch] $RedrawOnly,
     [switch] $ProgressOnly,
+    [switch] $HostUpgradeOnly,
+    [switch] $HostUpgradeFailures,
     [switch] $RenderRecoveryOnly,
     [string] $Output = (Join-Path $PSScriptRoot '..\artifacts\selftest\live-instances')
 )
 $ErrorActionPreference = 'Stop'
 $Exe = (Resolve-Path -LiteralPath $Exe).Path
 $UpgradeExe = (Resolve-Path -LiteralPath $UpgradeExe).Path
+if ($HostUpgradeFailures) {
+    if ($UpgradeExe -ne $Exe) { throw 'Failure injection needs the same current build on both sides.' }
+    $HostUpgradeOnly = $true
+}
 & "$PSScriptRoot\Invoke-SelfTest.ps1" -LoadDesktopOnly
 $tag = 'live-' + [Guid]::NewGuid().ToString('N')
 $root = [IO.Directory]::CreateDirectory((Join-Path $Output $tag)).FullName
@@ -59,9 +67,9 @@ function Check($condition, $label) {
     [IO.File]::AppendAllText($log, "PASS: $label`n")
     Write-Host "PASS: $label"
 }
-function Wait-Check([scriptblock]$condition, $label) {
+function Wait-Check([scriptblock]$condition, $label, $seconds=22) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    while ($watch.Elapsed.TotalSeconds -lt 22) {
+    while ($watch.Elapsed.TotalSeconds -lt $seconds) {
         try { if (& $condition) { Check $true $label; return } }
         catch { $lastError = $_.Exception.Message }
         Start-Sleep -Milliseconds 120
@@ -123,6 +131,10 @@ Write-Host "Evidence: $root"
 try {
     if ($RenderRecoveryOnly) {
         . "$PSScriptRoot\Test-RenderRecovery.ps1"
+        return
+    }
+    if ($HostUpgradeOnly) {
+        . "$PSScriptRoot\Test-HostUpgrade.ps1"
         return
     }
     if ($ProgressOnly) {

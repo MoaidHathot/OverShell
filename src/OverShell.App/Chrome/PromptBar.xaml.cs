@@ -248,6 +248,7 @@ public partial class PromptBar : UserControl
         Input.CaretIndex = Input.Text.Length;
     }
 
+    internal bool HasDraft => _attachments.Count != 0 || !string.IsNullOrWhiteSpace(Input.Text);
     public PromptDraft CaptureDraft() => new(Input.Text, _attachments.Select(a => a.Path));
 
     public void AttachFiles(IEnumerable<string> paths)

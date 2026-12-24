@@ -253,6 +253,53 @@ public sealed class SessionHostTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Restart_rechecks_drafts_deliveries_and_conversation_at_disconnect_and_stop()
+    {
+        var ui = await Open("main");
+        var original = await Start(ui, "a");
+        var tab = original.Session.Describe!() with { PendingDelivery = false };
+        async Task Publish(LiveTab info, string id, long seq)
+        {
+            ui.Send(new("publish", Tabs: [info]));
+            ui.Send(new("report", "a", Report: new IntegrationReport("a", "bridge", seq, AgentState.Idle, "fixture", null, null, id, null, false)));
+            ui.Send(new("ping"));
+            await Wait(ui, "pong");
+        }
+        async Task<DirectoryInstance> Inspect()
+        {
+            using var snapshot = await LiveClient.Open(_roots, new(LaunchAction.List), false, inventory: true);
+            return Assert.Single(snapshot.Welcome.Directory!.Instances);
+        }
+        Task<LiveClient> Manage(InstanceRequest request) => LiveClient.Open(_roots, new(LaunchAction.List), false, management: request);
+        await Publish(tab, "one", 1);
+        var space = await Inspect();
+        var disconnect = InstanceRequest.ForWorkspace(null, space, InstanceOperation.Disconnect) with
+            { HostUpgrade = [InstanceRequest.RestartTarget.For(Assert.Single(space.Tabs))] };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Manage(disconnect));
+        using var retiring = await Manage(InstanceRequest.ForWorkspace(null, space, InstanceOperation.Retire));
+        await Publish(tab with { UnsentDraft = true }, "one", 2);
+        Assert.True(Assert.Single((await Inspect()).Tabs).PendingInput);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Manage(disconnect));
+        await Publish(tab with { PendingDelivery = true }, "one", 3);
+        Assert.True(Assert.Single((await Inspect()).Tabs).PendingInput);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Manage(disconnect));
+        await Publish(tab, "two", 4);
+        Assert.False(Assert.Single((await Inspect()).Tabs).PendingInput);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Manage(disconnect));
+        ui.Finish(true);
+        var detached = await Inspect();
+        var stop = InstanceRequest.ForWorkspace(null, detached, InstanceOperation.Terminate) with { HostUpgrade = disconnect.HostUpgrade };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Manage(stop));
+        using var cancel = await Manage(InstanceRequest.ForWorkspace(null, detached, InstanceOperation.CancelRetirement));
+        var next = await Open("main");
+        var shell = await Start(next, "a", attach: true);
+        Assert.Equal(original.Session.ProcessId, shell.Session.ProcessId);
+        shell.Session.WriteInput("echo preserved\r");
+        await shell.Until("preserved");
+        next.Finish(false);
+    }
+
+    [Fact]
     public async Task Strict_attach_never_restores_a_missing_or_replaced_instance()
     {
         var request = new InstanceLaunch(LaunchAction.Attach, "work");

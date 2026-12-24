@@ -117,13 +117,33 @@ public partial class App : Application
                 args = picked;
             }
             launch = InstanceLaunch.Parse(args, config?.Instances);
+            if (launch.RestoreUpgrade != null && _launchReply == null)
+                throw new InvalidOperationException("Only the host upgrade coordinator can request this restore.");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { LaunchError(ex.Message); return; }
+
+        if (launch.Action == LaunchAction.UpgradeHost && launch.Preview)
+        {
+            try
+            {
+                var review = await HostUpgrade.For(launch.Pool).InspectAsync(default);
+                var output = OpenCliOutput();
+                output.WriteLine($"Host {review.Host.Health.Version.Split('+')[0]} → {DisplayVersion} · {launch.Pool ?? "default"} pool · {review.Summary}");
+                output.WriteLine(review.Details);
+                output.WriteLine(!review.Ready ? "Not ready. No processes changed." : review.CanSchedule
+                    ? "Ready for review. No processes changed." : "Manual review required. Scheduling unavailable. No processes changed.");
+                output.Flush();
+                Shutdown(review.Ready ? 0 : 1);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { LaunchError(ex.Message); }
+            return;
+        }
 
         // Only a potential long-lived window needs a twin. Management and batch
         // commands already have short-lived processes and keep their own stdout.
         if (_launchReply is null && launch.Action is not (LaunchAction.List or LaunchAction.Disconnect or LaunchAction.UpgradeAll or LaunchAction.Rollback)
-            && launch.Destination is null && ToolLaunch.ShouldDetach(e.Args))
+            && launch.Destination is null && (ToolLaunch.ShouldDetach(e.Args) ||
+                launch.Action == LaunchAction.UpgradeHost && !e.Args.Contains("--no-detach", StringComparer.OrdinalIgnoreCase)))
         {
             try { ToolLaunch.DetachAsync(args).GetAwaiter().GetResult(); Shutdown(0); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { LaunchError(ex.Message); }
@@ -137,6 +157,20 @@ public partial class App : Application
         try
         {
             var roots = new InstanceRoots(Core.AppPaths.StateRoot, launch.Pool);
+            if (launch.Action == LaunchAction.UpgradeHost)
+            {
+                var settingsFile = Core.AppPaths.SettingsFile;
+                BeforeStartup(Core.Settings.AppSettings.Load(File.Exists(settingsFile) ? settingsFile : null), () =>
+                {
+                    var dialog = new Chrome.HostUpgradeWindow(launch.Pool, launch.WhenIdle);
+                    dialog.Loaded += (_, _) => CompleteStartup(null);
+                    return dialog.ShowDialog();
+                });
+                Shutdown(0);
+                return;
+            }
+            if (launch.RestoreUpgrade is { } recovery)
+                historyWindow = HostUpgrade.ReadRecovery(roots.For(launch.Name!), recovery.Id);
             if (launch.ReopenWindow is { } request)
             {
                 historyWindow = roots.WindowSnapshot(request);
@@ -158,6 +192,10 @@ public partial class App : Application
                 return;
             }
             _client = LiveClient.Open(roots, launch).GetAwaiter().GetResult();
+            if (launch.RestoreUpgrade != null && (_client.Welcome is not { Kind: "welcome", Ticket: null } ||
+                _client.Welcome.Tabs is { Length: > 0 } || _client.Welcome.Version != InformationalVersion ||
+                _client.Launch.RestoreUpgrade != launch.RestoreUpgrade))
+                throw new InvalidOperationException("Could not reserve this workspace on the selected host. Check the running windows.");
             if (_client.Welcome.Kind != "welcome")
             {
                 if (_client.Welcome.Kind == "list") PrintInstances(_client.Welcome, launch.Pool);
@@ -948,6 +986,9 @@ public partial class App : Application
         out_.WriteLine("  OverShell --disconnect [--instance NAME]    close the UI and keep all terminals running");
         out_.WriteLine("  OverShell --upgrade [--instance NAME]       replace a compatible UI on an existing session host (0.9.0+)");
         out_.WriteLine("  OverShell --upgrade-all                     replace every attached UI on the selected host");
+        out_.WriteLine("  OverShell --upgrade-host [--host POOL]      review restarting a whole host and reopening its saved workspaces");
+        out_.WriteLine("    --preview                                 check readiness only; no windows or processes are changed");
+        out_.WriteLine("    --when-idle                               review and schedule the restart when work finishes");
         out_.WriteLine("  OverShell --rollback NAME                   return to the previous live UI executable");
         out_.WriteLine("  OverShell --instance SRC --move-tab ID --to DEST      move one running terminal");
         out_.WriteLine("  OverShell --instance SRC --move-project ID --to DEST  move the project containing this tab");

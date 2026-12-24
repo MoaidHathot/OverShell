@@ -13,6 +13,8 @@ public partial class MainWindow
     internal PromptOutbox MessageQueue { get; private set; } = null!;
     private MessageOutbox? _outboxWindow;
     private DeliveryMode? _configuredDelivery;
+    private bool _hasDraft, _hasPendingInput;
+    private bool HasComposerDraft => _configuredPrompts.Any(p => p.Key.HasDraft);
 
     private void InitializeComposer()
     {
@@ -22,6 +24,7 @@ public partial class MainWindow
         ConfigureDelivery();
         MessageQueue.Changed += () =>
         {
+            _liveDirty = true;
             var counts = MessageQueue.Items.Where(m => m.Pending).CountBy(m => m.Recipient.TabId).ToDictionary();
             foreach (var tab in Tabs) tab.DeliveryHint = counts.TryGetValue(tab.Id, out var n) ? $"{n} pending" : "";
             foreach (var pair in _configuredPrompts) pair.Key.SetPending(MessageQueue.PendingCount);
@@ -54,6 +57,12 @@ public partial class MainWindow
         if (MessageQueue.PendingCount != 0) MessageQueue.Pump(now);
         foreach (var pair in _configuredPrompts)
             if (pair.Key.IsVisible) pair.Key.RefreshPreview();
+        var state = (HasComposerDraft, Tabs.Any(t => t.PendingInput));
+        if ((_hasDraft, _hasPendingInput) != state)
+        {
+            (_hasDraft, _hasPendingInput) = state;
+            _liveDirty = true;
+        }
     }
 
     private static PromptRecipient DescribeRecipient(TerminalTab tab) => new(tab.Id, tab.DisplayLabel, tab.IsAgent,

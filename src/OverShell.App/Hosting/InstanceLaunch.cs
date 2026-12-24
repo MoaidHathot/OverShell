@@ -7,7 +7,7 @@ using OverShell.Core;
 
 namespace OverShell.App.Hosting;
 
-internal enum LaunchAction { Start, Reuse, NewTab, NewWindow, Upgrade, List, Disconnect, MoveTab, MoveProject, Merge, Attach, Rollback, UpgradeAll }
+internal enum LaunchAction { Start, Reuse, NewTab, NewWindow, Upgrade, List, Disconnect, MoveTab, MoveProject, Merge, Attach, Rollback, UpgradeAll, UpgradeHost, RestoreHost }
 
 /// <summary>Names are stable addresses, never paths. Only an unnamed Start allocates a second workspace.</summary>
 internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, string? Name = null, string? Pool = null,
@@ -17,6 +17,10 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
     public const string Main = "main";
     public bool Independent { get; init; }
     public bool SafeUi { get; init; }
+    public bool WhenIdle { get; init; }
+    public bool Preview { get; init; }
+    public RecoveryCopy? RestoreUpgrade { get; init; }
+    public sealed record RecoveryCopy(Guid Id, string Stamp);
     // A private, single-use claim from the source window. Even a host which
     // ignores this field sees a strict attach, never a request to start shells.
     public string? MoveTicket { get; init; }
@@ -52,6 +56,8 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
         string? name = null, pool = null, clone = null, destination = null, sourceTab = null, expected = null, ticket = null;
         bool fresh = false, isolated = false, temporary = false, dev = false, safeUi = false;
         var shelf = false;
+        bool whenIdle = false, preview = false;
+        RecoveryCopy? restoreUpgrade = null;
         Guid[]? resume = null;
         HistoryWindow? window = null;
         var links = new List<string>();
@@ -96,6 +102,15 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
                 case "--upgrade": Select(LaunchAction.Upgrade); break;
                 case "--safe-ui": safeUi = true; break;
                 case "--upgrade-all": Select(LaunchAction.UpgradeAll); break;
+                case "--upgrade-host": Select(LaunchAction.UpgradeHost); break;
+                case "--when-idle": whenIdle = true; break;
+                case "--preview": preview = true; break;
+                case "--restore-upgrade":
+                    if (restoreUpgrade != null || i + 2 >= args.Count || !Guid.TryParseExact(args[++i], "N", out var copy) || copy == Guid.Empty ||
+                        args[++i] is not { Length: 64 } stamp || !stamp.All(char.IsAsciiHexDigit))
+                        throw new ArgumentException("Invalid host recovery reference");
+                    restoreUpgrade = new(copy, stamp);
+                    break;
                 case "--rollback": Select(LaunchAction.Rollback); name = NameAfter(name); break;
                 case "--instances": Select(LaunchAction.List); break;
                 case "--disconnect": Select(LaunchAction.Disconnect); break;
@@ -112,6 +127,17 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
         }
         if (safeUi && (action is not (LaunchAction.Attach or LaunchAction.Upgrade) || ticket != null || links.Count != 0))
             throw new ArgumentException("Use --safe-ui with --attach NAME or --upgrade --instance NAME.");
+        if (action == LaunchAction.UpgradeHost || whenIdle || preview || restoreUpgrade != null)
+        {
+            if (links.Count != 0 || shelf || resume != null || window != null || dev || temporary || isolated || fresh ||
+                clone != null || destination != null || expected != null || ticket != null || sourceTab != null)
+                throw new ArgumentException("Host upgrades operate on one whole pool. Use --host POOL to select it.");
+            if (action == LaunchAction.UpgradeHost && name == null && restoreUpgrade == null && !(whenIdle && preview))
+                return new(LaunchAction.UpgradeHost, Pool: pool) { WhenIdle = whenIdle, Preview = preview };
+            if (action == null && name != null && restoreUpgrade != null && !whenIdle && !preview)
+                return new(LaunchAction.RestoreHost, name, pool) { RestoreUpgrade = restoreUpgrade };
+            throw new ArgumentException("Use --upgrade-host [--host POOL] [--preview | --when-idle]. A host is shared by all its workspaces.");
+        }
         if (links.Count == 1 && action is null && ProtocolRequest.Parse(links[0]) is { Action: ProtocolAction.Focus } focus &&
             focus.Query.TryGetValue("live", out var live) && focus.Query.TryGetValue("instance", out var instance))
         {

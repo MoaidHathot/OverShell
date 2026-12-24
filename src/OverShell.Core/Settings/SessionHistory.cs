@@ -67,7 +67,7 @@ public static class SessionHistory
                 return null;
             }
 
-            Prune(history);
+            Prune(history, Keep - 1);
             return path;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -117,11 +117,13 @@ public static class SessionHistory
         TabsJson(previous.Tabs) == TabsJson(snapshot.Tabs) && (previous.Blocks == null && snapshot.Blocks == null ||
             System.Text.Json.JsonSerializer.Serialize(previous.Blocks, Jsonc.SerializerOptions) == System.Text.Json.JsonSerializer.Serialize(snapshot.Blocks, Jsonc.SerializerOptions));
 
-    private static void Prune(IReadOnlyList<ArchivedSession> previous)
+    /// <summary>Apply the same retention bound to a verified copy written directly into History.</summary>
+    public static void Trim(string stateRoot) => Prune(List(stateRoot), Keep);
+
+    private static void Prune(IReadOnlyList<ArchivedSession> previous, int retain)
     {
-        // The new file occupies one slot. The existing list is already in
-        // snapshot order, even when several filenames share a second.
-        foreach (var file in previous.Skip(Keep - 1))
+        // The list is already in snapshot order, even when several filenames share a second.
+        foreach (var file in previous.Skip(retain))
         {
             try
             {

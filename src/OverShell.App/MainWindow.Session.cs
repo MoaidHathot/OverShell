@@ -4,6 +4,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Interop;
 using OverShell.App.Chrome;
+using OverShell.App.Hosting;
 using OverShell.Config;
 using OverShell.Core;
 using OverShell.Core.Integrations;
@@ -70,7 +71,7 @@ public partial class MainWindow
 
     // ---------------------------------------------------------------- session
 
-    private void InitializeSession()
+    private void InitializeSession(SessionSnapshot? upgrade = null)
     {
         // A minimized window reports RestoreBounds but forgets whether it was maximized
         // before; remembering the last visible state keeps the save honest.
@@ -90,8 +91,8 @@ public partial class MainWindow
         };
 
         string? error = null;
-        _previousSession = Reconnecting ? _live.Welcome.Layout : SessionSnapshot.Load(AppPaths.SessionFile, out error);
-        if (!Reconnecting && !_live.Launch.Temporary && _live.Launch.CloneLayout is null)
+        _previousSession = upgrade ?? (Reconnecting ? _live.Welcome.Layout : SessionSnapshot.Load(AppPaths.SessionFile, out error));
+        if (upgrade == null && !Reconnecting && !_live.Launch.Temporary && _live.Launch.CloneLayout is null)
             _previousSession = HostCheckpoint.Latest(AppPaths.StateRoot, _previousSession);
         if (error is not null)
         {
@@ -312,7 +313,9 @@ public partial class MainWindow
         }
         else if ((requested ?? (_settings.Session.Restore ? _previousSession : null)) is { } saved)
         {
-            var plans = SessionRestore.PlanAll(saved.Tabs, saved.ActiveIndex, t => RestoreCommandLine(ProfileFor(t)), _agents.Rules, _settings.Session);
+            var plans = _live.Launch.RestoreUpgrade is { } recovery
+                ? HostUpgrade.RestorePlans(saved, recovery.Stamp, _catalog, _agents.Rules, _settings)
+                : SessionRestore.PlanAll(saved.Tabs, saved.ActiveIndex, t => RestoreCommandLine(ProfileFor(t)), _agents.Rules, _settings.Session);
             for (var i = 0; i < saved.Tabs.Count; i++)
             {
                 var tab = OpenSavedTab(saved.Tabs[i], activate: false, plans[i], saved.SavedAt);
@@ -573,18 +576,18 @@ public partial class MainWindow
     /// unconditionally — that is the window closing, and nothing is written after it, so
     /// a late heartbeat cannot turn "closed" back into "running".
     /// </summary>
-    internal void SaveSession(bool force = false, SessionCloseReason? reason = null)
+    internal bool SaveSession(bool force = false, SessionCloseReason? reason = null)
     {
         if (_sessionClosed || _handoff is not null || _superseded || _staged.Count > 0)
         {
-            return;
+            return false;
         }
 
         var snapshot = BuildSessionSnapshot(reason);
         var json = snapshot.ComparableJson();
         if (!force && reason is null && json == _lastSessionJson)
         {
-            return;
+            return true;
         }
 
         if (snapshot.Save(AppPaths.SessionFile, out var error))
@@ -596,10 +599,12 @@ public partial class MainWindow
                 var archived = SessionHistory.Archive(AppPaths.StateRoot, snapshot, out var archiveError);
                 _trace.Write($"session: {reason.ToString()!.ToLowerInvariant()}, {(archived is null ? $"not archived ({archiveError ?? "nothing new"})" : $"archived to {archived}")}");
             }
+            return true;
         }
         else
         {
             _trace.Write($"session: could not save: {error}");
+            return false;
         }
     }
 

@@ -104,6 +104,7 @@ public partial class MainWindow
         Command("help.keys", "\uE765", "Keyboard shortcuts…");
         Command("settings.change", SettingsGlyph, "Settings…");
         if (HostConnected) Command("updates.check", "\uE895", "Check for updates…");
+        if (HostConnected) Command("updates.host", "\uE777", "Restart host and restore…");
         Command("help.guide", HelpGlyph, "User guide");
         Command("help.about", "\uE946", "About OverShell");
         if (HostConnected)

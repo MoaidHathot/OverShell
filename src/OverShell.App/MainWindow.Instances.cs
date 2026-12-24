@@ -104,7 +104,8 @@ public partial class MainWindow
         tab.OpenRequest?.Title ?? tab.Summary, tab.IsFocused, RuntimeShortcuts.Where(r => r.TabId == tab.Id).ToArray(), CaptureLiveFloat(tab))
     {
         AppId = _blocks.GetValueOrDefault(tab.Id)?.AppId, ControlDenied = _blocks.TryGetValue(tab.Id, out var block) && !Controllable(block),
-        Controlled = _blocks.GetValueOrDefault(tab.Id)?.Controlled == true
+        Controlled = _blocks.GetValueOrDefault(tab.Id)?.Controlled == true,
+        PendingDelivery = tab.PendingInput, UnsentDraft = _hasDraft
     };
 
     private void PublishLive()
@@ -294,7 +295,19 @@ public partial class MainWindow
                     MoveTo(launch.Destination, Selection(launch.Action, _tabsById.GetValueOrDefault(launch.SourceTab ?? "")), packet.Generation, packet.Ticket);
                     break;
                 }
-                if (launch.Action == LaunchAction.Disconnect) { Disconnect(); break; }
+                if (launch.Action == LaunchAction.Disconnect)
+                {
+                    if (packet.Management is { HostUpgrade: not null } review &&
+                        (review.Expected?.Matches(_live.Name, Environment.ProcessId, Tabs.Select(t => t.Id)) != true ||
+                         _handoff != null || _askingToClose || MessageQueue.PendingCount != 0 ||
+                         HasComposerDraft || Tabs.Any(t => !t.IsRunning || BusyAgent(t) || t.PendingInput ||
+                             t.State == Core.Agents.AgentState.Error)))
+                        ShowStatusMessage("Host restart paused. Review changed tabs, pending messages and drafts.");
+                    else if (packet.Management?.HostUpgrade != null && !SaveSession(force: true))
+                        ShowStatusMessage("Host restart paused. Could not save this workspace.");
+                    else Disconnect();
+                    break;
+                }
                 if (launch.Action == LaunchAction.NewWindow) { NewTerminalWindow(); break; }
                 if (launch.ShowShelf) { BringToFront(); ShowShelf(); break; }
                 if (launch.Action == LaunchAction.NewTab) NewTab(_catalog.DefaultProfile);

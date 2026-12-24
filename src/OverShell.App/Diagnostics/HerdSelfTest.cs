@@ -5416,6 +5416,17 @@ internal static partial class HerdSelfTest
     /// <summary>Non-ASCII made visible, for log lines a console may mangle.</summary>
     private static string Escape(string s) => string.Concat(s.Select(c => c < 0x7F ? c.ToString() : $"\\u{(int)c:X4}"));
 
+    internal static void CaptureHostUpgrade(System.Windows.Window window, string stage)
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OVERSHELL_SELFTEST_INSTANCE")) || OnInputDesktop) return;
+        window.Dispatcher.BeginInvoke(() =>
+        {
+            if (window.IsVisible && window.Content is System.Windows.FrameworkElement body &&
+                VisualTreeHelper.GetParent(body) is System.Windows.FrameworkElement root)
+                SaveVisual(root, $"host-upgrade-{stage}.png", window.Background);
+        }, DispatcherPriority.ApplicationIdle);
+    }
+
     /// <summary>
     /// Renders a WPF element exactly as laid out (no DWM shadow, no other windows on top) to <c>%TEMP%</c>.
     /// <paramref name="background"/> is painted first: the system backdrop a translucent chrome sits on

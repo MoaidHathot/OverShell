@@ -140,6 +140,13 @@ public static class ShellLaunch
         return tokens.Count == 0 ? string.Empty : ProgramName(string.Join(' ', tokens.Take(ProgramTokenCount(tokens))));
     }
 
+    /// <summary>Profile arguments, skipping even an unquoted executable path with spaces.</summary>
+    public static string[] ProgramArguments(string commandLine)
+    {
+        var tokens = Tokenize(commandLine);
+        return tokens.Count == 0 ? [] : tokens.Skip(ProgramTokenCount(tokens)).ToArray();
+    }
+
     /// <summary>The program's name without directory, quotes or extension, lower-case.</summary>
     public static string ProgramName(string token)
     {

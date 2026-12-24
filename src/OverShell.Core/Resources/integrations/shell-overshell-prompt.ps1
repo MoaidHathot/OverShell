@@ -9,6 +9,9 @@ if (($env:OVERSHELL_TAB_ID -or $env:WT_SESSION) -and -not $global:__OverShellPro
     function global:prompt {
         $location = $ExecutionContext.SessionState.Path.CurrentLocation
         $inner = if ($global:__OverShellInnerPrompt) { @(& $global:__OverShellInnerPrompt) -join '' } else { "PS $location> " }
+        # OSC 133;B tells the session host that PowerShell is accepting input
+        # again, including after a silent command with no child process.
+        if ($env:OVERSHELL_TAB_ID) { $inner += "$([char]27)]133;B$([char]7)" }
         if ($location.Provider.Name -eq 'FileSystem') { "$([char]27)]9;9;$($location.ProviderPath)$([char]7)$inner" } else { $inner }
     }
 }

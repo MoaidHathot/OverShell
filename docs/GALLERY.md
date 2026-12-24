@@ -144,6 +144,14 @@ work. See its project, workspace and status before jumping to it.
 
 ![Workspace Hub with terminals from several workspaces and a selected agent](images/workspace-hub.png)
 
+**[Restart the host and restore workspaces](GUIDE.md#restart-the-host-and-restore-workspaces).**
+Check the whole pool before confirming. The review includes hidden workspaces. When
+activity reporting is available, wait for three consecutive idle checks.
+
+| Restart review | Waiting for idle |
+|---|---|
+| ![Review of an open workspace and a hidden one](images/host-upgrade-review.png) | ![First idle check with a cancel button](images/host-upgrade-waiting.png) |
+
 **Saved for later.** Pin a task, add next steps and use collections or searches
 to find it again. [Choose the right kind of recovery](GUIDE.md#11-sessions-restore-resume-and-history).
 

@@ -109,7 +109,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         InitializeSmartOpen();
         InitializeProjects();
         InitializeWorkspaces();
-        InitializeSession();
+        InitializeSession(client.Launch.RestoreUpgrade != null ? historyWindow : null);
         InitializeExtensions();
         InitializeModes(packages);
         InitializeInstances();

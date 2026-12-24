@@ -56,8 +56,12 @@ internal static partial class ProcessTree
     public static IReadOnlyList<string> Descendants(int rootPid) => DescendantEntries(rootPid).Select(e => e.Image).ToList();
 
     /// <summary>Same walk, with the process ids - for whoever needs to ask a process something (its directory).</summary>
-    public static IReadOnlyList<Entry> DescendantEntries(int rootPid)
+    public static IReadOnlyList<Entry> DescendantEntries(int rootPid) => DescendantEntries(rootPid, out _);
+
+    // An upgrade must not mistake a failed or truncated walk for an idle shell.
+    internal static IReadOnlyList<Entry> DescendantEntries(int rootPid, out bool complete)
     {
+        complete = false;
         var snapshot = CreateToolhelp32Snapshot(Th32CsSnapProcess, 0);
         if (snapshot == 0 || snapshot == -1)
         {
@@ -74,8 +78,10 @@ internal static partial class ProcessTree
                 return [];
             }
 
+            var found = false;
             do
             {
+                found |= entry.th32ProcessID == rootPid;
                 if (!children.TryGetValue(entry.th32ParentProcessID, out var list))
                 {
                     children[entry.th32ParentProcessID] = list = [];
@@ -84,6 +90,7 @@ internal static partial class ProcessTree
                 list.Add((entry.th32ProcessID, entry.szExeFile));
             }
             while (Process32NextW(snapshot, ref entry));
+            var exhausted = Marshal.GetLastWin32Error() == 18; // ERROR_NO_MORE_FILES
 
             // Breadth-first so the shell's direct child comes before its grandchildren; a
             // visited set guards against pid reuse producing a cycle in a stale snapshot.
@@ -113,6 +120,7 @@ internal static partial class ProcessTree
                 }
             }
 
+            complete = found && exhausted && queue.Count == 0;
             return result;
         }
         finally

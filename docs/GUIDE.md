@@ -1668,6 +1668,7 @@ terminal label, project or alias. Click a row or use the arrows and Enter to swi
 or reconnect. `Ctrl+N` creates an independent window, `Ctrl+H` opens the Hub,
 `F5` refreshes and `Esc` dismisses the switcher. Right-click the logo for workspace
 and application commands. Hover to see activity, the address, and UI and host versions.
+When those versions differ, the arrows beside the logo open a [host restart review](#restart-the-host-and-restore-workspaces).
 
 **End a workspace without opening its window.** Click **End…** beside the
 background row or select it and press `Ctrl+Shift+Delete`. You can also use
@@ -1784,6 +1785,92 @@ to the folder containing your tool packages and `updates.prerelease` to `true` f
 preview packages. An update pin doesn't override versions chosen externally by DNX.
 The previous UI executable must still exist for rollback. Batch upgrades commit
 individually, so one failing window doesn't stop the others from running.
+
+#### Restart the host and restore workspaces
+
+**Use OverShell 0.13.0 or newer for these commands.** A host owns the processes
+for every workspace in its pool. Choose which kind of update you need:
+
+| Goal | Command | What happens to a running terminal? |
+|---|---|---|
+| Update Main's window | `--upgrade --instance main` | Same PID, variables, jobs and conversation. |
+| Update all attached windows | `--upgrade-all` | Same host and terminals. Hidden workspaces stay hidden. |
+| Update the session host too | `--upgrade-host` | Review the entire pool, save, restart and reopen with **new processes**. |
+
+From a PowerShell window outside that pool, run the **target build**. The default
+pool is selected unless you add `--host NAME`. A pool can have several windows,
+so `--instance` is deliberately unavailable here.
+
+```powershell
+dotnet dnx OverShell@0.13.0 -- --instances                  # check the UI and host versions
+dotnet dnx OverShell@0.13.0 -- --upgrade-host --preview     # read-only check; no dialog
+dotnet dnx OverShell@0.13.0 -- --upgrade-host               # review an immediate restart
+dotnet dnx OverShell@0.13.0 -- --upgrade-host --when-idle   # review a scheduled restart
+dotnet dnx OverShell@0.13.0 -- --upgrade-host --host lab --preview
+```
+
+With a downloaded build, replace `dotnet dnx OverShell@0.13.0 --` with
+`.\OverShell.exe`. If all you need is the new UI, Lua or tab placement, use
+`--upgrade --instance main` or `--upgrade-all` and leave the host running.
+
+The preview returns `0` when an immediate restart can be reviewed, `1` for work
+or issues to resolve, and `2` if the host cannot be inspected. Read the messages:
+an immediate restart can require a manual check even when scheduling is unavailable.
+
+1. **Review the pool.** Click the version arrows, right-click the logo and choose
+   **Restart host and restore…**, or use `Ctrl+Shift+P` → **Upgrade: Restart session
+   host and restore workspaces…** (`updates.host`). These use the UI's build.
+   **Upgrade: Check for updates and release notes** can open the same review from a
+   selected package that includes the command. Opening the review starts no restart.
+2. **Save your work.** Check every open and background workspace. Finish jobs, save
+   edits, clear drafts and finish or cancel pending deliveries in the outbox. A restart
+   loses shell variables, running jobs, unsent input, terminal scrollback and temporary
+   shortcuts. Press `F5` to refresh. Use **Cancel** or `Esc` to leave.
+3. **Choose when.** **Restart and restore…** asks for confirmation. **Wait for agents
+   and shells to be idle** changes it to **Schedule restart…**. Confirm, leave the
+   review open and watch the three consecutive idle checks. `Esc` cancels until the
+   restart begins. Work starting again resets the count. A changed workspace, terminal,
+   directory, conversation or launch rule requires a new review.
+4. **Check the result.** After saving recovery copies in [History](HISTORY.md),
+   OverShell starts the selected host, reopens tabs, restores supported layouts and
+   returns previously hidden workspaces to the background. Each resumed integration
+   must report the intended conversation ID. A saved ID alone doesn't count.
+
+![Host restart review with an open workspace and a background workspace](images/host-upgrade-review.png)
+
+**When waiting is unavailable.** Automatic waiting needs activity and outbox
+reports. A shell with no prompt marks, or a 0.12.4 or 0.12.5 source host without
+those reports, requires you to check the shell and outbox yourself before confirming
+an immediate restart. PowerShell's built-in prompt integration in 0.13.0 reports
+when the prompt returns, including after quiet commands with no child process.
+No detector can see every in-memory job or draft inside another program.
+
+![Scheduled restart in its first idle check, with distinct conversations in Main and docs](images/host-upgrade-waiting.png)
+
+**If a tab needs attention.** `session.restore` must be on. For an agent, enable
+`session.resumeAgents`, check the integration in `Ctrl+Shift+E` and make sure its
+rule resumes a specific `{sessionId}`. Even with `resumeWithoutId`, a host restart
+never guesses the latest conversation. Duplicate IDs for the same harness, missing
+profiles or directories, non-interactive commands, temporary workspaces, scratch,
+one-shot and controlled terminals can block the pool. Keep scratch tabs you need,
+collect parked terminals from **Saved for later**, and run **Save session now**.
+If a background job or helper is still running, use the live UI upgrade instead.
+
+![Result showing both conversations verified and docs returned to the background](images/host-upgrade-result.png)
+
+**If the restart stops.** Check `--instances` in the same pool before retrying.
+During preparation OverShell tries to reattach any original windows it disconnected.
+Use `--attach NAME` for a surviving workspace. Once a process has ended, UI rollback
+can't bring it back. Check any new tabs first; then use **Workspace Hub → History**
+to reopen only missing work from the recovery copy. An unconfirmed launch is never
+automatically repeated. [How recovery is checked](HOST-RELIABILITY.md#full-host-replacement).
+
+**Source versions:** the restart review requires a compatible host from 0.12.4 or
+later. Check the **host** version in Help → About. For an earlier version, save your
+work and sessions, end each workspace when ready and launch the new build normally.
+**Hide and keep running** preserves the old host; `--fresh` skips session restore.
+
+#### Move live work
 
 **Move work.** In `Ctrl+Shift+P` choose **Workspace: Move tabs to workspace…**.
 The current tab starts checked. Use arrows and Space to toggle rows, `Ctrl+F`

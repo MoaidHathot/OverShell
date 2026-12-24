@@ -70,6 +70,9 @@ internal sealed record LiveTab(SavedTab Saved, TerminalProfile Profile, ColorSch
     public string? AppId { get; init; }
     public bool ControlDenied { get; init; }
     public bool Controlled { get; init; }
+    // Null means this UI/host cannot vouch for its composer. No draft text travels here.
+    public bool? PendingDelivery { get; init; }
+    public bool UnsentDraft { get; init; }
 }
 
 internal sealed record InstanceInfo(string Name, string? Version, int? UiPid, LiveTab[] Tabs, bool Isolated, bool Temporary, string? Generation = null);

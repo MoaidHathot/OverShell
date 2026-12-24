@@ -184,6 +184,71 @@ the same per-instance commit protocol. Public NuGet TLS negotiation failed in th
 development environment, so local package metadata and registration fixtures are
 tested separately from live two-binary replacement.
 
+#### Full host replacement
+
+`--upgrade-host` is an explicit cold restart. The [user guide](GUIDE.md#restart-the-host-and-restore-workspaces)
+shows the review, scheduling and recovery UI. The process launched from the selected
+build is independent of the original windows. The coordinator uses the same pool
+and workspace-name mapping as the live directory. The minimum source is 0.12.4
+with compatible protocol and management capabilities. A build older than the host
+or an attached window is refused. A plain launch, `--upgrade`, `--upgrade-all`
+and UI rollback do not request a host restart.
+
+1. **Inspect.** `--preview` uses passive list and inventory requests. Compare the
+   live terminals against the UI session, or the latest valid host checkpoint for
+   a background workspace. Require matching terminal IDs, persistent naming IDs,
+   profiles, directories, agent identities and an inspectable process tree. A
+   temporary, parked, empty, controlled, non-restorable or one-shot workspace
+   component blocks the batch. Only supported interactive shell launches and plain
+   direct agent profiles qualify. Unknown child processes count as work.
+2. **Review.** The user confirms the pool, including its hidden workspaces. A
+   schedule requires three consecutive ready samples. Shell prompt marks and live
+   delivery metadata distinguish quiet commands and pending messages from idle.
+   Input invalidates a known prompt until the next shell mark. The injected
+   PowerShell prompt emits OSC 133;B inside OverShell. Without prompt or delivery
+   evidence, only an explicitly reviewed immediate restart is available. Agent
+   states, subprocesses and prompts are signals, not a guarantee that another
+   program has saved all of its state.
+3. **Prepare.** Acquire an exclusive pool lock. Recheck the original host PID and
+   start time, controller PIDs, generations, tabs, terminal PIDs, conversations and
+   resolved launch plans. Save and read back each workspace's independent
+   `sessions/host-upgrade-<guid>.json` in History. Request retirement, disconnect
+   each UI and check for a released controller. A participating UI can veto the
+   disconnect for unsaved drafts, pending deliveries, changed tabs or a failed
+   final save. Recheck all work and save the final layouts before ending anything.
+4. **Replace.** Reinspect the remaining pool and verify the recovery copy before
+   each generation-checked, detached workspace termination. New hosts recheck
+   conversation identity and activity when handling the request. Wait for the
+   original host process to exit, including storage cleanup. Repeated probes here
+   would themselves keep an empty host alive.
+5. **Recover.** Reopen background workspaces first and check the selected host and
+   UI builds. The private launch reference names a workspace-local copy, with a
+   digest covering its contents and the resolved launch plans. Revalidate in the
+   new window before opening any tab. Saved free-form commands and pending questions
+   are removed; exact resumes use configured harness patterns and validated IDs.
+   Never use the most-recent-session fallback. A seeded ID isn't proof: the running
+   integration must report the expected harness and conversation. Check each new
+   terminal process and directory. For hidden workspaces, wait for the new UI to
+   report that its resume command has cleared. An integration can report the right
+   session before the UI publishes that change. Recheck at disconnect, then
+   check the complete pool again before reporting success.
+
+The cutover is **not atomic across workspaces**. A preparation failure attempts to
+cancel retirement and strictly reattach surviving original windows by generation.
+After a process ends, only recovery from a copy is possible. A failed or ambiguous
+launch is never retried automatically. Check the live inventory before reopening
+missing items in History. The digest checks for changes between review and startup;
+it does not make a local profile, integration script or agent rule trustworthy.
+
+Use `tools/Invoke-LiveSessionTests.ps1 -Exe <current-exe> -HostUpgradeOnly` on a
+private desktop for the review, cancellation, changed scope, silent PowerShell job,
+idle checks, exact resumption of two different fixture conversations and background reattachment. Pass the
+released `-Exe` and a different `-UpgradeExe` to exercise manual review without
+activity reporting. `-HostUpgradeFailures` with the current executable changes a
+resume rule after review, denies the final session write while a second window
+is detached, and makes the restarted fixture report a different conversation.
+The harness uses real ConPTY processes, UI Automation and private state roots.
+
 ### 10. Failure injection, throughput and endurance
 
 On the first six-terminal run the 40,000-line burst disconnected a UI. The

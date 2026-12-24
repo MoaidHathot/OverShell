@@ -10,6 +10,12 @@ public sealed record DirectoryTab(TerminalAddress Address, string Hint, string L
     public DateTimeOffset? WorkingSince { get; init; }
     public string? SessionId { get; init; }
     public bool HasSessionIdentity { get; init; }
+    /// <summary>The running integration reported this conversation; a saved resume target alone is not confirmation.</summary>
+    public bool? SessionReported { get; init; }
+    /// <summary>Unknown until the shell supplies a prompt or command mark. Quiet output is not a prompt.</summary>
+    public bool? AtPrompt { get; init; }
+    /// <summary>The UI still owns a pending command, delivery or draft. Null when unreported.</summary>
+    public bool? PendingInput { get; init; }
     public bool ControlDenied { get; init; }
     public string? NamingId { get; init; }
     public bool Waiting => State is "Blocked" or "Error";
@@ -28,6 +34,12 @@ public sealed record InstanceRequest(string? Pool, string Generation, InstanceOp
     /// <summary>Optional snapshot of exactly what the operator approved. A live
     /// generation alone doesn't indicate new tabs, a rename or a new controller.</summary>
     public WorkspaceScope? Expected { get; init; }
+    /// <summary>Extra checks at the point of a host restart, even if a tab switched conversations without changing its ID.</summary>
+    public RestartTarget[]? HostUpgrade { get; init; }
+    public sealed record RestartTarget(string Id, int? ProcessId, string? NamingId, string? Directory, string? Harness, string? SessionId)
+    {
+        public static RestartTarget For(DirectoryTab tab) => new(tab.Address.Id, tab.ProcessId, tab.NamingId, tab.Directory, tab.Harness, tab.SessionId);
+    }
 
     public static InstanceRequest ForWorkspace(string? pool, DirectoryInstance instance, InstanceOperation operation) =>
         new(pool, instance.Generation, operation)

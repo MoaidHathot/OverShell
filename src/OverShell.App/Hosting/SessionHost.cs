@@ -22,6 +22,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         public InstanceLaunch? Route;
         public string? DestinationGeneration;
         public bool MoveReceipts;
+        public bool Restoring;
         public Workspace? Workspace;
         public bool Send(Packet packet) => Output.Send(packet);
     }
@@ -374,6 +375,21 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         if (space.Busy) throw new InvalidOperationException("Wait for the current transfer");
         if (request.Expected is { } expected && !expected.Matches(space.Name, space.Owner?.Pid, space.Terminals.Select(t => t.Id)))
             throw new InvalidOperationException("The workspace changed. Refresh and review its terminals before retrying.");
+        if (request.HostUpgrade is { } targets && request.Operation is InstanceOperation.Terminate or InstanceOperation.Disconnect)
+        {
+            var hideRestored = request.Operation == InstanceOperation.Disconnect && space.Owner?.Restoring == true;
+            if (!_retiring && !hideRestored || request.Expected is null || space.Temporary || space.Parked || space.Opening ||
+                request.Operation == InstanceOperation.Terminate && space.Owner is not null ||
+                targets.Length != space.Terminals.Count || space.Terminals.Any(t =>
+                {
+                    var current = t.SummaryFor(new(roots.Pool, space.Name, space.Generation, t.Id), "");
+                    return !t.Running || !targets.Contains(InstanceRequest.RestartTarget.For(current)) || current.ControlDenied ||
+                        t.Describe() is { PendingDelivery: true } or { UnsentDraft: true } or { OneShot: true } or { Controlled: true } ||
+                        current.State is "Working" or "Blocked" or "Error" or "Exited" ||
+                        (current.Harness == null ? current.AtPrompt == false : current.SessionReported != true || current.State is not ("Idle" or "Done"));
+                }))
+                throw new InvalidOperationException("Host restart cancelled: a workspace became busy or changed.");
+        }
         switch (request.Operation)
         {
             case InstanceOperation.CloseSavedTab:
@@ -393,7 +409,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 else throw new InvalidOperationException("Reconnect this workspace before closing a single terminal");
                 break;
             case InstanceOperation.Disconnect:
-                if (space.Owner?.Send(new("activate", Launch: new(LaunchAction.Disconnect))) != true)
+                if (space.Owner?.Send(new("activate", Launch: new(LaunchAction.Disconnect), Management: request)) != true)
                     throw new InvalidOperationException("Already disconnected");
                 break;
             case InstanceOperation.Terminate:
@@ -432,6 +448,10 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             name = Recent.FirstOrDefault(s => s.Terminals.Any(t => t.Id == id))?.Name ?? name;
         if (name == InstanceLaunch.Main && legacyMain) throw new InvalidOperationException(SingleInstance.LegacyMainNotice);
         _instances.TryGetValue(name, out var space);
+        if (launch.Action == LaunchAction.RestoreHost && (space != null || launch.RestoreUpgrade == null || peer.Version != App.InformationalVersion ||
+            !string.Equals(peer.Executable, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("A host restore needs an unused workspace and the selected host build.");
+        peer.Restoring = launch.Action == LaunchAction.RestoreHost;
         if (launch.Expected is not null && launch.Expected != space?.Generation) throw new InvalidOperationException("The original instance is no longer live");
         if (launch.MoveTicket is { } ticket)
         {

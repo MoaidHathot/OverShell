@@ -66,7 +66,7 @@ internal static class UiUpdates
         }
     }
 
-    internal static ProcessStartInfo Package(UiRelease release, string? pool, string? instance, string? generation, bool all)
+    internal static ProcessStartInfo Package(UiRelease release, string? pool, string? instance, string? generation, bool all, bool restartHost = false)
     {
         if (!UpdateCatalog.Valid(release.Version)) throw new ArgumentException("Invalid package version");
         var info = new ProcessStartInfo("dotnet") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = AppContext.BaseDirectory };
@@ -75,7 +75,13 @@ internal static class UiUpdates
         info.ArgumentList.Add("--source");
         info.ArgumentList.Add(release.Source ?? "https://api.nuget.org/v3/index.json");
         info.ArgumentList.Add("--");
-        if (instance is null && !all)
+        if (restartHost)
+        {
+            if (!HostUpgrade.SupportsRestart(release.Version)) throw new ArgumentException("Host restart requires an OverShell 0.13.0 or newer launcher.");
+            if (pool is not null) { info.ArgumentList.Add("--host"); info.ArgumentList.Add(pool); }
+            info.ArgumentList.Add("--upgrade-host");
+        }
+        else if (instance is null && !all)
         {
             info.ArgumentList.Add("--temporary");
             info.ArgumentList.Add("--host");

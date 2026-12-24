@@ -33,7 +33,12 @@ public partial class MainWindow
         _commands.Register("updates.preferred", "Upgrade: Apply pinned version to this UI…", "Workspaces", ApplyPreferred,
             () => UpdateCatalog.Valid(_settings.Updates.PreferredVersion) && !_checkingVersions);
         _commands.Register("updates.all", "Upgrade: Replace all attached UIs on this host…", "Workspaces", UpgradeAll);
+        _commands.Register("updates.host", "Upgrade: Restart session host and restore workspaces…", "Workspaces",
+            () => StartInPool(_live.Launch.Pool, "--upgrade-host"), () => HostConnected && _handoff == null,
+            "Review the whole pool. Starts new processes and resumes eligible conversations by ID.");
     }
+
+    private void UpgradeHost_Click(object sender, RoutedEventArgs e) => _commands.TryExecute("updates.host");
 
     internal async void CheckUpdates()
     {
@@ -54,14 +59,24 @@ public partial class MainWindow
             var selection = await _shell.Ui.PickAsync("↑", "No matching versions", items);
             if (selection?.Tag is not UiRelease release || !IsVisible) return;
             var pin = policy.PreferredVersion != release.Version;
-            var action = await _shell.Ui.AskAsync($"OverShell {release.Version} · {release.Source ?? "NuGet.org"} · {Tabs.Count} terminals in {_live.Name}",
-                ["Cancel", "Try separately (temporary host)", "Upgrade this UI", "Upgrade all attached UIs on this host", pin ? "Pin this version" : "Clear pin", "View release notes"]);
+            var choices = new List<string> { "Cancel", "Try separately (temporary host)", "Upgrade this UI", "Upgrade all attached UIs on this host",
+                pin ? "Pin this version" : "Clear pin", "View release notes" };
+            if (HostUpgrade.SupportsRestart(release.Version)) choices.Add("Restart host and restore workspaces…");
+            var action = await _shell.Ui.AskAsync($"OverShell {release.Version} · {release.Source ?? "NuGet.org"} · {Tabs.Count} terminals in {_live.Name}", choices);
             if (action == 4)
             {
                 ApplySetting(SettingsCatalog.Find("updates.preferredVersion")!, pin ? Core.Jsonc.Serialize(release.Version) : "null");
                 return;
             }
             if (action == 5) { OpenLink($"https://github.com/MoaidHathot/OverShell/releases/tag/v{release.Version}"); return; }
+            if (action == 6)
+            {
+                var start = UiUpdates.Package(release, _live.Launch.Pool, null, null, false, restartHost: true);
+                ShowStatusMessage($"Opening host upgrade review for OverShell {release.Version}…");
+                var problem = await UiUpdates.RunPackageAsync(start);
+                if (IsVisible && problem != null) ShowStatusMessage(problem);
+                return;
+            }
             if (action is not (1 or 2 or 3)) return;
             await LaunchVersionAsync(release, action == 2 ? _live.Name : null, action == 3);
         }

@@ -243,7 +243,7 @@ public partial class MainWindow
         var hostVersion = _live.Welcome.Version?.Split('+')[0];
         TipVersion.Text = $"OverShell UI {App.DisplayVersion}  ·  Session host {hostVersion}\n{WorkspaceKey}";
         if (hostVersion != null && hostVersion != App.DisplayVersion)
-            TipVersion.Text += "\nThe arrows indicate different versions. Your terminals stay on their original host during a live UI upgrade.";
+            TipVersion.Text += "\nLive upgrades keep the original host. Click the arrows to review a host restart and workspace recovery.";
         TipKeys.Text = (HostConnected ? $"Click to switch{(key is null ? "" : $" ({key})")}" : "Click to inspect session hosts") + "\nRight-click for the OverShell menu";
         try
         {

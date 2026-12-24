@@ -31,6 +31,7 @@ internal sealed class LiveTerminal : IDisposable
     private Packet? _started, _exited;
     private LiveTab _tab;
     private bool _released;
+    private bool? _atPrompt;
     public long JournalBytes => _journal.Bytes;
     public long DiskBytes => _journal.DiskBytes;
     public void Budget(int units, int diskMiB, string directory) { lock (_gate) _journal.Configure(units, diskMiB, directory); }
@@ -108,7 +109,18 @@ internal sealed class LiveTerminal : IDisposable
         }
     }
 
-    public bool Input(Packet packet) => _input.Writer.TryWrite(packet);
+    public bool Input(Packet packet)
+    {
+        // Invalidate a known prompt before dispatch. Shell built-ins can run
+        // silently and never appear in a process-tree snapshot. Ignore terminal
+        // replies and focus notices; a paste ending in Enter is still input.
+        if (packet.Kind == "input" && packet.Text is { Length: > 0 } text &&
+            (text[0] != '\u001b' || text.AsSpan().IndexOfAny('\r', '\n') >= 0 || text.StartsWith("\u001b[200~", StringComparison.Ordinal)))
+        {
+            lock (_gate) if (_atPrompt != null) _atPrompt = false;
+        }
+        return _input.Writer.TryWrite(packet);
+    }
 
     public void Reply(TabCommand command) => _endpoint.Commands.Enqueue(Id, command.Kind, command.RequestId, command.Response, prompt: command.Prompt);
 
@@ -165,6 +177,9 @@ internal sealed class LiveTerminal : IDisposable
                 _agent.AttentionSince ?? previous?.Since ?? _tab.WaitingSince, previous is null ? _latest?.Message ?? _tab.Message : $"Before recovery: {previous.Title}", _session.ProcessId)
             {
                 WorkingSince = _agent.WorkingSince, NamingId = saved.NamingId, HasSessionIdentity = true,
+                SessionReported = _latest is { SessionId.Length: > 0, Harness.Length: > 0 },
+                AtPrompt = _atPrompt,
+                PendingInput = _tab.UnsentDraft ? true : _tab.PendingDelivery,
                 ControlDenied = _tab.ControlDenied || saved.ControlDenied,
                 SessionId = _latest?.SessionKnown == true ? _latest.SessionId : _latest?.SessionId ?? (_released ? null : saved.SessionId),
             };
@@ -228,7 +243,10 @@ internal sealed class LiveTerminal : IDisposable
         {
             case TerminalSignalKind.Bell: _agent.OnBell(signal.At); break;
             case TerminalSignalKind.Progress: _agent.OnProgress(signal.State, signal.Percent, signal.At); break;
-            case TerminalSignalKind.PromptMark: _agent.OnPromptMark(signal.Mark, signal.At); break;
+            case TerminalSignalKind.PromptMark:
+                _atPrompt = signal.Mark != 'C';
+                _agent.OnPromptMark(signal.Mark, signal.At);
+                break;
             case TerminalSignalKind.Notification: _agent.OnNotification(signal.Title, signal.Body ?? "", signal.At); break;
         }
     }

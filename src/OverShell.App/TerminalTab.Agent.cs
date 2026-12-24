@@ -175,6 +175,7 @@ public sealed partial class TerminalTab
 
     /// <summary>The prompt waiting to be delivered, for diagnostics; null when none, delivered or abandoned.</summary>
     public string? PendingPrompt => _pendingPrompt;
+    internal bool PendingInput => _pendingPrompt != null || _pendingResume != null || !string.IsNullOrEmpty(DeliveryHint) || OpenRequest != null;
 
     /// <summary>True once a scheduled first prompt went out (as opposed to being given up on).</summary>
     public bool FirstPromptDelivered { get; private set; }

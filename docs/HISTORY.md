@@ -26,6 +26,15 @@ command also works from the command palette and the taskbar jump list.
 
 ![Two checked items in a four-tab snapshot, with Reopen 2 enabled](images/history-choose-tabs.png)
 
+### After a host restart
+
+The [confirmed host restart](GUIDE.md#restart-the-host-and-restore-workspaces) writes
+one recovery copy per workspace under **Windows**, at the time of the restart.
+If recovery stops, check `--instances` and reconnect surviving terminals first.
+Select only missing tabs in History. Check the conversation ID with `Ctrl+Shift+E`
+before starting a second copy of an agent. A restart copy contains the intended
+conversation ID, not a pending prompt or a recorded command to replay.
+
 ### A whole window or just the missing tabs?
 
 Choose an earlier window or autosave with no other items checked. **Reopen as a

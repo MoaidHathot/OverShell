@@ -216,7 +216,8 @@ public partial class MainWindow
                 ShowStatusMessage("No session to resume in this tab");
             }
         }, () => TargetTab is { ResumeCommand: not null }, "Types the harness's resume command (e.g. opencode --session <id>)");
-        c.Register("session.save", "Save session now", "Settings", () => { SaveSession(force: true); ShowStatusMessage($"Session saved to {AppPaths.SessionFile}"); }, description: "Tabs, labels, groups and view; restored at the next start");
+        c.Register("session.save", "Save session now", "Settings", () => ShowStatusMessage(SaveSession(force: true)
+            ? $"Session saved to {AppPaths.SessionFile}" : $"Could not save {AppPaths.SessionFile}"), description: "Tabs, labels, groups and view; restored at the next start");
         c.Register("protocol.register", "Register overshell:// for this user", "Settings", () =>
         {
             var exe = Environment.ProcessPath ?? string.Empty;

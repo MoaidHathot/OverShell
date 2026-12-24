@@ -476,6 +476,13 @@ dnx OverShell -- --disconnect --instance main # leave the processes running
 dnx OverShell -- --attach main               # live only; never restart a shell
 ```
 
+**Need the new host too?** From a separate PowerShell window, run
+`dotnet dnx OverShell@0.13.0 -- --upgrade-host --preview` for a read-only check.
+Then `--upgrade-host` opens a [review for the whole pool](docs/GUIDE.md#restart-the-host-and-restore-workspaces).
+After confirmation it saves recovery copies in History, **ends the processes**
+and reopens eligible tabs and conversations. Use `--upgrade` when jobs and shell
+variables must stay live.
+
 ### Switch workspaces and manage them in one place
 
 Click the OverShell logo or press `Ctrl+Alt+Shift+Space` for the quick switcher.
