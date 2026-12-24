@@ -15,7 +15,7 @@
                    flavours, write SHA-256 sums, render the winget manifests from winget/templates.
   Phase "all":     both, unsigned - what a local run does.
 
-  Nothing here needs elevation or network beyond NuGet restore.
+  No elevation is needed. Restore may also fetch a pinned Microsoft release asset.
 
 .PARAMETER Version
   Package version, e.g. 0.1.0. The release workflow passes the tag without its "v".
@@ -35,6 +35,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'ConPty.ps1')
 
 $root = Split-Path -Parent $PSScriptRoot
 $out = Join-Path $root 'artifacts\release'
@@ -102,20 +103,18 @@ if ($Phase -in 'package', 'all') {
     New-Item -ItemType Directory -Path $dist -Force | Out-Null
 
     Step 'Verify ConPTY payloads against the pinned Microsoft package'
-    $conpty = ([xml](Get-Content (Join-Path $root 'Directory.Packages.props') -Raw)).Project.PropertyGroup.ConPtyVersion
-    $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $root "artifacts/conpty/Microsoft.Windows.Console.ConPTY.$conpty.nupkg"))
-    try {
-        foreach ($entry in 'runtimes/win-x64/native/conpty.dll', 'build/native/runtimes/x64/OpenConsole.exe') {
-            $stream = $archive.GetEntry($entry).Open()
-            try { $expected = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
-            finally { $stream.Dispose() }
-            $name = if ($entry.EndsWith('OpenConsole.exe')) { 'x64/OpenConsole.exe' } else { 'conpty.dll' }
-            foreach ($layout in 'fd', 'sc', 'nupkg/tools/net10.0/win-x64') {
-                $path = Join-Path $stage "$layout/$name"
-                if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $expected) { throw "Wrong ConPTY binary: $path" }
-            }
+    $pin = Get-ConPtyPin (Join-Path $root 'Directory.Packages.props')
+    $hashes = Get-ConPtyPackageHashes (Get-ConPtyArchive $root $pin) $pin.Version $pin.Sha256
+    $binaries = @{
+        'conpty.dll' = 'runtimes/win-x64/native/conpty.dll'
+        'x64/OpenConsole.exe' = 'build/native/runtimes/x64/OpenConsole.exe'
+    }
+    foreach ($name in $binaries.Keys) {
+        foreach ($layout in 'fd', 'sc', 'nupkg/tools/net10.0/win-x64') {
+            $path = Join-Path $stage "$layout/$name"
+            if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $hashes[$binaries[$name]]) { throw "Wrong ConPTY binary: $path" }
         }
-    } finally { $archive.Dispose() }
+    }
 
     Step 'Signature check'
     $states = Get-Signable | ForEach-Object {
