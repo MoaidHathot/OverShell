@@ -6,8 +6,6 @@
     <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
   </PropertyGroup>
 
-  <Import Project="build/ConPty.targets" Condition="'$(MSBuildProjectName)' == 'OverShell.App' or '$(MSBuildProjectName)' == 'OverShell.Tests'" />
-
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <LangVersion>latest</LangVersion>
