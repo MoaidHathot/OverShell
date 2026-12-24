@@ -27,6 +27,24 @@ public sealed class LuaCustomizationTests : IDisposable
          "instance":{"name":"main"},"projects":[{"id":"checkout"}],"windows":[{"id":"main"}]}
         """)!.AsObject();
 
+    // Policy correctness is independent of available thread-pool slots on CI.
+    private static async Task<TabPosition?> Evaluate(ModeCatalog modes, JsonObject context)
+    {
+        var (position, error) = await modes.EvaluatePlacementAsync(context).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Null(error);
+        return position;
+    }
+
+    [Fact]
+    public void Native_creation_falls_back_when_the_worker_cannot_run_before_the_deadline()
+    {
+        var pending = new TaskCompletionSource<(TabPosition?, string?)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var decision = ModeCatalog.PlacementWithinBudget(pending.Task);
+        pending.SetResult((new TabPosition("start"), null));
+        Assert.Equal((null, "Placement exceeded 40 ms"), decision);
+        Assert.Equal(new TabPosition("start"), ModeCatalog.PlacementWithinBudget(pending.Task).Position);
+    }
+
     [Fact]
     public async Task Optional_examples_are_the_documented_scripts_and_work_together_without_replacing_user_code()
     {
@@ -43,9 +61,9 @@ public sealed class LuaCustomizationTests : IDisposable
         var ctx = Snapshot();
         ctx["cwd"] = _root;
         ctx["companions"] = new JsonObject();
-        Assert.Equal(new TabPosition("projectEnd"), modes.DecidePlacement(ctx).Position);
+        Assert.Equal(new TabPosition("projectEnd"), await Evaluate(modes, ctx));
         ctx["current"]!["isAgent"] = false;
-        Assert.Equal(new TabPosition(After: "p1"), modes.DecidePlacement(ctx).Position);
+        Assert.Equal(new TabPosition(After: "p1"), await Evaluate(modes, ctx));
         var open = Assert.Single(await modes.InvokeAsync("lua.sidecar", ctx));
         Assert.Equal("p1", open.Arguments["position"]!["after"]!.ToString());
         Assert.False(open.Arguments["activate"]!.GetValue<bool>());
@@ -53,7 +71,7 @@ public sealed class LuaCustomizationTests : IDisposable
         Assert.Equal("ui.show", pulse.Arguments["intent"]!.ToString());
         Assert.Contains("All clear.", pulse.Arguments["content"]!.ToString());
         ctx["controlled"] = true;
-        Assert.Null(modes.DecidePlacement(ctx).Position);
+        Assert.Null(await Evaluate(modes, ctx));
         await Assert.ThrowsAsync<ArgumentException>(() => modes.InvokeAsync("lua.sidecar", ctx));
         var valid = WorkspaceDoctor.Inspect(_root, ["doctor", "modes"], _root);
         Assert.True(valid.Ok, valid.Text);
@@ -81,7 +99,7 @@ public sealed class LuaCustomizationTests : IDisposable
     }
 
     [Fact]
-    public void Placement_can_inspect_an_ordered_snapshot_and_decline_or_return_a_live_anchor()
+    public async Task Placement_can_inspect_an_ordered_snapshot_and_decline_or_return_a_live_anchor()
     {
         var modes = Load("""
             local t = overshell.tabs
@@ -94,13 +112,11 @@ public sealed class LuaCustomizationTests : IDisposable
             end)
             """);
         var context = Snapshot();
-        var (position, error) = modes.DecidePlacement(context);
-        Assert.Null(error);
-        Assert.Equal(new TabPosition(After: "p2"), position);
+        Assert.Equal(new TabPosition(After: "p2"), await Evaluate(modes, context));
         context.Remove("current");
-        Assert.Equal((null, null), modes.DecidePlacement(context));
+        Assert.Null(await Evaluate(modes, context));
         context["new"]!["scratch"] = true;
-        Assert.Equal(new TabPosition("end"), modes.DecidePlacement(context).Position);
+        Assert.Equal(new TabPosition("end"), await Evaluate(modes, context));
         Assert.Contains("experiment.lua", WorkspaceDoctor.Inspect(_root, ["doctor", "modes"], _root).Text);
     }
 
@@ -120,7 +136,7 @@ public sealed class LuaCustomizationTests : IDisposable
     {
         var modes = Load("overshell.tabs.placement(function(ctx) " + body + " end)\n" +
             "overshell.command{id='ok',run=function() overshell.notify('still live') end}");
-        var (position, error) = modes.DecidePlacement(Snapshot());
+        var (position, error) = await modes.EvaluatePlacementAsync(Snapshot()).WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Null(position);
         Assert.NotNull(error);
         Assert.Equal("still live", Assert.Single(await modes.InvokeAsync("lua.ok", Snapshot()).WaitAsync(TimeSpan.FromSeconds(4))).Arguments["text"]!.ToString());
@@ -155,11 +171,11 @@ public sealed class LuaCustomizationTests : IDisposable
         }
         finally { release.Set(); }
         Assert.Empty(await callback);
-        Assert.Equal(new TabPosition("groupEnd"), modes.DecidePlacement(Snapshot()).Position);
+        Assert.Equal(new TabPosition("groupEnd"), await Evaluate(modes, Snapshot()));
     }
 
     [Fact]
-    public void A_policy_can_resolve_a_pane_ID_from_the_lightweight_strip_without_the_block_catalog()
+    public async Task A_policy_can_resolve_a_pane_ID_from_the_lightweight_strip_without_the_block_catalog()
     {
         var modes = Load("""
             overshell.tabs.placement(function(ctx)
@@ -168,7 +184,7 @@ public sealed class LuaCustomizationTests : IDisposable
             """);
         var strip = Snapshot();
         strip.Remove("blocks");
-        Assert.Equal(new TabPosition(After: "p1"), modes.DecidePlacement(strip).Position);
+        Assert.Equal(new TabPosition(After: "p1"), await Evaluate(modes, strip));
     }
 
     [Fact]
