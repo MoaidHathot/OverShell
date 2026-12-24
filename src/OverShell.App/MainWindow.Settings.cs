@@ -50,8 +50,10 @@ public partial class MainWindow
             c.Register($"settings.set.{knob.Path}", $"Setting: {knob.Title}", "Settings", () => OpenValuePicker(captured), description: knob.Description);
         }
 
-        c.Register("help.tutorial", "Help: Tutorial", "Help", () => OpenLink(DocsUrl + "TUTORIAL.md"),
-            description: "Ten minutes, hands on: tabs, an agent, herd mode, triage, sessions, the look (opens in the browser)");
+        c.Register("help.tutorial", "Help: Tutorial", "Help", () => OpenLink("https://moaidhathot.github.io/OverShell/start/"),
+            description: "Your first shell, file preview and native Lua panel (opens in the browser)");
+        c.Register("help.brewday", "Help: Try the Brewday checkout", "Help", () => OpenLink("https://moaidhathot.github.io/OverShell/brewday/"),
+            description: "Watch or run an example of JSONC, Lua and MCP working together");
         c.Register("help.guide", "Help: User guide", "Help", () => OpenLink(DocsUrl + "GUIDE.md"),
             description: "Everything, by topic: settings, keys, agents, integrations, sessions, the control API (opens in the browser)");
         c.Register("help.keys", "Keyboard shortcuts", "Help", OpenShortcutMap,
@@ -408,12 +410,12 @@ public partial class MainWindow
         string Key(string command, string fallback) => HintFor(command) ?? fallback;
         var lines = new[]
         {
-            "OverShell - one window for your shells and the agents working in them.",
+            "OverShell · Start with a shell. Build a workspace.",
             $"  {Key("palette.commands", "Ctrl+Shift+P"),-18} commands - type to search; every feature is in there",
             $"  {Key("tab.new", "Ctrl+Shift+T"),-18} new tab        {Key("palette.tabs", "Ctrl+Shift+Space"),-18} switch tabs",
             $"  {Key("tab.newWithProfile", "Ctrl+Shift+N"),-18} choose a profile - type to search, Enter to open",
             $"  {Key("tab.jumpToAttention", "Ctrl+Shift+J"),-18} jump to the agent that needs you",
-            "  Help: Tutorial (in the palette) walks you through the rest in ten minutes.",
+            "  Help: Tutorial in the palette opens your first workspace guide.",
         };
         var sb = new System.Text.StringBuilder("\u001b[2m");
         foreach (var line in lines)

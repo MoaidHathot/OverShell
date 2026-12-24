@@ -1,5 +1,11 @@
 # OverShell in pictures
 
+**[A $4 decision · watch the 37-second walkthrough](https://moaidhathot.github.io/OverShell/#tour)**
+follows a real checkout through a JSONC brief, a decision tab published over MCP,
+a test report and a native Lua summary. [Run it yourself](../examples/brewday/README.md).
+
+![Brewday checkout with free delivery opened through Lua Review](images/brewday/04-review.png)
+
 These are captures of OverShell on Windows with example projects and sessions.
 Open a picture at full size for details. The workspace leader below is
 `Ctrl+Shift+;`: press it once, release, then press the next key.

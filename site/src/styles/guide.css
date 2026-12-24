@@ -1,0 +1,29 @@
+@import './fonts.css';
+:root {
+  --sl-font: 'Manrope Variable', system-ui, sans-serif;
+  --sl-font-mono: 'JetBrains Mono Variable', monospace;
+  --sl-color-accent-low: #252a4d;
+  --sl-color-accent: #8397ff;
+  --sl-color-accent-high: #acbcff;
+  --sl-color-black: #10111e;
+  --sl-color-gray-6: #191b2c;
+  --sl-color-gray-5: #30324a;
+  --sl-content-width: 51rem;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #e8ecff;
+  --sl-color-accent: #3a4fd0;
+  --sl-color-accent-high: #2e3f9f;
+  --sl-color-white: #16172a;
+  --sl-color-black: #fff;
+  --sl-color-gray-6: #f4f5fa;
+  --sl-color-gray-5: #e0e3f1;
+}
+.site-title { color: var(--sl-color-white); font-weight: 800; letter-spacing: -.04em; }
+.site-title img { width: 2rem; height: 2rem; }
+h1,h2,h3 { letter-spacing: -.035em; text-wrap: balance; }
+.sl-markdown-content { line-height: 1.76; }
+.sl-markdown-content img, .sl-markdown-content video { border-radius: .65rem; max-width: 100%; }
+.sl-markdown-content a { text-underline-offset: .22em; }
+.sl-markdown-content table { font-size: .93em; }
+.sl-markdown-content :is(h2,h3) { scroll-margin-top: 6rem; }

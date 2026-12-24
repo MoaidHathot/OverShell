@@ -1,0 +1,21 @@
+name: Request an integration
+description: Connect an agent, command-line tool or other application.
+labels: [enhancement]
+body:
+  - type: input
+    id: tool
+    attributes:
+      label: Tool and version
+    validations:
+      required: true
+  - type: textarea
+    id: event
+    attributes:
+      label: What should the tool and OverShell do together?
+      description: Include how it starts and what should happen when it finishes or asks for input.
+    validations:
+      required: true
+  - type: input
+    id: docs
+    attributes:
+      label: Link to the tool's API or integration documentation

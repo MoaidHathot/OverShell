@@ -286,7 +286,7 @@ public sealed partial class McpServer
                         ["protocolVersion"] = version,
                         ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = false } },
                         ["serverInfo"] = new JsonObject { ["name"] = "overshell", ["version"] = _version },
-                        ["instructions"] = "OverShell is a Windows terminal that hosts AI coding agents in tabs and watches their state (Working, Idle, Blocked on a permission or question, Done, Error). " +
+                        ["instructions"] = "OverShell is a programmable Windows terminal and multiplexer. Tabs can host shells, browsers, reports and native UI. Discover modes with overshell_list_modes, run one with overshell_mode or present a native panel with overshell_show_ui. " +
                                            "Use overshell_list_tabs to see the herd, overshell_read_screen to look at a tab, overshell_send to type into it, overshell_reply to approve/deny or answer the open request, " +
                                            "overshell_spawn to start an agent or one-shot process, overshell_wait to block until a tab settles, and overshell_present/overshell_return for quick floating interactions. A tab is named by its id, exact alias (alias:name), or a unique label. " +
                                            "Use overshell_list_intents and overshell_open to share a live result. For a local web app use intent web.browse, input.url and companion {of:'self',key:'preview'}. Reuse the key when updating the same result.",

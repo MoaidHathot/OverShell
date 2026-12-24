@@ -67,6 +67,25 @@ public partial class App : Application
         // `OverShell integrations …` / `protocol …` / `settings …` / `version` are command-line runs, not a window.
         switch (verb)
         {
+            case "--demo":
+                try
+                {
+                    if (e.Args.Length != 1) throw new ArgumentException("Usage: OverShell --demo");
+                    var script = Path.Combine(AppContext.BaseDirectory, "examples", "brewday", "start.mjs");
+                    if (!File.Exists(script)) throw new FileNotFoundException("Extract the full OverShell package to run the Brewday sample.");
+                    var node = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';')
+                        .Select(path => path.Trim().Trim('"')).Where(Path.IsPathFullyQualified)
+                        .Select(path => Path.Combine(path, "node.exe")).FirstOrDefault(File.Exists);
+                    if (node == null || System.Diagnostics.FileVersionInfo.GetVersionInfo(node).ProductMajorPart < 22)
+                        throw new InvalidOperationException("The Brewday sample requires Node.js 22 or later on PATH. Watch it at https://moaidhathot.github.io/OverShell/brewday/");
+                    var start = new System.Diagnostics.ProcessStartInfo(node) { UseShellExecute = false, CreateNoWindow = true };
+                    start.ArgumentList.Add(script);
+                    start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "OverShell.exe"));
+                    using var demo = System.Diagnostics.Process.Start(start);
+                    Shutdown(0);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { LaunchError(ex.Message); }
+                return;
             case "--session-host":
                 var pool = e.Args.Length == 2 ? InstanceLaunch.CheckedName(e.Args[1]) : null;
                 Shutdown(SessionHost.Run(new InstanceRoots(Core.AppPaths.StateRoot, pool)));
@@ -960,7 +979,8 @@ public partial class App : Application
     {
         var out_ = OpenCliOutput();
         out_.WriteLine();
-        out_.WriteLine("OverShell - Overseer Shell. A Windows terminal that watches the AI coding agents in its tabs.");
+        out_.WriteLine("OverShell · A programmable, AI-native terminal and local multiplexer for Windows.");
+        out_.WriteLine("  OverShell --demo                            try a local checkout with JSONC, Lua and MCP (Node.js 22+)");
         out_.WriteLine("  overshell app list | app open|toggle|new ID [--cwd PATH] [--float|--tab|--right|--below|--detached]");
         out_.WriteLine("  New tabs: --position start|beforeCurrent|afterCurrent|groupStart|groupEnd|projectEnd|end or --before-tab ID / --after-tab ID");
         out_.WriteLine("  overshell intent list | intent describe ID | open INTENT [--url URL|--path PATH|--input JSON|--content FILE] [--companion KEY] [--background]");
@@ -1011,7 +1031,7 @@ public partial class App : Application
         out_.WriteLine("  OverShell mcp [--instance NAME]             MCP over stdio; defaults to the calling tab's window or main");
         out_.WriteLine("  OverShell version");
         out_.WriteLine();
-        out_.WriteLine("  Tutorial: https://github.com/MoaidHathot/OverShell/blob/main/docs/TUTORIAL.md");
+        out_.WriteLine("  Tutorial: https://moaidhathot.github.io/OverShell/start/");
         out_.WriteLine("  Guide:    https://github.com/MoaidHathot/OverShell/blob/main/docs/GUIDE.md");
         out_.Flush();
         return 0;

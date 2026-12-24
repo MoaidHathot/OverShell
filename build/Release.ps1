@@ -102,6 +102,23 @@ if ($Phase -in 'package', 'all') {
     $dist = Join-Path $out 'dist'
     New-Item -ItemType Directory -Path $dist -Force | Out-Null
 
+    Step 'Verify the gallery README, icon and runnable Brewday sample'
+    $metadata = ([xml](Get-Content -Raw -LiteralPath (Join-Path $stage 'nupkg/OverShell.nuspec'))).package.metadata
+    foreach ($entry in @('icon', 'readme')) {
+        $source = if ($entry -eq 'icon') { 'brand/overshell.png' } else { 'build/nuget/README.md' }
+        $file = Join-Path $stage 'nupkg' $metadata.$entry
+        if ((Get-FileHash -LiteralPath $file).Hash -ne (Get-FileHash -LiteralPath (Join-Path $root $source)).Hash) {
+            throw "Unexpected NuGet $entry in $file"
+        }
+    }
+    foreach ($sample in Get-ChildItem -LiteralPath (Join-Path $root 'examples/brewday') -File) {
+        $expected = (Get-FileHash -LiteralPath $sample.FullName).Hash
+        foreach ($layout in 'fd', 'sc', 'nupkg/tools/net10.0/win-x64') {
+            $path = Join-Path $stage $layout 'examples/brewday' $sample.Name
+            if ((Get-FileHash -LiteralPath $path).Hash -ne $expected) { throw "Wrong sample file: $path" }
+        }
+    }
+
     Step 'Verify ConPTY payloads against the pinned Microsoft package'
     $pin = Get-ConPtyPin (Join-Path $root 'Directory.Packages.props')
     $hashes = Get-ConPtyPackageHashes (Get-ConPtyArchive $root $pin) $pin.Version $pin.Sha256

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brewday · Checkout</title>
+<link rel="icon" href="data:,">
+<style>
+  *{box-sizing:border-box}body{margin:0;color:#312e2a;background:#f8f6ee;font:16px 'Segoe UI',sans-serif}
+  main{max-width:650px;padding:clamp(15px,4.5vw,36px);margin:auto}header,section,p{display:flex;align-items:center;gap:14px}
+  header{font-weight:900;letter-spacing:-1.3px;font-size:26px}aside{margin-left:auto;font-size:11px;color:#646355;letter-spacing:1.6px;font-weight:bold}
+  h1{font:normal clamp(28px,7vw,46px) Georgia,serif;letter-spacing:-1.5px;margin:.62em 0 .25em}section{padding:10px 0;border-bottom:1px solid #dedbcc}
+  b{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}small{display:block;color:#67665a;margin-top:4px;font-weight:400}
+  section{font-weight:650}svg{flex:none}p{margin:14px 0;font-size:15px}p:last-of-type{font-size:24px;border-top:1px solid #dedbcc;padding-top:12px}
+  footer{border-radius:8px;background:#214f42;padding:15px;text-align:center;color:white;font-weight:600}em{font-style:normal;color:#1b7251}
+</style>
+<main>
+  <header><svg width="34" height="34" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#cf522f"/><path d="M8 20Q14 20 16 16T24 12M12 10Q23 5 23 13T13 24" stroke="white" stroke-width="2" fill="none"/></svg>Brewday.<aside>CHECKOUT</aside></header>
+  <h1>Your order</h1>
+  <section><svg width="56" height="56"><rect width="56" height="56" rx="10" fill="#ebdcc5"/><path d="M18 10H38L41 46H15Z" fill="#b85532"/><path d="M17 14H39" stroke="#79301c"/><circle cx="28" cy="29" r="8" fill="#ffeed8"/></svg><div>Daybreak Blend<small>Whole bean · 250 g</small></div><b>$18.00</b></section>
+  <section><svg width="56" height="56"><rect width="56" height="56" rx="10" fill="#dee7d6"/><rect x="30" y="20" width="16" height="16" rx="7" fill="none" stroke="#34624e" stroke-width="4"/><rect x="12" y="16" width="25" height="26" rx="5" fill="#34624e"/><ellipse cx="24" cy="17" rx="12" ry="4" fill="#a6b99a"/></svg><div>Studio Mug<small>Forest green · 320 ml</small></div><b>$24.00</b></section>
+  <p>Subtotal<b>$42.00</b></p><p>Delivery<b>{{fee}}</b></p><p>Total<b>{{total}}</b></p>
+  <footer>{{message}}</footer>
+</main>
+</html>

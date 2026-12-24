@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "policy",
+  "name": "Read the shipping brief",
+  "inputs": { "document": { "type": "path", "required": true } },
+  "open": [{
+    "intent": "files.preview", "title": "Shipping brief",
+    "input": { "path": "{input.document}" },
+    "companion": { "key": "policy" },
+    "presentation": { "mode": "split", "direction": "right", "size": "45%" },
+    "activate": false
+  }]
+}
