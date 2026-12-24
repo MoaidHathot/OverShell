@@ -54,6 +54,9 @@ jobs:
       - name: Build (warnings are errors)
         run: dotnet build OverShell.slnx -c Debug -p:Platform=x64 -warnaserror
 
+      - name: Test ConPTY updates and package verification
+        run: ./tests/ConPty.Tests.ps1
+
       - name: Test
         run: >
           dotnet test tests/OverShell.Tests/OverShell.Tests.csproj -c Debug -p:Platform=x64
