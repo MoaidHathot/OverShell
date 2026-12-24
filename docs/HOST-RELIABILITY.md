@@ -242,9 +242,10 @@ it does not make a local profile, integration script or agent rule trustworthy.
 
 Use `tools/Invoke-LiveSessionTests.ps1 -Exe <current-exe> -HostUpgradeOnly` on a
 private desktop for the review, cancellation, changed scope, silent PowerShell job,
-idle checks, exact resumption of two different fixture conversations and background reattachment. Pass the
-released `-Exe` and a different `-UpgradeExe` to exercise manual review without
-activity reporting. `-HostUpgradeFailures` with the current executable changes a
+idle checks, exact resumption of two different fixture conversations and background reattachment.
+With different `-Exe` and `-UpgradeExe` versions, a 0.13.0 or newer source exercises
+scheduling across the upgrade, and a 0.12.4 or 0.12.5 source exercises manual review
+without activity reporting. `-HostUpgradeFailures` with the current executable changes a
 resume rule after review, denies the final session write while a second window
 is detached, and makes the restarted fixture report a different conversation.
 The harness uses real ConPTY processes, UI Automation and private state roots.

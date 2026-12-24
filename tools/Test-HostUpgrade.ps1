@@ -2,6 +2,10 @@
 # review and confirmation buttons are invoked on the disposable desktop.
 if (!$HostUpgradeOnly -or $tag -notmatch '^live-[0-9a-f]{32}$' -or $envBlock.OVERSHELL_SELFTEST_INSTANCE -ne $tag -or
     $envBlock.OVERSHELL_STATE_DIR -ne $state -or !$desktop) { throw 'Requires the isolated live-session runner' }
+# The source host supplies prompt and delivery evidence. Two different builds
+# can both support it (e.g. 0.13.0 -> 0.13.1); older hosts need manual review.
+$sourceBuild=[semver](Get-Item -LiteralPath $Exe).VersionInfo.ProductVersion
+$supportsIdle=$Exe -eq $UpgradeExe -or $sourceBuild -ge [semver]'0.13.0'
 $resume = Join-Path $root 'resume.ps1'
 [IO.File]::WriteAllText($resume, @'
 param($Conversation)
@@ -64,7 +68,7 @@ Send $shell "`$PID | Set-Content '$root\first-pid.txt'"
 Wait-Check { (Test-Path "$root\first-pid.txt") -and (Get-Content -Raw "$state\session.json" | ConvertFrom-Json).tabs.Count -eq 2 } 'initial recovery metadata available'
 $check=Start-Ui @('--upgrade-host','--preview') $UpgradeExe
 Check ($check.WaitForExit(15000) -and $check.ExitCode -eq 1 -and !$original.HasExited) 'read-only preview detects active work'
-if ($Exe -eq $UpgradeExe -and !$HostUpgradeFailures) {
+if ($supportsIdle -and !$HostUpgradeFailures) {
     Report-Fixture 2 'idle'
     # Finishing a turn in a background tab displays Done until the user views it.
     Wait-Check { (Api "/$tab").state -in 'Idle','Done' } 'fixture can go idle independently of the second shell'
@@ -143,7 +147,7 @@ if ($HostUpgradeFailures) {
     Stop-Ui $restored
     return
 }
-if ($Exe -eq $UpgradeExe) { Confirm-Restart -Scheduled }
+if ($supportsIdle) { Confirm-Restart -Scheduled }
 else {
     $upgrade=Start-Ui @('--upgrade-host','--when-idle') $UpgradeExe
     Wait-Check { Test-Path "$root\host-upgrade-review.png" } 'review rendered on a source without prompt and outbox signals'
@@ -153,11 +157,11 @@ else {
 Press $upgrade 'Session host upgrade' 'Cancel'
 Check ($upgrade.WaitForExit(7000) -and !$original.HasExited -and (Api "/$tab").acceptsInput) 'cancellation leaves the original agent live'
 Move-Item -LiteralPath "$root\host-upgrade-review.png" -Destination "$root\before-cancel.png"
-if ($Exe -eq $UpgradeExe) { Confirm-Restart -Scheduled }
+if ($supportsIdle) { Confirm-Restart -Scheduled }
 $docs=Start-Ui @('--instance','docs')
 $docsPath=Join-Path $state 'instances\id-docs'
 Wait-Check { (Endpoint $docsPath).pid -eq $docs.Id -and (Api '' $null $docsPath).tabs[0].acceptsInput } 'a second workspace was added'
-if ($Exe -eq $UpgradeExe) {
+if ($supportsIdle) {
     Wait-Check { Test-Path "$root\host-upgrade-interrupted.png" } 'changing the reviewed workspace set revokes the scheduled restart'
     Check (!$original.HasExited -and !$workerBefore.HasExited -and !(Test-Path "$root\resumes.txt")) 'changed scope stopped before ending processes'
     Press $upgrade 'Session host upgrade' 'Cancel'
@@ -170,9 +174,9 @@ if ($Exe -eq $UpgradeExe) {
 $hide=Start-Ui @('--disconnect','--instance','docs')
 Wait-Check { $hide.HasExited -and $docs.HasExited -and (Test-Path "$docsPath\session.json") } 'second workspace runs in the background'
 Check (!$workerBefore.HasExited -and !$original.HasExited) 'busy work still belongs to the original processes'
-if ($Exe -eq $UpgradeExe) { Confirm-Restart -Scheduled }
+if ($supportsIdle) { Confirm-Restart -Scheduled }
 Report-Fixture 4 'idle'
-if ($Exe -eq $UpgradeExe) {
+if ($supportsIdle) {
     Wait-Check { Test-Path "$root\host-upgrade-waiting.png" } 'idle checks begin after the agent finishes'
 } else {
     Wait-Check { (Api "/$tab").state -in 'Idle','Done' } 'agent confirms idle before a manual restart'
@@ -183,7 +187,7 @@ $restored=[Diagnostics.Process]::GetProcessById((Endpoint).pid)
 $processes.Add($restored)
 Wait-Check { (Api '').tabs.Count -eq 2 -and (Api '').tabs[0].acceptsInput -and 'session-41' -in @(Get-Content "$root\resumes.txt") } 'two new Main terminals and an actual agent resume'
 Wait-Check { Test-Path "$root\host-upgrade-result.png" } 'coordinator reports recovery outcome'
-$expected=if ($Exe -eq $UpgradeExe) { 'session-42,session-41' } else { 'session-41' }
+$expected=if ($supportsIdle) { 'session-42,session-41' } else { 'session-41' }
 Check (((Get-Content "$root\resumes.txt") -join ',') -eq $expected) 'each conversation was resumed by its exact ID, once'
 $tabs=(Api '').tabs
 Check ($tabs[0].id -ne $tab -and $tabs[0].sessionId -eq 'session-41' -and $tabs[1].label -eq 'Build console' -and $tabs[1].group -eq 'Tools' -and $tabs[1].cwd -eq $root) 'order, names, group and directory restored'
@@ -194,7 +198,7 @@ Check (@(Get-ChildItem "$state\sessions\host-upgrade-*.json").Count -eq 1) 'inde
 Check (!(Test-Path "$docsPath\endpoint.json") -and @(Get-ChildItem "$docsPath\sessions\host-upgrade-*.json").Count -eq 1) 'the background workspace has its own copy and became hidden again'
 $again=Start-Ui @('--attach','docs') $UpgradeExe
 Wait-Check { (Endpoint $docsPath).pid -eq $again.Id -and (Api '' $null $docsPath).tabs.Count -eq 1 } 'strict attach finds the restored background terminal'
-if ($Exe -eq $UpgradeExe) {
+if ($supportsIdle) {
     Wait-Check { (Api '' $null $docsPath).tabs[0].sessionId -eq 'session-42' } 'the background workspace recovered its own agent'
 }
 Stop-Ui $again
