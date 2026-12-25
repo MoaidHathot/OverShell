@@ -129,6 +129,15 @@ internal static partial class HerdSelfTest
         var shortcutResult = Path.Combine(root, "shift-insert.txt");
         try
         {
+            if (!OnInputDesktop && !tab.SupportsMultilineDraft && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OVERSHELL_SELFTEST_INSTANCE")))
+            {
+                var decision = window.Dispatcher.InvokeAsync<Task>(async () => await DecideInputAsync(window, false), System.Windows.Threading.DispatcherPriority.ContextIdle);
+                window.DeliverTransfer(tab, new TransferContent("Write-Output 'first line'\r\nWrite-Output 'second line'\r\n", []));
+                await decision.Task.Unwrap();
+                tab.RequestScreen();
+                await Task.Delay(450);
+                Check(!tab.ScreenRows.Any(row => row.Contains("first line") || row.Contains("second line")), "declining a multi-line terminal paste sends nothing");
+            }
             window.ClipboardReader = _ => new TransferContent($"[IO.File]::WriteAllText('{Ps(shortcutResult)}', 'shift insert')", []);
             tab.Surface.Focus();
             Check(window.DispatchChord(System.Windows.Input.Key.Insert, System.Windows.Input.ModifierKeys.Shift), "Shift+Insert resolves to terminal paste");

@@ -28,7 +28,7 @@ internal static class ThemeManager
     /// <summary>Last applied theme name (<c>dark</c>/<c>light</c>, the palette's kind) and the accent in use, for traces and the self-test.</summary>
     public static (string Theme, Color Accent, string AccentSource) Current { get; private set; } = ("dark", Color.FromRgb(0x4C, 0x8D, 0xFF), "palette");
 
-    public static void LoadCatalog() => Catalog = PaletteCatalog.Load(AppPaths.PalettesDir);
+    public static void LoadCatalog(Core.Plugins.PluginSet? plugins = null) => Catalog = PaletteCatalog.Load(AppPaths.PalettesDir, plugins ?? Core.Plugins.PluginSet.Empty);
 
     /// <summary>
     /// Applies the colours the settings and Windows call for, or <paramref name="previewPalette"/>

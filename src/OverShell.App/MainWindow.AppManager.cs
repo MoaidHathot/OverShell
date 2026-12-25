@@ -154,6 +154,11 @@ public partial class MainWindow
                 return;
             }
             var declared = entry.Mode ? _modes?.Source(id) : _apps.Definition(id);
+            if (declared?.StartsWith("plugin:") == true)
+            {
+                ManagePlugins(declared[7..].Split('/')[0]);
+                return;
+            }
             var path = declared is not null && Path.IsPathFullyQualified(declared) ? declared :
                 Path.Combine(entry.Mode ? AppPaths.ModesDir : AppPaths.AppsDir, entry.Mode ? id[5..] + ".lua" : id + ".jsonc");
             if (action == "edit")

@@ -5,6 +5,11 @@ Use Lua when the answer depends on what you're doing, or when you want your own
 commands, shortcuts, panels or responses to events. Save a file in `modes/`.
 OverShell reloads it in the running window. No DLL or external Lua runtime is required.
 
+For reusable packages with options, shared Lua helpers, update review and a
+lockfile, see [Plugins](PLUGINS.md). The runtime is MoonSharp 2.0 with a restricted
+Lua 5.2 library. Luau syntax, `io` and `os` are unavailable. Packaged scripts can
+`require` their own helpers under `lib/`.
+
 This guide covers **Lua API level 2** in OverShell 0.13.0 and later. The module format
 stays at `overshell.version == 1`. Run `overshell doctor modes` with the matching
 executable to see the API level and active placement policy.
@@ -303,6 +308,7 @@ or `ctx.app` rather than assuming the source still has focus.
 | `tab.closed` | The last description in `data.tab` when the final block on the strip page closes. Notifications and script state only. No substitute source is chosen. |
 | `agent.stateChanged`, `agent.completed` | `data.from`, `data.to` and `data.at` on a transition, or a Done notification. Use `agents.on('stateChanged', fn)` or `agents.on('completed', fn)`. |
 | `settings.changed` | Settings, keybindings or agent definitions reloaded. Read the new snapshot. Also `settings.on('changed', fn)`. |
+| `command.finished` | [Integrated shell](GUIDE.md#shell-commands) reported a result. `data.command` is the rendered command when available, `data.exitCode` the reported status when known, and `data.durationMs` elapsed milliseconds. No command output in this event. |
 
 `tabs.on('opened', fn)` subscribes to `tab.opened`; plain `on('opened', fn)`
 subscribes to each block. See the [block and companion event list](MODES.md#context-and-events).

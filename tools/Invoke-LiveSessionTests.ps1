@@ -55,7 +55,7 @@ end}
 $state = [IO.Directory]::CreateDirectory((Join-Path $root 'state')).FullName
 $fixture = Join-Path $root 'profiles.json'
 [IO.File]::WriteAllText($fixture, '{"defaultProfile":"QA","profiles":{"list":[{"guid":"302a0b80-f71f-49ed-83d2-057c26d389db","name":"QA","commandline":"powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass"}]}}')
-[IO.File]::WriteAllText((Join-Path $config 'settings.jsonc'), '{"protocol":{"register":false},"updates":{"onNewerLaunch":"keep"},"session":{"onWindowClose":"terminate","confirmCloseWithAgents":false},"extensions":{"summon":{"enabled":false}},"notifications":{"sinks":{"sound":{"enabled":false},"toast":{"enabled":false}}}}')
+[IO.File]::WriteAllText((Join-Path $config 'settings.jsonc'), '{"endpoint":{"confirmInput":false},"protocol":{"register":false},"updates":{"onNewerLaunch":"keep"},"session":{"onWindowClose":"terminate","confirmCloseWithAgents":false},"extensions":{"summon":{"enabled":false}},"notifications":{"sinks":{"sound":{"enabled":false},"toast":{"enabled":false}}}}')
 $envBlock = @{ OVERSHELL_CONFIG_DIR=$config; OVERSHELL_STATE_DIR=$state; OVERSHELL_WT_SETTINGS=$fixture; OVERSHELL_SELFTEST_INSTANCE=$tag;
     OVERSHELL_SELFTEST=''; OVERSHELL_TRACE_AGENTS='1'; TEMP=$root; TMP=$root }
 $desktop = [OverShellSelfTest.Desktop]::Create($tag)
@@ -532,7 +532,7 @@ while (!(Test-Path "$PSScriptRoot\stop")) {
 
     # Deliberately exercise host loss in a separate pool. No UI is writing the
     # checkpoint at the time the new request arrives. No agent commands are run.
-    $sharedPolicy = '{"protocol":{"register":false},"sessionHost":{"checkpointSeconds":300},"session":{"resumeAgents":false,"onWindowClose":"disconnect"},"extensions":{"summon":{"enabled":false}}}'
+    $sharedPolicy = '{"endpoint":{"confirmInput":false},"protocol":{"register":false},"sessionHost":{"checkpointSeconds":300},"session":{"resumeAgents":false,"onWindowClose":"disconnect"},"extensions":{"summon":{"enabled":false}}}'
     [IO.File]::WriteAllText((Join-Path $config 'settings.jsonc'), $sharedPolicy)
     $probe = Start-Ui @('--attach','missing')
     Check ($probe.WaitForExit(5000) -and $probe.ExitCode -ne 0 -and !(WorkerProcesses)) 'strict attach never allocates a host when absent'

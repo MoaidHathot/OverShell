@@ -8,6 +8,11 @@ public partial class MainWindow
 {
     private void InitializeFontZoom()
     {
+        _commands.Register("terminal.reviewInput", "Review pending terminal input…", "Terminal", () => _reviewInput?.Activate(), () => _reviewInput?.IsVisible == true);
+        _commands.Register("terminal.previousPrompt", "Jump to previous prompt", "Terminal", () => JumpPrompt(-1));
+        _commands.Register("terminal.nextPrompt", "Jump to next prompt", "Terminal", () => JumpPrompt(1));
+        _commands.Register("terminal.copyCommand", "Copy last command", "Terminal", () => CopyCommand(output: false));
+        _commands.Register("terminal.copyOutput", "Copy last command output", "Terminal", () => CopyCommand(output: true));
         _commands.Register("terminal.redraw", "Terminal: Redraw screen", "Terminal", () =>
         {
             if (TargetTab?.RequestRedraw() != true) ShowStatusMessage("The terminal is unavailable for redraw");

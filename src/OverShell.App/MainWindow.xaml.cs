@@ -75,6 +75,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _live = client;
         _handoff = client.Welcome.Ticket;
         _incoming = client.Launch.MoveTicket is not null;
+        _plugins = packages.Modes.Plugins;
         ClipboardReader = asFiles => Clipboard.GetDataObject() is { } data
             ? Input.TerminalClipboard.Read(data, _transferFiles, asFiles)
             : Input.TransferContent.Empty;
@@ -112,6 +113,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         InitializeSession(client.Launch.RestoreUpgrade != null ? historyWindow : null);
         InitializeExtensions();
         InitializeModes(packages);
+        InitializePlugins();
         InitializeInstances();
 
         // The saved session, else a single terminal — panes and extra tabs are opt-in.
@@ -452,6 +454,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         // Every chord goes through keybindings.jsonc → command; nothing is hard-coded here.
         router.Chord = OnChord;
+        router.TerminalKey = hwnd => TabForTerminalHwnd(hwnd)?.ShellCommands.TakeBack();
         router.InputInterrupted = () => { CancelKeyMode(); CancelSequence(); };
 
         // Classic console behaviour: right-click copies a selection, else pastes — in the
@@ -520,6 +523,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     internal void DeliverTransfer(TerminalTab tab, Input.TransferContent content)
     {
+        if (!tab.AcceptsInput || content.IsEmpty) return;
+        tab.ShellCommands.TakeBack();
+        if (content.Text.Length > 0 && Core.Input.TerminalPaste.Warning(content.Text, tab.SupportsMultilineDraft) is { } reason)
+        {
+            var revision = tab.ShellCommands.Revision;
+            var session = tab.SessionId;
+            var brackets = tab.SupportsMultilineDraft;
+            var review = new Chrome.InputReviewWindow(Window.GetWindow(tab.View) ?? this, tab, Core.Input.TerminalPaste.Encode(content.Text, false).ReplaceLineEndings("\n"), reason, paste: true);
+            if (!review.ConfirmPaste()) return;
+            if (!Tabs.Contains(tab) || !tab.AcceptsInput || revision != tab.ShellCommands.Revision || session != tab.SessionId || brackets != tab.SupportsMultilineDraft)
+            {
+                ShowStatusMessage("The destination changed. Paste again when ready.");
+                return;
+            }
+        }
         content.Deliver(tab.Paste, tab.SendText, tab.PasteFiles);
     }
 

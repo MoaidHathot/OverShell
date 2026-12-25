@@ -48,7 +48,7 @@ $settings = @{ protocol=@{register=$false}; session=@{onWindowClose='terminate';
     extensions=@{summon=@{enabled=$false}}; sessionHost=@{memoryMiB=32;historyMiB=2;diskMiB=1;checkpointSeconds=2};
     notifications=@{sinks=@{toast=@{enabled=$false};sound=@{enabled=$false};overlay=@{enabled=$false}}} }
 function Write-Settings([bool]$control) {
-    $settings.endpoint = @{control=$control}
+    $settings.endpoint = @{control=$control;confirmInput=$false}
     [IO.File]::WriteAllText("$config\settings.tmp", ($settings | ConvertTo-Json -Depth 8 -Compress))
     [IO.File]::Move("$config\settings.tmp", "$config\settings.jsonc", $true)
 }

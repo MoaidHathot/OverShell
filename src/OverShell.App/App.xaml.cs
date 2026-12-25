@@ -93,6 +93,10 @@ public partial class App : Application
             case "integrations":
                 Shutdown(RunIntegrationsCli(e.Args.Skip(1).ToArray()));
                 return;
+            case "plugin" or "plugins":
+                ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                Shutdown(await PluginCommandAsync(e.Args[1..]));
+                return;
             case "protocol":
                 Shutdown(RunProtocolCli(e.Args.Skip(1).ToArray()));
                 return;
@@ -297,14 +301,16 @@ public partial class App : Application
         // Register script-provided startup apps before restoring the first tab. Compile
         // on a worker while the UI thread initializes the palette and chrome.
         var configRoot = Core.AppPaths.ConfigRoot;
-        var workspacePackages = Task.Run(() => Core.Modes.WorkspacePackages.Read(configRoot));
+        var plugins = Directory.Exists(Path.Combine(configRoot, "plugins"))
+            ? Task.Run(() => Core.Plugins.PluginStore.For(configRoot).Discover()) : null;
+        var workspacePackages = Task.Run(() => Core.Modes.WorkspacePackages.Read(configRoot, plugins));
         var settings = Core.Settings.AppSettings.Load(File.Exists(Core.AppPaths.SettingsFile) ? Core.AppPaths.SettingsFile : null);
         Chrome.ChromeRendering.Configure(settings.Window);
         if (Chrome.ChromeRendering.SafeUi) _renderRecovery.UseSystemFonts(this);
 
         // Palettes, then the style: the style dictionary carries the templates the first window
         // instantiates, and its sizes are what that window's StaticResources resolve to.
-        Chrome.ThemeManager.LoadCatalog();
+        Chrome.ThemeManager.LoadCatalog(plugins == null ? null : await plugins);
         foreach (var problem in Chrome.ThemeManager.Catalog.Problems)
         {
             Diagnostics.TraceLog.Agents.Write($"palettes: {problem}");
@@ -542,8 +548,13 @@ public partial class App : Application
                     return 0;
 
                 case "show":
-                    out_.WriteLine();
                     var which = args.Length > 1 ? args[1].ToLowerInvariant() : "claude";
+                    if (which is "bash" or "zsh")
+                    {
+                        out_.Write(Core.EmbeddedResources.Read("integrations/overshell." + which).ReplaceLineEndings("\n"));
+                        return 0;
+                    }
+                    out_.WriteLine();
                     if (which == "codex")
                     {
                         out_.WriteLine($"  Codex CLI: add to {IntegrationInstaller.CodexConfigPath()} (top level, before any [table]):");
@@ -570,7 +581,7 @@ public partial class App : Application
                     out_.WriteLine("usage: OverShell integrations status");
                     out_.WriteLine("       OverShell integrations install   <opencode|copilot|claude|codex|shell|all>");
                     out_.WriteLine("       OverShell integrations uninstall <opencode|copilot|claude|codex|shell|all>");
-                    out_.WriteLine("       OverShell integrations show      <claude|codex>");
+                    out_.WriteLine("       OverShell integrations show      <claude|codex|bash|zsh>");
                     return 2;
             }
         }
@@ -1021,13 +1032,16 @@ public partial class App : Application
         out_.WriteLine("  OverShell overshell://focus/<tabId>         focus a tab in the running window (also view/<id>, new?profile=&cwd=)");
         out_.WriteLine("  OverShell settings path|init|open|sdk       configuration, starter files, offline JSON schemas and Lua types");
         out_.WriteLine("  OverShell settings example [id]             list or install an editable Lua example in modes/");
+        out_.WriteLine("  OverShell plugin list|sync|update [ID]      inspect, restore from the lock or review updates");
+        out_.WriteLine("  OverShell plugin install SOURCE [--version REF] [--preview]   GitHub or local folder");
+        out_.WriteLine("  OverShell plugin enable|disable|rollback|remove ID");
         out_.WriteLine("  OverShell palettes list                     every palette, built in and yours, and which one shows");
         out_.WriteLine("  OverShell palettes new <name> [--from <id>] a palette file of yours to edit, every colour listed; applies live");
         out_.WriteLine("  OverShell palettes path|open                where your palettes go");
         out_.WriteLine("  OverShell integrations status");
         out_.WriteLine("  OverShell integrations install   <opencode|copilot|claude|codex|shell|all>");
         out_.WriteLine("  OverShell integrations uninstall <opencode|copilot|claude|codex|shell|all>");
-        out_.WriteLine("  OverShell integrations show      <claude|codex>");
+        out_.WriteLine("  OverShell integrations show      <claude|codex|bash|zsh>");
         out_.WriteLine("  OverShell protocol status|register|unregister");
         out_.WriteLine("  OverShell mcp [--instance NAME]             MCP over stdio; defaults to the calling tab's window or main");
         out_.WriteLine("  OverShell version");

@@ -6,6 +6,10 @@ description: Choose between declarative JSONC, scripted Lua, MCP and executable 
 **A mode is a command that arranges tools around your current work.** Start by
 opening a file next to a shell. Then turn that into a reusable layout or a tool of your own.
 
+To use a package someone has already made, choose **Manage plugins…** in the
+command palette. The [plugin guide](/OverShell/manual/plugins/) shows how to
+review, install, pin and customize a working example.
+
 ## A layout in JSONC
 
 Run `overshell settings path`. Save this as `modes/reading.jsonc` in the config root:

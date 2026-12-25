@@ -175,7 +175,8 @@ public sealed partial class TerminalTab
 
     /// <summary>The prompt waiting to be delivered, for diagnostics; null when none, delivered or abandoned.</summary>
     public string? PendingPrompt => _pendingPrompt;
-    internal bool PendingInput => _pendingPrompt != null || _pendingResume != null || !string.IsNullOrEmpty(DeliveryHint) || OpenRequest != null;
+    internal bool PendingDelivery => _pendingPrompt != null || _pendingResume != null || !string.IsNullOrEmpty(DeliveryHint) || OpenRequest != null;
+    internal bool PendingInput => PendingDelivery || ShellCommands.Pending;
 
     /// <summary>True once a scheduled first prompt went out (as opposed to being given up on).</summary>
     public bool FirstPromptDelivered { get; private set; }
@@ -938,6 +939,8 @@ public sealed partial class TerminalTab
 
     // -------------------------------------------------------------- evidence
 
+    internal ShellCommands ShellCommands { get; } = new();
+
     /// <summary>I/O thread: a chunk arrived. Coalesced into one UI-thread drain per burst.</summary>
     private void NoteOutput()
     {
@@ -1013,7 +1016,8 @@ public sealed partial class TerminalTab
                     Agent.OnProgress(signal.State, signal.Percent, signal.At);
                     break;
                 case TerminalSignalKind.PromptMark:
-                    Agent.OnPromptMark(signal.Mark, signal.At);
+                    ShellCommands.Mark(signal);
+                    Agent.OnPromptMark(signal.Mark, signal.At, signal.ExitCode);
                     break;
             }
 

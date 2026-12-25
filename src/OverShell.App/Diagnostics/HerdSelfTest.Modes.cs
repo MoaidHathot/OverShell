@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
@@ -84,7 +85,13 @@ internal static partial class HerdSelfTest
             var request = new JsonObject { ["source"] = first.Id, ["id"] = "review", ["cwd"] = git, ["input"] = new JsonObject
                 { ["url"] = url, ["plan"] = "Check **discounts** and delivery.", ["tests"] = report } };
             var watch = Stopwatch.StartNew();
-            var response = await BlockClient.Send(endpoint, "mode", request);
+            var client = McpServer.OverHttp(() => endpoint, "fixture");
+            async Task<JsonNode> Invoke(McpServer caller, string name, JsonObject arguments) => (await caller.HandleAsync(new JsonObject
+            {
+                ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/call", ["params"] = new JsonObject { ["name"] = "overshell_" + name, ["arguments"] = arguments.DeepClone() }
+            }, cancel.Token))!["result"]!;
+            var reply = await Invoke(client, "mode", request);
+            var response = JsonNode.Parse(reply["content"]![0]!["text"]!.ToString())!.AsObject();
             if (response["error"] != null) throw new InvalidOperationException(response.ToString());
             Check(response["blocks"]?.AsArray().Count == 4 && window.Blocks.Count == 5, $"real HTTP invocation published four companion blocks in {watch.ElapsedMilliseconds}ms including first host allocation");
             var initial = window.Blocks.Keys.ToHashSet();
@@ -102,6 +109,22 @@ internal static partial class HerdSelfTest
             await browser.SetViewport(new());
             await browser.Core.ExecuteScriptAsync("document.getElementById('draft').value = 'keep me'; console.error('fixture only'); document.body.style.height='1750px'");
             Check(await TransferUntilAsync(() => browser.ErrorCount > 0), "the browser reports a console error without forwarding page text");
+            await browser.Core.ExecuteScriptAsync("document.querySelector('button').onclick=()=>document.title='Clicked';fetch('/missing?hidden=yes')");
+            await TransferUntilAsync(() => browser.ErrorCount >= 2);
+            Task<JsonNode> Browser(string action, string? selector = null, string? text = null) => Invoke(client, "browser",
+                new() { ["block"] = web.Id, ["action"] = action, ["selector"] = selector, ["text"] = text });
+            var reportText = (await Browser("diagnostics")).ToJsonString();
+            Log("  fixture browser diagnostics: " + reportText);
+            Check(reportText.Contains("fixture only") && reportText.Contains("404") && !reportText.Contains("hidden=yes") && !reportText.Contains("keep me"), "diagnostics include errors and omit URL query and form data");
+            var capture = await Browser("screenshot");
+            Check(capture["content"]?[0]?["mimeType"]?.ToString() == "image/png" && capture["content"]?[0]?["data"]?.ToString().StartsWith("iVBOR") == true, "private preview supplies an MCP image");
+            Check((await Invoke(McpServer.OverHttp(() => endpoint, "other"), "browser", new() { ["block"] = web.Id, ["action"] = "screenshot" }))["isError"] != null,
+                "another MCP session cannot read the preview");
+            Check((await Browser("type", "#draft", "'quoted' ☕"))["isError"] == null && JsonSerializer.Deserialize<string>(await browser.Core.ExecuteScriptAsync("document.querySelector('#draft').value")) == "'quoted' ☕", "text is delivered as data");
+            Check((await Browser("click", "button"))["isError"] == null && await TransferUntilAsync(() => browser.Core.DocumentTitle == "Clicked"), "click activates the selected control");
+            await Browser("type", "#draft", "keep me");
+            browser.ReleaseController();
+            Check((await Browser("click", "button"))["isError"] != null, "revoking access stops new actions");
             var png = BitmapFrame.Create(new MemoryStream(await browser.CaptureFullPage()), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
             Check(png.PixelHeight >= 1750, $"full-page capture includes content below the fold ({png.PixelHeight}px)");
             var terminalParent = first.View.Parent;

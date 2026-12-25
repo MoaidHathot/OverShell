@@ -70,7 +70,7 @@ public partial class MainWindow
     private JsonObject OpenSmart(JsonObject args, bool controlled)
     {
         var request = ResolveSmart(args, controlled);
-        return DescribeBlock(OpenContent(request, controlled));
+        return DescribeBlock(OpenPrepared(PrepareOpen(request, controlled, false) with { Controller = Core.Integrations.ShellControl.Controller(args) }));
     }
 
     private OpenBlock ResolveSmart(JsonObject args, bool controlled, AppCatalog? catalog = null)

@@ -307,6 +307,8 @@ public static class SettingsCatalog
         new("session.resumeAgents", "Resume agents", "Bring a restored tab's agent back, by session id when one is known.", SettingKind.Toggle, [On, Off]),
         new("session.resumeWithoutId", "Resume without a session id", "No id known: use the tool's own 'most recent session' form (opencode --continue).", SettingKind.Toggle, [On, Off]),
         new("session.restoreWindows", "Restore window placement", "Main window and tear-offs back where they were.", SettingKind.Toggle, [On, Off]),
+        new("session.recoveryRows", "Recovery output rows", "Keep this many lines of encrypted output above a fresh shell after a crash or restart (up to 64K characters).", SettingKind.Number,
+            [new("30", "30 lines"), new("200", "200 lines"), new("1000", "1,000 lines")]) { Min = 1, Max = 2000 },
         new("session.showPreviousScreen", "Previous screen above the prompt",
             "After a restart, what each tab showed last time, dimmed, above the new prompt.",
             SettingKind.Choice,

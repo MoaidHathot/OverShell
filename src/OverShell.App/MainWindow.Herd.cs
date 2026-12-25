@@ -71,7 +71,7 @@ public partial class MainWindow
             _trace.Write($"settings: {problem}");
         }
 
-        _rules = AgentRules.Load(AppPaths.AgentsDir);
+        _rules = AgentRules.Load(AppPaths.AgentsDir, _plugins);
         foreach (var problem in _rules.Problems)
         {
             _trace.Write($"agent rules: {problem}");
@@ -497,11 +497,13 @@ public partial class MainWindow
 
     // --------------------------------------------------------- integrations
 
+    private string AgentPath() => Terminal.ConPty.UserEnvironment.ToolPath(_settings.Compatibility.ReloadEnvironmentVariables);
+
     private void ConnectAi()
     {
         var owner = CommandOwner();
         var focus = Keyboard.FocusedElement;
-        var dialog = new ConnectAiWindow(owner, () => BlockControlEnabled && _endpoint?.Control != null);
+        var dialog = new ConnectAiWindow(owner, AgentPath(), () => BlockControlEnabled && _endpoint?.Control != null);
         dialog.ShowDialog();
         RefocusOwner(owner, focus);
     }
@@ -518,7 +520,7 @@ public partial class MainWindow
             }
 
             ShowStatusMessage(install
-                ? $"{id}: installed {status.Path}{(status.HarnessFound ? string.Empty : " (harness not found on PATH)")}"
+                ? $"{id}: installed {status.Path}{(status.FoundOn(AgentPath()) ? string.Empty : " (harness not found on PATH)")}"
                 : $"{id}: removed from {status.Path}");
         }
         catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
@@ -529,11 +531,12 @@ public partial class MainWindow
 
     private void ShowIntegrationStatus()
     {
+        var path = AgentPath();
         var parts = IntegrationInstaller.Ids.Select(id =>
         {
             var s = IntegrationInstaller.Status(id);
             var state = s.Installed ? s.Current ? "installed" : "installed (outdated)" : "not installed";
-            return $"{id}: {state}{(s.HarnessFound ? string.Empty : ", harness not on PATH")}{(s.Note is null ? string.Empty : $" ({s.Note})")}";
+            return $"{id}: {state}{(s.FoundOn(path) ? string.Empty : ", harness not on PATH")}{(s.Note is null ? string.Empty : $" ({s.Note})")}";
         });
         ShowStatusMessage($"{string.Join("  ·  ", parts)}  ·  endpoint {(_endpoint is { } ep ? ep.BaseUrl : "off")}");
     }

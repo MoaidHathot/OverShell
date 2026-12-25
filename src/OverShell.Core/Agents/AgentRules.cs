@@ -39,7 +39,8 @@ public sealed class AgentRules
     public static AgentRules LoadDefaults() => Load(null);
 
     /// <summary>Bundled defaults, then every <c>*.jsonc</c> in <paramref name="userDirectory"/>.</summary>
-    public static AgentRules Load(string? userDirectory)
+    public static AgentRules Load(string? userDirectory) => Load(userDirectory, Plugins.PluginSet.Empty);
+    public static AgentRules Load(string? userDirectory, Plugins.PluginSet plugins)
     {
         var rules = new AgentRules();
 
@@ -48,6 +49,7 @@ public sealed class AgentRules
             rules.Add(EmbeddedResources.Read(resource), resource, isUser: false);
         }
 
+        foreach (var (file, text) in plugins.Contributions("agents")) rules.Add(text, file, isUser: false);
         if (userDirectory is not null && Directory.Exists(userDirectory))
         {
             foreach (var file in Directory.EnumerateFiles(userDirectory, "*.jsonc").Order(StringComparer.OrdinalIgnoreCase))
@@ -88,11 +90,11 @@ public sealed class AgentRules
             return;
         }
 
-        if (isUser && _byId.ContainsKey(set.Id))
-        {
-            // Local overrides always win, whole file (§12.3).
-        }
-
+        if (string.IsNullOrWhiteSpace(set.Id) || set.Detect is not { Process: not null, Title: not null, Commandline: not null } ||
+            set.Progress == null || new[] { set.Screen, set.Title, set.Notification }.Any(s =>
+                s is not { Blocked: not null, Working: not null, Idle: not null, Done: not null, Error: not null }))
+        { _problems.Add($"{sourceName}: incomplete agent rules"); return; }
+        if (!isUser && _byId.ContainsKey(set.Id)) return;
         _byId[set.Id] = set;
     }
 

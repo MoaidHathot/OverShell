@@ -47,7 +47,7 @@ public partial class MainWindow
         {
             if (tab.IsAgent && _modes?.Listens("agent.stateChanged") == true)
                 QueueBlockEvent(tab.Id, "agent.stateChanged", new() { ["from"] = change.From.ToString(), ["to"] = change.To.ToString(), ["at"] = change.At.ToString("o") });
-            if (change.To == Core.Agents.AgentState.Done) QueueBlockEvent(tab.Id, "agent.completed", new());
+            if (tab.IsAgent && change.To == Core.Agents.AgentState.Done) QueueBlockEvent(tab.Id, "agent.completed", new());
         };
         _shell.SettingsChanged += () =>
         {
@@ -126,6 +126,7 @@ public partial class MainWindow
             // or invalidate a picker. An explicit reload always starts fresh.
             if (!fromWatcher || _modes?.SameModules(packages.Modes) != true) InstallModes(packages.Modes);
             InstallBlockCatalog(packages.Apps);
+            UpdatePlugins(packages.Modes.Plugins);
             ModeProblem = null;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -225,7 +226,7 @@ public partial class MainWindow
     }
 
     private async Task<JsonObject> DispatchMode(string command, string origin, JsonObject input, bool controlled, bool isEvent = false,
-        CancellationToken cancellation = default, string? cwd = null)
+        CancellationToken cancellation = default, string? cwd = null, Guid controller = default)
     {
         if (_pendingModes >= 64) return new() { ["error"] = "Mode queue limit reached" };
         _pendingModes++;
@@ -312,7 +313,7 @@ public partial class MainWindow
                     var planned = PrepareOpen(request, controlled, op == "toggle", actionApps);
                     if (planned.Key is { } key && !keys.TryAdd(key, planned.Plan.App.Id) && keys[key] != planned.Plan.App.Id)
                         throw new ArgumentException("Two apps cannot share a companion key");
-                    plans.Enqueue(planned);
+                    plans.Enqueue(planned with { Controller = controller });
                 }
                 else if (op == "manage")
                 {
@@ -406,6 +407,22 @@ public partial class MainWindow
     {
         Dispatcher.VerifyAccess();
         if (cancellation.IsCancellationRequested) return new() { ["cancelled"] = true };
+        if (operation == "browser")
+        {
+            try
+            {
+                EnsureBlockAccess(true);
+                var block = Block(Required(args, "block"));
+                CheckControl(block);
+                if (!controlled || !block.Controlled || block.Content is not Blocks.BrowserBlock browser)
+                    throw new ArgumentException("Use a preview opened by this client");
+                var reply = await browser.AutomateAsync(Core.Integrations.ShellControl.Controller(args), args, cancellation);
+                EnsureBlockAccess(true);
+                CheckControl(block);
+                return reply;
+            }
+            catch (Exception e) when (e is not OutOfMemoryException) { return new() { ["error"] = e.Message }; }
+        }
         if (operation == "pick") return await PickResult(args, controlled, cancellation);
         if (operation is "mode" or "modes")
         {
@@ -423,7 +440,7 @@ public partial class MainWindow
             if (args["action"]?.ToString() is { } action and not "open") return PresentMode(origin, args["id"]?.ToString(), action, controlled);
             if (args["input"] is not (null or JsonObject)) return new() { ["error"] = "Mode input must be an object" };
             return await DispatchMode("mode." + args["id"], origin, args["input"] as JsonObject ?? new(), controlled,
-                cancellation: cancellation, cwd: args["cwd"]?.ToString());
+                cancellation: cancellation, cwd: args["cwd"]?.ToString(), controller: Core.Integrations.ShellControl.Controller(args));
         }
         return BlockRequest(operation, args, controlled);
     }

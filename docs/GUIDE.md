@@ -45,13 +45,13 @@ Contents
 
 ## 1. Install, or build and run
 
-Windows 10 19041 or later (Windows 11 22621+ for the system backdrop), **x64 only**.
+Windows 10 19041 or later (Windows 11 22621+ for the system backdrop), **x64 or Arm64**.
 Pick one:
 
 | | |
 |---|---|
 | **.NET tool** | `dotnet tool install -g OverShell`, then `overshell`. Or without installing: `dnx OverShell`. Update with `dotnet tool update -g OverShell`. |
-| **Zip** | From the [releases page](https://github.com/MoaidHathot/OverShell/releases): `OverShell-<version>-win-x64.zip` needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0); `OverShell-<version>-win-x64-selfcontained.zip` needs nothing. Unzip anywhere, run `OverShell.exe`. `SHA256SUMS.txt` lists every asset. |
+| **Zip** | From the [releases page](https://github.com/MoaidHathot/OverShell/releases), choose `win-x64` or `win-arm64`. The smaller ZIP needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0); `-selfcontained.zip` includes it. Unzip anywhere, run `OverShell.exe`. `SHA256SUMS.txt` lists every asset. |
 
 **Try a complete workspace.** With Node.js 22+ and WebView2 installed, run
 `overshell --demo` or `dotnet dnx OverShell -- --demo`. Choose a delivery rule
@@ -142,6 +142,7 @@ applies the way a hand edit does, live. Files under the configuration root:
 | `workspaces\*.jsonc` | Named sets of tabs to open together ([§11](#11-sessions-restore-resume-and-history)) |
 | `apps\*.jsonc`, `intents\*.jsonc`, `companions.jsonc` | [Providers, new intents and file-follow rules](BLOCKS.md#configure) |
 | `modes\*.lua`, `modes\*\init.lua`, `modes\*.jsonc` | [Lua customization](LUA.md), [mode packages and commands](MODES.md) |
+| `plugins\*.jsonc`, `plugins.lock.json` | [Plugins](PLUGINS.md): your declarations and their exact revisions. Approved copies stay in local state. |
 
 **Every one of them reloads live** when saved (a 400 ms debounce lets editors finish
 writing). A broken file is reported in the status bar and the trace log and the
@@ -233,6 +234,7 @@ init` gives you the full default file, commented, as a starting point.
     "resumeWithoutId": true,         // ...else the tool's "most recent session" form (opencode --continue)
     "restoreWindows": true,          // main window and tear-offs back where they were
     "showPreviousScreen": "interrupted", // after a crash, the last screen as a dim preamble: interrupted | always | never
+    "recoveryRows": 200,               // 1–2000 lines, up to 64K characters per tab
     "onWindowClose": "ask",         // ask | disconnect | terminate
     "confirmTerminate": true,        // explicit end-instance command
     "confirmCloseWithAgents": true,  // when closing would terminate working agents
@@ -240,7 +242,7 @@ init` gives you the full default file, commented, as a starting point.
   },
 
   "protocol": { "register": true },  // overshell:// for this user (HKCU), so toast clicks find their tab
-  "endpoint": { "control": true },   // the control API + endpoint.json for OverShell mcp (§7); false keeps the endpoint to reports
+  "endpoint": { "control": true, "confirmInput": true }, // control API and input review (§7)
   "window": { "backdrop": "acrylic", "terminalOpacity": 0.85, "terminalOpacityUnfocused": null }, // acrylic | mica | micaalt | none; the body's opacity, and its opacity while the window is not the active one (null: the same; see 13)
 
   "notifications": { "sinks": { /* see §9 */ } },
@@ -504,6 +506,11 @@ that case. Right-click on a tab (in
 the strip, the list, the rail, the sidebar) opens a menu with rename / agent or shell /
 explain / group / detach / close.
 
+OverShell asks before pasting line breaks into a program without bracketed paste.
+Review also appears for more than 5,120 characters or unexpected control characters.
+Read the preview and choose **Paste** or **Cancel**. This applies to clipboard text
+and text dropped into a terminal. A normal text field keeps its editing behavior.
+
 **Pasting images.** Copy an image or take a screenshot, then press `Ctrl+V` or
 `Ctrl+Shift+V` (or `Shift+Insert`) in an application such as OpenCode. For clipboard images, OverShell sends
 `Ctrl+V` to the application so it can read and attach the image itself; right-click paste
@@ -725,6 +732,51 @@ downwards; both wrap. `Aa` matches case; the counter reads *3 of 5*, *No matches
 *500+*. **Esc** gives the keyboard back to the terminal and leaves the selection where it
 is. The box follows the active tab, and a tear-off window has one of its own. Plain text
 only — no regular expressions.
+
+### Shell commands
+
+Open a new PowerShell tab and run a command. In **Ctrl+Shift+P** choose:
+
+| Command | Keybinding ID |
+|---|---|
+| Jump to previous prompt | `terminal.previousPrompt` |
+| Jump to next prompt | `terminal.nextPrompt` |
+| Copy last command | `terminal.copyCommand` |
+| Copy last command output | `terminal.copyOutput` |
+
+Jumps move the viewport through prompt marks. Copy uses the last complete marked
+command retained by the terminal. Soft wraps are joined. The copy contains visible
+text, including scrollback, without ANSI formatting. Overwritten or evicted rows
+cannot be recovered. Each field is bounded at 2 Mi UTF-16 code units. If there is
+no result the clipboard stays as it was.
+
+The shell supplies `OSC 133` marks: prompt start (A), ready for input (B),
+output start (C), finish and status (D). A background shell command that ran for
+at least five seconds can notify on completion. The [Lua event](LUA.md#events-and-safety-boundaries)
+`command.finished` works for shorter commands too. A shell stays a shell.
+
+PowerShell uses the active PSReadLine function and preserves the prompt from
+your profile. This is automatic for plain interactive launches that permit the
+integration script. Update an explicitly installed snippet with `overshell
+integrations install shell`. A script or command profile is left alone. If an
+existing shell predates this integration, use a **new tab**.
+
+For Bash 4.4+ or Zsh in WSL, put the matching line at the end of `.bashrc` or
+`.zshrc`, after the prompt setup. `overshell.exe` must be available from WSL;
+substitute the installed executable's WSL path if needed. Use just one source of
+command marks. A shell that already supplies A/B/C/D can use them directly.
+
+```sh
+# Bash: ~/.bashrc
+if [[ -n ${OVERSHELL_TAB_ID-} ]]; then source <(overshell.exe integrations show bash); fi
+
+# Zsh: ~/.zshrc
+if [[ -n ${OVERSHELL_TAB_ID-} ]]; then source <(overshell.exe integrations show zsh); fi
+```
+
+Open a fresh tab to try it. Remove the corresponding line to turn it off.
+The helpers live in the executable; `integrations show bash` and `show zsh`
+print them without editing the Linux file system.
 
 ## 5. Tabs, groups, reorder, tear-off windows
 
@@ -1205,7 +1257,8 @@ A tab is its runtime id, an exact alias (`alias:build` is explicit), or a unique
 | `GET /v1/tabs/{tab}/screen` | the visible rows |
 | `GET /v1/tabs/{tab}/wait?states=idle,done&timeout=60` | holds until the state is one of those, the tab closes, or the timeout (max 120 s) |
 | `POST /v1/tabs` `{ "harness", "command", "cwd", "label", "group", "prompt", "profile", "activate" }` | opens a tab, starts the agent, delivers the first prompt |
-| `POST /v1/tabs/{tab}/input` `{ "text", "enter": true }` | types into the tab |
+| `POST /v1/tabs/{tab}/input` `{ "text", "enter": true }` | requests input in the tab; confirmation for user-owned tabs |
+| `POST /v1/tabs/{tab}/run` `{ "command", "timeoutSeconds": 60 }` | run a single line at a fresh integrated prompt; returns terminal ID, `exitCode`, `durationMs` and `output` |
 | `POST /v1/tabs/{tab}/reply` `{ "answer": "approve" }` or `{ "text": "..." }` | answers the open request the way the inbox does (409 when the tab has no such channel) |
 | `DELETE /v1/tabs/{tab}` | closes the tab (never the last one) |
 | `POST /v1/tabs/{tab}/alias` `{ "alias": "build" }` | assigns an alias; null/empty clears it |
@@ -1213,6 +1266,29 @@ A tab is its runtime id, an exact alias (`alias:build` is explicit), or a unique
 | `POST /v1/tabs/{tab}/shortcut` `{ "keys": "ctrl+alt+b", "action": "tab.float.toggle" }` | temporary binding; optional `global: true`; `remove: true` removes this tab's registrations |
 | `POST /v1/tabs/{tab}/lifetime` `{ "scratch": false, "restore": true, "history": true, "onExit": "keep" }` | changes retention/exit policy; omitted fields retain their values |
 | `POST /v1/navigation/return` `{}` | returns from the current float or attention chain |
+
+**Review input.** OverShell asks before `overshell_send` or `overshell_run` writes
+to your terminal. Inspect the destination and text. **Allow once** permits that
+request only. **Cancel** refuses it. To give the review window keyboard focus,
+choose **Review pending terminal input…**. A client can type in a terminal it
+created until you type there, it moves to another UI or the client reconnects.
+The next local keystroke cancels pending input or a wait; a command already sent
+can continue to run. OpenCode conversations with distinct session metadata have
+separate grants within one connection. This review covers terminal input, not all
+MCP tools: spawning a new process and answering agent prompts are separate.
+For trusted unattended scripts only, `endpoint.confirmInput: false` turns off
+these confirmations. The default is `true`.
+
+![Reviewing a proposed test command in a PowerShell tab](images/command-review.png)
+
+Use `overshell_wait` with `untilPrompt: true` (`GET /v1/tabs/{tab}/wait?prompt=1`)
+to wait for `promptReady` independently of agent state. After reconnecting to a
+running shell, press Enter at an empty prompt for a fresh mark.
+`overshell_run` uses `tab` and `command`. The command is a single line, up to
+8,192 characters. Include `timeoutSeconds` (1–115) for a different deadline;
+the clock starts before approval. The tool verifies the marked text and status
+and reports if it cannot confirm the result. Inspect the terminal before retrying.
+For preview interaction see [private browser automation](BLOCKS.md#private-browser-automation).
 
 If the UI loses the session host, its last screen is read-only. A persistent banner
 shows the live attach command. Clients that cached the old endpoint see
@@ -1245,10 +1321,10 @@ or from outside. Add it to the host's MCP servers:
 ```
 
 (`overshell mcp` through the .NET tool shim, or the full path to `OverShell.exe` from a
-zip.) The tools: `overshell_list_tabs`, `overshell_read_screen`, `overshell_send`,
+zip.) The tools: `overshell_list_tabs`, `overshell_read_screen`, `overshell_send`, `overshell_run`,
 `overshell_reply`, `overshell_spawn` (harness, cwd, label, prompt), `overshell_wait`,
 `overshell_close`, `overshell_set_alias`, `overshell_present`, `overshell_shortcut`,
-`overshell_return`, and `overshell_keep`. The [16 workspace tools](BLOCKS.md#cli-control-api-and-mcp)
+`overshell_return`, and `overshell_keep`. The [workspace tools](BLOCKS.md#cli-control-api-and-mcp)
 discover providers and modes, open previews, run approved project actions, request
 selections, update UI and arrange blocks. `overshell_spawn` accepts the creation fields
 above, including one-shot processes and scratch retention. The window must be running; a tool called while it is not says so
@@ -1816,14 +1892,14 @@ pool is selected unless you add `--host NAME`. A pool can have several windows,
 so `--instance` is deliberately unavailable here.
 
 ```powershell
-dotnet dnx OverShell@0.14.0 -- --instances                  # check the UI and host versions
-dotnet dnx OverShell@0.14.0 -- --upgrade-host --preview     # read-only check; no dialog
-dotnet dnx OverShell@0.14.0 -- --upgrade-host               # review an immediate restart
-dotnet dnx OverShell@0.14.0 -- --upgrade-host --when-idle   # review a scheduled restart
-dotnet dnx OverShell@0.14.0 -- --upgrade-host --host lab --preview
+dotnet dnx OverShell@0.15.1 -- --instances                  # check the UI and host versions
+dotnet dnx OverShell@0.15.1 -- --upgrade-host --preview     # read-only check; no dialog
+dotnet dnx OverShell@0.15.1 -- --upgrade-host               # review an immediate restart
+dotnet dnx OverShell@0.15.1 -- --upgrade-host --when-idle   # review a scheduled restart
+dotnet dnx OverShell@0.15.1 -- --upgrade-host --host lab --preview
 ```
 
-With a downloaded build, replace `dotnet dnx OverShell@0.14.0 --` with
+With a downloaded build, replace `dotnet dnx OverShell@0.15.1 --` with
 `.\OverShell.exe`. If all you need is the new UI, Lua or tab placement, use
 `--upgrade --instance main` or `--upgrade-all` and leave the host running.
 
@@ -2057,9 +2133,11 @@ tabs from an interrupted session (saved HH:mm)* — the file never got its closi
 OverShell knows. After a Windows sign-out or restart it says that instead. Start with
 `OverShell --fresh` to skip the restore once; the session is not lost, it is in the
 history below. Each restored tab shows **what was on its screen** when the run was cut
-off — the last thirty rows, dimmed and in italics above a rule, so you can see where the
-agent was before you decide what to do (`"session": { "showPreviousScreen": "always" |
-"never" }` changes when). And if two runs in a row end interrupted within a minute, the
+off — by default up to 200 lines of text, dimmed above a rule. **Recovery output rows**
+(`session.recoveryRows`) accepts 1–2,000 lines, capped at 65,536 characters per tab.
+The running UI saves changed output about every five seconds with Windows current-user
+data protection. `session.showPreviousScreen` controls when to display it: `interrupted`,
+`always` or `never`. `never` also stops new captures. If two runs in a row end interrupted within a minute, the
 restore is **held** — the tabs stay in the history, the status bar says so — rather than
 reopening whatever keeps bringing the window down.
 
@@ -2434,7 +2512,11 @@ OverShell palettes path|open                # where your palettes go
 OverShell integrations status
 OverShell integrations install   <opencode|copilot|claude|codex|shell|all>
 OverShell integrations uninstall <opencode|copilot|claude|codex|shell|all>
-OverShell integrations show      <claude|codex>
+OverShell integrations show      <claude|codex|bash|zsh>
+OverShell plugin list
+OverShell plugin install SOURCE [--version REF] [--preview]
+OverShell plugin sync|update [ID]
+OverShell plugin rollback|disable|enable|remove ID
 OverShell protocol status|register|unregister
 OverShell mcp [--instance NAME]             # MCP for the selected instance, calling terminal's UI or main
 OverShell version                           # also --version, -v: version, commit, path

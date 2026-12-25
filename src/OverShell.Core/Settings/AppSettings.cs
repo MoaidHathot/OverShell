@@ -187,6 +187,7 @@ public sealed class SessionSettings
     /// to close), <c>always</c>, or <c>never</c>.
     /// </summary>
     public string ShowPreviousScreen { get; init; } = "interrupted";
+    public int RecoveryRows { get; init; } = 200;
     /// <summary>
     /// Closing the window while agents are working or waiting asks first (they resume at the
     /// next start, but a mid-turn kill is rarely what Alt+F4 meant). Never on sign-out.
@@ -315,6 +316,8 @@ public sealed class EndpointSettings
     /// integrations' reports and the plugins' command polls.
     /// </summary>
     public bool Control { get; init; } = true;
+    /// <summary>Require a local decision for external input into user-owned tabs.</summary>
+    public bool ConfirmInput { get; init; } = true;
 }
 
 /// <summary>

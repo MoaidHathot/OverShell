@@ -37,7 +37,7 @@ internal static partial class HerdSelfTest
     {
         if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode is not ("interactions" or "workspacechrome" or "workspacemoves" or "rememberhide" or "rememberend" or "shelf"
             or "blocks" or "blockrestore1" or "blockrestore2" or "modes" or "providers" or "panes" or "herdorder" or "keymap" or "historyhub" or "composer"
-            or "fontloss" or "renderloop" or "tabplacement" or "luasdk" or "luaexamples" or "brewday" or "brewday-prompt" or "connectai"))
+            or "fontloss" or "renderloop" or "tabplacement" or "luasdk" or "luaexamples" or "brewday" or "brewday-prompt" or "connectai" or "plugins"))
         {
             return;
         }
@@ -65,6 +65,9 @@ internal static partial class HerdSelfTest
                         break;
                     case "connectai":
                         await RunConnectAiAsync(window, firstTab);
+                        break;
+                    case "plugins":
+                        await RunPluginsAsync(window, firstTab);
                         break;
                     case "luaexamples":
                         await RunLuaExamplesAsync(window, firstTab);
@@ -923,7 +926,9 @@ internal static partial class HerdSelfTest
         Check(status == 200 && listed is not null && listed["cwd"] is not null, "GET /v1/tabs lists the tabs in the control's fuller form");
 
         // ---- type, then read the screen back ----
-        (status, _) = await CallAsync("POST", "/v1/tabs/shell/input", new System.Text.Json.Nodes.JsonObject { ["text"] = "Write-Host ('mcp-' + 'typed')", ["enter"] = true });
+        var posting = CallAsync("POST", "/v1/tabs/shell/input", new System.Text.Json.Nodes.JsonObject { ["text"] = "Write-Host ('mcp-' + 'typed')", ["enter"] = true });
+        await DecideInputAsync(window, true);
+        (status, _) = await posting;
         Check(status == 200, "POST .../input types into the tab");
         var seen = false;
         for (var i = 0; i < 20 && !seen; i++)
@@ -1018,7 +1023,7 @@ internal static partial class HerdSelfTest
                 Check(init?["result"]?["serverInfo"]?["name"]?.GetValue<string>() == "overshell" && init["result"]?["protocolVersion"]?.GetValue<string>() == "2025-06-18", "OverShell mcp answers initialize as 'overshell'");
                 await child.StandardInput.WriteLineAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
                 var tools = await AskAsync("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
-                Check((tools?["result"]?["tools"] as System.Text.Json.Nodes.JsonArray)?.Count == 28, "tools/list names terminal, block and programmable workspace tools");
+                Check((tools?["result"]?["tools"] as System.Text.Json.Nodes.JsonArray)?.Count == McpServer.Tools().Count, "tools/list names terminal, block and programmable workspace tools");
                 var list = await AskAsync("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"overshell_list_tabs\",\"arguments\":{}}}");
                 var listText = list?["result"]?["content"]?[0]?["text"]?.GetValue<string>() ?? string.Empty;
                 var found = list?["result"]?["isError"] is null && listText.Contains($"\"id\": \"{first.Id}\"", StringComparison.Ordinal) &&
@@ -1030,6 +1035,7 @@ internal static partial class HerdSelfTest
                     Task<JsonNode?> Tool(int id, string name, object arguments) => AskAsync(System.Text.Json.JsonSerializer.Serialize(
                         new { jsonrpc = "2.0", id, method = "tools/call", @params = new { name = "overshell_" + name, arguments } }));
                     static string? Summary(JsonNode? value) => value?["result"]?["content"]?[0]?["text"]?.GetValue<string>();
+                    await CheckCommandsAsync(window, first, Tool, Check);
                     Check((await Tool(6, "list_saved", new { }))?["result"]?["isError"]?.GetValue<bool>() == true, "saved tool calls are refused before opt-in even when invoked by name");
                     var original = System.IO.File.ReadAllText(AppPaths.SettingsFile);
                     try
@@ -2449,11 +2455,14 @@ internal static partial class HerdSelfTest
         var script = AppPaths.ShellIntegrationScript;
 
         // ---- the default profile: injected ----
-        await WaitForPromptAsync(first);
+        // Cold PSReadLine initialization on the Arm runner can take longer
+        // than the viewport poll. Require both marks before timing the cd.
+        var startup = Stopwatch.StartNew();
+        var announced = await WaitForAsync(() => first.AnnouncesDirectory && first.ShellCommands.Ready, 60);
         Log($"  default profile: injected={first.ShellIntegration.Injected} reason='{first.ShellIntegration.Reason}' commandline='{first.ShellIntegration.CommandLine}'");
         Check(first.ShellIntegration.Injected && first.ShellIntegration.CommandLine.Contains($"-NoExit -Command \"try {{ . '{script}' }} catch {{ }}\"", StringComparison.Ordinal), "a plain pwsh profile gets -NoExit -Command with the script");
         Check(System.IO.File.Exists(script) && System.IO.File.ReadAllText(script) == IntegrationInstaller.ShellPromptContent(), "the script is on disk under the state root, current");
-        Check(await WaitForAsync(() => first.AnnouncesDirectory, 5), "the shell announces its directory from the first prompt (OSC 9;9), no profile edit");
+        Check(announced, $"the first integrated prompt announces both directory and readiness in {startup.Elapsed.TotalSeconds:F1}s (directory={first.AnnouncesDirectory}, ready={first.ShellCommands.Ready})");
         first.RequestScreen();
         await Task.Delay(400);
         var rows = first.ScreenRows;
@@ -3975,12 +3984,16 @@ internal static partial class HerdSelfTest
         await Task.Delay(400);
         Check(tab.ScreenRows.Any(r => r.Contains("ghost-live-output", StringComparison.Ordinal) && !r.Contains("Write-Host", StringComparison.Ordinal)), "the shell works normally under the ghost");
 
-        // The screens file for this run.
+        // The screens file must reach above the viewport, including a hard
+        // line break near the beginning, without persisting readable text.
+        tab.SendText("1..90 | ForEach-Object { 'recovery-line-' + $_ }\r");
         await Task.Delay(6000);
-        var screens = SessionScreens.Load(AppPaths.SessionScreensFile, out var error);
+        var screens = SessionScreens.Load(AppPaths.SessionScreensFile, out var error, new Hosting.WindowsShelf());
         var mine = screens?.Tabs.GetValueOrDefault(tab.Id);
         Log($"  screens file: tabs={screens?.Tabs.Count} mine={(mine is null ? "-" : $"{mine.Rows.Count} rows, last '{mine.Rows.LastOrDefault()}'")} error={error ?? "-"}");
         Check(mine is not null && mine.Rows.Any(r => r.Contains("ghost-live-output", StringComparison.Ordinal)), "the screens file carries this tab's current rows under its id");
+        Check(mine != null && mine.Rows.Contains("recovery-line-1") && mine.Rows.Contains("recovery-line-90"), "recovery reaches beyond the old thirty-row limit");
+        Check(!System.IO.File.ReadAllText(AppPaths.SessionScreensFile).Contains("ghost-live-output"), "screen text is protected on disk");
         Check(screens is not null && !screens.Tabs.ContainsKey("ghost001"), "the previous run's tab id is gone from the file (it is this run's file now)");
 
         Log($"=== selftest (ghost) result: {(pass ? "ALL PASS" : "FAILED")} ===");

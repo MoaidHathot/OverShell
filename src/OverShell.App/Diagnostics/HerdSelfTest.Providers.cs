@@ -79,12 +79,20 @@ internal static partial class HerdSelfTest
             {
                 connection.Open();
                 using var command = connection.CreateCommand();
-                command.CommandText = "CREATE TABLE cart (id INTEGER PRIMARY KEY, name TEXT)";
+                command.CommandText = "CREATE TABLE cart (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO cart(name) VALUES('Coffee'), ('Tea')";
                 command.ExecuteNonQuery();
             }
             var database = Open(db);
             var schema = await Grid(database, 1);
             Check(schema?.Items.Count == 1 && (string)((DataRowView)schema.Items[0])[0] == "cart", "SQLite inspector reads the fixture schema");
+            schema!.SelectedIndex = 0;
+            FindAll<Button>(database.View).Single(b => Equals(b.Content, "View rows")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(await TransferUntilAsync(() => schema.Items.Count == 2 && (string)((DataRowView)schema.Items[0])[1] == "Coffee") && schema.IsReadOnly,
+                "SQLite selection opens actual read-only rows");
+            window.UpdateLayout();
+            SaveVisual(database.View, "sqlite.png", (Brush)window.FindResource("Surface.Base"));
+            FindAll<Button>(database.View).Single(b => Equals(b.Content, "Tables")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(await TransferUntilAsync(() => schema.Items.Count == 1 && (string)((DataRowView)schema.Items[0])[0] == "cart"), "Tables returns to the schema");
             Close(database);
             var trx = Open(Write("suite.trx", """<TestRun xmlns="urn:trx"><Results><UnitTestResult testName="pricing" outcome="Failed" duration="00:00:00.04"><Output><ErrorInfo>Mismatch</ErrorInfo></Output></UnitTestResult></Results></TestRun>"""));
             var results = await Grid(trx, 1);

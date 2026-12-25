@@ -12,16 +12,18 @@ public sealed class McpRegistration
     public string? Executable { get; }
     public string Check { get; }
     public string Command { get; }
-    public string Availability => Executable is null ? "Not on PATH" : "Available";
+    public string Availability => Executable is null ? "Not detected" : "Available";
 
+    private readonly string _searchPath;
     private readonly string[] _arguments;
 
-    private McpRegistration(string id, string name, string check, string? program, string server, params string[] options)
+    private McpRegistration(string id, string name, string check, string? program, string server, string searchPath, string[] options)
     {
         Id = id;
         Name = name;
         Check = check;
         Executable = program;
+        _searchPath = searchPath;
         _arguments = ["mcp", "add", .. options, "--", server, "mcp"];
         static string Literal(string value) => "'" + value.Replace("'", "''") + "'";
         var client = program is null ? id : "& " + Literal(program);
@@ -34,14 +36,19 @@ public sealed class McpRegistration
         // or let ShellExecute resolve a different program at the time of the click.
         var directories = (path ?? "").Split(';').Select(s => s.Trim().Trim('"'))
             .Where(Path.IsPathFullyQualified).ToArray();
-        string? Find(string id) => directories.SelectMany(d => new[] { Path.Combine(d, id + ".exe"), Path.Combine(d, id + ".cmd") })
-            .FirstOrDefault(File.Exists);
+        var searchPath = string.Join(';', directories);
+        McpRegistration Client(string id, string name, string check, params string[] options)
+        {
+            var program = directories.SelectMany(d => new[] { Path.Combine(d, id + ".exe"), Path.Combine(d, id + ".cmd") })
+                .FirstOrDefault(File.Exists);
+            return new(id, name, check, program, server, searchPath, options);
+        }
         return new McpRegistration[]
         {
-            new("opencode", "OpenCode", "Open /mcps and select overshell if the connection is pending.", Find("opencode"), server, "overshell", "--global"),
-            new("claude", "Claude Code", "Check /mcp in a project you trust.", Find("claude"), server, "--scope", "user", "--transport", "stdio", "overshell"),
-            new("copilot", "GitHub Copilot CLI", "Run copilot mcp list to check registration.", Find("copilot"), server, "overshell"),
-            new("codex", "Codex CLI", "Use /mcp in Codex to check the connection.", Find("codex"), server, "overshell"),
+            Client("opencode", "OpenCode", "Open /mcps and select overshell if the connection is pending.", "overshell", "--global"),
+            Client("claude", "Claude Code", "Check /mcp in a project you trust.", "--scope", "user", "--transport", "stdio", "overshell"),
+            Client("copilot", "GitHub Copilot CLI", "Run copilot mcp list to check registration.", "overshell"),
+            Client("codex", "Codex CLI", "Use /mcp in Codex to check the connection.", "overshell"),
         }.OrderBy(c => c.Executable is null).ToArray();
     }
 
@@ -93,6 +100,9 @@ public sealed class McpRegistration
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
         };
+        // A launcher or npm shim may itself need another executable (e.g. node).
+        // Both 'get' and 'add' must see the same PATH that resolved this client.
+        start.Environment["PATH"] = _searchPath;
         if (program.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase))
         {
             // npm shims are batch files. cmd has its own quoting and expansion

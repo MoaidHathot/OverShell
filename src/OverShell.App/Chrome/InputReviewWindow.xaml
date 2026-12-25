@@ -1,0 +1,22 @@
+<Window x:Class="OverShell.App.Chrome.InputReviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:ClassModifier="internal" Title="Review input — OverShell" Style="{StaticResource WorkspaceWindow}" Width="536" MinWidth="340"
+        SizeToContent="Height" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <DockPanel Margin="{DynamicResource Dialog.Padding}">
+        <WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button x:Name="Reject" Style="{StaticResource DialogButton}" Content="Cancel" Click="CancelClick" Margin="3" />
+            <Button x:Name="Allow" Style="{StaticResource DialogPrimary}" Content="Allow once" Click="AllowClick" Margin="5,3,0,3" />
+        </WrapPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <StackPanel Margin="1,0,6,2">
+                <TextBlock x:Name="Kicker" Style="{StaticResource SectionLabel}" Foreground="{DynamicResource State.Blocked}" />
+                <TextBlock x:Name="Heading" Style="{StaticResource WindowHeading}" TextWrapping="Wrap" Margin="0,6,0,4" />
+                <TextBlock x:Name="Destination" Style="{StaticResource SupportText}" TextWrapping="Wrap" MaxHeight="64" TextTrimming="CharacterEllipsis" />
+                <TextBox x:Name="Preview" IsReadOnly="True" FontFamily="{DynamicResource Font.Mono}" Background="{DynamicResource Surface.Base}"
+                         BorderBrush="{DynamicResource Surface.Border}" Foreground="{DynamicResource Text.Primary}" Padding="10,9" Margin="0,15,0,11"
+                         MaxHeight="238" MinHeight="50" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Proposed input" />
+                <TextBlock x:Name="Explanation" Style="{StaticResource SupportText}" TextWrapping="Wrap" />
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

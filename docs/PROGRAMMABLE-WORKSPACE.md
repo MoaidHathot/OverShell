@@ -4,6 +4,48 @@ Start with [Review changes and the SDK](MODES.md) or [apps and panes](BLOCKS.md)
 This is the engineering record: what the host owns, what a package can replace,
 and what was measured on the Windows x64 verification machine.
 
+## Plugin loading and shell results · 0.15.1
+
+The declaration is a user preference. A lockfile identifies the exact source;
+the machine-local snapshot is created only after source review. Registration
+produces a data-only index of commands, keys, events, apps, intents and placement.
+Catalog startup loads the index. Each module acquires a MoonSharp state on its
+first invocation and verifies its registrations against that index. Local
+libraries stay in the same coroutine budget. No Git or HTTP requests on startup.
+Individual personal modules are compiled with bounded parallelism and registered
+in deterministic order.
+
+On the Windows x64 development machine, `tools/Measure-Plugins.ps1 -Samples 41`
+measured warm `WorkspacePackages.Read` calls with separate approved copies of
+Workspace pulse. The order of each pair alternates. This measures catalog loading,
+not whole-window startup, first action time or a guarantee on another PC.
+
+| Plugins | No plugins, median | With plugins, median | With plugins, p95 |
+|---:|---:|---:|---:|
+| 1 | 16.33 ms | 14.49 ms | 28.36 ms |
+| 10 | 10.98 ms | 15.41 ms | 27.94 ms |
+| 30 | 11.46 ms | 24.40 ms | 31.96 ms |
+
+The one-plugin difference is within run-to-run variation. For context, on 0.15.0
+30 eager personal scripts took a median 260 ms. `PluginTests` checks that a
+JSONC-only command needs zero plugin VMs, and a Lua command initializes just its
+own. Use the [plugin guide](PLUGINS.md) for setup and rollback.
+
+The renderer consumes a chunk before the UI processes shell marks. Only live
+marks drive events. A command request binds to the resolved terminal, input
+revision, conversation and next command sequence. A new local key, loss of
+ownership or exit ends the wait. A response must match the submitted line and
+status. A viewport is never substituted. Shell output is the retained, rendered
+text; a full-screen TUI isn't a command transcript.
+
+`Invoke-QuickAccessTests.ps1 -Modes plugins,mcp,modes,providers,transfers,ghost`
+exercises source approval and option changes, shell hooks, 120 output rows and
+exit 17, an empty result, local key takeover, PNG and diagnostic responses,
+client separation, a page click and text input, SQLite rows, rejected paste,
+and recovery beyond a viewport. The Linux PTY check uses `tests/shell-hooks.py`.
+CI separately starts a real Windows on Arm terminal and verifies DNX selects
+the Arm64 payload from the package assembled on x64.
+
 ## Tab placement and Lua API level 2
 
 The [user guide and examples](LUA.md) cover the public contract. The engineering

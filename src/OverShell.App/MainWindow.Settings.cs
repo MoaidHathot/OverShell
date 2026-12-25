@@ -210,6 +210,7 @@ public partial class MainWindow
 
         var local = SettingsFiles.Snapshot();
         var shared = IsolatedSettings ? SettingsFiles.SharedSnapshot() : local;
+        var pluginOptions = PluginOptions();
         _palette = PaletteWindow.Picker(this, SettingsGlyph, "No such setting - the rest is in settings.jsonc (Open settings.jsonc)", query =>
         {
             var items = new List<(int Score, int Order, PaletteItem Item)>();
@@ -236,6 +237,15 @@ public partial class MainWindow
                 }));
             }
 
+            foreach (var (plugin, knob, value) in pluginOptions)
+            {
+                if (FuzzyMatcher.Score(query.Text, knob.Title, knob.Path, knob.Description) is not { } score) continue;
+                items.Add((score, order++, new PaletteItem
+                {
+                    Title = knob.Title, Detail = $"{value}  ·  {knob.Description}", Hint = knob.Path, Glyph = SettingsGlyph,
+                    Keywords = knob.Path, Invoke = () => OpenValuePicker(knob, plugin, value)
+                }));
+            }
             return items.OrderByDescending(i => i.Score).ThenBy(i => i.Order).Select(i => i.Item).ToList();
         });
         _palette.Closed += (_, _) => { _palette = null; ActiveTab?.Surface.Focus(); };
@@ -245,7 +255,7 @@ public partial class MainWindow
     /// The values one knob takes, the current one marked; for numbers and text, what is typed
     /// into the box is offered first when it is a value for this setting.
     /// </summary>
-    private void OpenValuePicker(SettingKnob knob)
+    private void OpenValuePicker(SettingKnob knob, string? plugin = null, string? pluginValue = null)
     {
         var owner = CommandOwner();
         knob = ProfileKnob(knob);
@@ -255,7 +265,12 @@ public partial class MainWindow
         }
 
         var snapshot = SharedSetting(knob) ? SettingsFiles.SharedSnapshot() : SettingsFiles.Snapshot();
-        var current = knob.DisplayValue(snapshot.Current(knob.Segments));
+        var current = pluginValue ?? knob.DisplayValue(snapshot.Current(knob.Segments));
+        void ApplyValue(string json)
+        {
+            if (plugin == null) ApplySetting(knob, json);
+            else SetPluginOption(plugin, knob, json);
+        }
         var placement = knob.Path == "tabs.newTabPosition";
         if (placement) current = _settings.Tabs.EffectiveNewTabPosition;
         var hint = knob.Kind switch
@@ -278,7 +293,7 @@ public partial class MainWindow
                     Detail = $"{knob.Path} = {typedJson}",
                     Hint = string.Equals(typed, current, StringComparison.OrdinalIgnoreCase) ? "current" : null,
                     Glyph = "\uE70F", // pencil
-                    Invoke = () => ApplySetting(knob, typedJson),
+                    Invoke = () => ApplyValue(typedJson),
                 });
             }
 
@@ -301,7 +316,7 @@ public partial class MainWindow
                     Preferred = placement && isCurrent,
                     Hint = !placement && isCurrent ? "current" : null,
                     Glyph = isCurrent ? "\uE73E" : placement ? null : SettingsGlyph,
-                    Invoke = () => ApplySetting(knob, captured.Json),
+                    Invoke = () => ApplyValue(captured.Json),
                 });
             }
 

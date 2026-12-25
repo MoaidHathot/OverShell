@@ -71,6 +71,8 @@ internal sealed partial class BrowserBlock : IBlockContent
         Dock(toolbar, Icon("\uE712", "Browser actions", () => BrowserMenu(toolbar)), System.Windows.Controls.Dock.Right);
         _viewport = Icon("\uE8EA", "Responsive preview", () => ViewportMenu(toolbar));
         Dock(toolbar, _viewport, System.Windows.Controls.Dock.Right);
+        Dock(toolbar, _sharing, System.Windows.Controls.Dock.Right);
+        _sharing.Click += (_, _) => { ReleaseController(); Status("Preview control returned to you"); };
         Dock(toolbar, _activity, System.Windows.Controls.Dock.Right);
         _activity.Click += (_, _) => TryBrowser(() => Core?.OpenDevToolsWindow());
         _external = Icon("\uE8A7", "Open in system browser", OpenExternal);
@@ -96,6 +98,7 @@ internal sealed partial class BrowserBlock : IBlockContent
             var url = _address.Text.Trim();
             if (!url.Contains("://")) url = (url.StartsWith("localhost") || url.StartsWith("127.") ? "http://" : "https://") + url;
             if (!WebPolicy.Allowed(url, _localOnly)) { Status(_localOnly ? "This preview allows loopback addresses only." : "Enter an HTTP or HTTPS address."); return; }
+            ReleaseController();
             Navigate(url);
         };
         toolbar.Children.Add(_address);
@@ -108,6 +111,7 @@ internal sealed partial class BrowserBlock : IBlockContent
         _web.AllowExternalDrop = false;
         _web.KeyDown += (_, e) =>
         {
+            ReleaseController();
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
             if (Application.Current.MainWindow is MainWindow window && window.DispatchBrowserChord(key, Keyboard.Modifiers)) e.Handled = true;
             else if (key == Key.L && Keyboard.Modifiers == ModifierKeys.Control) { _address.Focus(); e.Handled = true; }
@@ -223,12 +227,21 @@ internal sealed partial class BrowserBlock : IBlockContent
                 if (e.Cancel) Status("Navigation blocked · check the address or preview policy");
             }
             core.NavigationStarting += Validate;
+            core.NavigationStarting += (_, e) =>
+            {
+                _ready = false;
+                _navigation = e.NavigationId;
+                _issues.Clear();
+                if (_controller != Guid.Empty && (!SameOrigin(e.Uri) &&
+                    !(_origin == "about:blank" && _html != null && e.Uri.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase)))) ReleaseController();
+            };
             core.FrameNavigationStarting += Validate;
             core.SourceChanged += (_, _) => { if (!_address.IsKeyboardFocusWithin) _address.Text = Url ?? ""; };
             core.HistoryChanged += (_, _) => { _back.IsEnabled = core.CanGoBack; _forward.IsEnabled = core.CanGoForward; };
             core.NavigationCompleted += (_, e) =>
             {
                 if (_disposed) return;
+                if (e.NavigationId == _navigation) _ready = e.IsSuccess;
                 _inlinePending = false;
                 _retry.Stop();
                 if (e.IsSuccess) { _attempts = 0; Status(null); _context.Emit("browser.ready", new()); }

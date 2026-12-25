@@ -106,7 +106,6 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         // only this ring, see MainWindow.ApplyBackdrop).
         Surface.View.Margin = ViewMargin;
 
-        Session.OutputReceived += OnOutput;
         Session.Started += (_, _) => _dispatcher.BeginInvoke(SessionStarted);
         Session.Exited += (_, _) => _dispatcher.BeginInvoke(NotifyExited);
         Surface.Ready += (_, _) => MarkRevealed();
@@ -115,13 +114,18 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
             if (_disposed || !AcceptsInput) return false;
             var content = Input.TerminalClipboard.Read(data, new Input.TransferFileStore(Core.AppPaths.ClipboardDir), materializeImage: true);
             if (content.IsEmpty) return false;
-            content.Deliver(Paste, SendText, PasteFiles);
+            if (TransferRequested is { } deliver) deliver(this, content);
+            else return false;
             Surface.Focus();
             return true;
         };
         Surface.TransferFailed += (_, error) => InputFailed?.Invoke(this, error.Message);
 
         Surface.Attach(Session);
+        // Attach registers the renderer before the observer. A D mark can
+        // complete an MCP request as soon as we publish it, so its final
+        // cells must already be in the native buffer at that point.
+        Session.OutputReceived += OnOutput;
 
         // Safety net: if the session never signals ready — a bad commandline, a shell
         // that dies instantly — reveal anyway rather than leaving a blank pane.
@@ -239,9 +243,11 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
     public bool IsRunning => Session.IsRunning;
     public bool IsConnected => Session is not Hosting.RemoteSession { IsConnected: false };
     public bool AcceptsInput => Session is Hosting.RemoteSession remote ? remote.AcceptsInput : IsRunning;
+    public bool PromptReady => AcceptsInput && !IsAgent && !IsOneShot && !PendingInput && !_stream.Alternate && ShellCommands.Ready;
 
     internal void InputAvailabilityChanged()
     {
+        if (!AcceptsInput) ShellCommands.TakeBack();
         Raise(nameof(AcceptsInput));
         Raise(nameof(ReplyChannel));
         // A staged view must stay read-only until commit. Ordinary reconnects
@@ -434,6 +440,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
             return;
         }
 
+        ShellCommands.Input();
         Session.WriteInput(text);
     }
 
@@ -449,16 +456,19 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
             return;
         }
 
+        ShellCommands.TakeBack();
         Session.WriteInput(Core.Input.TerminalPaste.Encode(text, _stream.BracketedPaste));
     }
 
     internal bool SupportsMultilineDraft => _stream.BracketedPaste;
+    internal Action<TerminalTab, Input.TransferContent>? TransferRequested { get; set; }
 
-    internal bool WriteComposerInput(string payload, bool submit)
+    internal bool WriteComposerInput(string payload, bool submit, bool fromController = false)
     {
         if (_disposed || !AcceptsInput) return false;
         var bracketed = _stream.BracketedPaste;
         if (!submit && !bracketed && payload.IndexOfAny(['\r', '\n']) >= 0) return false;
+        if (fromController) ShellCommands.Input(); else ShellCommands.TakeBack();
         var input = Core.Input.TerminalPaste.Encode(payload, bracketed) + (submit ? "\r" : "");
         if (Session is Hosting.RemoteSession remote) return remote.TryWritePrompt(input);
         Session.WriteInput(input);
@@ -513,6 +523,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
 
     public void Dispose()
     {
+        ShellCommands.TakeBack();
         if (_disposed)
         {
             return;

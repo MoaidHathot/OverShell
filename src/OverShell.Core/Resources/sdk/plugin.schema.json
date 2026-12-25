@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "OverShell plugin declaration",
+  "type": "object",
+  "additionalProperties": false,
+  "oneOf": [ { "required": ["source"] }, { "required": ["path"], "not": { "required": ["version"] } } ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "source": { "type": "string", "pattern": "^(https://)?github\\.com/[^/]+/[^/]+", "description": "GitHub repository and optional package subdirectory." },
+    "path": { "type": "string", "minLength": 1, "description": "Local source, relative to the configuration root." },
+    "version": { "type": "string", "minLength": 1, "description": "GitHub tag, branch or full commit ID." },
+    "enabled": { "type": "boolean", "default": true },
+    "options": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } }
+  }
+}

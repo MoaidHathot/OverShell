@@ -11,7 +11,7 @@ public partial class AppManager : Window
         string? Shortcut, string? File, bool Provides = false, Dictionary<string, IntentInput>? Fields = null)
     {
         public bool Script => File?.EndsWith(".lua", StringComparison.OrdinalIgnoreCase) == true;
-        public string Origin => File == null ? "Bundled app" : (System.IO.Path.IsPathFullyQualified(File) ? "Personal" : "Bundled") +
+        public string Origin => File == null ? "Bundled app" : File.StartsWith("plugin:") ? File : (System.IO.Path.IsPathFullyQualified(File) ? "Personal" : "Bundled") +
             "  ·  " + System.IO.Path.GetFileName(File);
     }
     private readonly IReadOnlyList<Entry> _entries;

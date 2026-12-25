@@ -75,7 +75,8 @@ public sealed class PaletteCatalog
 
     public static PaletteCatalog LoadDefaults() => Load(null);
 
-    public static PaletteCatalog Load(string? userDirectory)
+    public static PaletteCatalog Load(string? userDirectory) => Load(userDirectory, Plugins.PluginSet.Empty);
+    public static PaletteCatalog Load(string? userDirectory, Plugins.PluginSet plugins)
     {
         var catalog = new PaletteCatalog { UserDirectory = userDirectory };
         var builtIn = new Dictionary<string, Raw>(StringComparer.OrdinalIgnoreCase);
@@ -89,6 +90,11 @@ public sealed class PaletteCatalog
             }
         }
 
+        foreach (var (file, text) in plugins.Contributions("palettes"))
+        {
+            var id = NormalizeId(Path.GetFileNameWithoutExtension(file));
+            if (!builtIn.ContainsKey(id) && catalog.Parse(text, file) is { } spec) user.TryAdd(id, new Raw(spec, file));
+        }
         if (userDirectory is not null && Directory.Exists(userDirectory))
         {
             foreach (var file in Directory.EnumerateFiles(userDirectory, "*.jsonc").Order(StringComparer.OrdinalIgnoreCase))

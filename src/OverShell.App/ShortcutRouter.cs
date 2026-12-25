@@ -246,6 +246,7 @@ internal sealed class ShortcutRouter : IDisposable
     /// The window maps chords to commands here; this class only sees virtual keys.
     /// </summary>
     public Func<Key, ModifierKeys, bool>? Chord { get; set; }
+    public Action<nint>? TerminalKey { get; set; }
 
     /// <summary>A completed key mode must not leak the held selection key's auto-repeat into the terminal.</summary>
     internal void SuppressUntilRelease(Key key) => _suppressedKeys.Add(KeyInterop.VirtualKeyFromKey(key));
@@ -371,6 +372,7 @@ internal sealed class ShortcutRouter : IDisposable
 
         // VK_PACKET / VK_PROCESSKEY come from injected-Unicode or IME paths and carry no
         // usable key identity. Bare modifiers can't form a chord either.
+        if (virtualKey is VkPacket or VkProcessKey) TerminalKey?.Invoke(msg.hwnd);
         if (virtualKey is VkPacket or VkProcessKey or VkShift or VkControl or VkMenu or VkLWin or VkRWin)
         {
             return;
@@ -391,6 +393,7 @@ internal sealed class ShortcutRouter : IDisposable
             return;
         }
 
+        TerminalKey?.Invoke(msg.hwnd);
         ForwardNavigationKey(ref msg, ref handled, key, modifiers);
     }
 

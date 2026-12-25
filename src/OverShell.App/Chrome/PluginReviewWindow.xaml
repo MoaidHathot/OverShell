@@ -1,0 +1,34 @@
+<Window x:Class="OverShell.App.Chrome.PluginReviewWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Review plugin — OverShell" Style="{DynamicResource WorkspaceWindow}" Width="928" MinWidth="424" Height="630" MinHeight="425"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <DockPanel Margin="{DynamicResource Dialog.Padding}">
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock x:Name="Kicker" Style="{StaticResource SectionLabel}" Foreground="{DynamicResource Accent.Base}" />
+            <TextBlock x:Name="Heading" Style="{StaticResource WindowHeading}" Margin="0,5,0,5" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="Source" Style="{StaticResource SupportText}" Margin="0,0,0,13" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+            <TextBlock x:Name="Hint" Text="Review the source before trusting it. Plugins can start tools, react to workspace events and supply commands to MCP." Style="{StaticResource SupportText}" TextWrapping="Wrap" />
+            <WrapPanel HorizontalAlignment="Right" Margin="0,13,0,0">
+                <Button x:Name="Cancel" Style="{StaticResource DialogButton}" IsCancel="True" Content="Cancel" Margin="0,0,8,0"/>
+                <Button x:Name="Trust" Style="{StaticResource DialogPrimary}" Content="Trust and install" Click="Accept" />
+            </WrapPanel>
+        </StackPanel>
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="0.32*" MaxWidth="212"/><ColumnDefinition Width="12"/><ColumnDefinition Width="0.68*"/></Grid.ColumnDefinitions>
+            <ListBox x:Name="Files" Style="{StaticResource WorkspaceList}" ItemContainerStyle="{StaticResource WorkspaceRow}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="PickFile" AutomationProperties.Name="Package files">
+                <ListBox.ItemTemplate><DataTemplate>
+                    <TextBlock Text="{Binding}" ToolTip="{Binding}" TextWrapping="Wrap" Foreground="{DynamicResource Text.Primary}" />
+                </DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+            <DockPanel Grid.Column="2">
+                <CheckBox x:Name="Previous" DockPanel.Dock="Top" Margin="0,0,0,6" Style="{StaticResource DialogCheck}" Content="Show previous version" Click="Toggle"/>
+                <TextBox x:Name="Code" IsReadOnly="True" FontFamily="{DynamicResource Font.Mono}" Background="{DynamicResource Surface.Base}"
+                         Foreground="{DynamicResource Text.Primary}" BorderBrush="{DynamicResource Surface.Border}" Padding="10"
+                         HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Plugin source code" />
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

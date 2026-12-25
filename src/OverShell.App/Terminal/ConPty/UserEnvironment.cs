@@ -1,3 +1,4 @@
+using System.IO;
 using System.Runtime.InteropServices;
 
 namespace OverShell.App.Terminal.ConPty;
@@ -73,6 +74,23 @@ internal static class UserEnvironment
         {
             _ = CloseHandle(token);
         }
+    }
+
+    /// <summary>Look up tools like a new tab, retaining PATH additions made by
+    /// the launcher as a fallback. Never change the environment of the UI.</summary>
+    internal static string ToolPath(bool reload) => ToolPath(
+        reload ? FromRegistry()?.GetValueOrDefault("PATH") : null, Environment.GetEnvironmentVariable("PATH"));
+
+    internal static string ToolPath(string? current, string? inherited) => string.Join(';',
+        $"{current};{inherited}".Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => Environment.ExpandEnvironmentVariables(p.Trim('"')))
+            .Where(Path.IsPathFullyQualified)
+            .DistinctBy(Path.TrimEndingDirectorySeparator, StringComparer.OrdinalIgnoreCase));
+
+    internal static string? FindTool(string name, string path)
+    {
+        var program = name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name : name + ".exe";
+        return path.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(dir => Path.Combine(dir, program)).FirstOrDefault(File.Exists);
     }
 
     /// <summary>A double-null-terminated block of <c>name=value</c> strings into a map.</summary>

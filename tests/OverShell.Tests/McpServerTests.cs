@@ -33,6 +33,28 @@ public class McpServerTests
         ["params"] = parameters,
     };
 
+    [Fact]
+    public async Task Preview_and_input_ownership_belong_to_the_issuing_connection_and_conversation()
+    {
+        var wire = new FakeWire();
+        var server = new McpServer(wire.Send, "test");
+        async Task<Guid> Grant(McpServer caller, string session, string tool)
+        {
+            await caller.HandleAsync(Request(1, "tools/call", new()
+            {
+                ["_meta"] = new JsonObject { ["ai.opencode/sessionID"] = session }, ["name"] = "overshell_" + tool,
+                ["arguments"] = new JsonObject { ["tab"] = "a", ["text"] = "echo test", ["command"] = "echo test", ["intent"] = "web.browse",
+                    ["block"] = "b", ["action"] = "diagnostics", ["_controller"] = "ignored" }
+            }), default);
+            return ShellControl.Controller(wire.Calls.Last().Body);
+        }
+        var grant = await Grant(server, "session A", "spawn");
+        Assert.NotEqual(Guid.Empty, grant);
+        foreach (var tool in new[] { "open", "send", "run", "browser" }) Assert.Equal(grant, await Grant(server, "session A", tool));
+        Assert.NotEqual(grant, await Grant(server, "session B", "send"));
+        Assert.NotEqual(grant, await Grant(new(wire.Send, "test"), "session A", "send"));
+    }
+
     private static string ToolText(JsonNode? response) =>
         response!["result"]!["content"]![0]!["text"]!.GetValue<string>();
 
@@ -75,8 +97,8 @@ public class McpServerTests
         var tools = (JsonArray)response!["result"]!["tools"]!;
 
         var names = tools.Select(t => t!["name"]!.GetValue<string>()).ToList();
-        Assert.Equal(["overshell_list_tabs", "overshell_read_screen", "overshell_send", "overshell_reply", "overshell_spawn", "overshell_wait", "overshell_close", "overshell_set_alias", "overshell_present", "overshell_shortcut", "overshell_return", "overshell_keep",
-            "overshell_list_apps", "overshell_list_modes", "overshell_mode", "overshell_task", "overshell_project", "overshell_pick", "overshell_smart_open", "overshell_list_intents", "overshell_describe_intent", "overshell_list_blocks", "overshell_open", "overshell_open_app", "overshell_toggle_app", "overshell_show_ui", "overshell_update_ui", "overshell_manage_block"], names);
+        Assert.Equal(["overshell_list_tabs", "overshell_read_screen", "overshell_send", "overshell_run", "overshell_reply", "overshell_spawn", "overshell_wait", "overshell_close", "overshell_set_alias", "overshell_present", "overshell_shortcut", "overshell_return", "overshell_keep",
+            "overshell_list_apps", "overshell_list_modes", "overshell_mode", "overshell_task", "overshell_project", "overshell_pick", "overshell_smart_open", "overshell_list_intents", "overshell_describe_intent", "overshell_list_blocks", "overshell_open", "overshell_open_app", "overshell_toggle_app", "overshell_show_ui", "overshell_browser", "overshell_update_ui", "overshell_manage_block"], names);
         Assert.All(tools, t => Assert.Equal("object", t!["inputSchema"]!["type"]!.GetValue<string>()));
         Assert.Contains("tab", ((JsonArray)tools[1]!["inputSchema"]!["required"]!).Select(r => r!.GetValue<string>()));
         var positioned = tools.Where(t => t!["inputSchema"]!["properties"]!["position"] != null).Select(t => t!["name"]!.ToString());

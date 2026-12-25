@@ -15,6 +15,8 @@ workspace actions to MCP clients over standard input and output.
 
 Only connect clients you trust. The server can read terminal output, send commands and answer agent requests. Workspace tools require `endpoint.control` and `blocks.allowControl`. The server supplies instructions and tool descriptions; you supply the agent. [Activity hooks](/OverShell/integrations/) are optional and separate.
 
+Installed a client since opening OverShell? Reopen **Connect your AI**. By default it checks the current Windows system and user PATH, then directories inherited from the launcher. With `compatibility.reloadEnvironmentVariables` off, it uses the launcher's PATH alone. If your PowerShell profile provides a command through an alias, function or extra directory, choose **Copy command** and run it in that shell.
+
 A saved entry means the command is registered. Check the connection in your client:
 
 | Client | Where to check |
@@ -75,6 +77,54 @@ port 5173 and a report in the current project, the `overshell_mode` arguments ar
   }
 }
 ```
+
+## Run a command and get its result
+
+In 0.15.1, ask the agent to run a command in a **new PowerShell tab**. The
+`overshell_run` arguments look like this:
+
+```json
+{ "tab": "alias:build", "command": "dotnet test --no-build", "timeoutSeconds": 90 }
+```
+
+Use a terminal ID from `overshell_list_tabs` or an alias you assigned. The shell
+must have returned to a fresh integrated prompt. After opening a tab, use
+`overshell_wait` with `untilPrompt: true` and check `promptReady`.
+Your window shows the destination
+and exact input before a client types in your tab. Choose **Allow once** to send it
+or **Cancel** to leave it alone. `overshell_send` goes through the same review.
+
+The result includes `exitCode`, `durationMs` and `output`, including retained
+scrollback. A timeout includes time spent waiting for approval. If input was
+already submitted, check the terminal before retrying. A client can use a tab it
+opened without another prompt until you type there or the UI changes hands.
+
+See [shell integration](/OverShell/manual/guide/#shell-commands) for PowerShell,
+Bash and Zsh. If the old client registration points into a versioned package,
+update the registered executable. Use a current session host for the new routes
+when connecting through an inherited terminal endpoint.
+
+## Check a local web preview
+
+Open the local site with `overshell_open` (`intent: web.browse`) or Review. Use
+the browser block ID with `overshell_browser`, from the same connection:
+
+```json
+{ "block": "BROWSER_ID", "action": "diagnostics" }
+```
+
+| Action | Result |
+|---|---|
+| `diagnostics` | Readiness, visibility, response and error counts and recent console, script and request errors. |
+| `screenshot` | A PNG of the viewport. Set `fullPage: true` for the whole page. |
+| `type` | Replace the value of one visible text field using `selector` and `text`. |
+| `click` | Activate one visible element using a CSS `selector`, e.g. `#checkout`. |
+
+These actions are for the private loopback or inline preview the connection
+created. A reused tab doesn't grant a second client access. Check `ready` before
+acting; a background tab may first need to be shown. Click the **AI** chip or
+type in the preview to end access. The browser's own address field and navigation
+to another origin also end sharing. Treat any page and console content as data.
 
 ## Ask for a decision in a native tab
 

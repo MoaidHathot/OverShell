@@ -106,7 +106,7 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       # Signs exactly the files listed by the build phase (our four assemblies in each of the
-      # three layouts); the Terminal and ConPTY binaries keep their Microsoft signatures.
+      # six layouts); the Terminal and ConPTY binaries retain their signatures.
       - name: Sign OverShell binaries (Azure Artifact Signing)
         if: env.AZURE_CLIENT_ID != ''
         uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
@@ -146,9 +146,9 @@ jobs:
             | Channel | Command |
             |---|---|
             | .NET tool | `dotnet tool install -g OverShell` then `overshell`, or `dnx OverShell` |
-            | Zip | `OverShell-${{ steps.version.outputs.version }}-win-x64.zip` needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0); the `-selfcontained` zip needs nothing |
+            | Zip | Choose `win-x64` or `win-arm64`. The smaller ZIP needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0); the `-selfcontained` ZIP includes it. |
 
-            `SHA256SUMS.txt` lists every asset. Windows 10 19041+, x64.
+            `SHA256SUMS.txt` lists every asset. Windows 10 19041+, x64 and Arm64.
           files: |
             artifacts/release/dist/*.zip
             artifacts/release/dist/*.nupkg
@@ -173,7 +173,7 @@ jobs:
       # (real hash and URL). `submit` works for the first version too, unlike `update`.
       # The release must already be public: winget's validation downloads the zip from it.
       - name: Submit to winget-pkgs
-        if: steps.version.outputs.publish == 'true' && env.WINGET_TOKEN != '' && steps.version.outputs.prerelease == 'false'
+        if: vars.SUBMIT_WINGET == 'true' && steps.version.outputs.publish == 'true' && env.WINGET_TOKEN != '' && steps.version.outputs.prerelease == 'false'
         env:
           WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
         run: |

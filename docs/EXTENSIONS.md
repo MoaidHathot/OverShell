@@ -1,5 +1,9 @@
 # User extensions
 
+To install or share Lua scripts and JSONC definitions as one versioned package,
+see [Plugins](PLUGINS.md). Use a process or DLL below for custom code that needs
+the full host or operating system APIs.
+
 Start with [Lua API level 2](LUA.md) for commands, tab placement, event handlers,
 pane layouts, agent state, keyboard shortcuts, settings or a native dashboard.
 Use **Install a Lua example…** or put a module in `modes/`. The [Lua and JSONC
