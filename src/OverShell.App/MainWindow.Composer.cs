@@ -125,6 +125,7 @@ public partial class MainWindow
 
     private static string? PayloadProblem(TerminalTab tab, DeliveryMode mode, string payload)
     {
+        if (tab.ProgramWaiting) return $"Respond in {tab.DisplayLabel} directly. Program status alone cannot receive replies.";
         if (payload.Length > 65500) return "Message too long · attach a file instead";
         if (mode == DeliveryMode.Draft && !tab.SupportsMultilineDraft && payload.IndexOfAny(['\r', '\n']) >= 0)
             return $"{tab.DisplayLabel} cannot safely paste a multiline draft · use one line";

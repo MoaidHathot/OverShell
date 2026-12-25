@@ -46,6 +46,8 @@ internal static partial class HerdSelfTest
             Check(await TransferUntilAsync(() => tab.State == AgentState.Blocked && tab.Progress == 0.8) &&
                 tab.OpenRequest == null && tab.ReplyChannel == ReplyChannel.None && !tab.Answer(true) && tab.Summary == "Publish the test report?",
                 "permission status has no reply authority");
+            Check(!window.ResolvePromptTargets(PromptTarget.Blocked).Contains(tab) && window.SendPrompt("@blocked yes", PromptTarget.Active) == 0,
+                "an unsolicited status cannot opt a shell into addressed or broadcast replies");
             window.ActiveTab = tab;
             var job = tab.Session.ProcessId;
             MainWindow.AutoConfirmClose = false;

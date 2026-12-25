@@ -300,6 +300,7 @@ public sealed class InboxExtension : IExtension
         private void UpdatePreview()
         {
             var item = Selected;
+            _reply.IsEnabled = item != null && item.Channel != ReplyChannel.None;
             if (item is null)
             {
                 _preview.Text = string.Empty;
@@ -311,6 +312,7 @@ public sealed class InboxExtension : IExtension
             _preview.Text = string.Join('\n', item.Tab.ScreenRows.TakeLast(22));
             _hint.Text = item.Channel switch
             {
+                ReplyChannel.None => "Enter  Go to the terminal  ·  Esc  Close",
                 ReplyChannel.Integration => "y approve \u00B7 n deny \u00B7 type a reply + Enter (through the integration) \u00B7 Enter jump \u00B7 A approve all \u00B7 Esc",
                 ReplyChannel.Keys => "y approve \u00B7 n deny (typed) \u00B7 type a reply + Enter \u00B7 Enter jump \u00B7 A approve all \u00B7 Esc",
                 _ => "type a reply + Enter \u00B7 Enter jump \u00B7 Esc  (no one-key answers for this tab)",
@@ -419,6 +421,12 @@ public sealed class InboxExtension : IExtension
                 return;
             }
 
+            if (item.Channel == ReplyChannel.None || item.Tab.ReplyChannel == ReplyChannel.None)
+            {
+                _shell.Ui.Status($"{item.Tab.Label}: press Enter to respond in the terminal");
+                return;
+            }
+
             if (!item.Tab.Answer(approve))
             {
                 _shell.Ui.Status($"{item.Tab.Label}: no one-key answer for this harness - type a reply, or Enter to go there");
@@ -432,7 +440,7 @@ public sealed class InboxExtension : IExtension
         internal void SendReply()
         {
             var text = _reply.Text.Trim();
-            if (text.Length == 0 || Selected is not { } item)
+            if (text.Length == 0 || Selected is not { } item || item.Channel == ReplyChannel.None || item.Tab.ReplyChannel == ReplyChannel.None)
             {
                 return;
             }
