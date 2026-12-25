@@ -51,7 +51,9 @@ public sealed unsafe class ConPtySession : ITerminalSession
     private int? _exitCode;
     private volatile int _processId;
 
-    public ConPtySession(SessionDescriptor descriptor, string? programToken = null)
+    public ConPtySession(SessionDescriptor descriptor) : this(descriptor, null) { }
+
+    internal ConPtySession(SessionDescriptor descriptor, string? programToken)
     {
         Descriptor = descriptor;
         _programToken = programToken;

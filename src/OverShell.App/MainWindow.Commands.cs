@@ -36,6 +36,7 @@ public partial class MainWindow
 
     private void PublishCommand(TerminalTab tab, ShellResult result)
     {
+        RecordEvent(tab, "command.finished", result.ExitCode, (long)result.Duration.TotalMilliseconds);
         var publish = _modes?.Listens("command.finished") == true;
         if (!publish && !_settings.Terminal.CommandBlocks) return;
         // The renderer consumes the chunk on the I/O thread. Never read the
@@ -127,9 +128,45 @@ public partial class MainWindow
         timeout.CancelAfter(TimeSpan.FromSeconds(request.WaitSeconds ?? 60));
         var token = timeout.Token;
         var sent = false;
+        var interrupted = false;
         var completion = new TaskCompletionSource<ShellResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        void Interrupted() => timeout.Cancel();
+        void Interrupted()
+        {
+            interrupted = true;
+            if (sent) completion.TrySetCanceled();
+            else timeout.Cancel();
+        }
         void Finished(ShellResult result) => completion.TrySetResult(result);
+        void Release()
+        {
+            state.Finished -= Finished;
+            state.Interrupted -= Interrupted;
+            state.Pending = false;
+        }
+        // The operation, unlike an individual wait, lives through a request
+        // timeout. Only actual marks for this dispatch can yield a result.
+        async Task CollectAsync(CommandRuns.Run receipt, long expected)
+        {
+            ControlResult outcome;
+            try
+            {
+                var result = await completion.Task.WaitAsync(TimeSpan.FromHours(24), stop);
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+                if (interrupted || stop.IsCancellationRequested || !Available() || result.Id != expected || state.Next != expected + 1 ||
+                    NativeShellMarks.Last(tab.TerminalHwnd) is not { } rendered || rendered.ExitCode != result.ExitCode ||
+                    !string.Equals(rendered.Command.Trim(), request.Text.Trim(), StringComparison.Ordinal))
+                    outcome = ControlResult.Refused("Command submitted; result could not be verified. Inspect the terminal before retrying.");
+                else outcome = new(ControlStatus.Ok) { Data = new JsonObject { ["tab"] = tab.Id, ["exitCode"] = rendered.ExitCode,
+                    ["durationMs"] = (long)result.Duration.TotalMilliseconds, ["output"] = rendered.Output } };
+            }
+            catch (Exception e) when (e is OperationCanceledException or TimeoutException or InvalidOperationException)
+            {
+                outcome = ControlResult.Refused("Command tracking interrupted. Inspect the terminal; do not resubmit automatically.");
+            }
+            finally { Release(); }
+            endpoint!.Runs.Complete(receipt, outcome);
+        }
+        CommandRuns.Run? tracked = null;
         state.Pending = true;
         state.Interrupted += Interrupted;
         try
@@ -142,6 +179,7 @@ public partial class MainWindow
                 if (!run && !tab.SupportsMultilineDraft && request.Text.IndexOfAny(['\r', '\n']) >= 0)
                     note += " Line breaks may run commands immediately.";
                 _reviewInput = new(Window.GetWindow(tab.View) ?? this, tab, request.Text, note + " Typing in that terminal takes back control.");
+                _reviewInput.Kicker.Text = ClientActivity.SourceName(request.Client, request.Controller) + "  ·  INPUT REQUEST";
                 try
                 {
                     if (!await _reviewInput.AskAsync(token)) return ControlResult.Refused("Input declined");
@@ -151,30 +189,29 @@ public partial class MainWindow
             if (!Available() || revision != state.Revision || token.IsCancellationRequested || run && tab.PendingDelivery)
                 return ControlResult.Refused("The terminal changed before submission");
             var expected = state.Next;
-            if (run) state.Finished += Finished;
+            if (run)
+            {
+                tracked = endpoint!.Runs.Reserve(tab.Id, request.Controller);
+                if (tracked == null) return ControlResult.Refused("Too many commands are still running. No input sent.");
+                state.Finished += Finished;
+            }
             sent = tab.WriteComposerInput(request.Text, request.Enter, fromController: true);
             if (!sent) return ControlResult.Refused("Input was refused");
-            if (!run) return ControlResult.Ok;
-            var result = await completion.Task.WaitAsync(token);
-            // Drain any pending renderer work before reading, and verify both
-            // identity and text. Never substitute a viewport or a previous run.
-            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
-            if (token.IsCancellationRequested || !Available() || result.Id != expected || state.Next != expected + 1 ||
-                NativeShellMarks.Last(tab.TerminalHwnd) is not { } rendered || rendered.ExitCode != result.ExitCode ||
-                !string.Equals(rendered.Command.Trim(), request.Text.Trim(), StringComparison.Ordinal))
-                return ControlResult.Refused("Command submitted; result could not be verified. Inspect the terminal before retrying.");
-            return new(ControlStatus.Ok) { Data = new JsonObject { ["tab"] = tab.Id, ["exitCode"] = rendered.ExitCode,
-                ["durationMs"] = (long)result.Duration.TotalMilliseconds, ["output"] = rendered.Output } };
+            if (tracked != null) _ = CollectAsync(tracked, expected);
+            RecordInput(tab, request);
+            if (tracked == null) return ControlResult.Ok;
+            return await endpoint!.Runs.WaitAsync(tab.Id, tracked.Id, request.Controller, Timeout.InfiniteTimeSpan, token);
         }
         catch (OperationCanceledException)
         {
+            if (sent && tracked != null && !stop.IsCancellationRequested)
+                return await endpoint!.Runs.WaitAsync(tab.Id, tracked.Id, request.Controller, TimeSpan.Zero, stop);
             return ControlResult.Refused(sent ? "Stopped waiting. The command may still be running; do not resubmit." : "Input cancelled before submission");
         }
         finally
         {
-            state.Finished -= Finished;
-            state.Interrupted -= Interrupted;
-            state.Pending = false;
+            if (!sent || tracked == null) Release();
+            if (!sent && tracked != null) endpoint!.Runs.Complete(tracked, ControlResult.Refused("No input sent"));
         }
     }
 }

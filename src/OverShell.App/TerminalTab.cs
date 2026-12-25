@@ -44,7 +44,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
     private DispatcherTimer? _revealTimeout;
 
     internal TerminalTab(TerminalProfile profile, ColorScheme scheme, Dispatcher dispatcher, AgentServices agents, string? userLabel = null, string? preamble = null, string? namingId = null, Core.Tabs.TabLifetime? lifetime = null, bool oneShot = false, string? processCommandLine = null, Hosting.LiveTab? live = null,
-        bool allowProgramResume = false, Hosting.ReviewedLaunch? reviewed = null)
+        bool allowProgramResume = false, Hosting.ReviewedLaunch? reviewed = null, string? literalDirectory = null)
     {
         if (live is not null) Id = live.Id;
         Lifetime = lifetime ?? Core.Tabs.TabLifetime.Standard;
@@ -60,7 +60,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         Background = TerminalThemeMapper.ToBrush(EffectiveScheme.Background);
         Foreground = TerminalThemeMapper.ToBrush(EffectiveScheme.Foreground);
 
-        var startingDirectory = reviewed?.Program.Directory ?? live?.Saved.WorkingDirectory ?? ResolveStartingDirectory(profile);
+        var startingDirectory = reviewed?.Program.Directory ?? live?.Saved.WorkingDirectory ?? literalDirectory ?? ResolveStartingDirectory(profile);
 
         // Seed the directory so the status bar is useful before the shell emits OSC 7/9;9.
         _directory = new Core.Tabs.TabDirectory(startingDirectory);
@@ -81,7 +81,8 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         var descriptor = new SessionDescriptor
         {
             CommandLine = ShellIntegration.CommandLine,
-            AllowProgramResume = allowProgramResume && Lifetime.Restore && !Lifetime.Scratch && !oneShot,
+            AllowProgramResume = allowProgramResume && Lifetime.Restore && !Lifetime.Scratch && !oneShot &&
+                ShellLaunch.ProgramFromCommandLine(commandLine) is not ("ssh" or "wsl"),
             ReviewedProgram = reviewed?.Program,
             WorkingDirectory = startingDirectory,
             ProfileId = profile.Id,

@@ -101,6 +101,17 @@ public partial class App : Application
             case "protocol":
                 Shutdown(RunProtocolCli(e.Args.Skip(1).ToArray()));
                 return;
+            case "explorer":
+                var output = OpenCliOutput();
+                try
+                {
+                    if (e.Args.Length > 2) throw new ArgumentException("Use explorer register|unregister|status");
+                    output.WriteLine(ExplorerMenu.Apply(e.Args.ElementAtOrDefault(1)?.ToLowerInvariant() ?? "status", Environment.ProcessPath!));
+                    Shutdown(0);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { output.WriteLine(ex.Message); Shutdown(2); }
+                finally { output.Flush(); }
+                return;
             case "settings":
                 Shutdown(RunSettingsCli(e.Args.Skip(1).ToArray()));
                 return;
@@ -113,6 +124,9 @@ public partial class App : Application
             case "mcp":
                 try { Shutdown(RunMcpCli(e.Args[1..])); }
                 catch (ArgumentException ex) { LaunchError(ex.Message); }
+                return;
+            case "tabs" or "run" or "wait" or "capture" or "send" or "events":
+                Shutdown(RunTerminalCli(e.Args));
                 return;
             case "app" or "block" or "open" or "intent" or "mode" or "pick" or "task" or "project":
                 Shutdown(RunBlocksCli(e.Args));
@@ -910,6 +924,28 @@ public partial class App : Application
         return ServeMcp(inherited, workspace, pool);
     }
 
+    private static int RunTerminalCli(string[] arguments)
+    {
+        var writer = OpenCliOutput();
+        using var stop = new CancellationTokenSource();
+        void Cancel(object? sender, ConsoleCancelEventArgs e) { e.Cancel = true; stop.Cancel(); }
+        try
+        {
+            var request = TerminalCli.Parse(arguments);
+            var inherited = ControlEndpoint(request.Target);
+            Console.CancelKeyPress += Cancel;
+            var client = McpServer.HttpTransport(() => inherited ?? EndpointInfo.Read(Core.AppPaths.EndpointFile));
+            return request.ExecuteAsync(client, writer, stop.Token).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { return 130; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            writer.WriteLine(new System.Text.Json.Nodes.JsonObject { ["error"] = ex.Message }.ToJsonString());
+            return ex is ArgumentException ? 2 : 1;
+        }
+        finally { Console.CancelKeyPress -= Cancel; writer.Flush(); }
+    }
+
     private static int RunBlocksCli(string[] arguments)
     {
         var writer = OpenCliOutput();
@@ -953,7 +989,7 @@ public partial class App : Application
         {
             var target = InstanceLaunch.Parse(arguments);
             if (target.Action != LaunchAction.Start || target.Isolated || target.Fresh || target.CloneLayout is not null)
-                throw new ArgumentException("MCP accepts --instance NAME and --host POOL");
+                throw new ArgumentException("Select a workspace with --instance NAME and --host POOL");
             var roots = new InstanceRoots(Core.AppPaths.StateRoot, target.Pool);
             pool = target.Pool;
             workspace = target.Name ?? InstanceLaunch.Main;
@@ -1001,6 +1037,10 @@ public partial class App : Application
         out_.WriteLine("OverShell · A terminal your AI knows how to use.");
         out_.WriteLine("  In the command palette, choose Connect your AI to set up MCP tools.");
         out_.WriteLine("  OverShell --demo                            try a local checkout with JSONC, Lua and MCP (Node.js 22+)");
+        out_.WriteLine("  overshell tabs | capture TAB [--text] | events [--after N] [--follow]");
+        out_.WriteLine("  overshell run TAB [--timeout SEC] -- \"COMMAND\" | send TAB [--no-enter] -- \"TEXT\"");
+        out_.WriteLine("  overshell wait TAB [--prompt | --states Blocked,Done,Error | --run ID] [--timeout SEC]");
+        out_.WriteLine("  Terminal commands accept --instance NAME and --host POOL. Wait with runId after a timeout; never resubmit automatically.");
         out_.WriteLine("  overshell app list | app open|toggle|new ID [--cwd PATH] [--float|--tab|--right|--below|--detached]");
         out_.WriteLine("  New tabs: --position start|beforeCurrent|afterCurrent|groupStart|groupEnd|projectEnd|end or --before-tab ID / --after-tab ID");
         out_.WriteLine("  overshell intent list | intent describe ID | open INTENT [--url URL|--path PATH|--input JSON|--content FILE] [--companion KEY] [--background]");
@@ -1020,6 +1060,8 @@ public partial class App : Application
         out_.WriteLine("  OverShell --dev                             development pool, named instance and isolated config");
         out_.WriteLine("  OverShell --reuse                           focus the most recent instance or launch one");
         out_.WriteLine("  OverShell --new-tab | --new-window          new tab or separate terminal window in an existing UI");
+        out_.WriteLine("  OverShell --open-directory PATH             open a tab in an absolute directory");
+        out_.WriteLine("  overshell explorer status|register|unregister  Open in OverShell for this user");
         out_.WriteLine("  OverShell --saved [--instance NAME]         open Saved for later");
         out_.WriteLine("  OverShell --resume-saved ID[,ID...]         reopen saved tasks in a fresh window or focus a live tab");
         out_.WriteLine("  OverShell --instances                       list live instances, host/UI versions, tab IDs and PIDs");

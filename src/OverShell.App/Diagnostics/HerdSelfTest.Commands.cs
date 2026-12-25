@@ -44,10 +44,28 @@ internal static partial class HerdSelfTest
         check(NativeShellMarks.Jump(tab.TerminalHwnd, -1) && NativeShellMarks.Jump(tab.TerminalHwnd, 1), "prompt jumps in both directions");
         var quiet = await tool(24, "run", new { tab = id, command = "$x = 123", timeoutSeconds = 10 });
         check(!Error(quiet) && JsonNode.Parse(Text(quiet)!)!["output"]!.ToString() == "", "silent command has its own empty output");
+        var longRun = await tool(91, "run", new { tab = id, command = "Start-Sleep 3; $x++; Write-Host $x; cmd /c exit 9", timeoutSeconds = 1 });
+        if (Error(longRun)) throw new InvalidOperationException(Text(longRun));
+        var pending = JsonNode.Parse(Text(longRun)!)!;
+        var runId = pending["runId"]?.ToString();
+        check(pending["timedOut"]?.GetValue<bool>() == true && pending["submitted"]?.GetValue<bool>() == true && tab.ShellCommands.Pending && runId != null,
+            "a timed-out request returns a receipt and keeps tracking the original job");
+        var collected = await tool(92, "wait", new { tab = id, runId, timeoutSeconds = 12 });
+        if (Error(collected)) throw new InvalidOperationException(Text(collected));
+        var answer = JsonNode.Parse(Text(collected)!)!;
+        check(answer["output"]?.ToString() == "124" && answer["exitCode"]?.GetValue<int>() == 9 && answer["completed"]?.GetValue<bool>() == true && !tab.ShellCommands.Pending,
+            "wait collects the exact rendered result once without resubmitting");
+        var repeat = await tool(93, "wait", new { tab = id, runId, timeoutSeconds = 0 });
+        check(Text(repeat) == Text(collected), "repeated result reads are stable");
         window.RouteHintKeyForDiagnostics(tab.TerminalHwnd, Key.A);
         var send = tool(25, "send", new { tab = id, text = "echo taken" });
         await DecideInputAsync(window, false);
         check(tab.ShellCommands.Owner == Guid.Empty && Error(await send), "local key takes back input even from the original controller");
-        await tool(26, "close", new { tab = id });
+        window.ActiveTab = tab;
+        window.Activate();
+        check(await TransferUntilAsync(() => tab.IsFocused && !tab.NeedsAttention), "the caller's failed command is reviewed");
+        check(!Error(await tool(26, "close", new { tab = id })), "control closes the reviewed fixture");
+        window.ActiveTab = first;
+        await CheckTerminalCliAsync(window, first, check);
     }
 }

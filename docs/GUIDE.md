@@ -244,7 +244,7 @@ init` gives you the full default file, commented, as a starting point.
   },
 
   "protocol": { "register": true },  // overshell:// for this user (HKCU), so toast clicks find their tab
-  "endpoint": { "control": true, "confirmInput": true }, // control API and input review (§7)
+  "endpoint": { "control": true, "confirmInput": true, "recordActivity": true }, // control API, input review and local activity (§7)
   "window": { "backdrop": "acrylic", "terminalOpacity": 0.85, "terminalOpacityUnfocused": null }, // acrylic | mica | micaalt | none; the body's opacity, and its opacity while the window is not the active one (null: the same; see 13)
 
   "notifications": { "sinks": { /* see §9 */ } },
@@ -306,6 +306,21 @@ Windows Terminal profiles that require administrator rights (`elevate: true`,
 including an inherited value) are skipped. **Profiles: show source and diagnostics**
 names them. Use Windows Terminal for that profile or choose a non-elevated one.
 A saved administrator profile never silently resumes in a different shell.
+
+**OpenSSH.** If Windows OpenSSH is installed, explicit `Host` aliases in
+`%USERPROFILE%\.ssh\config` and `%ProgramData%\ssh\ssh_config` appear as
+`SSH - name`. Discovery matches Windows Terminal's `Windows.Terminal.SSH`
+profiles, reads up to 256 aliases, skips wildcard patterns and leaves `Include`,
+`Match` and connection options to OpenSSH. Choose **Reload configuration** after
+editing a config. Windows Terminal's `disabledProfileSources` can disable this
+generator. A generated SSH entry is never chosen as an implicit local fallback.
+
+**Open in OverShell.** Run `overshell explorer register` to add a per-user
+Explorer command for a selected folder or the folder background. On Windows 11
+look under **Show more options**. It opens the default profile in that folder,
+using a live workspace when available. Check `overshell explorer status`, repeat
+registration after moving the executable or changing a versioned tool path,
+and use `overshell explorer unregister` to remove both entries.
 
 All three preferences are available from the command palette as **Setting: Profile
 source**, **Setting: Profile settings file**, and **Setting: Default profile**. The
@@ -1357,6 +1372,8 @@ A tab is its runtime id, an exact alias (`alias:build` is explicit), or a unique
 | `POST /v1/tabs` `{ "harness", "command", "cwd", "label", "group", "prompt", "profile", "activate" }` | opens a tab, starts the agent, delivers the first prompt |
 | `POST /v1/tabs/{tab}/input` `{ "text", "enter": true }` | requests input in the tab; confirmation for user-owned tabs |
 | `POST /v1/tabs/{tab}/run` `{ "command", "timeoutSeconds": 60 }` | run a single line at a fresh integrated prompt; returns terminal ID, `exitCode`, `durationMs` and `output` |
+| `POST /v1/tabs/{tab}/result` `{ "runId", "timeoutSeconds": 0 }` | retrieve the original command result or wait up to 115 seconds for it |
+| `GET /v1/events?after=0&timeout=0` | read recent terminal event metadata or wait up to 30 seconds for more |
 | `POST /v1/tabs/{tab}/reply` `{ "answer": "approve" }` or `{ "text": "..." }` | answers the open request the way the inbox does (409 when the tab has no such channel) |
 | `DELETE /v1/tabs/{tab}` | closes the tab (never the last one) |
 | `POST /v1/tabs/{tab}/alias` `{ "alias": "build" }` | assigns an alias; null/empty clears it |
@@ -1386,7 +1403,23 @@ running shell, press Enter at an empty prompt for a fresh mark.
 8,192 characters. Include `timeoutSeconds` (1–115) for a different deadline;
 the clock starts before approval. The tool verifies the marked text and status
 and reports if it cannot confirm the result. Inspect the terminal before retrying.
+If a submitted command outlasts the wait, the response contains `completed: false`,
+`submitted: true`, `tab` and `runId`. Pass those last two values to `overshell_wait`
+from the same MCP connection and conversation. A new wait never resubmits input.
+The window tracks a submitted command for up to 24 hours. Completed results remain
+available for up to 30 minutes, 64 results or 4 Mi UTF-16 code units in total,
+whichever comes first. Closing, moving or replacing the window can end tracking.
+Local typing interrupts tracking. Check the tab when a receipt is unavailable.
 For preview interaction see [private browser automation](BLOCKS.md#private-browser-automation).
+
+**AI and client activity…** (`terminal.activity`) lists up to 150 recent external
+terminal opens, submitted commands, typed input and replies in this window. Select
+an entry to see its input preview. Names come from the client. Common credential
+labels hide a preview, but this is not a general secret detector. **Clear** empties
+the list. `endpoint.recordActivity: false` clears it and stops collection. Command
+blocks are separate (`terminal.commandBlocks`).
+
+![Client activity showing PowerShell requests from a CLI and an MCP client](images/client-activity.png)
 
 If the UI loses the session host, its last screen is read-only. A persistent banner
 shows the live attach command. Clients that cached the old endpoint see
@@ -1990,14 +2023,14 @@ pool is selected unless you add `--host NAME`. A pool can have several windows,
 so `--instance` is deliberately unavailable here.
 
 ```powershell
-dotnet dnx OverShell@0.16.0 -- --instances                  # check the UI and host versions
-dotnet dnx OverShell@0.16.0 -- --upgrade-host --preview     # read-only check; no dialog
-dotnet dnx OverShell@0.16.0 -- --upgrade-host               # review an immediate restart
-dotnet dnx OverShell@0.16.0 -- --upgrade-host --when-idle   # review a scheduled restart
-dotnet dnx OverShell@0.16.0 -- --upgrade-host --host lab --preview
+dotnet dnx OverShell@0.18.0 -- --instances                  # check the UI and host versions
+dotnet dnx OverShell@0.18.0 -- --upgrade-host --preview     # read-only check; no dialog
+dotnet dnx OverShell@0.18.0 -- --upgrade-host               # review an immediate restart
+dotnet dnx OverShell@0.18.0 -- --upgrade-host --when-idle   # review a scheduled restart
+dotnet dnx OverShell@0.18.0 -- --upgrade-host --host lab --preview
 ```
 
-With a downloaded build, replace `dotnet dnx OverShell@0.16.0 --` with
+With a downloaded build, replace `dotnet dnx OverShell@0.18.0 --` with
 `.\OverShell.exe`. If all you need is the new UI, Lua or tab placement, use
 `--upgrade --instance main` or `--upgrade-all` and leave the host running.
 
@@ -2624,6 +2657,8 @@ OverShell --saved                           # browse Saved for later
 OverShell --resume-saved ID[,ID...]         # resume by saved ID
 OverShell --reuse                           # focus an existing instance or launch
 OverShell --instances                       # list live instances and terminals
+OverShell --open-directory PATH             # start the default profile in an absolute folder
+OverShell explorer status|register|unregister
 OverShell --demo                            # run the local Brewday workspace (Node.js 22+, WebView2)
 OverShell --upgrade --instance main         # live UI and renderer replacement
 OverShell --upgrade-all                     # replace all attached UIs in the pool
@@ -2653,6 +2688,43 @@ OverShell help                              # also --help, -h, -?
 Output goes to the console you ran it from, or to a file when redirected. Installed as
 a .NET tool the command is `overshell`; the wrapper returns at once for the window
 ([1](#1-install-or-build-and-run)) and `--no-detach` keeps it attached instead.
+
+### Terminal automation
+
+Open a new PowerShell tab, assign it the alias `build`, and use a **different**
+prompt to run the following. Approve the request in the destination terminal.
+
+```powershell
+overshell tabs
+overshell wait alias:build --prompt --timeout 10
+$run = overshell run alias:build --timeout 30 -- 'dotnet test' | ConvertFrom-Json
+if ($run.submitted -and !$run.completed) {
+    $run = overshell wait $run.tab --run $run.runId --timeout 90 | ConvertFrom-Json
+}
+$run
+overshell capture alias:build --text
+overshell send alias:build --no-enter -- 'git status'
+overshell events --follow
+```
+
+* `tabs` lists the terminals, `capture TAB` reads the viewport, `capture TAB --text`
+  prints plain text. Otherwise responses are JSON. `TAB` is an ID, `alias:name`
+  or an unambiguous label. Select a workspace with `--instance NAME` and optional
+  `--host POOL`, before `--`. In a hosted terminal, the default is its own window.
+* `run TAB -- 'COMMAND'` expects a single string. `send TAB -- 'TEXT'` requests
+  interactive input with Enter unless `--no-enter` is given. Both use input review.
+  The `run` deadline includes approval. Use `wait TAB --run ID` to continue waiting.
+  `wait TAB --prompt` checks shell readiness. `wait TAB --states Blocked,Error,Done`
+  waits for a tab state instead. `--timeout` takes seconds (1–115 for run, 0–115 for wait).
+* `events` returns `stream`, `cursor`, `trimmed` and up to 512 events from this
+  window. `--after N` starts after a cursor and `--timeout 0..30` can wait for
+  activity. `--follow` writes one JSON object per line until interrupted or the
+  stream changes. Events include terminal lifecycle, state, submitted input kind,
+  command duration and exit status. Input and screen text stay out of the stream.
+* CLI status codes: `0` success, `1` request error, `2` usage error, `3` timeout,
+  `4` command returned nonzero. The actual command exit code is in `exitCode`.
+  Use a current host for new routes accessed from inside a terminal. A UI-only
+  upgrade can serve them through `--instance NAME` from another prompt.
 
 ## 15. Diagnostics and troubleshooting
 

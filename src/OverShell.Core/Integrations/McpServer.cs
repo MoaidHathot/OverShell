@@ -103,6 +103,7 @@ public sealed partial class McpServer
     private readonly Transport _http;
     // One stdio client lifetime. This never appears in a tool result, child environment or saved workspace.
     private readonly string _controller = Guid.NewGuid().ToString("N");
+    private string? _clientName;
 
     private string ControllerFor(JsonObject? parameters)
     {
@@ -125,10 +126,13 @@ public sealed partial class McpServer
     /// A server whose transport is HTTP to the window <paramref name="endpoint"/> names -
     /// re-read at every call, so a restarted window is found without restarting the host.
     /// </summary>
-    public static McpServer OverHttp(Func<EndpointInfo?> endpoint, string version, Func<WorkControl?>? offline = null)
+    public static McpServer OverHttp(Func<EndpointInfo?> endpoint, string version, Func<WorkControl?>? offline = null) =>
+        new(HttpTransport(endpoint, offline), version);
+
+    public static Transport HttpTransport(Func<EndpointInfo?> endpoint, Func<WorkControl?>? offline = null)
     {
         var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = ShellControl.MaxWait + TimeSpan.FromSeconds(10) };
-        return new McpServer(async (method, path, body, cancellation) =>
+        return async (method, path, body, cancellation) =>
         {
             var info = endpoint();
             if ((info is null || !info.IsAlive) && path.StartsWith("/v1/work/", StringComparison.Ordinal) && offline?.Invoke() is { } library)
@@ -171,7 +175,7 @@ public sealed partial class McpServer
             }
 
             return ((int)response.StatusCode, parsed);
-        }, version);
+        };
     }
 
     /// <summary>
@@ -291,6 +295,8 @@ public sealed partial class McpServer
             {
                 case "initialize":
                 {
+                    if (parameters?["clientInfo"] is JsonObject info && ShellControl.Str(info, "name") is { Length: > 0 and <= 80 } client)
+                        _clientName ??= client;
                     var asked = ShellControl.Str(parameters, "protocolVersion");
                     var version = asked is not null && KnownVersions.Contains(asked) ? asked : ProtocolVersion;
                     return Result(id, new JsonObject
@@ -356,7 +362,7 @@ public sealed partial class McpServer
                 ["text"] = Prop("string", "The text to type (may contain newlines)."),
                 ["enter"] = Prop("boolean", "Press Enter after the text (default true)."),
             }, "tab", "text"),
-        Tool("overshell_run", "Submit one command at a fresh integrated shell prompt. Returns exitCode, durationMs and retained output. Timeouts include approval and do not stop a submitted command. Never retry automatically.",
+        Tool("overshell_run", "Run once at a fresh integrated prompt. Returns exitCode, durationMs and output. If completed=false use overshell_wait with tab and runId. Timeout includes approval. Never resend automatically.",
             new() { ["tab"] = Prop("string", "Terminal id or alias"), ["command"] = Prop("string", "One command line, no control characters"),
                 ["timeoutSeconds"] = Prop("integer", "1–115 seconds, default 60") }, "tab", "command"),
         Tool("overshell_reply", "Answer the request a tab is blocked on: approve or deny a permission, or send free text as the answer to a question or as the next prompt. Goes through the harness's own API when its integration listens, else its keys, else typed text.",
@@ -394,6 +400,7 @@ public sealed partial class McpServer
             {
                 ["tab"] = Prop("string", "Tab id or unique label."),
                 ["untilPrompt"] = Prop("boolean", "Wait for a fresh integrated shell prompt instead of agent states. Check promptReady before using overshell_run."),
+                ["runId"] = Prop("string", "Collect this client's submitted command result instead of waiting for agent state. Use tab and runId from overshell_run."),
                 ["states"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["description"] = "States to wait for: Idle, Done, Blocked, Error, Exited, Working, Unknown." },
                 ["timeoutSeconds"] = Prop("integer", "How long to wait (default 60, max 120)."),
             }, "tab"),
@@ -596,7 +603,7 @@ public sealed partial class McpServer
                 case "overshell_run":
                 {
                     var tab = Require(arguments, "tab");
-                    var payload = new JsonObject { ["command"] = Require(arguments, "command"), ["_controller"] = controller,
+                    var payload = new JsonObject { ["command"] = Require(arguments, "command"), ["_controller"] = controller, ["_client"] = _clientName,
                         ["timeoutSeconds"] = Math.Clamp(Int(arguments, "timeoutSeconds") ?? 60, 1, 115) };
                     var (status, body) = await _http("POST", $"/v1/tabs/{Uri.EscapeDataString(tab)}/run", payload, cancellation).ConfigureAwait(false);
                     return status == 200 ? Text(Pretty(body)) : Failure(status, body);
@@ -605,7 +612,7 @@ public sealed partial class McpServer
                 {
                     var tab = Require(arguments, "tab");
                     var text = Require(arguments, "text");
-                    var payload = new JsonObject { ["text"] = text, ["enter"] = ShellControl.Bool(arguments, "enter") ?? true, ["_controller"] = controller };
+                    var payload = new JsonObject { ["text"] = text, ["enter"] = ShellControl.Bool(arguments, "enter") ?? true, ["_controller"] = controller, ["_client"] = _clientName };
                     var (status, body) = await _http("POST", $"/v1/tabs/{Uri.EscapeDataString(tab)}/input", payload, cancellation).ConfigureAwait(false);
                     return status == 200 ? Text($"sent to {tab}") : Failure(status, body);
                 }
@@ -613,7 +620,7 @@ public sealed partial class McpServer
                 case "overshell_reply":
                 {
                     var tab = Require(arguments, "tab");
-                    var payload = new JsonObject();
+                    var payload = new JsonObject { ["_client"] = _clientName, ["_controller"] = controller };
                     if (ShellControl.Str(arguments, "answer") is { Length: > 0 } answer)
                     {
                         payload["answer"] = answer;
@@ -633,7 +640,7 @@ public sealed partial class McpServer
 
                 case "overshell_spawn":
                 {
-                    var payload = new JsonObject { ["_controller"] = controller };
+                    var payload = new JsonObject { ["_controller"] = controller, ["_client"] = _clientName };
                     foreach (var key in new[] { "harness", "command", "cwd", "label", "prompt", "profile", "group", "alias", "presentation", "onExit" })
                     {
                         if (ShellControl.Str(arguments, key) is { Length: > 0 } value)
@@ -656,6 +663,15 @@ public sealed partial class McpServer
                 case "overshell_wait":
                 {
                     var tab = Require(arguments, "tab");
+                    if (arguments.ContainsKey("runId"))
+                    {
+                        if (arguments.ContainsKey("states") || ShellControl.Bool(arguments, "untilPrompt") == true)
+                            return Text("Choose runId or prompt/state, not both.", isError: true);
+                        var receipt = new JsonObject { ["runId"] = Require(arguments, "runId"), ["_controller"] = controller,
+                            ["timeoutSeconds"] = Math.Clamp(Int(arguments, "timeoutSeconds") ?? 60, 0, 115) };
+                        var answer = await _http("POST", $"/v1/tabs/{Uri.EscapeDataString(tab)}/result", receipt, cancellation).ConfigureAwait(false);
+                        return answer.Status == 200 ? Text(Pretty(answer.Body)) : Failure(answer.Status, answer.Body);
+                    }
                     var states = arguments["states"] is JsonArray array
                         ? string.Join(',', array.Select(s => s?.ToString()).Where(s => !string.IsNullOrWhiteSpace(s)))
                         : ShellControl.Str(arguments, "states") ?? string.Empty;

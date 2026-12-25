@@ -346,6 +346,13 @@ public partial class MainWindow
             }
         }
         if (requested != null) throw new InvalidOperationException("No restorable terminals or apps remain in this snapshot");
+        if (Tabs.Count == 0 && _live.Launch.Links is [var link] && ProtocolRequest.Parse(link) is { Action: ProtocolAction.New } open &&
+            HereFolder(open) is { } folder && _catalog.DefaultProfile is { } initial)
+        {
+            AddTab(initial, activate: true, WelcomePreamble(), literalDirectory: folder);
+            _initialFolder = folder;
+            return "terminal";
+        }
         if (Tabs.Count == 0 && !_restoreHeld && _apps.Settings.Startup is { } startup && !StartFresh && OpenConfiguredTab(startup)) return view;
         if (Tabs.Count == 0 && _catalog.DefaultProfile is { } defaultProfile)
         {
@@ -386,10 +393,12 @@ public partial class MainWindow
         var reviewed = cold && profileNote == null && savedTab.ProgramTicket != null
             ? ReviewProgram(savedTab, out programNote) : null;
 
-        if (!string.IsNullOrWhiteSpace(savedTab.WorkingDirectory) && Directory.Exists(savedTab.WorkingDirectory))
+        var savedDirectory = savedTab.WorkingDirectory;
+        if (!string.IsNullOrWhiteSpace(savedDirectory) && Directory.Exists(savedDirectory))
         {
-            profile = profile with { StartingDirectory = savedTab.WorkingDirectory };
+            profile = profile with { StartingDirectory = savedDirectory };
         }
+        else savedDirectory = null;
 
         if (plan.Mode == ResumeMode.Relaunch)
         {
@@ -402,7 +411,7 @@ public partial class MainWindow
         if (naming != null && Tabs.Any(t => t.NamingId.Equals(naming, StringComparison.OrdinalIgnoreCase))) naming = null;
         var at = Math.Clamp(reopenIndex ?? Tabs.Count, 0, Tabs.Count);
         var tab = AddTab(profile, activate, PreambleFor(savedTab), savedTab.Extra, naming, savedTab.Label, lifetime: savedTab.Lifetime,
-            birth: new(at, savedTab.Group, Math.Min(at, _layout.Pages.Count), "restore"), reviewed: reviewed);
+            birth: new(at, savedTab.Group, Math.Min(at, _layout.Pages.Count), "restore"), reviewed: reviewed, literalDirectory: savedDirectory);
         Block(tab.Id).ControlDenied = savedTab.ControlDenied;
         if (savedTab.ProgramTicket == null)
         {
@@ -1243,6 +1252,10 @@ public partial class MainWindow
 
     // ----------------------------------------------------------- protocol
 
+    private string? _initialFolder;
+    private static string? HereFolder(ProtocolRequest request) => request.Query.GetValueOrDefault("here") == "1" &&
+        request.Query.GetValueOrDefault("cwd") is { } folder && Path.IsPathFullyQualified(folder) && Directory.Exists(folder) ? folder : null;
+
     /// <summary>Handles one command line's worth of arguments — ours at start, or a second instance's, handed over.</summary>
     internal void HandleArguments(IReadOnlyList<string> args)
     {
@@ -1347,6 +1360,16 @@ public partial class MainWindow
 
             case ProtocolAction.New:
                 {
+                    if (request.Query.GetValueOrDefault("here") == "1")
+                    {
+                        var initial = _initialFolder;
+                        _initialFolder = null;
+                        if (HereFolder(request) is not { } folder || _catalog.DefaultProfile is not { } profile)
+                            ShowStatusMessage("The folder or default profile is unavailable");
+                        else if (initial != folder)
+                            PresentNewTab(AddTab(profile, activate: true, birth: PlanBirth(profile, new(), "new"), literalDirectory: folder));
+                        break;
+                    }
                     request.Query.TryGetValue("profile", out var id);
                     request.Query.TryGetValue("cwd", out var cwd);
                     OpenTabFor(new Core.Extensibility.TabRequest(Profile: id, WorkingDirectory: cwd, Activate: true));

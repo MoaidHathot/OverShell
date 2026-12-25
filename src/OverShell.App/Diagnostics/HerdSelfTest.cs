@@ -37,7 +37,7 @@ internal static partial class HerdSelfTest
     {
         if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode is not ("interactions" or "workspacechrome" or "workspacemoves" or "rememberhide" or "rememberend" or "shelf"
             or "blocks" or "blockrestore1" or "blockrestore2" or "modes" or "providers" or "panes" or "herdorder" or "keymap" or "historyhub" or "composer"
-            or "fontloss" or "renderloop" or "tabplacement" or "luasdk" or "luaexamples" or "brewday" or "brewday-prompt" or "connectai" or "plugins" or "startup" or "programs" or "output"))
+            or "fontloss" or "renderloop" or "tabplacement" or "luasdk" or "luaexamples" or "brewday" or "brewday-prompt" or "connectai" or "plugins" or "startup" or "programs" or "output" or "openhere"))
         {
             return;
         }
@@ -216,6 +216,9 @@ internal static partial class HerdSelfTest
                         break;
                     case "find":
                         await RunFindAsync(window, firstTab);
+                        break;
+                    case "openhere":
+                        await CheckDirectoryLaunchAsync(window, firstTab);
                         break;
                     case "output":
                         await RunOutputAsync(window, firstTab);
@@ -1127,6 +1130,12 @@ internal static partial class HerdSelfTest
         {
             if (window.CurrentSettings.Session.ConfirmCloseBusyTabs)
             {
+                // Closing another tab can legitimately select its neighbour.
+                // Give this fixture a fresh unseen turn after the CLI exercises.
+                window.ActiveTab = first;
+                opened.ApplyReport(new IntegrationReport(opened.Id, "selftest", 3, AgentState.Working, "selftest", "checking", null, null, null, false));
+                opened.ApplyReport(new IntegrationReport(opened.Id, "selftest", 4, AgentState.Done, "selftest", "finished", null, null, null, false));
+                Check(opened.Unread && opened.NeedsAttention, "new result arrived off screen");
                 (status, _) = await CallAsync("DELETE", "/v1/tabs/spawned-api");
                 Check(status == 409 && opened.IsRunning, "control cannot discard an unseen result");
                 window.ActiveTab = opened;

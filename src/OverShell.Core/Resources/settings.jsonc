@@ -270,7 +270,8 @@
   // for `OverShell mcp`.
   "endpoint": {
     "control": true,
-    "confirmInput": true          // ask before external input in tabs this client doesn't own
+    "confirmInput": true,         // ask before external input in tabs this client doesn't own
+    "recordActivity": true       // local, in-memory previews for AI and client activity
   },
 
   // The look (all live; the guide's "Appearance" has the details):
