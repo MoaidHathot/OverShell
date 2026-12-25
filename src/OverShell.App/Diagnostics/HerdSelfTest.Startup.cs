@@ -47,7 +47,7 @@ internal static partial class HerdSelfTest
         // The control has its own command, no hook and no added profile.
         var plain = first.Profile.Name == "Plain PowerShell control";
         var ok = _startedMs > 0 && _promptMs > 0 && _renderMs > 0 && first.ShellCommands.Ready &&
-            (plain ? !first.ShellIntegration.Injected : first.ShellIntegration.Injected && first.AnnouncesDirectory);
+            (plain ? !first.ShellIntegration.Injected : (first.ShellIntegration.Injected || first.Profile.Name == "Timed PowerShell hook") && first.AnnouncesDirectory);
         Log($"  {(ok ? "PASS" : "FAIL")}  {(plain ? "plain PowerShell control" : "integrated PowerShell")} rendered and ready");
         Log($"=== selftest (startup) result: {(ok ? "ALL PASS" : "FAILED")} ===");
     }

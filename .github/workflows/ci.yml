@@ -62,11 +62,13 @@ jobs:
           $exe = 'artifacts/bin/OverShell.App/release_win-arm64/OverShell.exe'
           ./tools/Invoke-QuickAccessTests.ps1 -Modes startup -PlainPowerShell -Exe $exe -Tag arm-control -Output artifacts/selftest/arm-control
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./tools/Invoke-QuickAccessTests.ps1 -Modes startup -TraceShellHook -Exe $exe -Tag arm-trace -Output artifacts/selftest/arm-trace
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./tools/Invoke-QuickAccessTests.ps1 -Modes inject -Exe $exe -Tag arm
       - name: Inspect shell integration evidence
         if: always()
         run: |
-          foreach ($path in 'artifacts/selftest/arm-control/startup/startup-overshell-selftest.log', 'artifacts/selftest/quick-access/final/inject/inject-overshell-selftest.log') {
+          foreach ($path in 'artifacts/selftest/arm-control/startup/startup-overshell-selftest.log', 'artifacts/selftest/arm-trace/hook-times.log', 'artifacts/selftest/arm-trace/startup/startup-overshell-selftest.log', 'artifacts/selftest/quick-access/final/inject/inject-overshell-selftest.log') {
             if (Test-Path $path) { Get-Content $path }
           }
 
