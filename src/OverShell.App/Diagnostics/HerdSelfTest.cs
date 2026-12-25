@@ -37,7 +37,7 @@ internal static partial class HerdSelfTest
     {
         if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode is not ("interactions" or "workspacechrome" or "workspacemoves" or "rememberhide" or "rememberend" or "shelf"
             or "blocks" or "blockrestore1" or "blockrestore2" or "modes" or "providers" or "panes" or "herdorder" or "keymap" or "historyhub" or "composer"
-            or "fontloss" or "renderloop" or "tabplacement" or "luasdk" or "luaexamples" or "brewday" or "brewday-prompt" or "connectai" or "plugins"))
+            or "fontloss" or "renderloop" or "tabplacement" or "luasdk" or "luaexamples" or "brewday" or "brewday-prompt" or "connectai" or "plugins" or "startup"))
         {
             return;
         }
@@ -45,8 +45,9 @@ internal static partial class HerdSelfTest
         // The runs end by closing the window from outside with agents mid-report; the close
         // question (§12.14) is for people, and has its own mode below.
         MainWindow.AutoConfirmClose = true;
+        if (Mode is "startup" or "inject") ObserveStartup(window, firstTab);
 
-        var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(3000) };
+        var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(Mode == "startup" ? 50 : 3000) };
         timer.Tick += async (_, _) =>
         {
             timer.Stop();
@@ -215,6 +216,9 @@ internal static partial class HerdSelfTest
                         break;
                     case "find":
                         await RunFindAsync(window, firstTab);
+                        break;
+                    case "startup":
+                        await RunStartupAsync(firstTab);
                         break;
                     case "inject":
                         await RunInjectAsync(window, firstTab);
@@ -2455,14 +2459,14 @@ internal static partial class HerdSelfTest
         var script = AppPaths.ShellIntegrationScript;
 
         // ---- the default profile: injected ----
-        // Cold PSReadLine initialization on the Arm runner can take longer
-        // than the viewport poll. Require both marks before timing the cd.
-        var startup = Stopwatch.StartNew();
+        // Require both marks before timing the cd. The self-test timer starts
+        // late, so the startup observer records the actual process-relative times.
         var announced = await WaitForAsync(() => first.AnnouncesDirectory && first.ShellCommands.Ready, 60);
+        LogStartup();
         Log($"  default profile: injected={first.ShellIntegration.Injected} reason='{first.ShellIntegration.Reason}' commandline='{first.ShellIntegration.CommandLine}'");
         Check(first.ShellIntegration.Injected && first.ShellIntegration.CommandLine.Contains($"-NoExit -Command \"try {{ . '{script}' }} catch {{ }}\"", StringComparison.Ordinal), "a plain pwsh profile gets -NoExit -Command with the script");
         Check(System.IO.File.Exists(script) && System.IO.File.ReadAllText(script) == IntegrationInstaller.ShellPromptContent(), "the script is on disk under the state root, current");
-        Check(announced, $"the first integrated prompt announces both directory and readiness in {startup.Elapsed.TotalSeconds:F1}s (directory={first.AnnouncesDirectory}, ready={first.ShellCommands.Ready})");
+        Check(announced, $"the first integrated prompt announces both directory and readiness (directory={first.AnnouncesDirectory}, ready={first.ShellCommands.Ready})");
         first.RequestScreen();
         await Task.Delay(400);
         var rows = first.ScreenRows;
