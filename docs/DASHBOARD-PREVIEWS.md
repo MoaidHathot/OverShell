@@ -71,15 +71,15 @@ are a separate, short, isolated input-desktop test.
 
 ## Native preview dependency
 
-OverShell 0.14.0 restores **OverShell.Terminal.Wpf 1.26.261221.2**, which carries
+OverShell 0.15.0 restores **OverShell.Terminal.Wpf 1.26.261221.3**, which carries
 the preview ABI in signed x64 and ARM64 native binaries. The implementation originated
 in terminal-fork commit `0f7770824`; its touched source files use LF line endings.
-For a local rebuild with the [fork's Visual Studio/SDK prerequisites](https://github.com/MoaidHathot/terminal/blob/wpf-v1.26.261221.2/build/overshell/README.md#building-locally), including MSVC 14.51 for x64 Release:
+For a local rebuild with the [fork's Visual Studio/SDK prerequisites](https://github.com/MoaidHathot/terminal/blob/wpf-v1.26.261221.3/build/overshell/README.md#building-locally), including MSVC 14.51 for x64 Release:
 
 ```powershell
-.\build\overshell\Build.ps1 -Platform x64 -Wpf -Version 1.26.261221.2
-.\build\overshell\Pack.ps1 -Version 1.26.261221.2-local.1 -Platforms x64
-dotnet nuget push .\artifacts\packages\OverShell.Terminal.Wpf.1.26.261221.2-local.1.nupkg --source C:\nuget\local-feed
+.\build\overshell\Build.ps1 -Platform x64 -Wpf -Version 1.26.261221.3
+.\build\overshell\Pack.ps1 -Version 1.26.261221.3-local.1 -Platforms x64
+dotnet nuget push .\artifacts\packages\OverShell.Terminal.Wpf.1.26.261221.3-local.1.nupkg --source C:\nuget\local-feed
 ```
 
 Select a local rebuild explicitly in `Directory.Packages.props` when testing it.

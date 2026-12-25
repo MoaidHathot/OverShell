@@ -1,18 +1,18 @@
 # OverShell · Positioning and creative direction
 
-**OverShell is a programmable, AI-native terminal and local multiplexer for Windows.**
+**OverShell is a programmable terminal and local multiplexer for Windows.**
 Start with the shell you already use. Give a browser, a test report or a panel you
 designed its own tab. Teach the workspace a routine once, then run it from a key,
 a script or an agent.
 
-**Lead line:** Start with a shell. Build a workspace.
+**Lead line:** A terminal your AI knows how to use.
 
 **Short description:** A native Windows terminal with persistent sessions, tabs for
 tools as well as shells, Lua and JSONC modes, and an MCP interface for agents.
 
-**In one picture:** a developer is changing a checkout. On the left, the command that
-started the work. On the right, the checkout itself, with the test report a click
-away. A tab across the top leads to a native panel built for this project.
+**First picture:** one ordinary PowerShell tab with a waiting prompt. Show the
+command before cutting to the checkout it opens. Let the reader follow the
+change into the test report and the project’s native Lua panel.
 
 ## Who should recognise themselves?
 
@@ -41,8 +41,9 @@ extend it without first adopting another editor, agent or programming language.
    what happens. JSONC describes a repeatable arrangement. Lua can inspect context,
    place tabs, react to events, publish controls and handle a click. Commands and
    project recipes connect existing tools; a compiled extension is optional.
-4. **AI belongs in the workflow.** AI-native means agents can use the same tools
-   as people. An MCP client can call an installed mode, present a choice as native
+4. **AI belongs in the workflow.** Connect your AI registers a local MCP server
+   with a client you already use. The server describes its tools at connection
+   time. A client can discover and run an installed mode, present a choice as native
    UI and update it in place. No bundled model or agent subscription is implied.
    Tracking is one useful part: inspect why a request is waiting and reply where
    the integration supports it. A quiet terminal alone is never a request.
@@ -69,12 +70,13 @@ free delivery from $40? Follow one decision all the way to the customer's total.
 
 | Time | What the viewer sees | What actually drives it |
 |---|---|---|
-| 0–5 s | A developer starts with a familiar prompt. The checkout shows $46. | Real local project, shell and browser. |
-| 5–11 s | The shipping policy opens beside the work. | A small JSONC mode opens a document; the shell stays live. |
-| 11–19 s | A project-specific tab asks which threshold to use. The developer chooses $40. | A client publishes a native form over MCP. Show the choice being made. |
-| 19–28 s | The checkout now shows free delivery and $42. | The client uses the choice, runs tests and opens the bundled Lua Review mode via MCP. |
-| 28–35 s | Inspect the threshold case in Tests. The preview is still one click away. | A real test report, tied to the same work. |
-| 35–40 s | A small panel built in Lua gives an overview. Return to the project. | A reusable mode or command, with source the viewer can open. |
+| 0–5 s | PowerShell is waiting. Type `overshell --demo`. | A real tab with the sample files. Cut to the separate demo workspace at Enter. |
+| 5–11 s | The checkout shows $46. | Real local project, terminal and browser. |
+| 11–16 s | The shipping policy opens beside the work. | A small JSONC mode opens a document. |
+| 16–23 s | A tab asks which threshold to use. Choose $40. | A scripted client publishes a native form over MCP. |
+| 23–30 s | The checkout now shows free delivery and $42. | The client applies the choice, runs tests and opens the bundled Lua Review mode via MCP. |
+| 30–36 s | Inspect the threshold case in Tests. | A real test report, tied to the same work. |
+| 36–42 s | A small panel built in Lua gives an overview. | A reusable mode with source the viewer can open. |
 
 Edit for comprehension. Keep the task and numbers legible at laptop size. Use
 captions for the decision and its consequence; put protocol and source details in
@@ -89,11 +91,10 @@ then go deep on Inbox, worktrees, activity and conversation-aware feedback.
 
 ## Identity and voice
 
-**Orbit** is the signature: an open O, the prompt and a single point of activity.
-It connects a terminal with a workspace in motion. At small sizes the silhouette
-has to carry the mark. Use the wordmark **OverShell**, including the capital S.
-“Overseer Shell” belongs in the origin story. *Signal* and *Focus* are useful
-visual studies; Orbit has the closest link to the product's actual behaviour.
+**Orbit** spells out the name: an O over a shell prompt. A small mint dot follows
+the same circle. The prompt and its white cursor must stay distinct at 16 px.
+Use the wordmark **OverShell**, including the capital S. “Overseer Shell” belongs
+in the origin story.
 
 - Pair ink and warm paper with electric blue. Keep amber for an action that needs
   a person and mint for a result. Preserve text and shape cues independent of colour.

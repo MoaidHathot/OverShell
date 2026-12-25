@@ -187,6 +187,12 @@ apps and reusable layouts in dotfiles, or publish a form from MCP. See the
 
 ## Agents
 
+Press **Ctrl+Shift+P → Connect your AI** (`integrations.connect`) to register
+the `overshell mcp` server with a trusted agent. This enables tools such as
+opening a preview, reading terminal output and sending commands. See the
+[MCP guide](https://moaidhathot.github.io/OverShell/mcp/) for setup, verification
+and removal. The following hooks report activity independently of MCP.
+
 Every tab is watched for the harness running in it - OpenCode, GitHub Copilot CLI,
 Claude Code, Codex, or any other - and shows what it is doing: **working**, **needs you**
 (a permission or question prompt - never inferred from silence), **done** (finished
@@ -229,8 +235,8 @@ keeps it, and new tabs in the same folder start with their own names.
 
 **Setting: Tab labels** in the palette changes `tabs.labelMode` live: `session` (default),
 `project` (project followed by task), or `harness`. For reliable OpenCode session switching
-and renames, rerun `OverShell integrations install opencode` with this build and restart
-the clients. It installs `plugins/overshell-v2/index.ts` and `tui.ts` and migrates OverShell's
+and renames, rerun `OverShell integrations install opencode` with this build. Use `/reload`
+if needed. This installs `plugins/overshell-v2/index.ts` and `tui.ts` and migrates OverShell's
 old V1 file; the bridge reads the selected session in each client, including when OpenCode's
 terminal-title updates are disabled.
 
@@ -380,7 +386,7 @@ dnx OverShell -- --attach main               # live only; never restart a shell
 ```
 
 **Need the new host too?** From a separate PowerShell window, run
-`dotnet dnx OverShell@0.14.0 -- --upgrade-host --preview` for a read-only check.
+`dotnet dnx OverShell@0.15.0 -- --upgrade-host --preview` for a read-only check.
 Then `--upgrade-host` opens a [review for the whole pool](GUIDE.md#restart-the-host-and-restore-workspaces).
 After confirmation it saves recovery copies in History, **ends the processes**
 and reopens eligible tabs and conversations. Use `--upgrade` when jobs and shell
@@ -460,7 +466,7 @@ with styled cell snapshots for opaque terminals. `styled` selects snapshots expl
 `smart` (zoom past blank space), `fit` (entire grid) or `readable` (larger recent
 output, which can crop long lines). Visible previews share change-driven cell
 measurements; styled consumers share a drawing. Hidden/scrolled-out previews release
-their work. The native preview API ships in **OverShell.Terminal.Wpf 1.26.261221.2**;
+their work. The native preview API ships in **OverShell.Terminal.Wpf 1.26.261221.3**;
 its dependency and validation details are in the [build notes](DASHBOARD-PREVIEWS.md#native-preview-dependency).
 
 A view is a **layout** plus what the middle shows. Layouts are small JSONC files: where

@@ -979,7 +979,8 @@ public partial class App : Application
     {
         var out_ = OpenCliOutput();
         out_.WriteLine();
-        out_.WriteLine("OverShell · A programmable, AI-native terminal and local multiplexer for Windows.");
+        out_.WriteLine("OverShell · A terminal your AI knows how to use.");
+        out_.WriteLine("  In the command palette, choose Connect your AI to set up MCP tools.");
         out_.WriteLine("  OverShell --demo                            try a local checkout with JSONC, Lua and MCP (Node.js 22+)");
         out_.WriteLine("  overshell app list | app open|toggle|new ID [--cwd PATH] [--float|--tab|--right|--below|--detached]");
         out_.WriteLine("  New tabs: --position start|beforeCurrent|afterCurrent|groupStart|groupEnd|projectEnd|end or --before-tab ID / --after-tab ID");

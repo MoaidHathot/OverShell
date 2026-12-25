@@ -6,6 +6,11 @@ model, API key or online shop involved.
 
 **Windows x64 · OverShell 0.13.1 or later · Node.js 22+ · Edge WebView2 Runtime**
 
+From an ordinary terminal tab, type `overshell --demo` (OverShell 0.14.0+ on
+PATH). Press **Enter** to open the separate sample workspace. The
+[42-second walkthrough](https://moaidhathot.github.io/OverShell/#tour) starts
+at the PowerShell prompt. To edit the example, use the source below instead.
+
 From this directory, with OverShell on PATH:
 
 ```powershell

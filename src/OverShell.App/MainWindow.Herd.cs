@@ -196,11 +196,19 @@ public partial class MainWindow
         c.Register("clipboard.openFiles", "Open clipboard files folder", "Clipboard", () => OpenFolder(Core.AppPaths.ClipboardDir),
             description: "Files saved from the clipboard, retained for pasted paths and prompt history");
 
+        c.Register("integrations.connect", "Connect your AI…", "Integrations", ConnectAi,
+            description: "Set up OverShell MCP tools in OpenCode, Claude Code, GitHub Copilot CLI or Codex CLI");
         foreach (var id in IntegrationInstaller.Ids)
         {
             var integration = id;
             c.Register($"integrations.install.{id}", $"Integrations: install {id}", "Integrations", () => RunIntegration(integration, install: true),
-                description: id == "opencode" ? "Writes the OverShell plugin into OpenCode's plugins folder" : "Writes hooks into ~/.copilot/hooks");
+                description: id switch
+                {
+                    "shell" => "Report the current directory from PowerShell",
+                    "opencode" => "Report activity and questions via the OpenCode plugin",
+                    "codex" => "Report completed turns via the Codex notify command",
+                    _ => $"Report activity via {id} hooks"
+                });
             c.Register($"integrations.uninstall.{id}", $"Integrations: uninstall {id}", "Integrations", () => RunIntegration(integration, install: false));
         }
 
@@ -488,6 +496,15 @@ public partial class MainWindow
     }
 
     // --------------------------------------------------------- integrations
+
+    private void ConnectAi()
+    {
+        var owner = CommandOwner();
+        var focus = Keyboard.FocusedElement;
+        var dialog = new ConnectAiWindow(owner, () => BlockControlEnabled && _endpoint?.Control != null);
+        dialog.ShowDialog();
+        RefocusOwner(owner, focus);
+    }
 
     private void RunIntegration(string id, bool install)
     {

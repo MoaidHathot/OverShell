@@ -17,7 +17,6 @@ header,.brand,nav,.actions,.top { display:flex; align-items:center; flex-wrap:wr
 header,.top { justify-content:space-between }
 header { border-bottom:1px solid var(--line); padding-bottom:19px; gap:16px }
 .brand { font-size:21px; font-weight:630; gap:12px; letter-spacing:-.5px }
-.mark { background:#393249; color:var(--rose); border-radius:10px; padding:3px 9px 8px; font:bold 23px/1.1 Consolas,monospace }
 .brand small { font-weight:400; color:var(--quiet); font-size:15px; letter-spacing:0 }
 nav button { background:transparent; border-color:transparent; font-size:14px }
 .actions { font-size:14px }
@@ -61,7 +60,7 @@ h2 { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(-
 </head>
 <body>
 <header>
-  <div class="brand"><span class="mark" aria-hidden="true">›_</span>OverShell <small>In pictures</small></div>
+  <div class="brand"><img width="36" height="36" src="../brand/orbit.svg" alt="">OverShell <small>In pictures</small></div>
   <nav aria-label="Filter screenshots"></nav>
   <div class="actions"><button id="grid" aria-pressed="false">Grid</button><span id="counter"></span><button id="prev" aria-label="Previous screenshot">←</button><button id="next" aria-label="Next screenshot">→</button></div>
 </header>
@@ -76,6 +75,14 @@ h2 { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(-
 <noscript>Open GALLERY.md for the illustrated tour or open each PNG in the images folder.</noscript>
 <script>
 const frames = [
+ ['Brewday','brewday/00-prompt','A PowerShell tab','The terminal is ready for input after listing the sample files and reading the last three lines of Shipping.md.'],
+ ['Brewday','brewday/00-demo','Run overshell --demo','The command opens a separate workspace with a scripted MCP client.'],
+ ['Brewday','brewday/01-checkout','A $42 basket','Look at the $4 delivery fee in the live checkout, then press Enter in the terminal.'],
+ ['Brewday','brewday/02-policy','Read the brief','A JSONC mode opens the document beside your shell.'],
+ ['Brewday','brewday/03-choice','Choose a threshold','The sample client publishes a native decision tab through MCP.'],
+ ['Brewday','brewday/04-review','Review the result','The Lua Review mode opens the checkout again. Delivery is now free.'],
+ ['Brewday','brewday/05-tests','Check the boundary','Inspect the JUnit report for three cases.'],
+ ['Brewday','brewday/06-receipt','A Lua tab','A native panel shows the new total.'],
  ['History','history-overview','Pick up where you left off','Open Workspace Hub → History or press Ctrl+Shift+; then Shift+Z. Browse by day or search for a terminal, project, folder or workspace.'],
  ['History','history-choose-tabs','Just two of four','Choose Windows and check the tabs you need. Here Coupon validation and Shipping thresholds are ready to reopen together.'],
  ['History','history-windows','Bring back two windows','Choose the five tabs here, or reopen the two complete snapshots in separate workspaces. Your current processes keep running.'],

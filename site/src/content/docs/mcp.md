@@ -1,5 +1,5 @@
 ---
-title: Give an agent a workspace
+title: Connect your AI
 description: Use the OverShell MCP server to show the result of a task beside your terminal.
 ---
 
@@ -7,7 +7,38 @@ Instead of asking an agent to paste a long test log, ask it to **show the runnin
 site and the failing test beside the conversation**. OverShell exposes the same
 workspace actions to MCP clients over standard input and output.
 
-## Connect a client
+## Set up an agent
+
+1. In OverShell 0.15.0 or later, press **Ctrl+Shift+P** and choose **Connect your AI**. It's also in the menu under the OverShell icon.
+2. Choose **OpenCode**, **Claude Code**, **GitHub Copilot CLI** or **Codex CLI**. Check the command and paths. **Set up** runs the client's own `mcp add` command in your user settings, across projects. **Copy command** lets you run it in PowerShell yourself.
+3. Check the client's MCP status, then ask **“Which OverShell modes can I use?”** With OverShell open you should see the installed modes, including Review.
+
+Only connect clients you trust. The server can read terminal output, send commands and answer agent requests. Workspace tools require `endpoint.control` and `blocks.allowControl`. The server supplies instructions and tool descriptions; you supply the agent. [Activity hooks](/OverShell/integrations/) are optional and separate.
+
+A saved entry means the command is registered. Check the connection in your client:
+
+| Client | Where to check |
+| --- | --- |
+| OpenCode | Open `/mcps`. If `overshell` is pending, select it to connect. |
+| Claude Code | Use `/mcp` in a project you trust. Claude can defer checks in untrusted folders. |
+| GitHub Copilot CLI | `copilot mcp list` shows the registration. Try the mode question above to check a real call. |
+| Codex CLI | Open `/mcp` and look for `overshell`. |
+
+## Set up from PowerShell
+
+For a ZIP installation, replace the path with the full path to your extracted executable. Use the line for your client:
+
+```powershell
+$exe = 'C:\Tools\OverShell\OverShell.exe'
+opencode mcp add overshell --global -- $exe mcp
+claude mcp add --scope user --transport stdio overshell -- $exe mcp
+copilot mcp add overshell -- $exe mcp
+codex mcp add overshell -- $exe mcp
+```
+
+If the client already has an `overshell` entry, setup leaves it in place. If you moved the application or upgraded a versioned .NET tool, check that the registered executable still exists. To change or remove it, edit `mcp.servers.overshell` in OpenCode's global `opencode.json(c)`, or use `claude mcp remove --scope user overshell`, `copilot mcp remove overshell` or `codex mcp remove overshell` as appropriate. Run setup again to register the new path.
+
+## Other MCP clients
 
 With a window running, configure your MCP client to launch `overshell` with the
 single argument `mcp`. Use the full executable path for ZIP installations. In a
@@ -16,15 +47,14 @@ client that uses `mcpServers`, the entry looks like this:
 ```json
 {
   "mcpServers": {
-    "overshell": { "command": "overshell", "args": ["mcp"] }
+    "overshell": { "command": "C:\\Tools\\OverShell\\OverShell.exe", "args": ["mcp"] }
   }
 }
 ```
 
-From inside an OverShell terminal the server targets that terminal's workspace.
-From outside, specify `mcp --instance work` for a named workspace. Connect a
-trusted client: the tool set includes reading terminal output and sending input.
-Workspace actions require `endpoint.control` and `blocks.allowControl`.
+When the server inherits an OverShell tab's environment it follows that tab.
+An external client, including a separately running background service, targets
+Main by default. For a named workspace, use `mcp --instance work` instead.
 
 ## A prompt to try
 

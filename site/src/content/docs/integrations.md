@@ -1,5 +1,5 @@
 ---
-title: Connect a coding agent
+title: Track agent activity
 description: Choose an integration, inspect agent status and answer requests from the Inbox.
 ---
 
@@ -20,7 +20,9 @@ Run `overshell integrations status` first. Choose the command for your installed
 | Claude Code | `overshell integrations install claude` | Marked entries merged into Claude settings |
 | Codex CLI | `overshell integrations install codex` | A notify script and config entry |
 
-Restart the agent **inside OverShell**. If you already have custom hooks, use
+Run the agent **inside OverShell**. OpenCode V2 reloads plugins after a save;
+use `/reload` if needed. For other clients, start a new session to load the hooks.
+If you already have custom hooks, use
 `overshell integrations show claude` or `overshell integrations show codex` to
 inspect the entries before merging. To undo, for example, run
 `overshell integrations uninstall opencode` and restart the agent.
@@ -34,4 +36,4 @@ Press **Ctrl+Shift+I** to open the Inbox, or **Ctrl+Shift+J** to visit the next
 waiting tab. Check the request and the reply route shown in the Inbox. Available
 actions depend on the agent and its integration.
 
-Want the agent to **open tools** as well as report status? [Connect MCP](/OverShell/mcp/).
+Want the agent to **open tools** as well as report status? [Connect your AI](/OverShell/mcp/).

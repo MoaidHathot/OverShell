@@ -5,11 +5,12 @@
   </picture>
 </p>
 
-<h1 align="center">Start with a shell. Build a workspace.</h1>
+<h1 align="center">A terminal your AI knows how to use.</h1>
 
 <p align="center">
-  A programmable, AI-native terminal and local multiplexer for Windows.<br>
-  Keep shells running, give your tools their own tabs and build native panels in Lua.
+  A programmable terminal and local multiplexer for Windows.<br>
+  Open a browser or a test report beside your shell. Build a tab in Lua.<br>
+  Connect your agent through MCP and it can open those same tools for you.
 </p>
 
 <p align="center">
@@ -20,9 +21,16 @@
   <a href="https://moaidhathot.github.io/OverShell/releases/">What's new</a>
 </p>
 
-[![A $4 decision: a checkout, a shipping policy, a choice over MCP, three tests and a receipt built in Lua](docs/images/brewday/tour.gif)](https://moaidhathot.github.io/OverShell/#tour)
+<p align="center">
+  <a href="https://moaidhathot.github.io/OverShell/#tour">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/brewday/00-prompt.png">
+      <img src="docs/images/brewday/tour.gif" alt="From a waiting PowerShell prompt, overshell --demo opens a checkout. A scripted MCP client shows a choice, three tests and a receipt built in Lua.">
+    </picture>
+  </a>
+</p>
 
-**[Watch the 37-second tour](https://moaidhathot.github.io/OverShell/#tour)** · [Full-size screenshots](docs/GALLERY.md) · [Run this workspace](examples/brewday/README.md)
+**[Watch the 42-second tour](https://moaidhathot.github.io/OverShell/#tour)** · [Full-size screenshots](docs/GALLERY.md) · [Try `overshell --demo`](examples/brewday/README.md) · [Connect your AI](https://moaidhathot.github.io/OverShell/mcp/)
 
 ## Get started
 
@@ -74,9 +82,11 @@ Try **Install a Lua example** from the command palette and choose **Workspace pu
 | A command, local service or .NET extension | [Extension guide](docs/EXTENSIONS.md) |
 | A keyboard workflow that leaves Alt and Space free | [Alt-free and Vim navigation](docs/GUIDE.md#leaders-alt-free-shortcuts-and-vim-motions) |
 
-## Give an agent the same tools
+## Connect your AI
 
-Ask an agent to show the running site instead of pasting a URL. Through the `overshell mcp` stdio server, a client can open a preview, present a choice and run the same Review mode you use from the keyboard.
+Press **Ctrl+Shift+P → Connect your AI**. Choose OpenCode, Claude Code, GitHub Copilot CLI or Codex CLI. Review the command and select **Set up**. This registers `overshell mcp` in the client's user settings. Only connect a trusted client: the tools include reading output and sending commands.
+
+Ask **“Which OverShell modes can I use?”** Then ask your agent to show a running site and its tests in Review, the same mode you can open from the keyboard.
 
 **Try it without a model:** run `overshell --demo` with Node.js 22+ and WebView2. A scripted MCP client uses a separate sample workspace. Choose a free-delivery threshold, inspect the checkout and see which tests ran. [Follow the walkthrough](https://moaidhathot.github.io/OverShell/brewday/).
 
@@ -84,7 +94,7 @@ For day-to-day agent work, OverShell integrates with OpenCode, Claude Code, GitH
 
 ![A quiet tab, a request for input, work in progress and an unread result](docs/images/agent-indicators.png)
 
-[Connect an agent](https://moaidhathot.github.io/OverShell/integrations/) · [Configure MCP](https://moaidhathot.github.io/OverShell/mcp/) · [Brewday source](examples/brewday/flow.mjs)
+[Track agent activity](https://moaidhathot.github.io/OverShell/integrations/) · [Configure MCP](https://moaidhathot.github.io/OverShell/mcp/) · [Brewday source](examples/brewday/flow.mjs)
 
 ## Under the hood
 

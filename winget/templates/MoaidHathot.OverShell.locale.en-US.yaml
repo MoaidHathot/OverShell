@@ -11,11 +11,11 @@ PackageUrl: https://moaidhathot.github.io/OverShell/
 License: MIT
 LicenseUrl: https://github.com/MoaidHathot/OverShell/blob/main/LICENSE
 Copyright: Copyright (c) Moaid Hathot
-ShortDescription: A programmable, AI-native terminal and local multiplexer for Windows
+ShortDescription: A terminal your AI knows how to use.
 Description: |-
-  Start with your Windows Terminal profiles. Split a shell, preview a site or give a test report its own tab.
-  Keep local processes running between connections. Build reusable modes and native panels with Lua and
-  JSONC. Agents can present results through MCP, and a shared Inbox collects requests that need your input.
+  OverShell is a programmable terminal and local multiplexer for Windows. Use your Windows Terminal
+  profiles and keep local processes running between connections. Open a browser or test report beside
+  your shell. Build reusable modes with JSONC or Lua, and connect your own agent to use them over MCP.
 Moniker: overshell
 Tags:
 - agents

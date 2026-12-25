@@ -3,15 +3,17 @@ title: A $4 decision
 description: Run a local checkout, choose a delivery rule and inspect its effect in a real OverShell workspace.
 ---
 
-A shopper has $42 of coffee and ceramics in their basket. Delivery costs $4.
-What if free delivery started at $40 instead of $50?
+Start at a PowerShell prompt. Type `overshell --demo` and press **Enter**.
+OverShell opens the sample in a separate workspace. A scripted MCP client
+walks you through a decision: should a shopper with a $42 basket pay $4 for delivery?
 
-<video controls playsinline preload="none" poster="/OverShell/generated/images/brewday/04-review.png" src="/OverShell/brewday.mp4" aria-label="Brewday walkthrough, 37 seconds, silent with captions"><track kind="captions" src="/OverShell/brewday.vtt" srclang="en" label="English" /></video>
+<video controls playsinline preload="none" poster="/OverShell/generated/images/brewday/00-prompt.png" src="/OverShell/brewday.mp4" aria-label="Brewday walkthrough, 42 seconds, silent with captions"><track kind="captions" src="/OverShell/brewday.vtt" srclang="en" label="English" /></video>
 
 ## Run the sample
 
-With [OverShell 0.14.0 or newer](/OverShell/download/), [Node.js 22+](https://nodejs.org/)
-and WebView2, run `overshell --demo`. You can also launch it directly with the .NET SDK:
+Use [OverShell 0.14.0 or newer](/OverShell/download/), [Node.js 22+](https://nodejs.org/)
+and WebView2. From an extracted ZIP, run `.\OverShell.exe --demo` in its folder.
+You can also launch the demo directly with the .NET SDK:
 
 ```powershell
 dotnet dnx OverShell -- --demo
@@ -24,9 +26,8 @@ and extract it. From the extracted `brewday` directory:
 node start.mjs
 ```
 
-Using a ZIP build? Pass the full path: `node start.mjs 'C:\Tools\OverShell\OverShell.exe'`.
-The sample uses a scripted MCP client in place of an agent, so no model, key or
-subscription is required. Each run opens a separate workspace with its own files.
+If OverShell isn't on PATH, pass the full path: `node start.mjs 'C:\Tools\OverShell\OverShell.exe'`.
+Each run has its own files. No model, key or subscription is required.
 
 ## 1. Read the brief
 
