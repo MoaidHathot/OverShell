@@ -46,6 +46,7 @@ public sealed record TerminalProfile
     public double? FontSize { get; init; }
     public TerminalCursorShape? CursorShape { get; init; }
     public bool Hidden { get; init; }
+    public bool? Elevate { get; init; }
 
     /// <summary>False when a dynamic profile's generator could not find its target.</summary>
     public bool IsLaunchable => !string.IsNullOrWhiteSpace(CommandLine);

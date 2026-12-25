@@ -50,6 +50,7 @@ public static class FragmentLoader
                             Name = name,
                             Source = source,
                             CommandLine = element.Str("commandline"),
+                            Elevate = element.Bool("elevate"),
                             StartingDirectory = element.Str("startingDirectory"),
                             Icon = element.Str("icon"),
                             ColorSchemeName = element.Str("colorScheme"),

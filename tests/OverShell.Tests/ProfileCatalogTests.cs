@@ -198,6 +198,41 @@ public sealed class ProfileCatalogTests : IDisposable
     }
 
     [Fact]
+    public void Elevated_profiles_never_silently_launch_as_normal_or_recover_through_an_unrelated_default()
+    {
+        Write("stable", $$"""
+            { "defaultProfile":"{{First}}", "profiles": {
+              "defaults": { "elevate": true }, "list": [
+                { "guid":"{{First}}", "name":"Admin shell", "commandline":"cmd.exe" },
+                { "guid":"{{Second}}", "name":"Normal", "elevate":false, "commandline":"pwsh.exe" },
+                { "name":"Generated admin", "source":"test" }
+              ] }
+            }
+            """);
+        var catalog = Load(generated: [
+            new() { Id="existing", Name="Generated admin", Source="test", CommandLine="shell.exe" },
+            new() { Id="new", Name="Added later", Source="test", CommandLine="another.exe" }
+        ]);
+        Assert.Equal(Second, Assert.Single(catalog.Profiles).Id);
+        Assert.Equal(Second, catalog.DefaultProfile!.Id);
+        Assert.Contains(catalog.Diagnostics, d => d.Contains("Admin shell") && d.Contains("administrator"));
+        Assert.Null(catalog.ResolveProfile("Admin shell", out var error));
+        Assert.Contains("administrator", error);
+        Assert.Null(catalog.ResolveRestoredProfile(First, "Normal", out var reason));
+        Assert.Contains("administrator", reason);
+    }
+
+    [Fact]
+    public void Elevated_fragment_is_not_resurrected_by_a_stub_or_fallback()
+    {
+        Write("stable", """{ "profiles":[{ "name":"Tools", "source":"test" }] }""");
+        var catalog = Load(generated: [new() { Id="new", Name="Tools", Source="test", CommandLine="admin.exe", Elevate=true }]);
+        Assert.Equal("fallback:powershell", catalog.DefaultProfile!.Id);
+        Assert.Null(catalog.ResolveProfile("Tools", out var error));
+        Assert.Contains("administrator", error);
+    }
+
+    [Fact]
     public void User_settings_merge_profile_preferences_and_null_restores_imported_default()
     {
         var file = Write("custom", """{ "profiles": { "source": "preview", "defaultProfile": "Second" } }""");

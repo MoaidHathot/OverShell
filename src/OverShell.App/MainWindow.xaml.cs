@@ -163,6 +163,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             InitializeNotifications();
             UpdateViewed();
             ActiveTab?.Surface.Focus();
+            if (_catalog.ElevationNotice is { } notice) ShowStatusMessage(notice);
         };
     }
 
