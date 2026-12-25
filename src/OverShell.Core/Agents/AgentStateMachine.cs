@@ -7,7 +7,7 @@ public sealed record AgentTransition(AgentState From, AgentState To, string Reas
 public sealed record AgentAttention(AgentState State, string Reason, string? Message, DateTimeOffset At);
 
 /// <summary>Where the current progress display (including a clear) came from.</summary>
-public enum ProgressOrigin { None, LiveOutput, SessionHost, History, Reset }
+public enum ProgressOrigin { None, LiveOutput, SessionHost, History, Reset, Program }
 
 /// <summary>Display state of the OSC 9;4 line. The default is an explicit clear,
 /// distinct from both zero percent and an indeterminate task.</summary>
@@ -26,14 +26,14 @@ public readonly record struct TerminalProgress(double? Value, bool Indeterminate
 /// arrives. Pure: every input carries its own timestamp, so the same sequence always gives
 /// the same answer — and a test can replay a recorded session.
 /// <para>
-/// Two authorities, never both (§12.1): while an integration is reporting for this tab its
-/// word is final; otherwise the detector weighs titles, screen text, progress sequences,
+/// While an integration is reporting for this tab its word is final. OSC 7501 reports
+/// take precedence over the detector, which weighs titles, screen text, progress sequences,
 /// notifications and output activity. <b>Blocked is strict</b>: it comes only from an
 /// explicit match or an integration, never from silence, because a false "needs you" is
 /// a false alarm every time.
 /// </para>
 /// </summary>
-public sealed class AgentStateMachine
+public sealed partial class AgentStateMachine
 {
     /// <summary>Output must keep coming for this long before activity alone means "working".</summary>
     public static readonly TimeSpan ActivityWorkingAfter = TimeSpan.FromMilliseconds(400);
@@ -78,7 +78,8 @@ public sealed class AgentStateMachine
     /// <summary>When the current state began. Unlike LastActivity, output and repeat reports do not advance it.</summary>
     public DateTimeOffset? StateSince { get; private set; }
 
-    public AgentAuthority Authority => _authoritySource is null ? AgentAuthority.Detector : AgentAuthority.Integration;
+    public AgentAuthority Authority => _authoritySource != null ? AgentAuthority.Integration :
+        Program != null && State != AgentState.Exited ? AgentAuthority.Program : AgentAuthority.Detector;
 
     public string? AuthoritySource => _authoritySource;
 
@@ -172,15 +173,14 @@ public sealed class AgentStateMachine
             // Back to a plain shell: the agent's evidence no longer applies — except an
             // unseen Done, which is the whole point of the mark; viewing clears it.
             _fromTitle = _fromScreen = _fromProgress = null;
-            ResetProgress();
-            Summary = null;
+            if (Program == null) { ResetProgress(); Summary = null; }
             _authoritySource = null;
             SessionId = null;
             SessionTitle = null;
             SessionTitleKnown = false;
             SessionTitleIsSeeded = false;
             if (!isAgent) _reportSequences.Clear();
-            if (changedHarness || State is not (AgentState.Exited or AgentState.Done))
+            if (Program == null && (changedHarness || State is not (AgentState.Exited or AgentState.Done or AgentState.Error)))
             {
                 Set(AgentState.Unknown, isAgent ? "harness changed" : "shell", now);
             }
@@ -194,7 +194,14 @@ public sealed class AgentStateMachine
     /// <summary>Whether the tab is on screen and active. Done clears on viewing; nothing else changes.</summary>
     public void SetViewed(bool viewed, DateTimeOffset now)
     {
+        var changed = viewed != _viewed;
         _viewed = viewed;
+        if (changed && Program != null)
+        {
+            var previous = Program;
+            _programs!.Acknowledge();
+            if (previous != Program) PresentProgram(now, silent: true);
+        }
         if (viewed)
         {
             Unread = false;
@@ -234,7 +241,7 @@ public sealed class AgentStateMachine
 
     public bool RestoreProgress(TerminalProgress progress, ProgressOrigin origin)
     {
-        if (State is AgentState.Idle or AgentState.Done or AgentState.Exited || ProgressSource == ProgressOrigin.LiveOutput) return false;
+        if (State is AgentState.Idle or AgentState.Done or AgentState.Exited || ProgressSource is ProgressOrigin.LiveOutput or ProgressOrigin.Program) return false;
         CurrentProgress = progress;
         ProgressSource = origin;
         return true;
@@ -249,7 +256,7 @@ public sealed class AgentStateMachine
     /// <summary>OSC 9;4 progress: state 0 clear, 1 normal, 2 error, 3 indeterminate, 4 paused/warning.</summary>
     public void OnProgress(int state, int percent, DateTimeOffset now)
     {
-        if (State == AgentState.Exited) return;
+        if (State == AgentState.Exited || Authority == AgentAuthority.Program) return;
         CurrentProgress = TerminalProgress.FromOsc(state, percent);
         ProgressSource = ProgressOrigin.LiveOutput;
         if (!_isAgent)
@@ -267,6 +274,7 @@ public sealed class AgentStateMachine
     public void OnBell(DateTimeOffset now)
     {
         LastActivity = now;
+        if (Authority != AgentAuthority.Detector) return;
         if (_lastBell is { } last && now - last < BellDebounce)
         {
             return;
@@ -288,11 +296,6 @@ public sealed class AgentStateMachine
             return;
         }
 
-        if (Authority == AgentAuthority.Integration)
-        {
-            return;
-        }
-
         if (!_viewed && State is not (AgentState.Blocked or AgentState.Error or AgentState.Exited))
         {
             Set(AgentState.Done, "bell", now);
@@ -306,7 +309,7 @@ public sealed class AgentStateMachine
     public void OnNotification(string? title, string body, DateTimeOffset now)
     {
         LastActivity = now;
-        if (Authority == AgentAuthority.Integration || State == AgentState.Exited)
+        if (Authority != AgentAuthority.Detector || State == AgentState.Exited)
         {
             return;
         }
@@ -358,12 +361,14 @@ public sealed class AgentStateMachine
         {
             case 'C':
                 _commandStarted = now;
-                if (!_isAgent && State is AgentState.Done or AgentState.Error) Set(AgentState.Unknown, "new command", now);
+                if (!_isAgent && Authority == AgentAuthority.Detector && State is AgentState.Done or AgentState.Error) Set(AgentState.Unknown, "new command", now);
                 break;
 
             case 'D':
+                EndProgramJob(now);
                 var failed = exitCode is not (null or 0);
-                if (!_isAgent && _commandStarted is { } started && !_viewed && (failed || now - started >= MinimumCommandForDone) && State != AgentState.Exited)
+                if (!_isAgent && Authority == AgentAuthority.Detector && _commandStarted is { } started && !_viewed &&
+                    (failed || now - started >= MinimumCommandForDone) && State != AgentState.Exited)
                 {
                     var reason = failed ? $"Command failed · exit {exitCode}" : exitCode is null ? "Command finished" : "Command finished · exit 0";
                     Set(failed ? AgentState.Error : AgentState.Done, reason, now);
@@ -378,6 +383,7 @@ public sealed class AgentStateMachine
             case 'A':
                 // A fresh shell prompt: whatever agent was here has returned to the shell.
                 _commandStarted = null;
+                EndProgramJob(now);
                 break;
         }
     }
@@ -385,7 +391,7 @@ public sealed class AgentStateMachine
     public void OnOutput(DateTimeOffset now)
     {
         LastActivity = now;
-        if (!_isAgent || Authority == AgentAuthority.Integration)
+        if (!_isAgent || Authority != AgentAuthority.Detector)
         {
             return;
         }
@@ -416,7 +422,7 @@ public sealed class AgentStateMachine
             Summary = ExtractSummary(rows);
         }
 
-        if (Authority == AgentAuthority.Integration)
+        if (Authority != AgentAuthority.Detector)
         {
             return;
         }
@@ -434,6 +440,8 @@ public sealed class AgentStateMachine
 
     public void OnExit(int? code, DateTimeOffset now)
     {
+        EndProgramJob(now);
+        _commandStarted = null;
         LastActivity = now;
         _authoritySource = null;
         ResetProgress();
@@ -485,7 +493,8 @@ public sealed class AgentStateMachine
 
         // Whether the Working this report may be ending was the detector's guess rather than an
         // earlier report: the integration's first word decides nothing about a turn it never saw.
-        var guessedWorking = Authority == AgentAuthority.Detector;
+        var guessedWorking = Authority != AgentAuthority.Integration;
+        ForgetPrograms();
         _authoritySource = source;
         LastActivity = now;
 
@@ -567,6 +576,7 @@ public sealed class AgentStateMachine
                 Summary = null;
                 if (previous is not null)
                 {
+                    ForgetPrograms();
                     _fromTitle = _fromScreen = _fromProgress = null;
                     _lastOutput = _firstOutputInBurst = _workingSince = null;
                     _authoritySource = null;
@@ -619,6 +629,7 @@ public sealed class AgentStateMachine
         }
 
         UpdateSession(sessionId, sessionTitle, sessionKnown, now);
+        if (Authority == AgentAuthority.Program) return;
         if (summary is not null)
         {
             Summary = summary;
@@ -674,7 +685,7 @@ public sealed class AgentStateMachine
 
     private void Evaluate(DateTimeOffset now, string trigger)
     {
-        if (!_isAgent || State == AgentState.Exited || Authority == AgentAuthority.Integration)
+        if (!_isAgent || State == AgentState.Exited || Authority != AgentAuthority.Detector)
         {
             return;
         }
@@ -837,7 +848,7 @@ public sealed class AgentStateMachine
 
     private static string Truncate(string s) => s.Length <= 120 ? s : s[..(char.IsHighSurrogate(s[116]) ? 116 : 117)] + "…";
 
-    private void Set(AgentState state, string reason, DateTimeOffset now)
+    private void Set(AgentState state, string reason, DateTimeOffset now, bool announce = true)
     {
         Explain = reason;
         if (state == State)
@@ -860,6 +871,6 @@ public sealed class AgentStateMachine
             _workingSince ??= now;
         }
 
-        Transitioned?.Invoke(new AgentTransition(from, state, reason, now));
+        if (announce) Transitioned?.Invoke(new AgentTransition(from, state, reason, now));
     }
 }

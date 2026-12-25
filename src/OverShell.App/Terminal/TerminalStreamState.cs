@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Text;
 using OverShell.App.Terminal.Hyperlinks;
+using OverShell.Core.Agents;
 
 namespace OverShell.App.Terminal;
 
@@ -18,6 +19,9 @@ internal enum TerminalSignalKind
 
     /// <summary>OSC 133 shell-integration mark: <see cref="TerminalSignal.Mark"/> is A, B, C or D.</summary>
     PromptMark,
+    Program,
+    ProgramQuery,
+    Reset,
 }
 
 /// <summary>One signal, in stream order. Timestamps are taken when the chunk arrived.</summary>
@@ -29,7 +33,8 @@ internal readonly record struct TerminalSignal(
     int State = 0,
     int Percent = 0,
     char Mark = '\0',
-    int? ExitCode = null);
+    int? ExitCode = null,
+    ProgramStatus? Program = null);
 
 /// <summary>
 /// The little bit of terminal state OverShell needs to know about but the native control
@@ -149,6 +154,7 @@ internal sealed class TerminalStreamState
                         _link = null;
                         _ledger.Clear();
                         _ledgerOrder.Clear();
+                        (signals ??= []).Add(new(TerminalSignalKind.Reset, now));
                     }
                 }
                 else if (_phase == Phase.Csi)
@@ -188,6 +194,7 @@ internal sealed class TerminalStreamState
 
     private void EndOsc(DateTimeOffset now, ref List<TerminalSignal>? signals, ref (string? Title, string? Directory) announcements)
     {
+        var bel = _phase == Phase.Osc;
         _phase = Phase.Text;
         if (_discard) return;
         var text = _body.ToString();
@@ -196,6 +203,12 @@ internal sealed class TerminalStreamState
         var payload = text[(split + 1)..];
         switch (text.AsSpan(0, split))
         {
+            case "7501" when payload == "?":
+                (signals ??= []).Add(new(TerminalSignalKind.ProgramQuery, now));
+                break;
+            case "7501" when ProgramStatus.Parse(payload, bel) is { } program:
+                (signals ??= []).Add(new(TerminalSignalKind.Program, now, Program: program));
+                break;
             case "0" or "2": announcements.Title = payload; break;
             case "7" when payload.StartsWith("file://", StringComparison.Ordinal) && payload.IndexOf('/', 7) is >= 7 and var start:
                 announcements.Directory = Uri.UnescapeDataString(payload[start..]).TrimStart('/').Replace('/', '\\');
@@ -210,7 +223,7 @@ internal sealed class TerminalStreamState
                 break;
             case "9":
                 // ConEmu family: 9;4;<state>;<percent> is progress, 9;9;<cwd> is the working
-                // directory (read elsewhere), anything else is a notification body.
+                // directory (above), other non-numeric payloads are notifications.
                 if (payload.StartsWith("4;", StringComparison.Ordinal) || payload == "4")
                 {
                     var parts = payload.Split(';');
@@ -226,7 +239,7 @@ internal sealed class TerminalStreamState
                 break;
 
             case "99":
-                // kitty: 99;<key=value:key=value>;<payload>. p=title or p=body (default body).
+                // kitty: 99;<key=value:key=value>;<payload>. Never alert on probes.
                 {
                     var boundary = payload.IndexOf(';');
                     if (boundary < 0) break;

@@ -45,7 +45,7 @@ internal sealed class LiveTerminal : IDisposable
         _rules = rules;
         var rule = rules.Find(rules.DetectFromCommandline(descriptor.CommandLine));
         _agent = new AgentStateMachine(rule ?? rules.Generic, rule is not null);
-        _agent.SetViewed(false, DateTimeOffset.Now);
+        _agent.SetViewed(tab.Viewed, DateTimeOffset.Now);
         _stream.Signal += Signal;
 
         // A child keeps its original environment for life, even when moved to another instance.
@@ -64,9 +64,11 @@ internal sealed class LiveTerminal : IDisposable
             lock (_gate)
             {
                 if (_disposed) return;
+                // The fixed 7501 reply must enter the input queue before any
+                // view can see (and answer) a following DA1 in this same read.
+                _stream.Observe(chunk);
                 _journal.Append(chunk);
                 Broadcast(new("output", Id, chunk));
-                _stream.Observe(chunk);
                 _agent.OnOutput(DateTimeOffset.Now);
             }
         };
@@ -89,7 +91,7 @@ internal sealed class LiveTerminal : IDisposable
     {
         get
         {
-            lock (_gate) return _agent.Authority == AgentAuthority.Integration || _views.Count == 0 || _exited is not null
+            lock (_gate) return _agent.Authority != AgentAuthority.Detector || _views.Count == 0 || _exited is not null
                 ? _agent.State is AgentState.Blocked or AgentState.Error : _tab.Status is "Blocked" or "Error";
         }
     }
@@ -142,7 +144,7 @@ internal sealed class LiveTerminal : IDisposable
         lock (_gate) return _tab with
         {
             ProcessId = _session.ProcessId,
-            Status = _agent.Authority == AgentAuthority.Integration || _views.Count == 0 || _exited is not null ? _agent.State.ToString() : _tab.Status,
+            Status = _agent.Authority != AgentAuthority.Detector || _views.Count == 0 || _exited is not null ? _agent.State.ToString() : _tab.Status,
         };
     }
 
@@ -174,7 +176,7 @@ internal sealed class LiveTerminal : IDisposable
             return new(address, hint, saved.Label ?? _latest?.SessionTitle ?? saved.SessionTitle ?? saved.TerminalTitle ?? _tab.Profile.Name,
                 _tab.Alias, saved.Project, _latest?.WorkingDirectory ?? saved.WorkingDirectory, _latest?.Harness ?? saved.Harness,
                 Describe().Status ?? "Unknown", previous is not null || _agent.NeedsAttention || !detached && _tab.Attention,
-                _agent.AttentionSince ?? previous?.Since ?? _tab.WaitingSince, previous is null ? _latest?.Message ?? _tab.Message : $"Before recovery: {previous.Title}", _session.ProcessId)
+                _agent.AttentionSince ?? previous?.Since ?? _tab.WaitingSince, previous is null ? _latest?.Message ?? _agent.Summary ?? _tab.Message : $"Before recovery: {previous.Title}", _session.ProcessId)
             {
                 WorkingSince = _agent.WorkingSince, NamingId = saved.NamingId, HasSessionIdentity = true,
                 SessionReported = _latest is { SessionId.Length: > 0, Harness.Length: > 0 },
@@ -241,6 +243,13 @@ internal sealed class LiveTerminal : IDisposable
     {
         switch (signal.Kind)
         {
+            case TerminalSignalKind.ProgramQuery:
+                // Host only: one answer per live query, never on replay or
+                // per view. Use the ordered writer, never block ConPTY reads.
+                _input.Writer.TryWrite(new("input", Id, ProgramStatus.Reply));
+                break;
+            case TerminalSignalKind.Program: _agent.OnProgramStatus(signal.Program!, signal.At); break;
+            case TerminalSignalKind.Reset: _agent.OnTerminalReset(signal.At); break;
             case TerminalSignalKind.Bell: _agent.OnBell(signal.At); break;
             case TerminalSignalKind.Progress: _agent.OnProgress(signal.State, signal.Percent, signal.At); break;
             case TerminalSignalKind.PromptMark:
@@ -307,7 +316,10 @@ internal sealed class LiveTerminal : IDisposable
             if (_listening) view.Send(new("listening", Id, Flag: true));
             // Capture the line at the same boundary as the journal and agent report.
             // The OSC that started it may have scrolled out of history hours ago.
-            if (_started is not null) view.Send(_started with { Progress = _agent.CurrentProgress });
+            if (_started is not null) view.Send(_started with
+            {
+                Progress = _agent.CurrentProgress, Programs = _agent.ProgramSnapshot(), CommandStarted = _agent.CommandStarted
+            });
             if (_exited is not null) view.Send(_exited);
         }
     }

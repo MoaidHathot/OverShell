@@ -241,7 +241,8 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
     public bool IsRunning => Session.IsRunning;
     public bool IsConnected => Session is not Hosting.RemoteSession { IsConnected: false };
     public bool AcceptsInput => Session is Hosting.RemoteSession remote ? remote.AcceptsInput : IsRunning;
-    public bool PromptReady => AcceptsInput && !IsAgent && !IsOneShot && !PendingInput && !_stream.Alternate && ShellCommands.Ready;
+    public bool PromptReady => AcceptsInput && !IsAgent && !IsOneShot && !PendingInput && !_stream.Alternate &&
+        Agent.Program?.State is not (AgentState.Working or AgentState.Blocked) && ShellCommands.Ready;
 
     internal void InputAvailabilityChanged()
     {
@@ -675,6 +676,9 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         }
 
         _exitNotified = true;
+        // The exit callback has higher dispatcher priority than a pending
+        // signal drain. Preserve a program's final report before marking exit.
+        Drain();
 
         // The shell is gone; further keystrokes would hit a dead pseudoconsole.
         SuppressInput();

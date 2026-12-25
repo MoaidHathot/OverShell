@@ -214,6 +214,7 @@ public sealed partial class TerminalTab
     {
         get
         {
+            if (Agent.Program != null) return Join(StateText, Agent.Summary, Project);
             if (NamingAsAgent) return AgentDetail();
             var state = StateText;
             var what = Project;
@@ -248,7 +249,10 @@ public sealed partial class TerminalTab
     {
         AgentState.Idle => "idle",
         AgentState.Working => "working",
-        AgentState.Blocked => "needs you",
+        AgentState.Blocked => Agent.Program?.Kind switch
+        {
+            "permission" => "approval needed", "question" => "question", "auth" => "sign-in needed", _ => "needs you"
+        },
         AgentState.Done => "done",
         AgentState.Error => "error",
         AgentState.Exited => "exited",
@@ -388,6 +392,11 @@ public sealed partial class TerminalTab
             {
                 lines.Add($"{StateText} — {Agent.Explain}");
             }
+            if (Agent.Program is { } program)
+            {
+                if (!string.IsNullOrEmpty(program.Title)) lines.Add(program.Title);
+                if (!string.IsNullOrEmpty(program.Message)) lines.Add(program.Message);
+            }
 
             if (_restoreNote is not null)
             {
@@ -437,6 +446,7 @@ public sealed partial class TerminalTab
             return Agent.ProgressSource switch
             {
                 ProgressOrigin.LiveOutput => $"{value} · live output (OSC 9;4)",
+                ProgressOrigin.Program => $"{value} · program status (OSC 7501)",
                 ProgressOrigin.SessionHost => $"{(Agent.CurrentProgress == default ? "none" : value)} · session host",
                 ProgressOrigin.History => $"{value} · retained history",
                 ProgressOrigin.Reset => "none · reset by agent state or conversation change",
@@ -522,7 +532,7 @@ public sealed partial class TerminalTab
     {
         get
         {
-            if (!IsAgent || !AcceptsInput)
+            if (!IsAgent || !AcceptsInput || ProgramWaiting)
             {
                 return ReplyChannel.None;
             }
@@ -543,7 +553,7 @@ public sealed partial class TerminalTab
     /// </summary>
     public bool Answer(bool approve)
     {
-        if (!IsAgent || !AcceptsInput)
+        if (!IsAgent || !AcceptsInput || ProgramWaiting)
         {
             return false;
         }
@@ -958,6 +968,7 @@ public sealed partial class TerminalTab
     // -------------------------------------------------------------- evidence
 
     internal ShellCommands ShellCommands { get; } = new();
+    internal bool ProgramWaiting => Agent.Program?.State == AgentState.Blocked;
 
     /// <summary>I/O thread: a chunk arrived. Coalesced into one UI-thread drain per burst.</summary>
     private void NoteOutput()
@@ -970,6 +981,7 @@ public sealed partial class TerminalTab
     /// <summary>I/O thread: a bell, notification, progress or prompt mark.</summary>
     private void OnSignal(TerminalSignal signal)
     {
+        if (signal.Kind == TerminalSignalKind.ProgramQuery) return; // host owns replies
         if (Session is Hosting.RemoteSession { Replaying: true })
         {
             // Older hosts have no progress snapshot. Fold just the last OSC
@@ -991,6 +1003,11 @@ public sealed partial class TerminalTab
         {
             if (remote.InitialProgress is { } current) RestoreProgress(current, ProgressOrigin.SessionHost);
             else if (_replayedProgress is { } retained) RestoreProgress(retained, ProgressOrigin.History);
+            if (remote.InitialPrograms != null || remote.InitialCommand != null)
+            {
+                Agent.RestorePrograms(remote.InitialPrograms, remote.InitialCommand, DateTimeOffset.Now);
+                RaiseAgentProperties();
+            }
         }
         Raise(nameof(IsRunning));
         InputAvailabilityChanged();
@@ -1020,7 +1037,7 @@ public sealed partial class TerminalTab
             return;
         }
 
-        var before = (Agent.State, Agent.Progress, Agent.ProgressIndeterminate, Agent.Summary);
+        var before = (Agent.State, Agent.Progress, Agent.ProgressIndeterminate, Agent.Summary, Agent.Program);
         if (Interlocked.Exchange(ref _outputPending, 0) == 1)
         {
             Agent.OnOutput(new DateTimeOffset(Volatile.Read(ref _lastOutputTicks), TimeSpan.Zero).ToLocalTime());
@@ -1030,6 +1047,12 @@ public sealed partial class TerminalTab
         {
             switch (signal.Kind)
             {
+                case TerminalSignalKind.Program:
+                    Agent.OnProgramStatus(signal.Program!, signal.At);
+                    break;
+                case TerminalSignalKind.Reset:
+                    Agent.OnTerminalReset(signal.At);
+                    break;
                 case TerminalSignalKind.Bell:
                     Agent.OnBell(signal.At);
                     break;
@@ -1048,7 +1071,7 @@ public sealed partial class TerminalTab
             _agents.Trace.Write($"[{Id}] signal {signal.Kind}{(signal.Kind == TerminalSignalKind.Progress ? $" state={signal.State} pct={signal.Percent}" : signal.Kind == TerminalSignalKind.PromptMark ? $" mark={signal.Mark}" : string.Empty)} -> {Agent.State}");
         }
 
-        if (before != (Agent.State, Agent.Progress, Agent.ProgressIndeterminate, Agent.Summary))
+        if (before != (Agent.State, Agent.Progress, Agent.ProgressIndeterminate, Agent.Summary, Agent.Program))
         {
             RaiseAgentProperties();
         }

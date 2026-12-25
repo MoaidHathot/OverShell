@@ -344,6 +344,26 @@ public sealed class SessionHostTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Program_and_running_command_snapshot_survive_a_live_reattach()
+    {
+        using var ui = await Open("main");
+        var a = await Start(ui, "build");
+        var script = "[Console]::Write(([string][char]27 + ']133;C' + [char]7 + [char]27 + ']7501;state=blocked:app=deploy:kind=permission:progress=23' + [char]7 + 'STATUS-READY'))";
+        a.Session.WriteInput("pwsh.exe -NoLogo -NoProfile -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script)) + "\r");
+        await a.Until("STATUS-READY");
+        ui.Finish(true);
+        using var next = await Open("main");
+        var b = await Start(next, "build", true);
+        Assert.Equal(a.Session.ProcessId, b.Session.ProcessId);
+        Assert.NotNull(b.Session.InitialCommand);
+        var program = Assert.Single(b.Session.InitialPrograms!);
+        Assert.Equal("permission", program.Kind);
+        Assert.Equal(AgentState.Blocked, program.State);
+        Assert.Equal(23, program.Progress);
+        next.Finish(false);
+    }
+
+    [Fact]
     public async Task A_real_shell_keeps_its_pid_state_and_scrollback_when_no_UI_is_connected()
     {
         using var ui = await Open("main");

@@ -79,13 +79,15 @@ public sealed class InboxExtension : IExtension
         var items = new List<InboxItem>();
         foreach (var tab in tabs.Where(t => t.NeedsAttention))
         {
-            var line = tab.OpenRequest?.Title
+            var program = (tab as TerminalTab)?.Agent.Program;
+            var line = tab.OpenRequest?.Title ?? program?.Message ?? program?.Title
                        ?? tab.Rules.Screen.MatchingLine(tab.ScreenRows, tab.State == AgentState.Done ? AgentState.Done : AgentState.Blocked)
                        ?? tab.Summary
                        ?? tab.Explain;
             var age = tab.AttentionSince is { } since ? Age(now - since) : string.Empty;
             var kind = tab.State switch
             {
+                AgentState.Blocked when program?.Kind is { } cause => cause == "auth" ? "sign-in" : cause,
                 AgentState.Blocked => tab.OpenRequest?.Kind == "question" ? "question" : "needs you",
                 AgentState.Error => "error",
                 _ => "done",
