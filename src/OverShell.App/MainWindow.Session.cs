@@ -99,7 +99,8 @@ public partial class MainWindow
             _trace.Write($"session: {error}");
         }
 
-        _previousScreens = SessionScreens.Load(AppPaths.SessionScreensFile, out var screensError);
+        string? screensError = null;
+        _previousScreens = _settings.Session.ShowPreviousScreen == "never" ? null : SessionScreens.Load(AppPaths.SessionScreensFile, out screensError, new Hosting.WindowsShelf());
         if (screensError is not null)
         {
             _trace.Write($"session: screens: {screensError}");
@@ -711,7 +712,17 @@ public partial class MainWindow
                     continue;
                 }
 
-                var rows = await _agents.Screen.ReadRowsAsync(tab.TerminalHwnd);
+                var limit = Math.Clamp(_settings.Session.RecoveryRows, 1, 2000);
+                IReadOnlyList<string>? rows;
+                try
+                {
+                    var tail = await _agents.Screen.ReadBufferAsync(tab.TerminalHwnd, 65536);
+                    rows = tail.Text.ReplaceLineEndings("\n").Split('\n');
+                }
+                catch (Exception e) when (e is not OutOfMemoryException)
+                {
+                    rows = await _agents.Screen.ReadRowsAsync(tab.TerminalHwnd);
+                }
                 if (_sessionClosed)
                 {
                     return;
@@ -722,7 +733,7 @@ public partial class MainWindow
                     continue;
                 }
 
-                _screens[tab.Id] = (version, new SavedScreen { Rows = SessionScreens.Trim(rows), At = DateTimeOffset.Now });
+                _screens[tab.Id] = (version, new SavedScreen { Rows = SessionScreens.Trim(rows, limit), At = DateTimeOffset.Now });
                 changed = true;
             }
 
@@ -732,10 +743,11 @@ public partial class MainWindow
                 changed = true;
             }
 
-            if (changed)
+            if (changed && !_sessionClosed && !_superseded && _settings.Session.ShowPreviousScreen != "never")
             {
                 var file = new SessionScreens { Tabs = _screens.ToDictionary(kv => kv.Key, kv => kv.Value.Screen, StringComparer.Ordinal) };
-                if (!file.Save(AppPaths.SessionScreensFile, out var error))
+                var error = await Task.Run(() => file.Save(AppPaths.SessionScreensFile, out var problem, new Hosting.WindowsShelf()) ? null : problem);
+                if (error != null)
                 {
                     _trace.Write($"session: screens: could not save: {error}");
                 }

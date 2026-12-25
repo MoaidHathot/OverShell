@@ -92,7 +92,11 @@ public partial class MainWindow
         if (_settings.Endpoint.Control)
         {
             endpoint.Work = (operation, args) => Dispatcher.InvokeAsync(() => HandleWorkControlAsync(operation, args)).Task.Unwrap();
-            endpoint.Control = new OverShell.Core.Integrations.ShellControl(_shell);
+            endpoint.Control = new OverShell.Core.Integrations.ShellControl(_shell)
+            {
+                ReviewInput = ReviewInputAsync,
+                Created = (tab, owner) => { if (tab is TerminalTab terminal) terminal.ShellCommands.Owner = owner; }
+            };
             var binding = OverShell.Core.Integrations.EndpointInfo.Current(endpoint.BaseUrl, endpoint.Token);
             _live.Send(new("control", Control: binding));
             try
@@ -109,6 +113,8 @@ public partial class MainWindow
         {
             foreach (var pending in _pickRequests.Values.Where(p => p.Controlled)) pending.Cancel();
             endpoint.Control = null;
+            foreach (var tab in Tabs) tab.ShellCommands.TakeBack();
+            foreach (var browser in _blocks.Values.Select(b => b.Content).OfType<Blocks.BrowserBlock>()) browser.ReleaseController();
             endpoint.Work = null;
             _live.Send(new("control"));
             ForgetEndpointFile();

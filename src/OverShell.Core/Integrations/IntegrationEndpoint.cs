@@ -255,11 +255,11 @@ public sealed class IntegrationEndpoint : IDisposable
         }
 
         // ---- the control API (12.18): everything else under /v1/tabs ----
-        var blockRoute = segments is ["v1", "blocks"] or ["v1", "blocks", "open" or "toggle" or "list" or "apps" or "intents" or "describe" or "manage" or "mode" or "modes" or "pick" or "task" or "project" or "smart"];
+        var blockRoute = segments is ["v1", "blocks"] or ["v1", "blocks", "open" or "toggle" or "list" or "apps" or "intents" or "describe" or "manage" or "mode" or "modes" or "pick" or "task" or "project" or "smart" or "browser"];
         var controlRoute = blockRoute || path == "/v1/navigation/return" || onTabs && (
             (request.HttpMethod == "POST" && segments.Length == 2) ||
             (request.HttpMethod is "GET" or "DELETE" && segments.Length == 3) ||
-            (segments.Length == 4 && leaf is "screen" or "wait" or "input" or "reply" or "alias" or "presentation" or "shortcut" or "lifetime"));
+            (segments.Length == 4 && leaf is "screen" or "wait" or "input" or "run" or "reply" or "alias" or "presentation" or "shortcut" or "lifetime"));
         if (controlRoute)
         {
             if (AttachedWindow is { } window) return await ForwardAsync(window, request, response).ConfigureAwait(false);
@@ -409,7 +409,7 @@ public sealed class IntegrationEndpoint : IDisposable
             return await WriteAsync(response, 405, new JsonObject { ["error"] = "method not allowed" }).ConfigureAwait(false);
         }
 
-        if (request.HttpMethod == "POST" && leaf is "input" or "reply" or "alias" or "presentation" or "shortcut" or "lifetime")
+        if (request.HttpMethod == "POST" && leaf is "input" or "run" or "reply" or "alias" or "presentation" or "shortcut" or "lifetime")
         {
             var body = await ReadBodyAsync(request).ConfigureAwait(false);
             var node = (body is null ? null : Jsonc.Parse(body, out _)) as JsonObject;
@@ -429,16 +429,17 @@ public sealed class IntegrationEndpoint : IDisposable
                     return await WriteResultAsync(response, ControlResult.BadRequest("alias must be text or null")).ConfigureAwait(false);
                 return await WriteResultAsync(response, await control.AliasAsync(tabKey, node["alias"]?.GetValue<string>()).ConfigureAwait(false)).ConfigureAwait(false);
             }
-            if (leaf == "input")
+            if (leaf is "input" or "run")
             {
-                var text = ShellControl.Str(node, "text");
-                var enter = ShellControl.Bool(node, "enter") ?? true;
-                if (text is null && !enter)
-                {
-                    return await WriteResultAsync(response, ControlResult.BadRequest("\"text\" is required (or \"enter\": true)")).ConfigureAwait(false);
-                }
-
-                return await WriteResultAsync(response, await control.SendAsync(tabKey, text ?? string.Empty, enter).ConfigureAwait(false)).ConfigureAwait(false);
+                var run = leaf == "run";
+                var enter = ShellControl.Bool(node, "enter");
+                var field = run ? "command" : "text";
+                if (node is null || node[field] is not JsonValue value || !value.TryGetValue<string>(out var text) ||
+                    (node.ContainsKey("enter") && enter == null) || run && (string.IsNullOrWhiteSpace(text) || text.Any(char.IsControl) || text.Length > 8192))
+                    return await WriteResultAsync(response, ControlResult.BadRequest(run ? "Send one command line up to 8192 characters" : "Expected text and an optional boolean enter")).ConfigureAwait(false);
+                var timeout = int.TryParse(ShellControl.Str(node, "timeoutSeconds"), out var seconds) ? Math.Clamp(seconds, 1, 115) : 60;
+                var input = new InputRequest(text, run || enter != false, ShellControl.Controller(node), run ? timeout : null);
+                return await WriteResultAsync(response, await control.InputAsync(tabKey, input, _stop.Token).ConfigureAwait(false)).ConfigureAwait(false);
             }
 
             return await WriteResultAsync(response, await control.ReplyAsync(tabKey, ShellControl.Str(node, "answer"), ShellControl.Str(node, "text")).ConfigureAwait(false)).ConfigureAwait(false);
@@ -449,7 +450,7 @@ public sealed class IntegrationEndpoint : IDisposable
 
     private static Task<int> WriteResultAsync(HttpListenerResponse response, ControlResult result) => result.Status switch
     {
-        ControlStatus.Ok => WriteAsync(response, 200, new JsonObject { ["ok"] = true }),
+        ControlStatus.Ok => WriteAsync(response, 200, result.Data ?? new JsonObject { ["ok"] = true }),
         ControlStatus.NotFound => WriteAsync(response, 404, new JsonObject { ["error"] = result.Message ?? "not found" }),
         ControlStatus.BadRequest => WriteAsync(response, 400, new JsonObject { ["error"] = result.Message ?? "bad request" }),
         ControlStatus.Disconnected => WriteAsync(response, 503, new JsonObject { ["error"] = result.Message }),

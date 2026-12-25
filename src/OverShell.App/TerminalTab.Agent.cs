@@ -938,6 +938,8 @@ public sealed partial class TerminalTab
 
     // -------------------------------------------------------------- evidence
 
+    internal ShellCommands ShellCommands { get; } = new();
+
     /// <summary>I/O thread: a chunk arrived. Coalesced into one UI-thread drain per burst.</summary>
     private void NoteOutput()
     {
@@ -1013,7 +1015,8 @@ public sealed partial class TerminalTab
                     Agent.OnProgress(signal.State, signal.Percent, signal.At);
                     break;
                 case TerminalSignalKind.PromptMark:
-                    Agent.OnPromptMark(signal.Mark, signal.At);
+                    ShellCommands.Mark(signal);
+                    Agent.OnPromptMark(signal.Mark, signal.At, signal.ExitCode);
                     break;
             }
 

@@ -1,0 +1,52 @@
+namespace OverShell.App.Terminal;
+
+internal readonly record struct ShellResult(long Id, int? ExitCode, TimeSpan Duration);
+
+/// <summary>OSC 133 is evidence from an interactive shell, not a timer or an agent state.</summary>
+internal sealed class ShellCommands
+{
+    private DateTimeOffset? _started;
+    private long _sequence;
+    internal long Revision { get; private set; }
+    internal bool Ready { get; private set; }
+    internal long Next => _sequence + 1;
+    internal Guid Owner { get; set; }
+    internal bool Pending { get; set; }
+    internal event Action<ShellResult>? Finished;
+    internal event Action? Interrupted;
+
+    internal void TakeBack()
+    {
+        Owner = Guid.Empty;
+        Input();
+        Interrupted?.Invoke();
+    }
+
+    internal void Input()
+    {
+        Ready = false;
+        Revision++;
+    }
+
+    internal void Mark(TerminalSignal signal)
+    {
+        Revision++;
+        Ready = signal.Mark == 'B';
+        switch (signal.Mark)
+        {
+            case 'A' or 'B':
+                if (_started != null) Interrupted?.Invoke();
+                _started = null;
+                break;
+            case 'C':
+                if (_started != null) Interrupted?.Invoke();
+                _started = signal.At;
+                _sequence++;
+                break;
+            case 'D' when _started is { } start:
+                _started = null;
+                Finished?.Invoke(new(_sequence, signal.ExitCode, signal.At > start ? signal.At - start : TimeSpan.Zero));
+                break;
+        }
+    }
+}

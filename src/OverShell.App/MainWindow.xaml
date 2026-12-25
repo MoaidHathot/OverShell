@@ -214,6 +214,11 @@
             <!-- ============ Find bar (terminal.find) and prompt bar (prompt.toggle) ============ -->
             <StackPanel x:Name="BarsHost" Grid.Row="2">
                 <WrapPanel x:Name="FloatTray" Visibility="Collapsed" Background="{DynamicResource Surface.Chrome}" />
+                <DockPanel x:Name="PluginNotice" Visibility="Collapsed" Background="{DynamicResource Surface.Chrome}">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource DialogIcon}" Content="&#xE711;" Click="DismissPlugins" Margin="0,5,10,5" AutomationProperties.Name="Dismiss plugin notice" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource DialogButton}" Content="Review…" Click="ReviewPlugins" Margin="8,6" />
+                    <TextBlock x:Name="PluginNoticeText" Style="{StaticResource SupportText}" Margin="14,6,0,6" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                </DockPanel>
                 <Border x:Name="SavedNotice" Visibility="Collapsed" Background="{DynamicResource Surface.Chrome}" Padding="14,9,12,10">
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Style="{StaticResource DialogIcon}" Content="&#xE711;" Click="DismissSaved" AutomationProperties.Name="Dismiss saved work notice" />

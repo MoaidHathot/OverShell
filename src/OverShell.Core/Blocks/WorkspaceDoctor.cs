@@ -14,6 +14,11 @@ public static class WorkspaceDoctor
         var lines = new List<string>();
         var (modes, apps, problem) = WorkspacePackages.Read(root);
         errors.AddRange(apps.Problems);
+        foreach (var plugin in modes.Plugins.All)
+        {
+            lines.Add($"Plugin: {plugin.Id} · {plugin.Status} · {plugin.Detail}");
+            if (plugin.Problem != null) errors.Add($"{plugin.Id}: {plugin.Problem}");
+        }
         if (problem is not null && !errors.Contains(problem)) errors.Add(problem);
         var prefs = Path.Combine(root, "settings.jsonc");
         var settings = AppSettings.Load(File.Exists(prefs) ? prefs : null);

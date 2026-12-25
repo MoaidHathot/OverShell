@@ -27,6 +27,7 @@ public sealed partial class AppCatalog
     public OpenRule[] OpenRules { get; private set; } = [];
     public Func<string, bool> HasHost { get; set; } = _ => false;
     public Func<string, bool> HasExecutable { get; set; } = ExecutableExists;
+    public Func<string, string?>? ResolveTool { get; set; }
 
     public AppCatalog(string root) : this(root, true) { }
 
@@ -62,7 +63,7 @@ public sealed partial class AppCatalog
             Add(new IntentManifest(intent, name, Inputs: inputs, Default: "builtin." + host));
         }
         Add(new AppManifest("builtin.ui", "ui", "Panel", Provides: ["ui.show"], Events: ["submit"], Capabilities: ["ui.update", "ui.data"]));
-        Add(new AppManifest("lazygit", "terminal", "LazyGit", Provides: ["git.manage"], Process: new("lazygit"), Cwd: "{context.gitRoot}",
+        Add(new AppManifest("lazygit", "terminal", "LazyGit", Provides: ["git.manage", "git.diff"], Process: new("lazygit"), Cwd: "{context.gitRoot}",
             Instance: new("worktree"), Presentation: new("floating", Width: "90%", Height: "85%")));
         Add(new AppManifest("yazi", "terminal", "Yazi", Provides: ["files.browse", "files.pick"], Process: new("yazi", ["{input.path}"]),
             Adapter: "yazi", Events: ["selection.changed", "directory.changed"], Presentation: new("split", Size: "35%")));
@@ -180,7 +181,7 @@ public sealed partial class AppCatalog
     {
         var preferred = Companions.Rules ?? [];
         var extra = (project.Companions.Rules ?? []).Where(r => !preferred.Any(u => u.When == r.When));
-        var catalog = new AppCatalog(_root, false) { Settings = Settings, HasHost = HasHost, HasExecutable = HasExecutable,
+        var catalog = new AppCatalog(_root, false) { Settings = Settings, HasHost = HasHost, HasExecutable = HasExecutable, ResolveTool = ResolveTool,
             Companions = new(Companions.Defaults ?? project.Companions.Defaults, [..preferred, ..extra]), OpenRules = [..OpenRules, ..project.Rules] };
         foreach (var app in Apps) catalog.Add(app);
         foreach (var intent in Intents) catalog.Add(intent);
@@ -267,10 +268,10 @@ public sealed partial class AppCatalog
 
     private string ConfigDir(AppManifest app) => _configDirs.GetValueOrDefault(app.Id, _root);
 
-    private static string Executable(ProcessLaunch process, string configDir)
+    private string Executable(ProcessLaunch process, string configDir)
     {
         var exe = Environment.ExpandEnvironmentVariables(process.Executable.Replace("{configDir}", configDir));
-        return exe.Contains('/') || exe.Contains('\\') ? Path.GetFullPath(exe, configDir) : exe;
+        return exe.Contains('/') || exe.Contains('\\') ? Path.GetFullPath(exe, configDir) : ResolveTool?.Invoke(exe) ?? exe;
     }
 
     public AppManifest Resolve(string? id, string? intent, BlockContext context)

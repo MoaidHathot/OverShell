@@ -96,6 +96,8 @@ public partial class MainWindow
         UpdateBlockPolicy(next);
         if (_appKeys is not null) ApplyAppKeys();
         _apps.HasHost = _blockHosts.ContainsKey;
+        var tools = new Lazy<string>(AgentPath);
+        _apps.ResolveTool = name => Terminal.ConPty.UserEnvironment.FindTool(name, tools.Value);
         foreach (var id in _appCommandIds) _commands.Remove(id);
         _appCommandIds.Clear();
         void Add(string id, string title, string? app, string? intent, bool toggle = false, bool fresh = false)

@@ -87,7 +87,7 @@ public partial class MainWindow
 
     private void InitializeViews()
     {
-        _layouts = LayoutCatalog.Load(AppPaths.LayoutsDir);
+        _layouts = LayoutCatalog.Load(AppPaths.LayoutsDir, _plugins);
         foreach (var problem in _layouts.Problems)
         {
             _trace.Write($"layouts: {problem}");
@@ -533,7 +533,7 @@ public partial class MainWindow
     {
         var extension = Path.GetExtension(path);
         if (!extension.Equals(".jsonc", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".xaml", StringComparison.OrdinalIgnoreCase) &&
-            !extension.Equals(".lua", StringComparison.OrdinalIgnoreCase) && !path.StartsWith(AppPaths.ModesDir, StringComparison.OrdinalIgnoreCase))
+            !extension.Equals(".lua", StringComparison.OrdinalIgnoreCase) && !path.StartsWith(AppPaths.ModesDir, StringComparison.OrdinalIgnoreCase) && !PluginPath(path))
         {
             return;
         }
@@ -550,7 +550,7 @@ public partial class MainWindow
     {
         _reloadTimer?.Stop();
         var paths = _pendingReloads.ToArray();
-        var modes = paths.Any(p => p.StartsWith(AppPaths.ModesDir, StringComparison.OrdinalIgnoreCase));
+        var modes = paths.Any(p => p.StartsWith(AppPaths.ModesDir, StringComparison.OrdinalIgnoreCase) || PluginPath(p));
         _pendingReloads.Clear();
 
         var settings = paths.Any(p => string.Equals(p, AppPaths.SettingsFile, StringComparison.OrdinalIgnoreCase));
@@ -578,7 +578,7 @@ public partial class MainWindow
 
         if (all || palettes)
         {
-            ThemeManager.LoadCatalog();
+            ThemeManager.LoadCatalog(_plugins);
             RegisterPaletteCommands();
             parts.Add($"palettes ({ThemeManager.Catalog.All.Count}{(ThemeManager.Catalog.Problems.Count > 0 ? $", {ThemeManager.Catalog.Problems.Count} problem(s)" : string.Empty)})");
         }
@@ -597,7 +597,7 @@ public partial class MainWindow
 
         if (all || agents)
         {
-            _rules = AgentRules.Load(AppPaths.AgentsDir);
+            _rules = AgentRules.Load(AppPaths.AgentsDir, _plugins);
             _agents.Rules = _rules;
             foreach (var tab in Tabs)
             {
@@ -609,7 +609,7 @@ public partial class MainWindow
 
         if (all || layouts)
         {
-            _layouts = LayoutCatalog.Load(AppPaths.LayoutsDir);
+            _layouts = LayoutCatalog.Load(AppPaths.LayoutsDir, _plugins);
             RegisterLayoutCommands();
             parts.Add($"layouts ({_layouts.All.Count})");
         }
@@ -622,11 +622,17 @@ public partial class MainWindow
 
         if (all || settings)
         {
+            var previousSession = _settings.Session;
             _settings = _settings.Reload(File.Exists(AppPaths.SettingsFile) ? AppPaths.SettingsFile : null);
             if (_settings.HasLoadError)
             {
                 ShowStatusMessage($"Settings not reloaded; keeping previous values. {_settings.Problems.FirstOrDefault()}");
                 return;
+            }
+            if (previousSession.RecoveryRows != _settings.Session.RecoveryRows || previousSession.ShowPreviousScreen != _settings.Session.ShowPreviousScreen)
+            {
+                _screens.Clear();
+                _lastScreensSave = DateTimeOffset.MinValue;
             }
             Chrome.ChromeRendering.Configure(_settings.Window);
             Timings.Configure(_settings.Performance);

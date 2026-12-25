@@ -49,6 +49,8 @@ public partial class MainWindow : IBlocks
     private void RegisterTerminalBlock(TerminalTab terminal, TabBirth? birth)
     {
         _blocks.Add(terminal.Id, new(terminal.Id, terminal, null) { Controlled = birth?.Controlled == true });
+        terminal.ShellCommands.Finished += result => PublishCommand(terminal, result);
+        terminal.TransferRequested = DeliverTransfer;
         terminal.View.IsVisibleChanged += (_, e) =>
         {
             if (e.NewValue is true && _awaitingPaneFocus == terminal.Id && _blocks.TryGetValue(terminal.Id, out var block))
@@ -120,7 +122,7 @@ public partial class MainWindow : IBlocks
                 case "open": case "toggle":
                     var request = args.Deserialize<OpenBlock>(Jsonc.SerializerOptions)!;
                     var before = _layout.Capture(CurrentBlock);
-                    var opened = OpenContent(request, controlled, operation == "toggle");
+                    var opened = OpenPrepared(PrepareOpen(request, controlled, operation == "toggle") with { Controller = Core.Integrations.ShellControl.Controller(args) });
                     if (!controlled && (request.Presentation?.Mode == "split" || operation == "toggle")) TrackLayout(before);
                     return _blocks.ContainsKey(opened.Id) ? DescribeBlock(opened) : new() { ["id"] = opened.Id, ["closed"] = true };
                 case "manage":
@@ -167,6 +169,7 @@ public partial class MainWindow : IBlocks
         public string? Group { get; init; }
         public string? Prompt { get; init; }
         public bool PreserveOrder { get; init; }
+        public Guid Controller { get; init; }
     }
 
     private bool _batchRender;
@@ -338,6 +341,13 @@ public partial class MainWindow : IBlocks
                     birth with { Index = terminalIndex, PageIndex = _layout.Pages.Count });
                 if (item.Terminal != null) terminalIndex++;
                 item.ControlDenied = !plan.App.AllowControl || !leaf.App.AllowControl;
+                // Never take ownership of a reused companion, even if it was
+                // opened via automation originally. Grants die with this UI.
+                if (controlled && !item.ControlDenied && prepared.Controller != Guid.Empty)
+                {
+                    if (item.Content is BrowserBlock browser) browser.AssignController(prepared.Controller);
+                    if (item.Terminal is { } tab) tab.ShellCommands.Owner = prepared.Controller;
+                }
                 item.Picker = picker is not null;
                 if (plan.App.Host == "layout") { item.Recipe = plan.App.Id; item.ReuseKey = null; }
                 created.Add(name, item);
@@ -410,7 +420,7 @@ public partial class MainWindow : IBlocks
         {
             "browser" => (IBlockContent)new BrowserBlock(context, controlled && !_apps.Settings.AllowRemoteWeb, controlled, _apps.Settings.SuspendAfterSeconds),
             "files" => new FileBlock(context),
-            "preview" or "diff" or "code" or "notebook" => new DocumentBlock(context),
+            "preview" or "diff" or "code" or "notebook" => new DocumentBlock(context, _settings.Compatibility.ReloadEnvironmentVariables),
             "log" or "tests" or "database" or "table" => new InspectionBlock(context),
             "resources" => new InspectionBlock(context, ResourceTable),
             "compare" => new CompareBlock(context),

@@ -334,9 +334,11 @@ internal static partial class HerdSelfTest
                 using var client = await server.AcceptTcpClientAsync(token);
                 using var stream = client.GetStream();
                 var buffer = new byte[4096];
-                if (await stream.ReadAsync(buffer, token) == 0) continue;
+                var count = await stream.ReadAsync(buffer, token);
+                if (count == 0) continue;
                 const string page = "<title>Checkout fixture</title><h1>Order summary</h1><input id='draft'><button>Checkout</button>";
-                await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {page.Length}\r\nConnection: close\r\n\r\n{page}"), token);
+                var status = Encoding.ASCII.GetString(buffer, 0, count).StartsWith("GET /missing") ? "404 Not Found" : "200 OK";
+                await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: text/html\r\nContent-Length: {page.Length}\r\nConnection: close\r\n\r\n{page}"), token);
             }
         }
         catch (OperationCanceledException) { }

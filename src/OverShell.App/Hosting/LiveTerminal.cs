@@ -244,8 +244,8 @@ internal sealed class LiveTerminal : IDisposable
             case TerminalSignalKind.Bell: _agent.OnBell(signal.At); break;
             case TerminalSignalKind.Progress: _agent.OnProgress(signal.State, signal.Percent, signal.At); break;
             case TerminalSignalKind.PromptMark:
-                _atPrompt = signal.Mark != 'C';
-                _agent.OnPromptMark(signal.Mark, signal.At);
+                _atPrompt = signal.Mark == 'B';
+                _agent.OnPromptMark(signal.Mark, signal.At, signal.ExitCode);
                 break;
             case TerminalSignalKind.Notification: _agent.OnNotification(signal.Title, signal.Body ?? "", signal.At); break;
         }

@@ -1,0 +1,53 @@
+<Window x:Class="OverShell.App.Chrome.PluginManager" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Plugins — OverShell" Style="{DynamicResource WorkspaceWindow}" Width="732" MinWidth="390" Height="570" MinHeight="395"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Window.Resources><Style TargetType="Button" BasedOn="{StaticResource DialogButton}"><Setter Property="Margin" Value="0,0,6,6" /></Style></Window.Resources>
+    <DockPanel Margin="{DynamicResource Dialog.Padding}">
+        <DockPanel DockPanel.Dock="Top">
+            <Button x:Name="Add" Content="+  Install…" DockPanel.Dock="Right" Click="AddClick" Style="{StaticResource DialogPrimary}" VerticalAlignment="Top" />
+            <StackPanel Margin="0,0,8,12">
+                <TextBlock Style="{StaticResource WindowHeading}" Text="Plugins" />
+                <TextBlock x:Name="Summary" Style="{StaticResource SupportText}" Margin="0,4,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+        </DockPanel>
+        <StackPanel DockPanel.Dock="Top" x:Name="Install" Visibility="Collapsed" Margin="0,0,0,12">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Review…" Click="InstallClick" Margin="8,0,0,0" />
+                <TextBox Style="{StaticResource DialogField}" x:Name="Source" Tag="github.com/owner/repo or a local folder" AutomationProperties.Name="Plugin source" />
+            </DockPanel>
+            <TextBox x:Name="Revision" Style="{StaticResource DialogField}" Margin="0,7,0,0" Tag="Optional GitHub tag, branch or commit" AutomationProperties.Name="Revision" />
+        </StackPanel>
+        <TextBlock x:Name="Message" DockPanel.Dock="Bottom" Style="{StaticResource SupportText}" MaxHeight="65" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                   AutomationProperties.LiveSetting="Polite" />
+        <WrapPanel x:Name="Actions" DockPanel.Dock="Bottom" Margin="0,12,0,2">
+            <Button x:Name="Update" Content="Update…" Click="UpdateClick" />
+            <Button x:Name="Toggle" Content="Disable" Click="ToggleClick" />
+            <Button Content="Edit options" Click="EditClick" />
+            <Button x:Name="ViewCode" Content="Source…" Click="ViewClick" />
+            <Button x:Name="Rollback" Content="Roll back…" Click="RollbackClick" />
+            <Button Content="Remove…" Click="RemoveClick" />
+        </WrapPanel>
+        <Border DockPanel.Dock="Bottom" x:Name="Detail" Style="{StaticResource Well}" Margin="0,8,0,0" Padding="14" MaxHeight="116" Visibility="Collapsed">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <StackPanel>
+                    <TextBlock x:Name="Description" TextWrapping="Wrap" Foreground="{DynamicResource Text.Primary}" />
+                    <TextBlock x:Name="Contributions" TextWrapping="Wrap" Style="{StaticResource SupportText}" Margin="0,5,0,0" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+        <Grid>
+            <TextBlock x:Name="Empty" Text="Add a plugin to bring its commands, layouts and tools to this workspace." TextWrapping="Wrap" Style="{StaticResource SupportText}" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16" />
+            <ListBox x:Name="Items" Background="Transparent" BorderThickness="0" Style="{StaticResource WorkspaceList}" ItemContainerStyle="{StaticResource WorkspaceRow}"
+                     AutomationProperties.Name="Plugins" SelectionChanged="SelectItem" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate><DataTemplate>
+                    <DockPanel Margin="1,4">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" Style="{StaticResource SectionLabel}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        <StackPanel><TextBlock Style="{StaticResource RowTitle}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Style="{StaticResource SupportText}" Text="{Binding Detail}" ToolTip="{Binding Detail}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" /></StackPanel>
+                    </DockPanel>
+                </DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
+    </DockPanel>
+</Window>

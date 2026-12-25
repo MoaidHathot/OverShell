@@ -71,7 +71,7 @@ public partial class MainWindow
             _trace.Write($"settings: {problem}");
         }
 
-        _rules = AgentRules.Load(AppPaths.AgentsDir);
+        _rules = AgentRules.Load(AppPaths.AgentsDir, _plugins);
         foreach (var problem in _rules.Problems)
         {
             _trace.Write($"agent rules: {problem}");

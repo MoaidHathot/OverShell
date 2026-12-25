@@ -16,9 +16,9 @@
       Microsoft.Windows.Console.ConPTY copies an OpenConsole.exe per host architecture it
       thinks an x64 process might run on. conpty.dll looks for <dir>\OpenConsole.exe, then
       <dir>\<arch>\OpenConsole.exe, then falls back to the in-box conhost.exe. We ship the
-      x64 one only: the app is win-x64 and never runs under ARM64 emulation in practice.
+      matching host only. Windows on Arm has a native distribution.
     -->
-    <ConptyRequiresARM64Host>false</ConptyRequiresARM64Host>
+    <ConptyRequiresARM64Host Condition="'$(PlatformTarget)' == 'x64'">false</ConptyRequiresARM64Host>
   </PropertyGroup>
 
   <!--
@@ -28,7 +28,8 @@
     net10.0-windows. The tool is inherently Windows-only, so the platform is blanked for
     the pack validation and the package folder comes out as tools/net10.0/win-x64/, which
     is what `dotnet tool install` looks for. RID-specific with an apphost, so the tool
-    settings name OverShell.exe (the GUI apphost) as the entry point.
+    settings name OverShell.exe (the GUI apphost) as the entry point. Release.ps1
+    joins the two sibling RID folders before signing.
   -->
   <PropertyGroup>
     <PackAsTool>true</PackAsTool>

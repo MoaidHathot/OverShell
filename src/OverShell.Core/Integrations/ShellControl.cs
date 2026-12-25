@@ -16,6 +16,7 @@ public enum ControlStatus
 /// <summary>What a control call came to: Ok, or why not - the HTTP layer picks the status code.</summary>
 public sealed record ControlResult(ControlStatus Status, string? Message = null)
 {
+    public JsonObject? Data { get; init; }
     public static readonly ControlResult Ok = new(ControlStatus.Ok);
     public static readonly ControlResult Disconnected = new(ControlStatus.Disconnected, "Session host disconnected. Reconnect before sending commands.");
 
@@ -25,6 +26,8 @@ public sealed record ControlResult(ControlStatus Status, string? Message = null)
 
     public static ControlResult BadRequest(string why) => new(ControlStatus.BadRequest, why);
 }
+
+public sealed record InputRequest(string Text, bool Enter, Guid Controller, int? WaitSeconds = null);
 
 /// <summary>
 /// The control API's meaning (DESIGN.md §12.18), on the extensibility surface alone: list and
@@ -45,6 +48,8 @@ public sealed class ShellControl
     private static readonly TimeSpan ScreenSettle = TimeSpan.FromMilliseconds(350);
 
     private readonly IShell _shell;
+    public Func<ITab, InputRequest, CancellationToken, Task<ControlResult>>? ReviewInput { get; init; }
+    public Action<ITab, Guid>? Created { get; init; }
     public bool IsConnected => _shell.IsConnected;
 
     public ShellControl(IShell shell)
@@ -182,8 +187,23 @@ public sealed class ShellControl
         !tab.IsRunning ? ControlResult.Refused("the tab's process has exited") :
         !tab.AcceptsInput ? ControlResult.Refused("This window does not own terminal input. Check the transfer status.") : null;
 
+    public static Guid Controller(JsonObject? body) => Guid.TryParseExact(Str(body, "_controller"), "N", out var id) ? id : Guid.Empty;
+
+    internal Task<ControlResult> InputAsync(string key, InputRequest request, CancellationToken cancel)
+    {
+        if (ReviewInput is null) return request.WaitSeconds.HasValue ? Task.FromResult(ControlResult.Refused("No command tracker")) : SendDirectAsync(key, request.Text, request.Enter);
+        return OnUiAsync(() =>
+        {
+            if (Resolve(_shell, key) is not { } tab) return Task.FromResult(ControlResult.NotFound(key));
+            if (InputError(tab) is { } error) return Task.FromResult(error);
+            return ReviewInput(tab, request, cancel);
+        }).Unwrap();
+    }
+
     /// <summary>Types <paramref name="text"/> into the tab, with Enter when asked; the text itself goes through the paste path so brackets and newlines arrive whole.</summary>
-    public Task<ControlResult> SendAsync(string key, string text, bool enter) => OnUiAsync(() =>
+    public Task<ControlResult> SendAsync(string key, string text, bool enter) => InputAsync(key, new(text, enter, Guid.Empty), default);
+
+    private Task<ControlResult> SendDirectAsync(string key, string text, bool enter) => OnUiAsync(() =>
     {
         if (Resolve(_shell, key) is not { } tab)
         {
@@ -294,7 +314,9 @@ public sealed class ShellControl
             return (null, ControlResult.Refused(error ?? "no launchable profile"));
         }
 
-        _shell.Trace($"[{tab.Id}] control: opened{(command is null ? string.Empty : $" with '{command}'")}{(request.Prompt is null ? string.Empty : " and a first prompt")}");
+        var controller = Controller(body);
+        if (controller != Guid.Empty) Created?.Invoke(tab, controller);
+        _shell.Trace($"[{tab.Id}] control: opened{(command is null ? string.Empty : " with command")}{(request.Prompt is null ? string.Empty : " and a first prompt")}");
         return (Describe(tab), ControlResult.Ok);
     });
 

@@ -1,4 +1,7 @@
 using System.Text.Json.Nodes;
+using System.Security.Cryptography;
+using System.Text;
+using OverShell.Core.Shelf;
 
 namespace OverShell.Core.Settings;
 
@@ -11,12 +14,10 @@ public sealed class SavedScreen
 }
 
 /// <summary>
-/// <c>session-screens.json</c> in the state root: the last few viewport rows of every open
+/// <c>session-screens.json</c> in the state root: a bounded plain-text tail of each restorable
 /// tab, keyed by tab id, written every few seconds while running. Kept apart from
 /// <c>session.json</c> so the two-second compare there stays small and a screen that keeps
-/// changing (a build log) does not make the session file churn. Scrollback itself cannot
-/// come back (ConPTY repaints the viewport only, §7.1); what was on screen when the lights
-/// went out can.
+/// changing (a build log) does not make the session file churn. Never replay terminal controls.
 /// </summary>
 public sealed class SessionScreens
 {
@@ -27,7 +28,9 @@ public sealed class SessionScreens
 
     public Dictionary<string, SavedScreen> Tabs { get; init; } = new(StringComparer.Ordinal);
 
-    public static SessionScreens? Load(string path, out string? error)
+    public static SessionScreens? Load(string path, out string? error) => Load(path, out error, null);
+
+    public static SessionScreens? Load(string path, out string? error, IShelfProtection? protection)
     {
         error = null;
         var node = Jsonc.ReadFile(path, out var readError);
@@ -37,21 +40,41 @@ public sealed class SessionScreens
             return null;
         }
 
-        return node is JsonObject ? Jsonc.To<SessionScreens>(node, out error) : null;
+        try
+        {
+            if (node is JsonObject envelope && envelope.TryGetPropertyValue("protected", out var data))
+            {
+                if (protection == null || data == null) throw new InvalidDataException("Protected recovery output");
+                var plain = protection.Unprotect(Convert.FromBase64String(data.GetValue<string>()));
+                node = Jsonc.Parse(Encoding.UTF8.GetString(plain), out error);
+            }
+            // Pre-0.15.1 files are read once and replaced at the next checkpoint.
+            return node is JsonObject ? Jsonc.To<SessionScreens>(node, out error) : null;
+        }
+        catch (Exception e) when (e is CryptographicException or FormatException or InvalidOperationException or InvalidDataException)
+        { error = e.Message; return null; }
     }
 
-    public bool Save(string path, out string? error)
+    public bool Save(string path, out string? error) => Save(path, out error, null);
+
+    public bool Save(string path, out string? error, IShelfProtection? protection)
     {
         error = null;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var temp = path + ".tmp";
-            File.WriteAllText(temp, Jsonc.Serialize(this) + "\n", new System.Text.UTF8Encoding(false));
-            File.Move(temp, path, overwrite: true);
+            var json = Jsonc.Serialize(this);
+            if (protection != null) json = Jsonc.Serialize(new { version = 2, @protected = Convert.ToBase64String(protection.Protect(Encoding.UTF8.GetBytes(json))) });
+            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, json + "\n", new UTF8Encoding(false));
+                File.Move(temp, path, overwrite: true);
+            }
+            finally { File.Delete(temp); }
             return true;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException)
         {
             error = e.Message;
             return false;
@@ -59,7 +82,7 @@ public sealed class SessionScreens
     }
 
     /// <summary>The bottom <see cref="RowsKept"/> rows with trailing blank rows dropped - what is worth showing again.</summary>
-    public static List<string> Trim(IReadOnlyList<string> rows)
+    public static List<string> Trim(IReadOnlyList<string> rows, int limit = RowsKept)
     {
         var end = rows.Count;
         while (end > 0 && rows[end - 1].Trim().Length == 0)
@@ -67,7 +90,7 @@ public sealed class SessionScreens
             end--;
         }
 
-        var start = Math.Max(0, end - RowsKept);
+        var start = Math.Max(0, end - Math.Clamp(limit, 1, 2000));
         return rows.Skip(start).Take(end - start).Select(r => r.TrimEnd()).ToList();
     }
 

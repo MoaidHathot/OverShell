@@ -75,8 +75,8 @@ public class McpServerTests
         var tools = (JsonArray)response!["result"]!["tools"]!;
 
         var names = tools.Select(t => t!["name"]!.GetValue<string>()).ToList();
-        Assert.Equal(["overshell_list_tabs", "overshell_read_screen", "overshell_send", "overshell_reply", "overshell_spawn", "overshell_wait", "overshell_close", "overshell_set_alias", "overshell_present", "overshell_shortcut", "overshell_return", "overshell_keep",
-            "overshell_list_apps", "overshell_list_modes", "overshell_mode", "overshell_task", "overshell_project", "overshell_pick", "overshell_smart_open", "overshell_list_intents", "overshell_describe_intent", "overshell_list_blocks", "overshell_open", "overshell_open_app", "overshell_toggle_app", "overshell_show_ui", "overshell_update_ui", "overshell_manage_block"], names);
+        Assert.Equal(["overshell_list_tabs", "overshell_read_screen", "overshell_send", "overshell_run", "overshell_reply", "overshell_spawn", "overshell_wait", "overshell_close", "overshell_set_alias", "overshell_present", "overshell_shortcut", "overshell_return", "overshell_keep",
+            "overshell_list_apps", "overshell_list_modes", "overshell_mode", "overshell_task", "overshell_project", "overshell_pick", "overshell_smart_open", "overshell_list_intents", "overshell_describe_intent", "overshell_list_blocks", "overshell_open", "overshell_open_app", "overshell_toggle_app", "overshell_show_ui", "overshell_browser", "overshell_update_ui", "overshell_manage_block"], names);
         Assert.All(tools, t => Assert.Equal("object", t!["inputSchema"]!["type"]!.GetValue<string>()));
         Assert.Contains("tab", ((JsonArray)tools[1]!["inputSchema"]!["required"]!).Select(r => r!.GetValue<string>()));
         var positioned = tools.Where(t => t!["inputSchema"]!["properties"]!["position"] != null).Select(t => t!["name"]!.ToString());

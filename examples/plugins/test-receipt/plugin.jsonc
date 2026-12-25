@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "test-receipt",
+  "name": "Test receipt",
+  "description": "See a short receipt when dotnet test finishes. Optionally open the test report beside its shell.",
+  "version": "1.0.0",
+  "options": {
+    "openReport": { "type": "boolean", "default": false, "label": "Open test report", "description": "Show the Tests companion after dotnet test." },
+    "report": { "type": "string", "default": "TestResults/results.trx", "label": "Report path" }
+  }
+}

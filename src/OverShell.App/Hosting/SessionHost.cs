@@ -83,7 +83,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
     private readonly Dictionary<string, Workspace> _instances = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _retiringPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<Task> _checkpointCleanup = [];
-    private readonly AgentRules _rules = AgentRules.Load(AppPaths.AgentsDir);
+    private readonly AgentRules _rules = AgentRules.Load(AppPaths.AgentsDir, Core.Plugins.PluginStore.For(AppPaths.ConfigRoot).Discover());
     private readonly CancellationTokenSource _stop = new();
     private int _connections;
     private long _clock;

@@ -315,7 +315,9 @@ public sealed class AgentStateMachine
     }
 
     /// <summary>OSC 133 shell-integration marks: A prompt start, B prompt end, C command start, D command end.</summary>
-    public void OnPromptMark(char mark, DateTimeOffset now)
+    public void OnPromptMark(char mark, DateTimeOffset now) => OnPromptMark(mark, now, null);
+
+    public void OnPromptMark(char mark, DateTimeOffset now, int? exitCode)
     {
         LastActivity = now;
         switch (mark)
@@ -327,10 +329,11 @@ public sealed class AgentStateMachine
             case 'D':
                 if (!_isAgent && _commandStarted is { } started && !_viewed && now - started >= MinimumCommandForDone && State != AgentState.Exited)
                 {
-                    Set(AgentState.Done, "command finished", now);
+                    var reason = exitCode is null ? "command finished" : $"command finished · exit {exitCode}";
+                    Set(AgentState.Done, reason, now);
                     Unread = true;
                     AttentionSince ??= now;
-                    AttentionRequested?.Invoke(new AgentAttention(AgentState.Done, "command finished", null, now));
+                    AttentionRequested?.Invoke(new AgentAttention(AgentState.Done, reason, null, now));
                 }
 
                 _commandStarted = null;

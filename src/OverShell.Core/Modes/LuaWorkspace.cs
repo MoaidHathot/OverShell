@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using MoonSharp.Interpreter;
 using OverShell.Core.Blocks;
 using OverShell.Core.Input;
+using OverShell.Core.Plugins;
 using OverShell.Core.Tabs;
 
 namespace OverShell.Core.Modes;
@@ -37,7 +38,9 @@ public sealed class LuaWorkspace
     public IEnumerable<string> Events => _handlers.Keys.Where(k => k.StartsWith("event:")).Select(k => k[6..]);
     public string FileName { get; }
 
-    public LuaWorkspace(string fileName, string source)
+    public LuaWorkspace(string fileName, string source) : this(fileName, source, null, null) { }
+
+    internal LuaWorkspace(string fileName, string source, InstalledPlugin? plugin, JsonObject? options)
     {
         FileName = fileName;
         if (source.Length > 128 * 1024) throw new ArgumentException("Lua file exceeds 128K");
@@ -122,6 +125,34 @@ public sealed class LuaWorkspace
             DynValue.FromObject(_script, (Action<string, Table>)Effect),
             DynValue.FromObject(_script, (Action<DynValue>)RegisterPlacement));
         sdk.Get("ui").Table.MetaTable = new Table(_script) { ["__call"] = callUi };
+        if (plugin?.Package is { } package)
+        {
+            // Options are for callbacks; registration must be independent of
+            // user settings so the approved index remains valid after edits.
+            var api = new Table(_script);
+            api["id"] = plugin.Id;
+            api["version"] = package.Manifest().Version;
+            api["options"] = (Func<DynValue>)(() => _snapshot == null ? throw new InvalidOperationException("Read plugin options inside a callback") : ToLua(options));
+            sdk["plugin"] = api;
+            var libraries = new Table(_script);
+            foreach (var (path, text) in package.Files.Where(p => p.Key.StartsWith("lib/", StringComparison.Ordinal)))
+                libraries[Path.GetFileNameWithoutExtension(path)] = _script.LoadString(text, null, path);
+            // Require stays inside the same coroutine and instruction budget.
+            Run(_script.LoadString("""
+                local modules, loaded, loading = ..., {}, {}
+                function require(name)
+                  if loaded[name] ~= nil then return loaded[name] end
+                  assert(modules[name], 'No such package library: ' .. name)
+                  assert(not loading[name], 'Recursive library: ' .. name)
+                  loading[name] = true
+                  local value = modules[name](name)
+                  loading[name] = nil
+                  if value == nil then value = true end
+                  loaded[name] = value
+                  return value
+                end
+                """, null, "overshell/modules"), DynValue.NewTable(libraries));
+        }
         Run(_script.LoadString(source, null, fileName));
     }
 

@@ -94,7 +94,17 @@ internal sealed partial class BrowserBlock
     {
         void Refresh() { if (!_disposed && !_activityUpdate.IsEnabled) _activityUpdate.Start(); }
         core.NavigationStarting += (_, _) => { _requests = _errors = 0; _retry.Stop(); Refresh(); };
-        core.WebResourceResponseReceived += (_, e) => { _requests++; if (e.Response.StatusCode >= 400) _errors++; Refresh(); };
+        core.WebResourceResponseReceived += (_, e) =>
+        {
+            _requests++;
+            if (e.Response.StatusCode >= 400)
+            {
+                _errors++;
+                if (_controller != Guid.Empty && Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var address))
+                    NoteIssue($"HTTP {e.Response.StatusCode} · {address.AbsolutePath}");
+            }
+            Refresh();
+        };
         core.NavigationCompleted += (_, e) =>
         {
             if (_localOnly || !e.IsSuccess || Url is not { } url) return;
@@ -103,12 +113,19 @@ internal sealed partial class BrowserBlock
         };
         try
         {
-            core.GetDevToolsProtocolEventReceiver("Runtime.exceptionThrown").DevToolsProtocolEventReceived += (_, _) => { _errors++; Refresh(); };
+            core.GetDevToolsProtocolEventReceiver("Runtime.exceptionThrown").DevToolsProtocolEventReceived += (_, e) =>
+            { _errors++; if (_controller != Guid.Empty) DevToolsIssue("exception", e.ParameterObjectAsJson); Refresh(); };
             core.GetDevToolsProtocolEventReceiver("Runtime.consoleAPICalled").DevToolsProtocolEventReceived += (_, e) =>
             {
-                if (e.ParameterObjectAsJson.Contains("\"type\":\"error\"", StringComparison.Ordinal)) { _errors++; Refresh(); }
+                if (e.ParameterObjectAsJson.Contains("\"type\":\"error\"", StringComparison.Ordinal)) { _errors++; DevToolsIssue("console", e.ParameterObjectAsJson); Refresh(); }
             };
             await core.CallDevToolsProtocolMethodAsync("Runtime.enable", "{}");
+            if (_controller != Guid.Empty)
+            {
+                core.GetDevToolsProtocolEventReceiver("Network.loadingFailed").DevToolsProtocolEventReceived += (_, e) =>
+                { if (_controller != Guid.Empty) { _errors++; DevToolsIssue("network", e.ParameterObjectAsJson); Refresh(); } };
+                await core.CallDevToolsProtocolMethodAsync("Network.enable", "{}");
+            }
         }
         catch (Exception e) when (e is not OutOfMemoryException) { Status(e.Message); }
     }

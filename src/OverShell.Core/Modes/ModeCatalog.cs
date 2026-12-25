@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using MoonSharp.Interpreter;
 using OverShell.Core.Blocks;
 using OverShell.Core.Input;
+using OverShell.Core.Plugins;
 using OverShell.Core.Tabs;
 
 namespace OverShell.Core.Modes;
@@ -18,9 +19,9 @@ public sealed record WorkspacePackages(ModeCatalog Modes, AppCatalog Apps, strin
     {
         try
         {
-            var modes = ModeCatalog.Load(root);
+            var modes = ModeCatalog.LoadRecovering(root, PluginStore.For(root).Discover());
             var apps = AppCatalog.Load(root, modes);
-            return new(modes, apps, apps.Problems.FirstOrDefault());
+            return new(modes, apps, modes.Problems.FirstOrDefault() ?? apps.Problems.FirstOrDefault());
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -32,13 +33,19 @@ public sealed record WorkspacePackages(ModeCatalog Modes, AppCatalog Apps, strin
 }
 
 /// <summary>Built entirely off the dispatcher; swapping the catalog drops the old callbacks and shortcut layer together.</summary>
-public sealed class ModeCatalog
+public sealed partial class ModeCatalog
 {
     private delegate IReadOnlyList<ModeEffect> Callback(JsonObject context, Func<string, JsonNode?>? query);
     private readonly Dictionary<string, Callback> _calls = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, List<LuaWorkspace>> _listeners = new(StringComparer.OrdinalIgnoreCase);
+    private sealed record ScriptModule(string FileName, Lazy<LuaWorkspace> Runtime);
+    private readonly Dictionary<string, List<ScriptModule>> _listeners = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _serial = new(1, 1);
-    private LuaWorkspace? _placement;
+    private ScriptModule? _placement;
+    private readonly List<string> _problems = [];
+    public IReadOnlyList<string> Problems => _problems;
+    public PluginSet Plugins { get; private set; } = PluginSet.Empty;
+    internal int LoadedPluginCount => _pluginScripts.Count(m => m.Runtime.IsValueCreated);
+    private readonly List<ScriptModule> _pluginScripts = [];
     public string? PlacementSource { get; private set; }
     public IEnumerable<string> Events => _listeners.Keys;
     private readonly List<ModeCommand> _commands = [];
@@ -56,91 +63,120 @@ public sealed class ModeCatalog
     public bool Listens(string name) => _listeners.ContainsKey(name);
     public bool Contains(string command) => _calls.ContainsKey(command);
 
-    public static ModeCatalog Load(string root, bool bundledOnly = false)
+    public static ModeCatalog Load(string root, bool bundledOnly = false) => Build(root, bundledOnly, false, PluginSet.Empty);
+    internal static ModeCatalog LoadRecovering(string root, PluginSet plugins) => Build(root, false, true, plugins);
+
+    private static ModeCatalog Build(string root, bool bundledOnly, bool recover, PluginSet plugins)
     {
         var catalog = new ModeCatalog();
-        var files = EmbeddedResources.List("modes").ToDictionary(path => Path.GetFileNameWithoutExtension(path),
+        var shipped = EmbeddedResources.List("modes").ToDictionary(path => Path.GetFileNameWithoutExtension(path),
             path => (Name: path, Text: EmbeddedResources.Read(path)), StringComparer.OrdinalIgnoreCase);
+        var files = new Dictionary<string, (string Name, string Text)>(shipped, StringComparer.OrdinalIgnoreCase);
         var dir = Path.Combine(root, "modes");
+        void Problem(string file, Exception e)
+        {
+            var problem = $"{file}: {Message(e)}";
+            if (!recover) throw new ArgumentException(problem, e);
+            catalog._problems.Add(problem);
+        }
+        void Script(string id, string file)
+        {
+            try { files[id] = (file, Read(file)); }
+            catch (Exception e) when (e is not OutOfMemoryException) { Problem(file, e); }
+        }
         if (!bundledOnly && Directory.Exists(dir))
         {
-            foreach (var file in Directory.EnumerateFiles(dir, "*.lua").Order(StringComparer.OrdinalIgnoreCase)) files[Path.GetFileNameWithoutExtension(file)] = (file, Read(file));
+            foreach (var file in Directory.EnumerateFiles(dir, "*.lua").Order(StringComparer.OrdinalIgnoreCase)) Script(Path.GetFileNameWithoutExtension(file), file);
             foreach (var folder in Directory.EnumerateDirectories(dir).Order(StringComparer.OrdinalIgnoreCase))
             {
                 var entry = Path.Combine(folder, "init.lua");
-                if (File.Exists(entry)) files[Path.GetFileName(folder)] = (entry, Read(entry));
+                if (File.Exists(entry)) Script(Path.GetFileName(folder), entry);
             }
             foreach (var file in Directory.EnumerateFiles(dir, "*.jsonc").Order(StringComparer.OrdinalIgnoreCase))
             {
                 try
                 {
                     var text = Read(file);
-                    var mode = JsonSerializer.Deserialize<DeclarativeMode>(text, Jsonc.SerializerOptions);
-                    catalog._modules.Add((file, text));
-                    if (mode is not { Version: 1, Open.Length: > 0 and <= 32 } || !AppCatalog.Identifier(mode.Id) || string.IsNullOrWhiteSpace(mode.Name) || mode.Open.Any(o => o is null || o.App is null && o.Intent is null))
-                        throw new ArgumentException("Expected id, name and 1–32 open actions (version 1)");
-                    AppCatalog.CheckInputs(mode.Inputs);
-                    foreach (var action in mode.Open) action.Presentation?.Check();
-                    if (files.TryGetValue(mode.Id, out var script) && !Path.IsPathRooted(script.Name)) files.Remove(mode.Id);
-                    var id = "mode." + mode.Id;
-                    catalog._sources.Add(id, file);
-                    catalog._commands.Add(new(id, mode.Name, mode.Keys, mode.Description, true, mode.AllowControl, mode.Inputs));
-                    if (mode.Keys is not null)
-                    {
-                        if (!KeyProfile.Default.TryParse(mode.Keys, out _)) throw new ArgumentException("Invalid keys");
-                        catalog._keys.Add(new(mode.Keys, id));
-                    }
-                    var templates = mode.Open.Select(Template).ToArray();
-                    catalog._calls.Add(id, (ctx, _) => templates.Select(t => t(ctx)).ToArray());
+                    var id = catalog.Declare(file, text);
+                    if (files.TryGetValue(id, out var script) && !Path.IsPathRooted(script.Name)) files.Remove(id);
                 }
-                catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException)
-                { throw new ArgumentException($"{file}: {e.Message}", e); }
+                catch (Exception e) when (e is not OutOfMemoryException) { Problem(file, e); }
             }
         }
-        foreach (var (id, file) in files.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase))
+        // MoonSharp states are independent. Only construction is parallel;
+        // conflict resolution and callbacks always follow deterministic order.
+        var ordered = files.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase).ToArray();
+        var runtimes = ordered.Select(p => new Lazy<LuaWorkspace>(() => new LuaWorkspace(p.Key + ".lua", p.Value.Text))).ToArray();
+        if (runtimes.Length > 2)
+            Parallel.ForEach(runtimes, new ParallelOptions { MaxDegreeOfParallelism = 4 }, vm =>
+            {
+                try { _ = vm.Value; }
+                catch (Exception e) when (e is not OutOfMemoryException) { /* Lazy rethrows during ordered registration. */ }
+            });
+        for (var i = 0; i < ordered.Length; i++)
         {
+            var (id, file) = ordered[i];
             try
             {
                 if (!AppCatalog.Identifier(id)) throw new ArgumentException("Invalid module ID");
+                catalog.Register(new(file.Name, runtimes[i]), PluginIndex.Describe(runtimes[i].Value));
                 catalog._modules.Add(file);
-                var vm = new LuaWorkspace(id + ".lua", file.Text);
-                if (vm.HasPlacement)
-                {
-                    if (catalog._placement != null) throw new ArgumentException($"Tab placement already registered by {catalog.PlacementSource}");
-                    catalog._placement = vm;
-                    catalog.PlacementSource = file.Name;
-                }
-                foreach (var command in vm.Commands)
-                {
-                    AppCatalog.CheckInputs(command.Inputs);
-                    catalog._sources.Add(command.Id, file.Name);
-                    catalog._calls.Add(command.Id, (ctx, query) => vm.Invoke(command.Id, ctx, query));
-                    catalog._commands.Add(command);
-                }
-                foreach (var name in vm.Events)
-                {
-                    if (!catalog._listeners.TryGetValue(name, out var listeners)) catalog._listeners[name] = listeners = [];
-                    listeners.Add(vm);
-                }
-                catalog._keys.AddRange(vm.Bindings);
-                catalog._apps.AddRange(vm.Apps);
-                catalog._intents.AddRange(vm.Intents);
-                foreach (var app in vm.Apps)
-                {
-                    AppCatalog.CheckApp(app);
-                    catalog._sources.Add("app.open." + app.Id, file.Name);
-                }
-                foreach (var intent in vm.Intents)
-                {
-                    AppCatalog.CheckIntent(intent);
-                    catalog._sources.Add("intent.open." + intent.Id, file.Name);
-                }
             }
             catch (Exception e) when (e is not OutOfMemoryException)
-            { throw new ArgumentException($"{file.Name}: {Message(e)}", e); }
+            {
+                Problem(file.Name, e);
+                if (shipped.TryGetValue(id, out var original) && !catalog.Contains("mode." + id))
+                {
+                    var fallback = new Lazy<LuaWorkspace>(() => new LuaWorkspace(id + ".lua", original.Text));
+                    catalog.Register(new(original.Name, fallback), PluginIndex.Describe(fallback.Value));
+                    catalog._modules.Add(original);
+                }
+            }
         }
+        catalog.AddPlugins(plugins);
         return catalog;
         static string Read(string path) => new FileInfo(path).Length <= 256 * 1024 ? File.ReadAllText(path) : throw new ArgumentException($"{path} is too large");
+    }
+
+    private string Declare(string file, string text)
+    {
+        var mode = JsonSerializer.Deserialize<DeclarativeMode>(text, Jsonc.SerializerOptions);
+        if (mode is not { Version: 1, Open.Length: > 0 and <= 32 } || !AppCatalog.Identifier(mode.Id) || string.IsNullOrWhiteSpace(mode.Name) || mode.Open.Any(o => o is null || o.App is null && o.Intent is null))
+            throw new ArgumentException("Expected id, name and 1–32 open actions (version 1)");
+        AppCatalog.CheckInputs(mode.Inputs);
+        foreach (var action in mode.Open) action.Presentation?.Check();
+        if (mode.Keys != null && !KeyProfile.Default.TryParse(mode.Keys, out _)) throw new ArgumentException("Invalid keys");
+        var templates = mode.Open.Select(Template).ToArray();
+        var id = "mode." + mode.Id;
+        _sources.Add(id, file);
+        _commands.Add(new(id, mode.Name, mode.Keys, mode.Description, true, mode.AllowControl, mode.Inputs));
+        if (mode.Keys != null) _keys.Add(new(mode.Keys, id));
+        _calls.Add(id, (ctx, _) => templates.Select(t => t(ctx)).ToArray());
+        _modules.Add((file, text));
+        return mode.Id;
+    }
+
+    private void Register(ScriptModule module, PluginIndex data)
+    {
+        if (data.Placement && _placement != null) throw new ArgumentException($"Tab placement already registered by {PlacementSource}");
+        foreach (var command in data.Commands) AppCatalog.CheckInputs(command.Inputs);
+        foreach (var app in data.Apps) AppCatalog.CheckApp(app);
+        foreach (var intent in data.Intents) AppCatalog.CheckIntent(intent);
+        var ids = data.Commands.Select(c => c.Id).Concat(data.Apps.Select(a => "app.open." + a.Id)).Concat(data.Intents.Select(i => "intent.open." + i.Id)).ToArray();
+        var unique = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var id in ids) if (!unique.Add(id) || _sources.ContainsKey(id)) throw new ArgumentException($"Duplicate contribution '{id}'");
+        foreach (var id in ids) _sources.Add(id, module.FileName);
+        if (data.Placement) { _placement = module; PlacementSource = module.FileName; }
+        foreach (var command in data.Commands) _calls.Add(command.Id, (ctx, query) => module.Runtime.Value.Invoke(command.Id, ctx, query));
+        foreach (var name in data.Events)
+        {
+            if (!_listeners.TryGetValue(name, out var listeners)) _listeners[name] = listeners = [];
+            listeners.Add(module);
+        }
+        _commands.AddRange(data.Commands);
+        _keys.AddRange(data.Bindings);
+        _apps.AddRange(data.Apps);
+        _intents.AddRange(data.Intents);
     }
 
     private static readonly Regex Variable = new(@"\{(context|input)\.([\w.-]+)\}", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
@@ -184,7 +220,7 @@ public sealed class ModeCatalog
         if (!_serial.Wait(0)) return Task.FromResult<(TabPosition?, string?)>((null, "Lua is busy"));
         return Task.Run<(TabPosition?, string?)>(() =>
         {
-            try { return (vm.Decide(snapshot), null); }
+            try { return (vm.Runtime.Value.Decide(snapshot), null); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { return (null, Message(ex)); }
             finally { _serial.Release(); }
         });
@@ -234,7 +270,7 @@ public sealed class ModeCatalog
             foreach (var vm in listeners)
             {
                 var start = result.Count;
-                try { Append(vm.Invoke(id, context, query), context, 0); }
+                try { Append(vm.Runtime.Value.Invoke(id, context, query), context, 0); }
                 catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException) && remaining >= 0)
                 {
                     result.RemoveRange(start, result.Count - start);

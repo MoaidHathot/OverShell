@@ -115,7 +115,8 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
             if (_disposed || !AcceptsInput) return false;
             var content = Input.TerminalClipboard.Read(data, new Input.TransferFileStore(Core.AppPaths.ClipboardDir), materializeImage: true);
             if (content.IsEmpty) return false;
-            content.Deliver(Paste, SendText, PasteFiles);
+            if (TransferRequested is { } deliver) deliver(this, content);
+            else return false;
             Surface.Focus();
             return true;
         };
@@ -242,6 +243,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
 
     internal void InputAvailabilityChanged()
     {
+        if (!AcceptsInput) ShellCommands.TakeBack();
         Raise(nameof(AcceptsInput));
         Raise(nameof(ReplyChannel));
         // A staged view must stay read-only until commit. Ordinary reconnects
@@ -434,6 +436,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
             return;
         }
 
+        ShellCommands.Input();
         Session.WriteInput(text);
     }
 
@@ -449,16 +452,19 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
             return;
         }
 
+        ShellCommands.TakeBack();
         Session.WriteInput(Core.Input.TerminalPaste.Encode(text, _stream.BracketedPaste));
     }
 
     internal bool SupportsMultilineDraft => _stream.BracketedPaste;
+    internal Action<TerminalTab, Input.TransferContent>? TransferRequested { get; set; }
 
-    internal bool WriteComposerInput(string payload, bool submit)
+    internal bool WriteComposerInput(string payload, bool submit, bool fromController = false)
     {
         if (_disposed || !AcceptsInput) return false;
         var bracketed = _stream.BracketedPaste;
         if (!submit && !bracketed && payload.IndexOfAny(['\r', '\n']) >= 0) return false;
+        if (fromController) ShellCommands.Input(); else ShellCommands.TakeBack();
         var input = Core.Input.TerminalPaste.Encode(payload, bracketed) + (submit ? "\r" : "");
         if (Session is Hosting.RemoteSession remote) return remote.TryWritePrompt(input);
         Session.WriteInput(input);
@@ -513,6 +519,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
 
     public void Dispose()
     {
+        ShellCommands.TakeBack();
         if (_disposed)
         {
             return;

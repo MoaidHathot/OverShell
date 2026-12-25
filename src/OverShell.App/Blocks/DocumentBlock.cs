@@ -28,6 +28,7 @@ internal sealed class DocumentBlock : IBlockContent
     private string? _file;
     private bool _disposed;
     private bool _sideBySide;
+    private readonly bool _reloadEnvironment;
     private readonly DispatcherTimer _idle = new() { Interval = TimeSpan.FromSeconds(60) };
     private double _zoom = 1;
     private int _line, _column;
@@ -35,8 +36,9 @@ internal sealed class DocumentBlock : IBlockContent
     public IReadOnlyList<string> Capabilities => ["preview.open", "refresh", "find", "files.dropTarget", "zoomIn", "zoomOut", "zoomReset"];
     internal string? Selected => _body.Content is RichTextBox box ? box.Selection.Text : null;
 
-    public DocumentBlock(BlockHostContext context)
+    public DocumentBlock(BlockHostContext context, bool reloadEnvironment = true)
     {
+        _reloadEnvironment = reloadEnvironment;
         _context = context;
         BaseDirectory = context.Plan.Directory;
         _line = context.Plan.Input["line"]?.GetValue<int>() ?? 0;
@@ -111,7 +113,7 @@ internal sealed class DocumentBlock : IBlockContent
         try
         {
             var diff = _context.Plan.App.Host == "diff";
-            var result = await Task.Run(() => diff ? Diff(directory, file, token) : Read(file, token), token);
+            var result = await Task.Run(() => diff ? Diff(directory, file, token, _reloadEnvironment) : Read(file, token), token);
             if (token.IsCancellationRequested) return;
             if (result is BitmapSource source)
                 _body.Content = DocumentViews.Picture(source);
@@ -189,12 +191,54 @@ internal sealed class DocumentBlock : IBlockContent
         return text;
     }
 
-    private static string Diff(string directory, string? file, CancellationToken token)
+    internal static string Diff(string directory, string? file, CancellationToken token, bool reload = true)
     {
-        var start = new ProcessStartInfo("git") { WorkingDirectory = directory, CreateNoWindow = true,
+        var path = Terminal.ConPty.UserEnvironment.ToolPath(reload);
+        var git = Terminal.ConPty.UserEnvironment.FindTool("git", path) ?? throw new IOException("Install Git and refresh this view.");
+        var root = Core.Git.GitRepository.FindRoot(directory) ?? directory;
+        var untracked = Git(["ls-files", "--others", "--exclude-standard", "-z"]);
+        if (untracked.ExitCode != 0) return untracked.Text;
+        var text = new StringBuilder();
+        foreach (var name in untracked.Text.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            token.ThrowIfCancellationRequested();
+            if (text.Length >= MaxText / 2) { text.AppendLine("… New file list truncated"); break; }
+            text.Append("+ New file  ·  ").AppendLine(name);
+            if (file != null && Path.GetFullPath(name, root).Equals(file, StringComparison.OrdinalIgnoreCase))
+                return text.AppendLine().Append(ReadNewFile(file)).ToString();
+        }
+        var changes = Git(["diff", "--no-ext-diff", "--no-textconv", "--no-color", "HEAD"]);
+        if (changes.ExitCode != 0 && Git(["rev-parse", "--verify", "--quiet", "HEAD"], includePath: false).ExitCode != 0)
+        {
+            // An unborn branch has no HEAD. Include both the index and edits since staging.
+            changes = Git(["diff", "--cached", "--no-ext-diff", "--no-textconv", "--no-color"]);
+            text.Append(changes.Text);
+            changes = Git(["diff", "--no-ext-diff", "--no-textconv", "--no-color"]);
+        }
+        text.Append(changes.Text);
+        return text.Length == 0 ? "Clean working tree." : text.ToString();
+
+        (int ExitCode, string Text) Git(string[] arguments, bool includePath = true) => ReadGit(git, path, root, arguments, includePath ? file : null, token);
+    }
+
+    private static string ReadNewFile(string file)
+    {
+        if (File.GetAttributes(file).HasFlag(FileAttributes.ReparsePoint)) return "Link · open the target explicitly";
+        using var reader = new StreamReader(file, Encoding.UTF8, true);
+        var chars = new char[MaxText];
+        var text = new string(chars, 0, reader.ReadBlock(chars, 0, chars.Length));
+        return text.Contains('\0') ? "Binary file" : reader.EndOfStream ? text : text + "\n… Preview truncated";
+    }
+
+    private static (int ExitCode, string Text) ReadGit(string git, string path, string directory, string[] arguments, string? file, CancellationToken token)
+    {
+        var start = new ProcessStartInfo(git) { WorkingDirectory = directory, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8,
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var arg in new[] { "--no-pager", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "HEAD", "--" }) start.ArgumentList.Add(arg);
-        if (file is not null) start.ArgumentList.Add(file);
+        start.Environment["PATH"] = path;
+        start.ArgumentList.Add("--no-pager");
+        start.ArgumentList.Add("--literal-pathspecs");
+        foreach (var arg in arguments) start.ArgumentList.Add(arg);
+        if (file is not null) { start.ArgumentList.Add("--"); start.ArgumentList.Add(file); }
         using var process = Process.Start(start) ?? throw new IOException("Could not start Git");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
@@ -206,9 +250,11 @@ internal sealed class DocumentBlock : IBlockContent
         var error = process.StandardError.ReadToEndAsync();
         var buffer = new char[MaxText];
         var count = process.StandardOutput.ReadBlock(buffer, 0, buffer.Length);
-        if (count == buffer.Length) { timeout.Cancel(); return new string(buffer) + "\n… Preview truncated"; }
+        if (count == buffer.Length) { timeout.Cancel(); return (0, new string(buffer) + "\n… Preview truncated"); }
         process.WaitForExit();
-        return process.ExitCode != 0 ? error.GetAwaiter().GetResult() : count == 0 ? "Clean working tree." : new string(buffer, 0, count);
+        token.ThrowIfCancellationRequested();
+        if (timeout.IsCancellationRequested) throw new IOException("Git took longer than ten seconds. Refresh to retry.");
+        return (process.ExitCode, process.ExitCode != 0 ? error.GetAwaiter().GetResult() : new string(buffer, 0, count));
     }
 
     private static void Synchronize(RichTextBox a, RichTextBox b)
@@ -235,12 +281,12 @@ internal sealed class DocumentBlock : IBlockContent
         var doc = box.Document;
         doc.Blocks.Clear();
         var margin = new Thickness(0);
-        if (!diff || text.Length > 90000)
+        if (!diff || text.Length > 90000 || text.AsSpan().Count('\n') >= 3500)
         {
             doc.Blocks.Add(new Paragraph(new Run(text)) { Margin = margin });
             return box;
         }
-        foreach (var line in text.ReplaceLineEndings("\n").Split('\n').Take(3500))
+        foreach (var line in text.ReplaceLineEndings("\n").Split('\n'))
         {
             var para = new Paragraph(new Run(line)) { Margin = margin };
             if (line.Length > 0) para.SetResourceReference(TextElement.ForegroundProperty, line[0] switch

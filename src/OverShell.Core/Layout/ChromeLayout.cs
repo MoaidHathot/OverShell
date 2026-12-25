@@ -96,7 +96,8 @@ public sealed class LayoutCatalog
 
     public static LayoutCatalog LoadDefaults() => Load(null);
 
-    public static LayoutCatalog Load(string? userDirectory)
+    public static LayoutCatalog Load(string? userDirectory) => Load(userDirectory, Plugins.PluginSet.Empty);
+    public static LayoutCatalog Load(string? userDirectory, Plugins.PluginSet plugins)
     {
         var catalog = new LayoutCatalog();
 
@@ -105,6 +106,7 @@ public sealed class LayoutCatalog
             catalog.Add(EmbeddedResources.Read(resource), resource);
         }
 
+        foreach (var (file, text) in plugins.Contributions("layouts")) catalog.Add(text, file);
         if (userDirectory is not null && Directory.Exists(userDirectory))
         {
             foreach (var file in Directory.EnumerateFiles(userDirectory, "*.jsonc").Order(StringComparer.OrdinalIgnoreCase))

@@ -87,6 +87,12 @@ internal static class UserEnvironment
             .Where(Path.IsPathFullyQualified)
             .DistinctBy(Path.TrimEndingDirectorySeparator, StringComparer.OrdinalIgnoreCase));
 
+    internal static string? FindTool(string name, string path)
+    {
+        var program = name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name : name + ".exe";
+        return path.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(dir => Path.Combine(dir, program)).FirstOrDefault(File.Exists);
+    }
+
     /// <summary>A double-null-terminated block of <c>name=value</c> strings into a map.</summary>
     private static unsafe Dictionary<string, string> Parse(nint block)
     {
