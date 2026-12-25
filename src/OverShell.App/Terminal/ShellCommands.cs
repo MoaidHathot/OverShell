@@ -6,6 +6,7 @@ internal readonly record struct ShellResult(long Id, int? ExitCode, TimeSpan Dur
 internal sealed class ShellCommands
 {
     private DateTimeOffset? _started;
+    private bool _prompt;
     private long _sequence;
     internal long Revision { get; private set; }
     internal bool Ready { get; private set; }
@@ -24,6 +25,7 @@ internal sealed class ShellCommands
 
     internal void Input()
     {
+        _prompt = false;
         Ready = false;
         Revision++;
     }
@@ -31,7 +33,10 @@ internal sealed class ShellCommands
     internal void Mark(TerminalSignal signal)
     {
         Revision++;
-        Ready = signal.Mark == 'B';
+        // A lone B was also emitted by the old directory-only integration.
+        // It says nothing about whether a submitted command will report D.
+        Ready = signal.Mark == 'B' && _prompt;
+        _prompt = signal.Mark == 'A';
         switch (signal.Mark)
         {
             case 'A' or 'B':

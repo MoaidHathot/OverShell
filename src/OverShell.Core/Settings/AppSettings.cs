@@ -316,6 +316,8 @@ public sealed class EndpointSettings
     /// integrations' reports and the plugins' command polls.
     /// </summary>
     public bool Control { get; init; } = true;
+    /// <summary>Require a local decision for external input into user-owned tabs.</summary>
+    public bool ConfirmInput { get; init; } = true;
 }
 
 /// <summary>

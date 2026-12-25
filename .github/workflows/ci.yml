@@ -60,6 +60,11 @@ jobs:
           dotnet test OverShell.slnx -c Release -p:Platform=ARM64 -warnaserror -m:1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./tools/Invoke-QuickAccessTests.ps1 -Modes inject -Exe artifacts/bin/OverShell.App/release_win-arm64/OverShell.exe -Tag arm
+      - name: Inspect shell integration evidence
+        if: always()
+        run: |
+          $path = 'artifacts/selftest/quick-access/final/inject/inject-overshell-selftest.log'
+          if (Test-Path $path) { Get-Content $path }
 
   build:
     name: Build, test, package (unsigned)
@@ -109,5 +114,6 @@ jobs:
           path: |
             artifacts/release/dist/
             artifacts/test-results/
-            artifacts/selftest/quick-access/final/
+            artifacts/selftest/quick-access/final/summary.json
+            artifacts/selftest/quick-access/final/*/*.png
           retention-days: 7

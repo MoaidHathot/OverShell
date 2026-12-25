@@ -103,6 +103,16 @@ public sealed partial class McpServer
     private readonly Transport _http;
     // One stdio client lifetime. This never appears in a tool result, child environment or saved workspace.
     private readonly string _controller = Guid.NewGuid().ToString("N");
+
+    private string ControllerFor(JsonObject? parameters)
+    {
+        // OpenCode can share a stdio server between conversations. Its optional
+        // correlation ID can narrow a connection's grant, never establish one.
+        if (parameters?["_meta"] is not JsonObject meta || ShellControl.Str(meta, "ai.opencode/sessionID") is not { Length: > 0 } session)
+            return _controller;
+        var bytes = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(_controller + ":" + session));
+        return new Guid(bytes.AsSpan(0, 16)).ToString("N");
+    }
     private readonly string _version;
 
     public McpServer(Transport http, string version)
@@ -315,7 +325,7 @@ public sealed partial class McpServer
                     }
 
                     var arguments = parameters?["arguments"] as JsonObject ?? new JsonObject();
-                    return Result(id, await CallToolAsync(name, arguments, cancellation).ConfigureAwait(false));
+                    return Result(id, await CallToolAsync(name, arguments, ControllerFor(parameters), cancellation).ConfigureAwait(false));
                 }
 
                 default:
@@ -489,7 +499,7 @@ public sealed partial class McpServer
         ["presentation"] = Prop("object", "{mode: tab/split/floating/detached, direction: left/right/above/below, size: '45%'}")
     };
 
-    private async Task<JsonObject> CallToolAsync(string name, JsonObject arguments, CancellationToken cancellation)
+    private async Task<JsonObject> CallToolAsync(string name, JsonObject arguments, string controller, CancellationToken cancellation)
     {
         try
         {
@@ -505,14 +515,14 @@ public sealed partial class McpServer
                     var op = name switch { "overshell_smart_open" => "smart", "overshell_list_modes" => "modes", _ => name[10..] };
                     if (op != "modes") Require(arguments, op switch { "pick" => "intent", "smart" => "target", _ => "id" });
                     var payload = arguments.DeepClone().AsObject();
-                    if (op is "smart" or "mode") payload["_controller"] = _controller;
+                    if (op is "smart" or "mode") payload["_controller"] = controller;
                     var (status, body) = await _http("POST", "/v1/blocks/" + op, payload, cancellation).ConfigureAwait(false);
                     return status == 200 ? Text(Pretty(body)) : Failure(status, body);
                 }
                 case "overshell_browser":
                 {
                     var action = Require(arguments, "action");
-                    var payload = new JsonObject { ["block"] = Require(arguments, "block"), ["action"] = action, ["_controller"] = _controller };
+                    var payload = new JsonObject { ["block"] = Require(arguments, "block"), ["action"] = action, ["_controller"] = controller };
                     foreach (var field in new[] { "selector", "text", "fullPage" }) payload[field] = arguments[field]?.DeepClone();
                     var (status, body) = await _http("POST", "/v1/blocks/browser", payload, cancellation).ConfigureAwait(false);
                     if (status != 200) return Failure(status, body);
@@ -529,7 +539,7 @@ public sealed partial class McpServer
                         "overshell_list_blocks" => "list", "overshell_manage_block" or "overshell_update_ui" => "manage", "overshell_toggle_app" => "toggle", _ => "open"
                     };
                     var payload = arguments.DeepClone().AsObject();
-                    if (op is "open" or "toggle") payload["_controller"] = _controller;
+                    if (op is "open" or "toggle") payload["_controller"] = controller;
                     if (name == "overshell_show_ui") payload["intent"] = "ui.show";
                     if (name == "overshell_update_ui") payload["action"] = "ui.update";
                     if (op == "manage") { Require(arguments, "block"); Require(payload, "action"); }
@@ -585,7 +595,7 @@ public sealed partial class McpServer
                 case "overshell_run":
                 {
                     var tab = Require(arguments, "tab");
-                    var payload = new JsonObject { ["command"] = Require(arguments, "command"), ["_controller"] = _controller,
+                    var payload = new JsonObject { ["command"] = Require(arguments, "command"), ["_controller"] = controller,
                         ["timeoutSeconds"] = Math.Clamp(Int(arguments, "timeoutSeconds") ?? 60, 1, 115) };
                     var (status, body) = await _http("POST", $"/v1/tabs/{Uri.EscapeDataString(tab)}/run", payload, cancellation).ConfigureAwait(false);
                     return status == 200 ? Text(Pretty(body)) : Failure(status, body);
@@ -594,7 +604,7 @@ public sealed partial class McpServer
                 {
                     var tab = Require(arguments, "tab");
                     var text = Require(arguments, "text");
-                    var payload = new JsonObject { ["text"] = text, ["enter"] = ShellControl.Bool(arguments, "enter") ?? true, ["_controller"] = _controller };
+                    var payload = new JsonObject { ["text"] = text, ["enter"] = ShellControl.Bool(arguments, "enter") ?? true, ["_controller"] = controller };
                     var (status, body) = await _http("POST", $"/v1/tabs/{Uri.EscapeDataString(tab)}/input", payload, cancellation).ConfigureAwait(false);
                     return status == 200 ? Text($"sent to {tab}") : Failure(status, body);
                 }
@@ -622,7 +632,7 @@ public sealed partial class McpServer
 
                 case "overshell_spawn":
                 {
-                    var payload = new JsonObject { ["_controller"] = _controller };
+                    var payload = new JsonObject { ["_controller"] = controller };
                     foreach (var key in new[] { "harness", "command", "cwd", "label", "prompt", "profile", "group", "alias", "presentation", "onExit" })
                     {
                         if (ShellControl.Str(arguments, key) is { Length: > 0 } value)

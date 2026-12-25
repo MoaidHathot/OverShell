@@ -2455,11 +2455,14 @@ internal static partial class HerdSelfTest
         var script = AppPaths.ShellIntegrationScript;
 
         // ---- the default profile: injected ----
-        await WaitForPromptAsync(first);
+        // Cold PSReadLine initialization on the Arm runner can take longer
+        // than the viewport poll. Require both marks before timing the cd.
+        var startup = Stopwatch.StartNew();
+        var announced = await WaitForAsync(() => first.AnnouncesDirectory && first.ShellCommands.Ready, 60);
         Log($"  default profile: injected={first.ShellIntegration.Injected} reason='{first.ShellIntegration.Reason}' commandline='{first.ShellIntegration.CommandLine}'");
         Check(first.ShellIntegration.Injected && first.ShellIntegration.CommandLine.Contains($"-NoExit -Command \"try {{ . '{script}' }} catch {{ }}\"", StringComparison.Ordinal), "a plain pwsh profile gets -NoExit -Command with the script");
         Check(System.IO.File.Exists(script) && System.IO.File.ReadAllText(script) == IntegrationInstaller.ShellPromptContent(), "the script is on disk under the state root, current");
-        Check(await WaitForAsync(() => first.AnnouncesDirectory, 5), "the shell announces its directory from the first prompt (OSC 9;9), no profile edit");
+        Check(announced, $"the first integrated prompt announces both directory and readiness in {startup.Elapsed.TotalSeconds:F1}s (directory={first.AnnouncesDirectory}, ready={first.ShellCommands.Ready})");
         first.RequestScreen();
         await Task.Delay(400);
         var rows = first.ScreenRows;

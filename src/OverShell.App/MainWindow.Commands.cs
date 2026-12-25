@@ -64,8 +64,8 @@ public partial class MainWindow
         if (!Available()) return ControlResult.Refused("Terminal is unavailable or changing owners");
         if (run && (tab.IsAgent || tab.IsOneShot || tab.PendingInput || !state.Ready))
             return ControlResult.Refused("Choose a fresh integrated shell prompt with no pending input");
-        if (request.Text.Any(c => char.IsControl(c) && c is not ('\r' or '\n' or '\t')) || request.Text.Length > 65536)
-            return ControlResult.BadRequest("Send plain text up to 65536 characters");
+        if (request.Text.Any(c => char.IsControl(c) && c is not ('\r' or '\n' or '\t')) || request.Text.Length > 131072)
+            return ControlResult.BadRequest("Send plain text up to 131072 characters");
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
         timeout.CancelAfter(TimeSpan.FromSeconds(request.WaitSeconds ?? 60));
@@ -78,7 +78,7 @@ public partial class MainWindow
         state.Interrupted += Interrupted;
         try
         {
-            if (request.Controller == Guid.Empty || state.Owner != request.Controller)
+            if (_settings.Endpoint.ConfirmInput && (request.Controller == Guid.Empty || state.Owner != request.Controller))
             {
                 if (_reviewInput != null) return ControlResult.Refused("Review the pending input first");
                 var note = run ? "Runs once and shares the command’s output with the caller."

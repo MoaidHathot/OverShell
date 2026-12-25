@@ -267,7 +267,8 @@
   // no reading screens, sending text, replying or opening tabs over HTTP, and no endpoint.json
   // for `OverShell mcp`.
   "endpoint": {
-    "control": true
+    "control": true,
+    "confirmInput": true          // ask before external input in tabs this client doesn't own
   },
 
   // The look (all live; the guide's "Appearance" has the details):

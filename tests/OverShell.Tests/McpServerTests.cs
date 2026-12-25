@@ -33,6 +33,28 @@ public class McpServerTests
         ["params"] = parameters,
     };
 
+    [Fact]
+    public async Task Preview_and_input_ownership_belong_to_the_issuing_connection_and_conversation()
+    {
+        var wire = new FakeWire();
+        var server = new McpServer(wire.Send, "test");
+        async Task<Guid> Grant(McpServer caller, string session, string tool)
+        {
+            await caller.HandleAsync(Request(1, "tools/call", new()
+            {
+                ["_meta"] = new JsonObject { ["ai.opencode/sessionID"] = session }, ["name"] = "overshell_" + tool,
+                ["arguments"] = new JsonObject { ["tab"] = "a", ["text"] = "echo test", ["command"] = "echo test", ["intent"] = "web.browse",
+                    ["block"] = "b", ["action"] = "diagnostics", ["_controller"] = "ignored" }
+            }), default);
+            return ShellControl.Controller(wire.Calls.Last().Body);
+        }
+        var grant = await Grant(server, "session A", "spawn");
+        Assert.NotEqual(Guid.Empty, grant);
+        foreach (var tool in new[] { "open", "send", "run", "browser" }) Assert.Equal(grant, await Grant(server, "session A", tool));
+        Assert.NotEqual(grant, await Grant(server, "session B", "send"));
+        Assert.NotEqual(grant, await Grant(new(wire.Send, "test"), "session A", "send"));
+    }
+
     private static string ToolText(JsonNode? response) =>
         response!["result"]!["content"]![0]!["text"]!.GetValue<string>();
 
