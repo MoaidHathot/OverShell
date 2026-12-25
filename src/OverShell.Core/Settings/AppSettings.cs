@@ -170,6 +170,8 @@ public sealed class SessionSettings
 
     /// <summary>For a restored tab whose agent was running, bring the agent back: its session by id when one is known.</summary>
     public bool ResumeAgents { get; init; } = true;
+    /// <summary>Accept local program restore proposals in new terminals. Each launch is reviewed.</summary>
+    public bool ProgramResume { get; init; } = true;
 
     /// <summary>
     /// When no session id is known (no integration installed), resume the harness's most

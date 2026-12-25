@@ -10,7 +10,7 @@ using OverShell.Core.Settings;
 namespace OverShell.App.Hosting;
 
 /// <summary>Lives exclusively in the background process. A UI subscription owns no OS handles.</summary>
-internal sealed class LiveTerminal : IDisposable
+internal sealed partial class LiveTerminal : IDisposable
 {
     private readonly Lock _gate = new();
     private readonly TerminalJournal _journal = new();
@@ -38,7 +38,7 @@ internal sealed class LiveTerminal : IDisposable
     private int _changed = 1;
     public bool TakeChange() => Interlocked.Exchange(ref _changed, 0) != 0;
 
-    public LiveTerminal(LiveTab tab, SessionDescriptor descriptor, AgentRules rules)
+    public LiveTerminal(LiveTab tab, SessionDescriptor descriptor, AgentRules rules, ProgramResumeStore? store = null)
     {
         _tab = tab;
         Id = tab.Id;
@@ -53,7 +53,14 @@ internal sealed class LiveTerminal : IDisposable
         _endpoint = new() { SourceBlock = Id };
         _endpoint.ReportReceived += Report;
         _endpoint.Start();
-        _session = new ConPtySession(descriptor with { Environment = _endpoint.EnvironmentFor(Id) });
+        string? token = null;
+        if (store != null && descriptor.AllowProgramResume && !tab.OneShot && !tab.Controlled && ProgramResumeStore.Available)
+        {
+            token = ProgramResumeProtocol.CreateToken();
+            _resumeProtocol = new(token);
+            _resumeStore = store;
+        }
+        _session = new ConPtySession(descriptor with { Environment = _endpoint.EnvironmentFor(Id) }, token);
         if (descriptor.Preamble is { } text) _journal.Append(text);
         _session.Started += (_, _) =>
         {
@@ -143,6 +150,7 @@ internal sealed class LiveTerminal : IDisposable
     {
         lock (_gate) return _tab with
         {
+            Saved = _tab.Saved.ProgramTicket == _programTicket ? _tab.Saved : _tab.Saved with { ProgramTicket = _programTicket },
             ProcessId = _session.ProcessId,
             Status = _agent.Authority != AgentAuthority.Detector || _views.Count == 0 || _exited is not null ? _agent.State.ToString() : _tab.Status,
         };
@@ -152,7 +160,7 @@ internal sealed class LiveTerminal : IDisposable
     {
         lock (_gate)
         {
-            var saved = _tab.Saved;
+            var saved = _tab.Saved with { ProgramTicket = _programTicket };
             if (SessionSavePolicy.For(new(saved.Lifetime?.Restore ?? true, _started is not null, Running, _tab.OneShot, _session.ExitCode, null), false) == TabSave.Skip) return null;
             if (_latest is not { } report) return _released ? saved with { AgentRunning = false, ResumeCommand = null, Pending = null } : saved;
             return saved with
@@ -205,6 +213,7 @@ internal sealed class LiveTerminal : IDisposable
         lock (_gate)
         {
             _agent.Tick(DateTimeOffset.Now);
+            CheckProgramOwner();
             var listening = _endpoint.Commands.IsListening(Id, TimeSpan.FromSeconds(40));
             if (listening != _listening) Broadcast(new("listening", Id, Flag: _listening = listening));
             if (_views.Count == 0 && !_probing && Environment.TickCount64 >= _nextProbe && _session.IsRunning && _session.ProcessId is { } pid)
@@ -249,6 +258,7 @@ internal sealed class LiveTerminal : IDisposable
                 _input.Writer.TryWrite(new("input", Id, ProgramStatus.Reply));
                 break;
             case TerminalSignalKind.Program: _agent.OnProgramStatus(signal.Program!, signal.At); break;
+            case TerminalSignalKind.ProgramResume: ProgramReport(signal.Body!, signal.At, signal.State == 1); break;
             case TerminalSignalKind.Reset: _agent.OnTerminalReset(signal.At); break;
             case TerminalSignalKind.Bell: _agent.OnBell(signal.At); break;
             case TerminalSignalKind.Progress: _agent.OnProgress(signal.State, signal.Percent, signal.At); break;
@@ -318,7 +328,8 @@ internal sealed class LiveTerminal : IDisposable
             // The OSC that started it may have scrolled out of history hours ago.
             if (_started is not null) view.Send(_started with
             {
-                Progress = _agent.CurrentProgress, Programs = _agent.ProgramSnapshot(), CommandStarted = _agent.CommandStarted
+                Progress = _agent.CurrentProgress, Programs = _agent.ProgramSnapshot(), CommandStarted = _agent.CommandStarted,
+                ProgramTicket = _programTicket
             });
             if (_exited is not null) view.Send(_exited);
         }
@@ -336,6 +347,8 @@ internal sealed class LiveTerminal : IDisposable
         {
             if (_disposed) return;
             _disposed = true;
+            _ownerProcess?.Dispose();
+            _ownerProcess = null;
             _journal.Dispose();
             _views.Clear();
         }

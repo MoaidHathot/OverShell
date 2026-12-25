@@ -361,6 +361,11 @@ public sealed partial class AgentStateMachine
         {
             case 'C':
                 _commandStarted = now;
+                if (_viewed && Program?.State is AgentState.Done or AgentState.Error)
+                {
+                    _programs!.Acknowledge();
+                    PresentProgram(now, silent: true);
+                }
                 if (!_isAgent && Authority == AgentAuthority.Detector && State is AgentState.Done or AgentState.Error) Set(AgentState.Unknown, "new command", now);
                 break;
 

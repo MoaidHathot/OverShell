@@ -1122,6 +1122,14 @@ internal static partial class HerdSelfTest
         // ---- close, and the last-tab guard ----
         if (opened is not null)
         {
+            if (window.CurrentSettings.Session.ConfirmCloseBusyTabs)
+            {
+                (status, _) = await CallAsync("DELETE", "/v1/tabs/spawned-api");
+                Check(status == 409 && opened.IsRunning, "control cannot discard an unseen result");
+                window.ActiveTab = opened;
+                window.Activate();
+                Check(await TransferUntilAsync(() => opened.IsFocused && !opened.Unread && !opened.PendingInput), "the finished turn has been reviewed");
+            }
             (status, _) = await CallAsync("DELETE", "/v1/tabs/spawned-api");
             await Task.Delay(300);
             Check(status == 200 && window.Shell.Find(opened.Id) is null, "DELETE /v1/tabs/{id} closes the tab");

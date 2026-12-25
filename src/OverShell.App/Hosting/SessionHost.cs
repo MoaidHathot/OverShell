@@ -101,6 +101,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
     private bool _explainHide;
     private bool DesktopNotifications { get; init; }
     private readonly string _settingsFile = AppPaths.SettingsFile;
+    private readonly ProgramResumeStore _programs = new(roots.Root);
 
     public static int Run(InstanceRoots roots)
     {
@@ -402,7 +403,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 else if (space.Parked)
                 {
                     space.Terminals.Remove(terminal);
-                    _ = Task.Run(terminal.Dispose);
+                    _ = Task.Run(terminal.ClosePermanently);
                     if (space.Terminals.Count == 0) Remove(space);
                     else { space.Dirty = true; Checkpoint(space); BudgetHistory(); }
                 }
@@ -465,7 +466,8 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             var batch = offer.Terminals.Select(t => t.Describe()).Select(t => t with
                 { Floating = null, Saved = t.Saved with { Detached = false, Window = null } }).ToArray();
             peer.Send(new("welcome", name, offer.From.ActiveId, Version: App.InformationalVersion, Pid: Environment.ProcessId, Protocol: LiveProtocol.Major,
-                Launch: launch with { Name = name, Isolated = space.Isolated }, Tabs: batch, Ticket: ticket, Generation: space.Generation));
+                Launch: launch with { Name = name, Isolated = space.Isolated }, Tabs: batch, Ticket: ticket, Generation: space.Generation)
+                { SupportsProgramResume = ProgramResumeStore.Available });
             return true;
         }
         if (launch.Action == LaunchAction.Attach && (space is null || space.Terminals.Count == 0 ||
@@ -517,7 +519,8 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
         peer.Send(new("welcome", name, clone?.ActiveId ?? space.ActiveId, Version: App.InformationalVersion, Pid: Environment.ProcessId, Protocol: LiveProtocol.Major,
             PreviousVersion: space.Transfer is null ? null : space.Owner?.Version,
             Launch: launch with { Name = name, Isolated = space.Isolated, Temporary = space.Temporary },
-            Tabs: clone?.Tabs ?? space.Tabs, Layout: clone?.Layout ?? space.Layout, Ticket: space.Transfer?.Ticket, Generation: space.Generation));
+            Tabs: clone?.Tabs ?? space.Tabs, Layout: clone?.Layout ?? space.Layout, Ticket: space.Transfer?.Ticket, Generation: space.Generation)
+            { SupportsProgramResume = ProgramResumeStore.Available });
         return true;
     }
 
@@ -636,7 +639,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
             case "create" when packet.Tab is { } info && packet.Descriptor is { } descriptor:
                 if (_instances.Values.Any(s => s.Terminals.Any(t => t.Id == info.Id))) throw new InvalidOperationException("Duplicate terminal ID");
                 if (transfer is { Replacement: true }) Abort(transfer, "The tab set changed during replacement");
-                var created = new LiveTerminal(info, descriptor, _rules) { Control = space.Control };
+                var created = new LiveTerminal(info, descriptor, _rules, space.Temporary ? null : _programs) { Control = space.Control };
                 created.Summary = () => Summaries(created);
                 space.Terminals.Add(created);
                 BudgetHistory();
@@ -654,7 +657,7 @@ internal sealed class SessionHost(InstanceRoots roots, bool probeLegacy = false)
                 space.Terminals.Remove(terminal);
                 BudgetHistory();
                 space.Dirty = true;
-                _ = Task.Run(terminal.Dispose);
+                _ = Task.Run(terminal.ClosePermanently);
                 break;
             case "move" or "split" or "park":
                 if (packet is { Kind: "move", Ticket: null, Text: { } receipt } && Guid.TryParseExact(receipt, "N", out _))

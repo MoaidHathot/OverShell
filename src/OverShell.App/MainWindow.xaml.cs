@@ -246,10 +246,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     internal TerminalTab AddTab(TerminalProfile profile, bool activate, string? preamble = null, IReadOnlyDictionary<string, string>? extra = null, string? namingId = null, string? userLabel = null, ColorScheme? scheme = null,
         Core.Tabs.TabLifetime? lifetime = null, bool oneShot = false, Action<TerminalTab>? initialize = null, string? processCommandLine = null, LiveTab? live = null,
-        TabBirth? birth = null)
+        TabBirth? birth = null, ReviewedLaunch? reviewed = null)
     {
         if (Tabs.Any(t => string.Equals(t.NamingId, namingId, StringComparison.OrdinalIgnoreCase))) namingId = null;
-        var tab = new TerminalTab(profile, scheme ?? _catalog.SchemeFor(profile), Dispatcher, _agents, userLabel, preamble, namingId, lifetime, oneShot, processCommandLine, live);
+        var tab = new TerminalTab(profile, scheme ?? _catalog.SchemeFor(profile), Dispatcher, _agents, userLabel, preamble, namingId, lifetime, oneShot,
+            processCommandLine, live, CanResumePrograms && birth?.Controlled != true, reviewed);
         tab.Group = birth?.Group ?? live?.Saved.Group;
         if (tab.Session is RemoteSession session) session.Describe = () => DescribeLive(tab);
         tab.Exited += (_, _) =>

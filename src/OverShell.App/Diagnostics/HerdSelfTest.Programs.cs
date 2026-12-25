@@ -72,6 +72,17 @@ internal static partial class HerdSelfTest
                 prompt.Close();
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Check(window.Tabs.Contains(tab) && tab.IsRunning && tab.Session.ProcessId == job, "cancel leaves the original process alive");
+                var review = new ProgramReviewWindow(new(@"C:\Tools\copilot.exe",
+                    new(["copilot", "--resume=d58975d7-5513-4b18-acdc-59023439bb2d"], @"C:\Work\Brewday")), "Checkout") { Owner = window };
+                review.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                SaveVisual((FrameworkElement)VisualTreeHelper.GetParent((FrameworkElement)review.Content), "review-program-" + palette + ".png", review.Background);
+                review.Width = review.MinWidth;
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Check(review.Skip.IsDefault && review.Skip.IsCancel && review.Resume.TranslatePoint(new Point(review.Resume.ActualWidth, 0), review).X <= review.Width,
+                    "the narrow program review fits both actions and defaults to Start fresh");
+                SaveVisual((FrameworkElement)VisualTreeHelper.GetParent((FrameworkElement)review.Content), "review-narrow-" + palette + ".png", review.Background);
+                review.Close();
             }
             window.ActiveTab = first;
             tab.SendText("\r");

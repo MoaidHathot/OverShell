@@ -981,7 +981,7 @@ public sealed partial class TerminalTab
     /// <summary>I/O thread: a bell, notification, progress or prompt mark.</summary>
     private void OnSignal(TerminalSignal signal)
     {
-        if (signal.Kind == TerminalSignalKind.ProgramQuery) return; // host owns replies
+        if (signal.Kind is TerminalSignalKind.ProgramQuery or TerminalSignalKind.ProgramResume) return; // host only
         if (Session is Hosting.RemoteSession { Replaying: true })
         {
             // Older hosts have no progress snapshot. Fold just the last OSC

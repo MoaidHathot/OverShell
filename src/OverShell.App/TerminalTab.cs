@@ -43,7 +43,8 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
     private bool _disposed;
     private DispatcherTimer? _revealTimeout;
 
-    internal TerminalTab(TerminalProfile profile, ColorScheme scheme, Dispatcher dispatcher, AgentServices agents, string? userLabel = null, string? preamble = null, string? namingId = null, Core.Tabs.TabLifetime? lifetime = null, bool oneShot = false, string? processCommandLine = null, Hosting.LiveTab? live = null)
+    internal TerminalTab(TerminalProfile profile, ColorScheme scheme, Dispatcher dispatcher, AgentServices agents, string? userLabel = null, string? preamble = null, string? namingId = null, Core.Tabs.TabLifetime? lifetime = null, bool oneShot = false, string? processCommandLine = null, Hosting.LiveTab? live = null,
+        bool allowProgramResume = false, Hosting.ReviewedLaunch? reviewed = null)
     {
         if (live is not null) Id = live.Id;
         Lifetime = lifetime ?? Core.Tabs.TabLifetime.Standard;
@@ -59,17 +60,18 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         Background = TerminalThemeMapper.ToBrush(EffectiveScheme.Background);
         Foreground = TerminalThemeMapper.ToBrush(EffectiveScheme.Foreground);
 
-        var startingDirectory = live?.Saved.WorkingDirectory ?? ResolveStartingDirectory(profile);
+        var startingDirectory = reviewed?.Program.Directory ?? live?.Saved.WorkingDirectory ?? ResolveStartingDirectory(profile);
 
         // Seed the directory so the status bar is useful before the shell emits OSC 7/9;9.
         _directory = new Core.Tabs.TabDirectory(startingDirectory);
 
-        var commandLine = processCommandLine ?? Expand(profile.CommandLine) ?? "powershell.exe";
+        var commandLine = reviewed?.Executable ?? processCommandLine ?? Expand(profile.CommandLine) ?? "powershell.exe";
         _vimRoot = Core.Input.KeyProfile.IsVim(ShellLaunch.ProgramFromCommandLine(commandLine));
 
         // A plain PowerShell launch takes the shell integration along (12.15); the detector
         // keeps looking at the profile's own command line, not at what was added to it.
         ShellIntegration = live is not null ? new ShellLaunchPlan(commandLine, false, "reconnected to a running terminal")
+            : reviewed != null ? new ShellLaunchPlan(commandLine, false, "reviewed program launch")
             : oneShot ? new ShellLaunchPlan(commandLine, false, "explicit process launch") : agents.Detection.InjectShellIntegration
             ? InjectedScript.Value is { } script
                 ? ShellLaunch.Inject(commandLine, script)
@@ -79,6 +81,8 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         var descriptor = new SessionDescriptor
         {
             CommandLine = ShellIntegration.CommandLine,
+            AllowProgramResume = allowProgramResume && Lifetime.Restore && !Lifetime.Scratch && !oneShot,
+            ReviewedProgram = reviewed?.Program,
             WorkingDirectory = startingDirectory,
             ProfileId = profile.Id,
             ReloadEnvironment = agents.Compatibility.ReloadEnvironmentVariables,

@@ -67,7 +67,8 @@ public sealed partial class AgentStateMachine
         CurrentProgress = state is AgentState.Working or AgentState.Blocked
             ? new(task.Progress / 100.0, task.Progress == null && state == AgentState.Working) : default;
         ProgressSource = snapshot ? ProgressOrigin.SessionHost : ProgressOrigin.Program;
-        Summary = Truncate(task.Message is { Length: > 0 } ? task.Message : task.Title ?? task.App ?? task.Id);
+        var description = task.Message is { Length: > 0 } ? task.Message : task.Title is { Length: > 0 } ? task.Title : task.App ?? task.Id;
+        Summary = description.Length > 0 ? Truncate(description) : null;
         var who = task.App ?? "program";
         var detail = task.Kind == null ? "" : $" · {task.Kind}";
         var reason = $"{who} reported {state}{detail} (OSC 7501)";

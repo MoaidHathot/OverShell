@@ -19,6 +19,11 @@ public sealed record SessionDescriptor
     /// <summary>Full command line, already environment-expanded.</summary>
     public required string CommandLine { get; init; }
 
+    public bool AllowProgramResume { get; init; }
+    // Separate from CommandLine (which is also used by diagnostics and
+    // detection). Only the creating UI and the local host receive argv.
+    public Core.Agents.ProgramResume? ReviewedProgram { get; init; }
+
     public string? WorkingDirectory { get; init; }
 
     /// <summary>

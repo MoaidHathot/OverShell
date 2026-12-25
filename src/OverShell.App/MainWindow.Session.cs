@@ -319,7 +319,7 @@ public partial class MainWindow
                 : SessionRestore.PlanAll(saved.Tabs, saved.ActiveIndex, t => RestoreCommandLine(ProfileFor(t)), _agents.Rules, _settings.Session);
             for (var i = 0; i < saved.Tabs.Count; i++)
             {
-                var tab = OpenSavedTab(saved.Tabs[i], activate: false, plans[i], saved.SavedAt);
+                var tab = OpenSavedTab(saved.Tabs[i], activate: false, plans[i], saved.SavedAt, cold: requested == null && !Reconnecting);
                 if (tab is not null && saved.Tabs[i].Detached && _settings.Session.RestoreWindows)
                 {
                     _pendingDetach.Add((tab, saved.Tabs[i].Window));
@@ -373,7 +373,7 @@ public partial class MainWindow
     /// the shell otherwise. <paramref name="savedAt"/> is when the archive or autosave it comes
     /// from was written, for the restore note. Null when no launchable profile exists at all.
     /// </summary>
-    internal TerminalTab? OpenSavedTab(SavedTab savedTab, bool activate, ResumePlan? plan = null, DateTimeOffset? savedAt = null, int? reopenIndex = null)
+    internal TerminalTab? OpenSavedTab(SavedTab savedTab, bool activate, ResumePlan? plan = null, DateTimeOffset? savedAt = null, int? reopenIndex = null, bool cold = false)
     {
         var profile = _catalog.ResolveRestoredProfile(savedTab.ProfileId, savedTab.ProfileName, out var profileNote);
         if (profile is null)
@@ -382,6 +382,9 @@ public partial class MainWindow
         }
 
         plan ??= SessionRestore.Plan(savedTab, RestoreCommandLine(profile), _agents.Rules, _settings.Session);
+        string? programNote = null;
+        var reviewed = cold && profileNote == null && savedTab.ProgramTicket != null
+            ? ReviewProgram(savedTab, out programNote) : null;
 
         if (!string.IsNullOrWhiteSpace(savedTab.WorkingDirectory) && Directory.Exists(savedTab.WorkingDirectory))
         {
@@ -399,10 +402,13 @@ public partial class MainWindow
         if (naming != null && Tabs.Any(t => t.NamingId.Equals(naming, StringComparison.OrdinalIgnoreCase))) naming = null;
         var at = Math.Clamp(reopenIndex ?? Tabs.Count, 0, Tabs.Count);
         var tab = AddTab(profile, activate, PreambleFor(savedTab), savedTab.Extra, naming, savedTab.Label, lifetime: savedTab.Lifetime,
-            birth: new(at, savedTab.Group, Math.Min(at, _layout.Pages.Count), "restore"));
+            birth: new(at, savedTab.Group, Math.Min(at, _layout.Pages.Count), "restore"), reviewed: reviewed);
         Block(tab.Id).ControlDenied = savedTab.ControlDenied;
-        tab.RecoveredAttention = savedTab.Pending;
-        tab.SeedResume(savedTab.SessionId, savedTab.ResumeCommand ?? (plan.Mode == ResumeMode.Typed ? plan.Command : null), savedTab.SessionTitle);
+        if (savedTab.ProgramTicket == null)
+        {
+            tab.RecoveredAttention = savedTab.Pending;
+            tab.SeedResume(savedTab.SessionId, savedTab.ResumeCommand ?? (plan.Mode == ResumeMode.Typed ? plan.Command : null), savedTab.SessionTitle);
+        }
 
         if (plan.Mode == ResumeMode.Typed)
         {
@@ -410,7 +416,7 @@ public partial class MainWindow
         }
 
         var when = (savedTab.ClosedAt ?? savedAt ?? _previousSession?.SavedAt)?.ToLocalTime().ToString("HH:mm") ?? "earlier";
-        var how = plan.Mode switch
+        var how = programNote ?? plan.Mode switch
         {
             ResumeMode.Relaunch => $"relaunched `{plan.Command}` ({plan.Reason})",
             ResumeMode.Typed => $"typed `{plan.Command}` ({plan.Reason})",
@@ -446,6 +452,7 @@ public partial class MainWindow
         AgentRunning = !t.IsOneShot && t.IsAgent && t.State is not (Core.Agents.AgentState.Exited or Core.Agents.AgentState.Unknown),
         SessionId = t.Agent.SessionId,
         ResumeCommand = t.ResumeCommand,
+        ProgramTicket = closedAt == null && CanResumePrograms && t.Session is RemoteSession remote ? remote.ProgramTicket : null,
         Detached = t.Detached,
         Window = t.Detached ? CaptureWindow(_tearOffs.FirstOrDefault(w => ReferenceEquals(w.Tab, t)), WindowState.Normal) : null,
         ClosedAt = closedAt,

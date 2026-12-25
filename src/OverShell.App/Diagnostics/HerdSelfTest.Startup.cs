@@ -8,7 +8,7 @@ internal static partial class HerdSelfTest
 {
     // This observer exists only in the launch fixtures. Capture at the event,
     // not after a slow dispatcher poll. First paint and first prompt can race.
-    private static int _tabMs, _renderMs, _startedMs, _outputMs, _promptMs;
+    private static int _tabMs, _renderMs, _startedMs, _outputMs, _promptMs, _benchCommands;
 
     private static void ObserveStartup(MainWindow window, TerminalTab tab)
     {
@@ -16,6 +16,7 @@ internal static partial class HerdSelfTest
         var origin = process.StartTime.ToUniversalTime();
         int Elapsed() => (int)(DateTime.UtcNow - origin).TotalMilliseconds;
         _tabMs = Elapsed();
+        if (Mode == "startup") _benchCommands = window.Commands.All.Count(c => c.Id.StartsWith("lua.bench", StringComparison.Ordinal));
         window.ContentRendered += (_, _) => Interlocked.CompareExchange(ref _renderMs, Elapsed(), 0);
         tab.Session.Started += (_, _) => _startedMs = Elapsed();
         var marks = new TerminalStreamState();
@@ -35,7 +36,8 @@ internal static partial class HerdSelfTest
 
     private static void LogStartup() => Log("startup: " + JsonSerializer.Serialize(new
     {
-        tabMs = _tabMs, contentRenderedMs = _renderMs, childMs = _startedMs, outputMs = _outputMs, promptMs = _promptMs
+        tabMs = _tabMs, contentRenderedMs = _renderMs, childMs = _startedMs, outputMs = _outputMs, promptMs = _promptMs,
+        benchCommands = _benchCommands
     }));
 
     private static async Task RunStartupAsync(TerminalTab first)
@@ -47,7 +49,7 @@ internal static partial class HerdSelfTest
         // The control has its own command, no hook and no added profile.
         var plain = first.Profile.Name == "Plain PowerShell control";
         var ok = _startedMs > 0 && _promptMs > 0 && _renderMs > 0 && first.ShellCommands.Ready &&
-            (plain ? !first.ShellIntegration.Injected : (first.ShellIntegration.Injected || first.Profile.Name == "Timed PowerShell hook") && first.AnnouncesDirectory);
+            (plain ? !first.ShellIntegration.Injected : first.ShellIntegration.Injected && first.AnnouncesDirectory);
         Log($"  {(ok ? "PASS" : "FAIL")}  {(plain ? "plain PowerShell control" : "integrated PowerShell")} rendered and ready");
         Log($"=== selftest (startup) result: {(ok ? "ALL PASS" : "FAILED")} ===");
     }

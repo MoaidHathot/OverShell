@@ -150,6 +150,7 @@
     "confirmTerminate": true, // confirm the explicit End instance command
     "restore": true,
     "resumeAgents": true,
+    "programResume": true, // accept OSC 7577 in new tabs; review before each cold restore
     "resumeWithoutId": true,
     "restoreWindows": true,
     "showPreviousScreen": "interrupted",

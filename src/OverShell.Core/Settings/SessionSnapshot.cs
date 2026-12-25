@@ -60,6 +60,10 @@ public sealed record SavedTab
     /// <summary>The command that resumes the agent's session, with the id already filled in.</summary>
     public string? ResumeCommand { get; init; }
 
+    /// <summary>Opaque reference to a user-protected, one-use OSC 7577 proposal. Never shell input.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ProgramTicket { get; init; }
+
     /// <summary>True when the tab lived in a tear-off window of its own (§12.12); <see cref="Window"/> says where.</summary>
     public bool Detached { get; init; }
 

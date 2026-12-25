@@ -91,6 +91,8 @@ internal sealed record Packet(string Kind, string? Id = null, string? Text = nul
     public TerminalProgress? Progress { get; init; }
     public ProgramStatus[]? Programs { get; init; }
     public DateTimeOffset? CommandStarted { get; init; }
+    public bool? SupportsProgramResume { get; init; }
+    public string? ProgramTicket { get; init; }
 }
 
 /// <summary>One ordered writer per pipe. A stalled UI loses its connection, never the terminal.</summary>

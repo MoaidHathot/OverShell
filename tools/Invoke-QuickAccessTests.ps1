@@ -16,7 +16,6 @@ param(
     [string] $Tag = 'final',
     [hashtable] $Env = @{},
     [switch] $PlainPowerShell,
-    [switch] $TraceShellHook,
     [ValidateSet('adaptive','system','software')] [string] $WpfRendering = 'adaptive'
 )
 $ErrorActionPreference = 'Stop'
@@ -31,22 +30,6 @@ if ($PlainPowerShell) {
     # Control: same shell, only the two markers needed to time an interactive prompt.
     $name = 'Plain PowerShell control'
     $command = 'powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -NoExit -Command "function global:prompt { [string][char]27 + '']133;A'' + [char]7 + ''PS> '' + [char]27 + '']133;B'' + [char]7 }"'
-    $profileFixture = @{defaultProfile=$name; profiles=@{list=@(@{name=$name; commandline=$command})}}
-    [IO.File]::WriteAllText($fixture, ($profileFixture | ConvertTo-Json -Depth 6 -Compress))
-}
-if ($TraceShellHook) {
-    # Profile the real hook on a clean Windows PowerShell module cache. Mark
-    # phases in a fixture copy; the shipping script has no diagnostics code.
-    $name = 'Timed PowerShell hook'
-    $path = Join-Path $Output 'timed-hook.ps1'
-    $logFile = (Join-Path $Output 'hook-times.log').Replace("'", "''")
-    $source = Get-Content -Raw (Join-Path $PSScriptRoot '../src/OverShell.Core/Resources/integrations/shell-overshell-prompt.ps1')
-    $mark = '[IO.File]::AppendAllText(''' + $logFile + ''', (''{0} ms  PHASE'' -f $watch.ElapsedMilliseconds) + [char]10)'
-    foreach ($step in 'if (($env:OVERSHELL_TAB_ID', '$global:__OverShellCommandMarks =', '$global:__OverShellPromptWrapped =', 'function global:PSConsoleHostReadLine', 'function global:prompt') {
-        $source = $source.Replace($step, $mark.Replace('PHASE', $step) + "`n" + $step)
-    }
-    [IO.File]::WriteAllText($path, $source)
-    $command = 'powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -NoExit -Command "$watch = [Diagnostics.Stopwatch]::StartNew(); . ''' + $path.Replace("'", "''") + '''; ' + $mark.Replace('PHASE','hook finished') + '"'
     $profileFixture = @{defaultProfile=$name; profiles=@{list=@(@{name=$name; commandline=$command})}}
     [IO.File]::WriteAllText($fixture, ($profileFixture | ConvertTo-Json -Depth 6 -Compress))
 }

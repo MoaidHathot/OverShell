@@ -29,6 +29,7 @@ public sealed unsafe class ConPtySession : ITerminalSession
     private readonly Lock _gate = new();
     private readonly Lock _writeGate = new();
     private readonly Guid _sessionId = Guid.NewGuid();
+    private readonly string? _programToken;
 
     private SafeFileHandle? _inputWrite;
     private SafeFileHandle? _outputRead;
@@ -50,9 +51,10 @@ public sealed unsafe class ConPtySession : ITerminalSession
     private int? _exitCode;
     private volatile int _processId;
 
-    public ConPtySession(SessionDescriptor descriptor)
+    public ConPtySession(SessionDescriptor descriptor, string? programToken = null)
     {
         Descriptor = descriptor;
+        _programToken = programToken;
     }
 
     public SessionDescriptor Descriptor { get; }
@@ -332,18 +334,23 @@ public sealed unsafe class ConPtySession : ITerminalSession
             };
 
             // CreateProcessW may write into the command line buffer, so it needs its own copy.
-            var commandLine = (Descriptor.CommandLine + '\0').ToCharArray();
+            var program = Descriptor.ReviewedProgram;
+            if (program != null && (_programToken == null || !Core.Agents.ProgramResume.LocalPath(Descriptor.CommandLine)))
+                throw new InvalidOperationException("Program resume is unavailable in this host");
+            var launch = program == null ? Descriptor.CommandLine : new Core.Tabs.ProcessLaunch(program.Argv[0], program.Argv[1..]).CommandLine;
+            var commandLine = (launch + '\0').ToCharArray();
             var environment = BuildEnvironmentBlock();
             var directory = string.IsNullOrWhiteSpace(Descriptor.WorkingDirectory) ? null : Descriptor.WorkingDirectory;
 
             ConPtyNative.ProcessInformation info;
 
+            fixed (char* application = program == null ? null : Descriptor.CommandLine)
             fixed (char* pCommandLine = commandLine)
             fixed (char* pEnvironment = environment)
             fixed (char* pDirectory = directory)
             {
                 if (!ConPtyNative.CreateProcess(
-                        null,
+                        application,
                         pCommandLine,
                         0,
                         0,
@@ -444,6 +451,7 @@ public sealed unsafe class ConPtySession : ITerminalSession
             variables["WSLENV"] = wslEnv.Length == 0 ? additional : additional + (wslEnv.StartsWith(':') ? string.Empty : ":") + wslEnv;
         }
 
+        ConfigureProgramToken(variables, _programToken);
         var block = new StringBuilder();
         foreach (var (key, value) in variables)
         {
@@ -455,6 +463,17 @@ public sealed unsafe class ConPtySession : ITerminalSession
 
     /// <summary>Where the child's environment came from, for the explain panel: the registry, or this process and why.</summary>
     public string EnvironmentSource { get; private set; } = "not started";
+
+    // The initial local program is the only recipient. Do not inherit a
+    // parent terminal's proof or add ours to the WSL forwarding list.
+    internal static void ConfigureProgramToken(IDictionary<string, string> variables, string? token)
+    {
+        const string name = "OSC7577_TOKEN";
+        variables.Remove(name);
+        if (token != null) variables[name] = token;
+        if (variables.TryGetValue("WSLENV", out var list) && list.Contains(name, StringComparison.OrdinalIgnoreCase))
+            variables["WSLENV"] = string.Join(':', list.Split(':').Where(e => !e.Split('/')[0].Equals(name, StringComparison.OrdinalIgnoreCase)));
+    }
 
     private void ReadToEnd()
     {

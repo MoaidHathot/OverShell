@@ -373,6 +373,7 @@ public static class SettingsCatalog
         new("session.confirmTerminate", "Confirm ending a workspace", "Ask before ending the current workspace. The switcher and Hub always ask.", SettingKind.Toggle, [On, Off]),
         new("session.confirmCloseWithAgents", "Ask before ending a busy workspace", "Ask before a window close ends running shell commands or active agents.", SettingKind.Toggle, [On, Off]),
         new("session.confirmCloseBusyTabs", "Ask before closing a busy tab", "Check before ending a job, a waiting program or a terminal with unseen results.", SettingKind.Toggle, [On, Off]),
+        new("session.programResume", "Review program resumes", "Let programs in new terminals suggest how to reopen after a restart (OSC 7577). Review each launch.", SettingKind.Toggle, [On, Off]),
         new("session.restartWithWindows", "Restart with Windows", "Ask Windows to start OverShell again after a restart or sign-out.", SettingKind.Toggle, [On, Off]),
         new("session.autosaveMinutes", "Autosave interval",
             "Minutes between copies of the session while its tabs change; Session autosaves opens one again. 0 turns autosaves off.",

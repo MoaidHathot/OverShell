@@ -230,6 +230,7 @@ internal sealed partial class HostUpgrade(InstanceRoots roots, string configRoot
 
     internal static LaunchTarget ValidateTab(SavedTab tab, ProfileCatalog profiles, AgentRules rules, SessionSettings settings)
     {
+        if (tab.ProgramTicket != null) throw new InvalidOperationException("A program needs an interactive resume review. Finish it before restarting the host.");
         if (tab.Lifetime is { Restore: false } or { Scratch: true } or { History: false } || tab.ControlDenied || !TabLabels.IsNamingId(tab.NamingId) ||
             string.IsNullOrWhiteSpace(tab.ProfileId) && string.IsNullOrWhiteSpace(tab.ProfileName))
             throw new InvalidOperationException("This tab cannot be restored automatically.");

@@ -21,6 +21,7 @@ internal enum TerminalSignalKind
     PromptMark,
     Program,
     ProgramQuery,
+    ProgramResume,
     Reset,
 }
 
@@ -208,6 +209,9 @@ internal sealed class TerminalStreamState
                 break;
             case "7501" when ProgramStatus.Parse(payload, bel) is { } program:
                 (signals ??= []).Add(new(TerminalSignalKind.Program, now, Program: program));
+                break;
+            case "7577" when payload != "?":
+                (signals ??= []).Add(new(TerminalSignalKind.ProgramResume, now, Body: payload, State: bel ? 1 : 0));
                 break;
             case "0" or "2": announcements.Title = payload; break;
             case "7" when payload.StartsWith("file://", StringComparison.Ordinal) && payload.IndexOf('/', 7) is >= 7 and var start:
