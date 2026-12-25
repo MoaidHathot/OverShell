@@ -63,6 +63,10 @@ After a build, choose **Copy last command output** in the palette. OverShell use
 the shell's command boundaries, even when the result has scrolled off screen.
 Use **Jump to previous prompt** and **Jump to next prompt** to navigate the buffer.
 
+Know which background command failed and which job needs a decision. Programs
+can [report their own status](docs/GUIDE.md#live-program-status) without a plugin.
+If a program offers to reopen after a restart, review its arguments before running it.
+
 [Shell profiles](docs/GUIDE.md#31-profile-source-and-default) · [Keyboard map](docs/GUIDE.md#4-keys-and-the-command-palette) · [Live sessions and upgrades](https://moaidhathot.github.io/OverShell/multiplex/)
 
 ## A tab can be a tool

@@ -4,6 +4,33 @@ Start with [Review changes and the SDK](MODES.md) or [apps and panes](BLOCKS.md)
 This is the engineering record: what the host owns, what a package can replace,
 and what was measured on the Windows x64 verification machine.
 
+## Whole-window startup · 0.16.0
+
+`tools/Measure-Plugins.ps1 -WholeWindow -Samples 11` launched fresh Release x64
+windows and hosts on isolated desktops with Windows PowerShell 5.1, a plain
+profile and either zero or 30 approved copies of Workspace pulse. One warm-up
+pair was discarded. Launch order alternates, and the fixture checks the number
+of registered plugin commands. Measurements start at UI process creation.
+
+| Milestone | Empty median | 30 median | Empty p95 | 30 p95 |
+|---|---:|---:|---:|---:|
+| First WPF ContentRendered | 3,359 ms | 3,373 ms | 3,582 ms | 3,659 ms |
+| First integrated prompt mark | 3,641 ms | 3,659 ms | 3,875 ms | 3,904 ms |
+
+Observed median differences: 14 and 18 ms. Eleven samples per configuration
+are a small comparison, not evidence of zero overhead. The launch includes
+host discovery and WPF, not a NuGet download, DNX resolution or a user's profile.
+
+On the hosted Arm64 runner, a [separate probe](https://github.com/MoaidHathot/OverShell/actions/runs/51857116614)
+timed the first `Test-Path` lookup in Windows PowerShell at 23 seconds. Reading the
+session tables directly removed that cost; the first `cd` and then `Write-Host`
+still waited on module discovery. On Windows PowerShell 5.1 on Arm64 the hook now
+loads missing inbox Management and Utility modules by full path with `-NoClobber`
+when auto-loading is enabled. [After the change](https://github.com/MoaidHathot/OverShell/actions/runs/51858892896/job/160328968730)
+the hook probe took 424 ms, the normal integrated prompt 3,523 ms from UI launch,
+and the first `cd` and `Write-Host` each returned in the first 200 ms check.
+CI retains independent plain and integrated launch checks and command timings.
+
 ## Plugin loading and shell results · 0.15.1
 
 The declaration is a user preference. A lockfile identifies the exact source;

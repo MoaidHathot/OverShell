@@ -388,7 +388,7 @@ dnx OverShell -- --attach main               # live only; never restart a shell
 ```
 
 **Need the new host too?** From a separate PowerShell window, run
-`dotnet dnx OverShell@0.15.1 -- --upgrade-host --preview` for a read-only check.
+`dotnet dnx OverShell@0.16.0 -- --upgrade-host --preview` for a read-only check.
 Then `--upgrade-host` opens a [review for the whole pool](GUIDE.md#restart-the-host-and-restore-workspaces).
 After confirmation it saves recovery copies in History, **ends the processes**
 and reopens eligible tabs and conversations. Use `--upgrade` when jobs and shell
