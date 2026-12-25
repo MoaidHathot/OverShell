@@ -112,6 +112,7 @@ public static class SettingsCatalog
 
     public static IReadOnlyList<SettingKnob> Knobs { get; } =
     [
+        new("terminal.commandBlocks", "Keep command blocks in memory", "Remember recent shell results in this window for command blocks and failure questions. Switching off clears them.", SettingKind.Toggle, [On, Off]),
         new("terminal.fontSizeStep", "Terminal font size step", "Points added/removed by the font-size shortcuts. Reset uses the profile's size.", SettingKind.Number,
             [new("1", "1 point"), new("2", "2 points"), new("4", "4 points")]) { Min = 1, Max = 16 },
         new("scratch.profile", "Scratch terminal profile", "Profile name or ID; empty follows OverShell's default. Applies to new scratch tabs.", SettingKind.Text,

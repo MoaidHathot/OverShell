@@ -134,7 +134,7 @@ jobs:
           $result = dotnet dnx OverShell@0.0.0-ci.${{ github.run_number }} --source ./artifacts/release/dist -- version
           $result
           if ($LASTEXITCODE -ne 0 -or !($result -match 'win-x64')) { throw 'Unexpected tool selection' }
-          ./tools/Invoke-QuickAccessTests.ps1 -Modes mcp,plugins,programs -Exe artifacts/release/stage/x64/fd/OverShell.exe -Tag ci
+          ./tools/Invoke-QuickAccessTests.ps1 -Modes mcp,plugins,programs,output -Exe artifacts/release/stage/x64/fd/OverShell.exe -Tag ci
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()

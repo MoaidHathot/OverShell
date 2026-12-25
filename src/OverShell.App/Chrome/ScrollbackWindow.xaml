@@ -1,0 +1,45 @@
+<Window x:Class="OverShell.App.Chrome.ScrollbackWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource WorkspaceWindow}" Title="Scrollback — OverShell" Width="930" Height="600" MinWidth="375" MinHeight="340"
+        WindowStartupLocation="CenterOwner" PreviewKeyDown="OnKey" SizeChanged="Fit">
+    <DockPanel Margin="{DynamicResource Dialog.Padding}">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <Button DockPanel.Dock="Right" Content="Refresh" ToolTip="Read current output  (F5)" Style="{StaticResource DialogButton}" Click="RefreshClick" />
+            <TextBlock x:Name="Heading" Style="{StaticResource WindowHeading}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        </DockPanel>
+        <Grid DockPanel.Dock="Top" Margin="0,0,0,9">
+            <TextBox x:Name="Query" Style="{StaticResource DialogSearch}" Tag="Find in scrollback" AutomationProperties.Name="Find in scrollback" TextChanged="Filter" />
+            <TextBlock Style="{StaticResource SearchGlyph}" />
+        </Grid>
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <CheckBox x:Name="Across" Style="{StaticResource DialogCheck}" Content="All terminals" Margin="0,0,14,0" Click="RefreshClick" />
+            <CheckBox x:Name="Pattern" Style="{StaticResource DialogCheck}" Content="Regex" ToolTip="Regular expression  (Ctrl+R)" Margin="0,0,14,0" Click="Filter" />
+            <CheckBox x:Name="MatchCase" Style="{StaticResource DialogCheck}" Content="Match case" Click="Filter" />
+        </WrapPanel>
+        <WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button x:Name="Visit" Content="Go to tab" Style="{StaticResource DialogButton}" Click="VisitClick" Margin="0,2,6,2" IsEnabled="False" />
+            <Button x:Name="Copy" Content="Copy selection" Style="{StaticResource DialogPrimary}" Click="CopyClick" Margin="0,2,0,2" IsEnabled="False" />
+        </WrapPanel>
+        <TextBlock DockPanel.Dock="Bottom" x:Name="Help" Style="{StaticResource SupportText}" Margin="0,12,0,0" TextWrapping="Wrap" />
+        <TextBlock DockPanel.Dock="Bottom" x:Name="Status" Style="{StaticResource SupportText}" Margin="0,10,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <Grid x:Name="Body">
+            <Grid.ColumnDefinitions><ColumnDefinition x:Name="ResultsWidth" Width="0"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition x:Name="ResultsHeight" Height="0"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <ListBox x:Name="Results" Grid.Row="1" Style="{StaticResource WorkspaceList}" ItemContainerStyle="{StaticResource WorkspaceRow}"
+                     SelectionChanged="ChangeSelection" MouseDoubleClick="VisitClick" AutomationProperties.Name="Results by terminal" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate><StackPanel><TextBlock Text="{Binding Label}" Style="{StaticResource RowTitle}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Preview}" Margin="0,4,0,0" Style="{StaticResource SupportText}" TextTrimming="CharacterEllipsis" /></StackPanel></DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource Well}">
+                <DockPanel>
+                    <TextBlock x:Name="Source" DockPanel.Dock="Top" Style="{StaticResource SectionLabel}" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
+                    <TextBox x:Name="Output" Style="{StaticResource CopyableInfo}" Foreground="{DynamicResource Text.Primary}" IsReadOnlyCaretVisible="True"
+                             TextWrapping="Wrap" IsInactiveSelectionHighlightEnabled="True" IsUndoEnabled="False" HorizontalScrollBarVisibility="Disabled"
+                             VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Read-only scrollback" SelectionChanged="SelectionChanged" />
+                </DockPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
+</Window>

@@ -1,11 +1,12 @@
 namespace OverShell.App.Terminal;
 
-internal readonly record struct ShellResult(long Id, int? ExitCode, TimeSpan Duration);
+internal readonly record struct ShellResult(long Id, int? ExitCode, TimeSpan Duration, DateTimeOffset Started = default, string? Directory = null);
 
 /// <summary>OSC 133 is evidence from an interactive shell, not a timer or an agent state.</summary>
 internal sealed class ShellCommands
 {
     private DateTimeOffset? _started;
+    private string? _directory;
     private bool _prompt;
     private long _sequence;
     internal long Revision { get; private set; }
@@ -30,7 +31,7 @@ internal sealed class ShellCommands
         Revision++;
     }
 
-    internal void Mark(TerminalSignal signal)
+    internal void Mark(TerminalSignal signal, string? directory = null)
     {
         Revision++;
         // A lone B was also emitted by the old directory-only integration.
@@ -46,11 +47,12 @@ internal sealed class ShellCommands
             case 'C':
                 if (_started != null) Interrupted?.Invoke();
                 _started = signal.At;
+                _directory = directory;
                 _sequence++;
                 break;
             case 'D' when _started is { } start:
                 _started = null;
-                Finished?.Invoke(new(_sequence, signal.ExitCode, signal.At > start ? signal.At - start : TimeSpan.Zero));
+                Finished?.Invoke(new(_sequence, signal.ExitCode, signal.At > start ? signal.At - start : TimeSpan.Zero, start, _directory));
                 break;
         }
     }
