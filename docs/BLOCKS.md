@@ -167,12 +167,12 @@ can supply additional apps, intents, defaults, rules, tasks and workspace recipe
 | `files.edit` | `neovim` (`nvim` on PATH) with optional `line` and `column` |
 | `files.preview`, `image.view`, `markdown.preview`, `data.inspect` | `builtin.preview`: file watching, pan/zoom for common bitmap formats, native Markdig Markdown with links, tables and fences, JSON/JSONC/YAML trees with Copy path |
 | `code.view` | `builtin.code`, highlighted source with one-based `line` and `column` targeting |
-| `git.diff` | `builtin.diff`, split/unified tracked changes against HEAD, requires Git |
+| `git.diff` | `builtin.diff`, tracked changes against HEAD plus untracked filenames. Pick a new text file to preview its content. Optionally choose `lazygit` as the provider. |
 | `git.manage` | `lazygit`, requires the executable on PATH |
 | `tests.inspect` | `builtin.tests`, JUnit XML or TRX report, searchable outcomes and details |
 | `image.compare` | `builtin.compare`, `before` and `after` image paths, slider, side-by-side and pixel diff |
 | `table.view`, `logs.view` | `builtin.table` reads CSV/TSV; `builtin.log` follows recent lines in a log or JSONL file |
-| `database.view` | `builtin.database`, read-only SQLite table and view schema |
+| `database.view` | `builtin.database`, read-only SQLite schema and rows. Double-click a table or view, press Enter or choose **View rows**. **Tables** or Backspace returns to the schema. |
 | `document.view`, `diagram.view` | `builtin.pdf` and `builtin.diagram`, local PDF and offline Mermaid diagrams using WebView2 |
 | `notebook.view` | `builtin.notebook`, read-only Markdown and code cells from `.ipynb` |
 | `http.request` | `builtin.http`, explicit **Send**, JSON request body, response and in-memory history |
@@ -256,6 +256,28 @@ navigation, find, zoom and developer tools. Narrow toolbars move actions into **
 The activity badge shows response or error counts. A refused local connection can
 retry as the server starts. Hidden pages can suspend and resume without losing form
 state. Use `input.html` or `html.update` for a small inline mockup.
+
+### Private browser automation
+
+`overshell_browser` (`POST /v1/blocks/browser`) works on the private local preview
+created by the same client. The **AI** chip in the address bar identifies a shared
+preview. Click it to end access. Changing the address manually or typing in the
+page ends sharing. A new connection must open a fresh preview. A named profile
+cannot be shared this way. `blocks.allowRemoteWeb` concerns navigation; browser
+inspection stays limited to loopback pages on the original origin or inline HTML.
+
+Pass `block` and `action`. `diagnostics` returns `ready`, `visible`, response and
+error counts and up to 40 recent issues, 512 characters each. `screenshot` returns
+an MCP PNG image, optionally `fullPage: true` (3 MiB maximum encoded file size).
+`click` and `type` take a CSS `selector` for one visible, enabled element. `type`
+sets `text` on a plain input or textarea and dispatches input and change events.
+Use a separate click to submit. [MCP guide](https://moaidhathot.github.io/OverShell/mcp/).
+
+### SQLite rows
+
+Choose **View rows** to page through 200 records at a time. Filtering applies to
+the current page. The viewer shows the first 64 columns, the first 1,024 characters
+of long text and the sizes of BLOBs. It opens SQLite in read-only mode.
 
 ### Companions and events
 

@@ -15,7 +15,7 @@ node --experimental-vm-modules --test tests/OverShell.Tests/OpenCodeV2Bridge.tes
 ```
 
 Requires the .NET 10 SDK and Windows 10 19041+ (Windows 11 22621+ for the system
-backdrop). x64 only. The OpenCode bridge tests additionally use Node.js 22.13+ (CI uses 24).
+backdrop). For Windows on Arm substitute `-p:Platform=ARM64` and `release_win-arm64` or `debug_win-arm64`. The OpenCode bridge tests additionally use Node.js 22.13+ (CI uses 24).
 
 The UI uses our fork's Windows Terminal renderer. The session host uses Microsoft's
 separately versioned ConPTY package. When a stable release leads NuGet.org, restore
@@ -249,7 +249,9 @@ programs: a **control API** on the loopback endpoint (`GET /v1/tabs`, `.../scree
 mcp`**, an MCP server over stdio with tools for listing, reading, sending,
 replying, spawning, waiting, closing, aliases, presentation, shortcuts, returning and
 keeping scratch tabs, discovering apps, intents and modes, opening companions, running
-trusted project tasks and requesting user selections.
+trusted project tasks and requesting user selections. **0.15.1** adds [command results](GUIDE.md#shell-commands)
+and [private browser automation](BLOCKS.md#private-browser-automation). [Plugin packages](PLUGINS.md)
+are managed from the CLI or command palette.
 `"endpoint": { "control": false }` turns both off.
 
 **Coming back.** The **herd log** (herd mode `L`) lists everything that happened this run - every
@@ -386,7 +388,7 @@ dnx OverShell -- --attach main               # live only; never restart a shell
 ```
 
 **Need the new host too?** From a separate PowerShell window, run
-`dotnet dnx OverShell@0.15.0 -- --upgrade-host --preview` for a read-only check.
+`dotnet dnx OverShell@0.15.1 -- --upgrade-host --preview` for a read-only check.
 Then `--upgrade-host` opens a [review for the whole pool](GUIDE.md#restart-the-host-and-restore-workspaces).
 After confirmation it saves recovery copies in History, **ends the processes**
 and reopens eligible tabs and conversations. Use `--upgrade` when jobs and shell
@@ -466,7 +468,7 @@ with styled cell snapshots for opaque terminals. `styled` selects snapshots expl
 `smart` (zoom past blank space), `fit` (entire grid) or `readable` (larger recent
 output, which can crop long lines). Visible previews share change-driven cell
 measurements; styled consumers share a drawing. Hidden/scrolled-out previews release
-their work. The native preview API ships in **OverShell.Terminal.Wpf 1.26.261221.3**;
+their work. The native preview API ships in **OverShell.Terminal.Wpf 1.26.261221.4**;
 its dependency and validation details are in the [build notes](DASHBOARD-PREVIEWS.md#native-preview-dependency).
 
 A view is a **layout** plus what the middle shows. Layouts are small JSONC files: where

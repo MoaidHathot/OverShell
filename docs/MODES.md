@@ -47,10 +47,15 @@ overshell mode review --show
 | Companion | Where the content comes from |
 |---|---|
 | Preview | `url`, otherwise the latest loopback server detected in the source. On first run, no URL means no Preview. The server provides hot reload. |
-| Changes | `git.diff` in the requested directory. Tracked changes relative to `HEAD`, including staged and unstaged edits. Use **Refresh** or rerun Review after editing. |
+| Changes | `git.diff` in the requested directory. Tracked changes relative to `HEAD`, including staged and unstaged edits, plus new, untracked filenames. Use **Refresh** or rerun Review after editing. |
 | Tests | `tests`: a JUnit XML or TRX file. With no report selected, the viewer looks under `TestResults` or offers a file chooser. Running Review does not run tests. Select a row for failure details; **Esc** in the table resumes automatic refresh. |
 | Before / after | Supply **both** `before` and `after`, or choose **Capture baseline** and later **Compare against baseline** in the preview's responsive menu. Compare side by side, with a slider, or by changed pixels. |
 | Review | `plan` in Markdown, the agent's summary, or a short default checklist. The notes field keeps its draft across updates. **History** recalls confirmed notes from this conversation. |
+
+Prefer LazyGit? Choose **Choose default app for an intent… → git.diff → LazyGit**
+and start a fresh Review. Close the existing Changes companion first if you are
+switching providers in the same conversation. OverShell opens the tool in the
+worktree. The built-in diff remains available as the fallback.
 
 For visual feedback, use the speech bubble in the **Preview** header. You can add
 the URL, include a screenshot, draw on it and drag a crop. In a document, select
@@ -260,6 +265,7 @@ block's keys to IDs for this session. `ctx.blocks` contains summaries (`id`, `ap
 | `workspace.ready`, `settings.changed`, `agent.stateChanged` | Workspace ownership, configuration or an agent transition. See [event payloads](LUA.md#events-and-safety-boundaries). |
 | `selection.changed`, `directory.changed`, `file.changed`, `file.opened` | `path` from a provider; file opens can include `paths`. |
 | `server.ready`, `browser.ready` | A loopback `url` appeared in terminal output; or a browser navigation succeeded. Detection does not probe the server. |
+| `command.finished` | `command` when available, `durationMs` and the shell's `exitCode` when reported. See the [Test receipt plugin](PLUGINS.md). |
 | `agent.completed`, `session.changed` | Agent entered Done; or its `session` changed, including leaving a conversation. |
 | `submit` | Field IDs and `button` for a panel submit. `private=true` suppresses the public block result; installed handlers still receive the submission. |
 | `pick.result` | `key`, `requestId` and `path`/`paths`, submitted fields, `cancelled=true` or an `error`. |
@@ -375,8 +381,9 @@ in Neovim; workspace modules run in OverShell and have no `vim` global.
 ## Execution and limits
 
 Lua is for trusted personal modules. MoonSharp runs callbacks serially on a worker,
-with a restricted standard library and no CLR objects, `io`, `os`, `require` or
-`loadfile`. It can register launchable providers and call installed apps. The VM
+with a restricted standard library and no CLR objects, `io`, `os` or `loadfile`.
+Only [plugin packages](PLUGINS.md) can `require` their own helpers. A module can
+register launchable providers and call installed apps. The VM
 instruction budget is not a memory or process sandbox. Use JSON-compatible values,
 string-keyed objects and dense one-based arrays. An empty Lua table represents an
 object. Avoid mixed keys, cycles and functions in action data.

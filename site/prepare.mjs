@@ -27,7 +27,7 @@ for (const [name, directory, extensions] of [
 
 const manuals = {
   COOKBOOK: 'Cookbook', BLOCKS: 'Apps, panes and panels', MODES: 'Programmable modes',
-  LUA: 'Lua SDK', HISTORY: 'History and recovery', EXTENSIONS: 'Extensions',
+  LUA: 'Lua SDK', PLUGINS: 'Plugins', HISTORY: 'History and recovery', EXTENSIONS: 'Extensions',
   GUIDE: 'Complete user guide', CONPTY: 'Updating ConPTY',
 };
 for (const [slug, title] of Object.entries(manuals)) {

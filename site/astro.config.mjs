@@ -15,7 +15,7 @@ export default defineConfig({
     head: [{ tag: 'meta', attrs: { property: 'og:image', content: 'https://moaidhathot.github.io/OverShell/generated/social.png' } }],
     sidebar: [
       { label: 'Getting started', items: ['start', 'download', 'brewday'] },
-      { label: 'Working in OverShell', items: ['multiplex', 'customize', 'mcp', 'integrations', 'manual/cookbook'] },
+      { label: 'Working in OverShell', items: ['multiplex', 'customize', 'manual/plugins', 'mcp', 'integrations', 'manual/cookbook'] },
       { label: 'Reference', items: ['manual/blocks', 'manual/modes', 'manual/lua', 'manual/history', 'manual/extensions', 'manual/guide'] },
       { label: 'Project', items: ['releases', 'media', 'manual/conpty',
         { label: 'Contribute', link: 'https://github.com/MoaidHathot/OverShell/blob/main/CONTRIBUTING.md' }] },

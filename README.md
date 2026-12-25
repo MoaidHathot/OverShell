@@ -34,7 +34,7 @@
 
 ## Get started
 
-**Windows 10 build 19041 or later · x64 · MIT**
+**Windows 10 build 19041 or later · x64 and Arm64 · MIT**
 
 Download the **self-contained ZIP** from the [latest release](https://github.com/MoaidHathot/OverShell/releases/latest), extract everything and run `OverShell.exe`. It includes the .NET runtime. Release binaries are signed; `SHA256SUMS.txt` lists the downloads.
 
@@ -59,6 +59,10 @@ Use PowerShell, WSL or your usual Windows Terminal profiles. OverShell reads you
 
 ![PowerShell beside a project tree and a Markdown preview](docs/images/panes.png)
 
+After a build, choose **Copy last command output** in the palette. OverShell uses
+the shell's command boundaries, even when the result has scrolled off screen.
+Use **Jump to previous prompt** and **Jump to next prompt** to navigate the buffer.
+
 [Shell profiles](docs/GUIDE.md#31-profile-source-and-default) · [Keyboard map](docs/GUIDE.md#4-keys-and-the-command-palette) · [Live sessions and upgrades](https://moaidhathot.github.io/OverShell/multiplex/)
 
 ## A tab can be a tool
@@ -72,6 +76,11 @@ overshell mode review --url http://localhost:5173/checkout --tests .\suite.xml
 The [shipped Review mode](src/OverShell.Core/Resources/modes/review.lua) is a Lua script. Edit it, or use [a JSONC layout](docs/blocks/modes/focus.jsonc) to describe what should open where.
 
 ## Program the workspace
+
+**Manage plugins…** installs Lua and JSONC packages from a local folder or GitHub.
+Inspect the source and choose the exact revision you want. Keep a small declaration
+per plugin in your dotfiles and use the lockfile to reproduce it on another PC.
+[Try the Test receipt plugin](docs/PLUGINS.md).
 
 Try **Install a Lua example** from the command palette and choose **Workspace pulse**. Press **Ctrl+Shift+;**, then **V**, **P**. The dashboard reads your live tabs, panes and agent states. Its [entire implementation](docs/blocks/modes/pulse.lua) is editable without compiling a DLL.
 
@@ -87,6 +96,11 @@ Try **Install a Lua example** from the command palette and choose **Workspace pu
 Press **Ctrl+Shift+P → Connect your AI**. Choose OpenCode, Claude Code, GitHub Copilot CLI or Codex CLI. Review the command and select **Set up**. This registers `overshell mcp` in the client's user settings. Only connect a trusted client: the tools include reading output and sending commands.
 
 Ask **“Which OverShell modes can I use?”** Then ask your agent to show a running site and its tests in Review, the same mode you can open from the keyboard.
+
+For an integrated shell, `overshell_run` returns the exit status, duration and
+output. Review proposed input before it reaches your terminal. Your next keystroke
+takes back control of a terminal the agent opened. In a private local preview,
+the agent can inspect errors, capture a screenshot and try the controls.
 
 **Try it without a model:** run `overshell --demo` with Node.js 22+ and WebView2. A scripted MCP client uses a separate sample workspace. Choose a free-delivery threshold, inspect the checkout and see which tests ran. [Follow the walkthrough](https://moaidhathot.github.io/OverShell/brewday/).
 
