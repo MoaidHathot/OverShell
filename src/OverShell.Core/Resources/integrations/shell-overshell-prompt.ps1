@@ -7,6 +7,15 @@
 # exports Test-Path can take tens of seconds on a cold Windows PowerShell host.
 if (($env:OVERSHELL_TAB_ID -or $env:WT_SESSION) -and $null -eq $ExecutionContext.SessionState.PSVariable.Get('global:__OverShellCommandMarks')) {
     $global:__OverShellCommandMarks = $true
+    # The old Test-Path guard also loaded Management (cd, dir, ...). On 5.1 a
+    # cold lookup by cmdlet name scans the whole module path. Load the inbox
+    # manifest directly instead, without replacing profile commands or
+    # overriding a user's module-loading preference.
+    if ($PSVersionTable.PSVersion.Major -eq 5 -and $env:OVERSHELL_TAB_ID -and
+        $ExecutionContext.SessionState.PSVariable.GetValue('PSModuleAutoLoadingPreference', 'All') -eq 'All' -and
+        !(Microsoft.PowerShell.Core\Get-Module Microsoft.PowerShell.Management)) {
+        Microsoft.PowerShell.Core\Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Management\Microsoft.PowerShell.Management.psd1" -NoClobber -ErrorAction SilentlyContinue
+    }
     # An earlier profile snippet may already have saved the user's actual prompt.
     if ($null -eq $ExecutionContext.SessionState.PSVariable.Get('global:__OverShellInnerPrompt')) {
         $global:__OverShellInnerPrompt = $function:prompt
