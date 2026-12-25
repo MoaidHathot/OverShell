@@ -10,7 +10,12 @@ namespace OverShell.Core.Integrations;
 /// <param name="Current">They are what this build would write.</param>
 /// <param name="HarnessFound">The harness executable is on PATH.</param>
 /// <param name="Note">Something the user should know — e.g. why an install was refused.</param>
-public sealed record IntegrationStatus(string Id, string Path, bool Installed, bool Current, bool HarnessFound, string? Note = null);
+public sealed record IntegrationStatus(string Id, string Path, bool Installed, bool Current, bool HarnessFound, string? Note = null)
+{
+    public bool FoundOn(string searchPath) => HarnessFound || (Id == "shell"
+        ? IntegrationInstaller.OnPath("pwsh", searchPath) || IntegrationInstaller.OnPath("powershell", searchPath)
+        : IntegrationInstaller.OnPath(Id, searchPath));
+}
 
 /// <summary>
 /// Writes the small files that make a harness report state to OverShell — as a separate
@@ -700,9 +705,10 @@ public static class IntegrationInstaller
     }
 
     /// <summary>True when <paramref name="name"/> (with any PATHEXT extension) exists on PATH.</summary>
-    public static bool OnPath(string name)
+    public static bool OnPath(string name) => OnPath(name, Environment.GetEnvironmentVariable("PATH") ?? string.Empty);
+
+    internal static bool OnPath(string name, string path)
     {
-        var path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
         var exts = (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE;.CMD;.BAT;.PS1")
             .Split(';', StringSplitOptions.RemoveEmptyEntries)
             .Prepend(string.Empty);

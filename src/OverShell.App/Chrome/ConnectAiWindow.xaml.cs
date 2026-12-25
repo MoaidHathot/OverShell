@@ -12,14 +12,14 @@ public partial class ConnectAiWindow : Window
     private readonly Func<bool> _available;
     private CancellationTokenSource? _pending;
 
-    internal ConnectAiWindow(Window owner, Func<bool> available)
+    internal ConnectAiWindow(Window owner, string searchPath, Func<bool> available)
     {
         _available = available;
         InitializeComponent();
         Owner = owner;
         WindowWorkArea.Read(owner)?.Fit(this);
         SourceInitialized += (_, _) => WindowChromeInterop.StyleDialog(this);
-        Agents.ItemsSource = McpRegistration.Discover(Path.Combine(AppContext.BaseDirectory, "OverShell.exe"), Environment.GetEnvironmentVariable("PATH"));
+        Agents.ItemsSource = McpRegistration.Discover(Path.Combine(AppContext.BaseDirectory, "OverShell.exe"), searchPath);
         Agents.SelectedIndex = 0;
         Loaded += (_, _) =>
         {
@@ -35,7 +35,7 @@ public partial class ConnectAiWindow : Window
         Preview.Text = client.Command;
         Setup.IsEnabled = client.Executable != null && _available();
         Status.Text = !_available() ? "Enable endpoint.control and blocks.allowControl to use workspace tools."
-            : client.Executable == null ? $"Install {client.Name} or copy the command to a shell where {client.Id} is available."
+            : client.Executable == null ? $"If {client.Id} works in PowerShell, copy the command and run it there. After installing a client, reopen this dialog."
             : "After setup, ask: “Which OverShell modes can I use?”";
     }
 

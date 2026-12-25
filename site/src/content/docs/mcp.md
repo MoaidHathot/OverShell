@@ -15,6 +15,8 @@ workspace actions to MCP clients over standard input and output.
 
 Only connect clients you trust. The server can read terminal output, send commands and answer agent requests. Workspace tools require `endpoint.control` and `blocks.allowControl`. The server supplies instructions and tool descriptions; you supply the agent. [Activity hooks](/OverShell/integrations/) are optional and separate.
 
+Installed a client since opening OverShell? Reopen **Connect your AI**. By default it checks the current Windows system and user PATH, then directories inherited from the launcher. With `compatibility.reloadEnvironmentVariables` off, it uses the launcher's PATH alone. If your PowerShell profile provides a command through an alias, function or extra directory, choose **Copy command** and run it in that shell.
+
 A saved entry means the command is registered. Check the connection in your client:
 
 | Client | Where to check |
