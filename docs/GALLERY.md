@@ -1,8 +1,14 @@
 # OverShell in pictures
 
-**[A $4 decision · watch the 37-second walkthrough](https://moaidhathot.github.io/OverShell/#tour)**
-follows a real checkout through a JSONC brief, a decision tab published over MCP,
-a test report and a native Lua summary. [Run it yourself](../examples/brewday/README.md).
+**[A $4 decision · watch the 42-second walkthrough](https://moaidhathot.github.io/OverShell/#tour)**
+starts with one PowerShell tab, ready for a command.
+
+![PowerShell waiting at the prompt after listing the sample files and reading the brief](images/brewday/00-prompt.png)
+
+Type [**`overshell --demo`**](images/brewday/00-demo.png) to open a separate
+[checkout workspace](images/brewday/01-checkout.png). A scripted MCP client
+shows a delivery choice. Review the updated order, the tests and a native Lua
+summary. [Run it yourself](../examples/brewday/README.md).
 
 ![Brewday checkout with free delivery opened through Lua Review](images/brewday/04-review.png)
 

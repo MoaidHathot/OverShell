@@ -17,11 +17,10 @@ internal static partial class HerdSelfTest
     {
         if (OnInputDesktop || string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OVERSHELL_SELFTEST_INSTANCE")))
             throw new InvalidOperationException("Use tools/Capture-Brewday.ps1");
-        Log("=== selftest (brewday) start ===");
+        Log($"=== selftest ({Mode}) start ===");
         window.WindowState = WindowState.Normal;
         window.Width = 1100;
         window.Height = 670;
-        first.UserLabel = "Brewday";
         var pid = first.Session.ProcessId;
         var keep = Environment.GetEnvironmentVariable("OVERSHELL_BREWDAY_KEEP") == "1";
         var total = keep ? "$46.00" : "$42.00";
@@ -44,6 +43,34 @@ internal static partial class HerdSelfTest
             if (displayed != $"\"{value}\"") throw new InvalidOperationException($"Unexpected checkout total: {displayed}");
             Log("  PASS  Browser total " + value);
         }
+        if (Mode == "brewday-prompt")
+        {
+            // The cut is at Enter: --demo opens a separate workspace. The second
+            // capture pass uses start.mjs's own prepare() and launches that window.
+            first.UserLabel = "PowerShell";
+            const string prompt = @"PS Dev:\Brewday>";
+            string Screen() => string.Concat(first.Surface.CapturePreview()?.Runs.Select(r => r.Text) ?? []);
+            await Wait(() => Screen().Contains(prompt), "PowerShell is ready in the sample directory");
+            first.SendText("dir | Format-Table Name, Length\r");
+            await Wait(() => Screen().Contains("Shipping.md") && Screen().TrimEnd().EndsWith(prompt, StringComparison.Ordinal), "sample file listing");
+            first.SendText("Get-Content Shipping.md -Tail 3\r");
+            await Wait(() => Screen().Contains("new total in the checkout") && Screen().TrimEnd().EndsWith(prompt, StringComparison.Ordinal),
+                "the delivery criteria and a new prompt are visible");
+            await Scene("00-prompt");
+            const string command = "overshell --demo";
+            for (var i = 0; i < command.Length; i++)
+            {
+                first.SendText(command[i].ToString());
+                var typed = command[..(i + 1)];
+                await Wait(() => Screen().TrimEnd().EndsWith(prompt + " " + typed.TrimEnd(), StringComparison.Ordinal), "echo: " + typed);
+                if (Screen().Contains(Path.GetTempPath(), StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Temporary path visible in terminal");
+                await Scene(i == command.Length - 1 ? "00-demo" : $"typing-{i + 1:00}", 50);
+            }
+            Log("=== selftest (brewday-prompt) result: ALL PASS ===");
+            return;
+        }
+        first.UserLabel = "Brewday";
         await Checkout("$46.00");
         await Scene("01-checkout");
         first.SendText("\r");
@@ -71,10 +98,10 @@ internal static partial class HerdSelfTest
 
         // RenderTargetBitmap cannot see child HWNDs. Composite the terminal's
         // actual styled viewport and WebView2's live capture at their WPF bounds.
-        async Task Scene(string name)
+        async Task Scene(string name, int settle = 420)
         {
             window.UpdateLayout();
-            await Task.Delay(420);
+            await Task.Delay(settle);
             var root = (FrameworkElement)VisualTreeHelper.GetParent((FrameworkElement)window.Content);
             var bitmap = RenderVisual(root, (Brush)window.FindResource("Surface.Base"))!;
             var layer = new DrawingVisual();
@@ -85,11 +112,14 @@ internal static partial class HerdSelfTest
                     var bounds = element.TransformToAncestor(root).TransformBounds(new Rect(element.RenderSize));
                     context.DrawImage(image, bounds);
                 }
-                if (first.Surface.View.IsVisible && first.Surface.CapturePreview() is { } frame)
+                if (first.Surface.View.IsVisible)
+                {
+                    var frame = first.Surface.CapturePreview() ?? throw new InvalidOperationException("No viewport for " + name);
                     Paint(first.Surface.View, PreviewDrawing.Build(frame, first.Profile.FontFace ?? "Consolas", 0.86 * frame.PixelHeight / frame.Rows, default));
+                }
                 foreach (var block in Visible().ToArray())
-                    if (block.Content is BrowserBlock browser && await browser.CaptureAsync() is { } image)
-                        Paint(FindAll<WebView2>(block.View).Single(), image);
+                    if (block.Content is BrowserBlock browser)
+                        Paint(FindAll<WebView2>(block.View).Single(), await browser.CaptureAsync() ?? throw new InvalidOperationException("No browser capture for " + name));
             }
             bitmap.Render(layer);
             var encoder = new PngBitmapEncoder();

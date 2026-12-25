@@ -7,6 +7,8 @@ description: Open a shell, add a second pane, then turn a Lua script into a nati
 
 ## Start with what you know
 
+![One PowerShell tab waiting for input](/OverShell/generated/images/brewday/00-prompt.png)
+
 Press **Ctrl+Shift+N** and pick a Windows Terminal profile. OverShell reads the
 profiles, colours and fonts from your settings without editing the file. To use
 Windows Terminal Preview instead, press **Ctrl+Shift+P**, find **Setting: Profile
@@ -37,4 +39,4 @@ pane, focus it and press **Ctrl+Shift+W**.
 This is a native panel defined in [a short Lua file](https://github.com/MoaidHathot/OverShell/blob/main/docs/blocks/modes/pulse.lua).
 You can edit your copy or rename it to `pulse.lua.disabled` to remove the command.
 
-**Next:** [Keep a job running](/OverShell/multiplex/), [change a checkout with MCP](/OverShell/brewday/) or [make a mode](/OverShell/customize/).
+**Next:** [Keep a job running](/OverShell/multiplex/), [connect your AI](/OverShell/mcp/), [change a checkout with MCP](/OverShell/brewday/) or [make a mode](/OverShell/customize/).

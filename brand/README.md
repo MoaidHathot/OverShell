@@ -1,7 +1,9 @@
 # Orbit · OverShell media kit
 
-The prompt is where you start. The open **O** is the workspace around it. A mint
-point of activity echoes the indicators in the product. Keep the symbol upright
+**A terminal your AI knows how to use.**
+
+Orbit is the **O** of OverShell over a shell prompt. The mint dot sits on the
+same circle and echoes the indicators in the product. Keep the symbol upright
 and leave at least one dot's diameter clear on all sides. Use the wordmark down
 to 124 px, then switch to the standalone symbol.
 
@@ -11,7 +13,7 @@ to 124 px, then switch to the standalone symbol.
 | [Wordmark on light](wordmark.svg) · [on dark](wordmark-on-dark.svg) | Header, slides and editorial use |
 | [128 px PNG](overshell.png) · [multi-size ICO](../src/OverShell.App/Assets/OverShell.ico) | NuGet and Windows |
 | [Social card](social.png) | GitHub repository social preview, 1280 × 640 |
-| [37-second walkthrough](../site/public/brewday.mp4) · [captions](../site/public/brewday.vtt) · [short GIF](../docs/images/brewday/tour.gif) | The Brewday example, captured from OverShell on Windows |
+| [42-second walkthrough](../site/public/brewday.mp4) · [captions](../site/public/brewday.vtt) · [short GIF](../docs/images/brewday/tour.gif) | From a PowerShell prompt to the Brewday example, captured on Windows |
 
 Ink `#141629`, paper `#fcfbf5`, orbit `#8297ff`, signal `#61e6bd`. Use ink on
 the two accent colours. Manrope for titles and prose, JetBrains Mono for commands
@@ -31,10 +33,13 @@ npm ci --prefix site
 python tools/Make-Story.py artifacts/brewday
 ```
 
-The private-desktop fixture operates the sample, checks the checkout and report,
-and captures WPF controls, the actual styled terminal buffer and WebView2's own
-preview at their layout coordinates. `-KeepPrice` exercises the alternative outcome;
-give it a different `-Output` directory. The film is an edited sequence of these
-captures with camera moves, captions and a click indicator. It shows a scripted
-MCP client, not a live model session. The bottom status path is cropped for sharing.
-Review the six stills and the social card before updating the site.
+The first private-desktop pass opens PowerShell with a temporary `Dev:` drive,
+lists the sample files, reads the brief and captures the prompt and each character
+of `overshell --demo` as PowerShell echoes it. Cut at Enter: the second pass uses
+the sample launcher's `prepare()` function to open the separate demo workspace.
+It checks the checkout and test report and captures WPF controls, the actual
+styled terminal buffer and WebView2's own preview at their layout coordinates.
+Use `-KeepPrice` with a different `-Output` directory to check the alternative.
+The film is an edited sequence with camera moves, captions and a click indicator.
+It shows a scripted MCP client. The bottom status path is cropped for sharing.
+Review the eight stills and the social card before updating the site.

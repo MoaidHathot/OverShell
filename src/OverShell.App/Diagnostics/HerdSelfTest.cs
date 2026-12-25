@@ -37,7 +37,7 @@ internal static partial class HerdSelfTest
     {
         if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode is not ("interactions" or "workspacechrome" or "workspacemoves" or "rememberhide" or "rememberend" or "shelf"
             or "blocks" or "blockrestore1" or "blockrestore2" or "modes" or "providers" or "panes" or "herdorder" or "keymap" or "historyhub" or "composer"
-            or "fontloss" or "renderloop" or "tabplacement" or "luasdk" or "luaexamples" or "brewday"))
+            or "fontloss" or "renderloop" or "tabplacement" or "luasdk" or "luaexamples" or "brewday" or "brewday-prompt" or "connectai"))
         {
             return;
         }
@@ -60,8 +60,11 @@ internal static partial class HerdSelfTest
                     case "luasdk":
                         await RunLuaSdkAsync(window, firstTab);
                         break;
-                    case "brewday":
+                    case "brewday" or "brewday-prompt":
                         await RunBrewdayAsync(window, firstTab);
+                        break;
+                    case "connectai":
+                        await RunConnectAiAsync(window, firstTab);
                         break;
                     case "luaexamples":
                         await RunLuaExamplesAsync(window, firstTab);

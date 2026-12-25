@@ -7,7 +7,7 @@ export default defineConfig({
   trailingSlash: 'always',
   integrations: [starlight({
     title: 'OverShell',
-    description: 'Guides and working examples for the programmable, AI-native terminal for Windows.',
+    description: 'A terminal your AI knows how to use. Guides and examples for OverShell on Windows.',
     logo: { src: '../brand/orbit.svg' },
     favicon: '/generated/orbit.svg',
     social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/MoaidHathot/OverShell' }],

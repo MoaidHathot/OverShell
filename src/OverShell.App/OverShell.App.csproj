@@ -34,7 +34,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>overshell</ToolCommandName>
     <PackageId>OverShell</PackageId>
-    <Description>A programmable, AI-native terminal and local multiplexer for Windows. Keep live shells, browsers, Git diffs and native panels in one workspace. Build modes with Lua or JSONC and let agents open the same tools through MCP.</Description>
+    <Description>A terminal your AI knows how to use. OverShell is a Windows terminal and local multiplexer. Keep your shells running, open a browser or test report beside the prompt, and build tools with Lua and JSONC. Connect your agent via MCP to use those tools too.</Description>
     <PackageTags>terminal;windows-terminal;multiplexer;lua;jsonc;mcp;ai-agents;opencode;copilot-cli;claude-code;codex;wpf</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://moaidhathot.github.io/OverShell/</PackageProjectUrl>

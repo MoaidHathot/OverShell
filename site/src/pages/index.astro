@@ -4,21 +4,19 @@ const home = import.meta.env.BASE_URL.replace(/\/$/, '') + '/';
 const link = (path: string) => home + path;
 const asset = (file: string) => link('generated/' + file);
 const repo = 'https://github.com/MoaidHathot/OverShell';
-const views = [
-  ['Checkout', '04-review', 'The live checkout beside the terminal that ran the tests.'],
-  ['Brief', '02-policy', 'A JSONC mode opens the shipping brief beside the prompt.'],
-  ['Decision', '03-choice', 'An MCP client asks for a delivery rule in a native tab.'],
-  ['Tests', '05-tests', 'Three delivery cases in the test viewer, one click from the preview.'],
-  ['Receipt', '06-receipt', 'A Lua mode turns the result into a tab of its own.'],
-];
+const command = 'overshell --demo';
 const chapters = [
-  [0, 'The $42 basket', 'A local checkout adds a $4 delivery charge.'],
-  [6, 'Read the policy', 'A JSONC mode brings the brief into view.'],
-  [11, 'Choose a threshold', 'A native tab takes the decision over MCP.'],
-  [18, 'See the new total', 'The Lua Review mode opens the updated site.'],
-  [25, 'Check the boundary', 'Inspect the three cases in the test report.'],
-  [31, 'Keep the receipt', 'Lua builds a summary from the result.'],
+  [0, 'PowerShell', '00-prompt', `At the prompt, type ${command}.`],
+  [2, command, '00-demo', 'Press Enter to open a separate sample workspace.'],
+  [5, 'The $42 basket', '01-checkout', 'A local checkout adds a $4 delivery charge.'],
+  [11, 'Read the policy', '02-policy', 'A JSONC mode opens the shipping brief beside the shell.'],
+  [16, 'Choose a threshold', '03-choice', 'A scripted MCP client asks for a decision in a native tab.'],
+  [23, 'See the new total', '04-review', 'The Lua Review mode opens the updated site.'],
+  [30, 'Check the boundary', '05-tests', 'Inspect all three cases in the test report.'],
+  [36, 'Keep the receipt', '06-receipt', 'Lua builds a summary tab from the result.'],
 ];
+const headline = 'A terminal your AI knows how to use.';
+const description = 'A programmable terminal for Windows. Open a browser beside your shell, build a tab in Lua and let your agent use the same tools through MCP.';
 const recipes = [
   ['JSONC', 'Put the brief beside your shell.', 'Describe which tool to open and where it belongs. Give the mode a name, then run it from the palette.', '02-policy', 'policy.jsonc', 'customize/'],
   ['MCP', 'Ask the question as a form.', 'An agent or script can offer a choice, read the response and update the same native tab.', '03-choice', 'flow.mjs', 'mcp/'],
@@ -30,14 +28,15 @@ const recipes = [
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>OverShell · The programmable, AI-native terminal for Windows</title>
-    <meta name="description" content="A native Windows terminal and local multiplexer. Mix shells, browsers and native panels. Program your workspace with Lua, JSONC and MCP." />
+    <title>OverShell · {headline}</title>
+    <meta name="description" content={description} />
     <link rel="canonical" href={new URL(home, Astro.site)} />
     <link rel="icon" href={asset('orbit.svg')} type="image/svg+xml" />
     <link rel="preload" href={asset('manrope.woff2')} as="font" type="font/woff2" crossorigin />
     <meta property="og:image" content={new URL(asset('social.png'), Astro.site)} />
-    <meta property="og:title" content="OverShell · Start with a shell. Build a workspace." />
-    <meta property="og:description" content="An AI-native Windows terminal with live sessions, programmable tabs and tools your agents can use." />
+    <meta property="og:image:alt" content={`OverShell · ${headline} PowerShell at the demo command.`} />
+    <meta property="og:title" content={`OverShell · ${headline}`} />
+    <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <script is:inline>
@@ -68,12 +67,12 @@ const recipes = [
     <main id="main">
       <section class="width hero">
         <div class="intro">
-          <p class="kicker"><i></i>AI-native terminal for Windows</p>
-          <h1>Start with a shell.<br/><em>Build a workspace.</em></h1>
-          <p class="lede">OverShell is a native Windows terminal and local multiplexer. Put a browser beside your shell, build a tab in Lua, or let an agent open the same tools through MCP.</p>
+          <p class="kicker"><i></i>Programmable terminal for Windows</p>
+          <h1>A terminal your AI <br/><em>knows how to use.</em></h1>
+          <p class="lede">Open a browser beside your shell, inspect a test report or build a tab in Lua. <a href={link('mcp/')}>Connect your AI</a> to give it the same tools.</p>
           <div class="actions">
             <a class="primary button" href={link('download/')}><svg><use href="#download"/></svg>Get OverShell</a>
-            <a class="watch button" href="#tour"><svg viewBox="0 0 24 24"><path d="M7 4L20 12 7 20Z"/></svg>Watch 37 seconds</a>
+            <a class="watch button" href="#tour"><svg viewBox="0 0 24 24"><path d="M7 4L20 12 7 20Z"/></svg>Watch 42 seconds</a>
           </div>
           <div class="quick"><button title="Copy command" aria-label="Copy dotnet dnx OverShell" data-copy="dotnet dnx OverShell"><span aria-hidden="true">›</span> dotnet dnx OverShell <svg viewBox="0 0 24 24"><path d="M8 8h12v13H8zM15 5V3H4v13h1"/></svg></button><span aria-live="polite">.NET 10 SDK</span></div>
         </div>
@@ -81,15 +80,29 @@ const recipes = [
           <svg aria-hidden="true" class="orbits" viewBox="0 0 840 680" fill="none">
             <g transform="translate(439 340) rotate(-23)"><ellipse rx="450" ry="309"/><ellipse rx="484" ry="341"/><ellipse rx="521" ry="373"/><circle cx="245" cy="-294" r="6"/><circle cx="-286" cy="249" r="4"/></g>
           </svg>
-          <figure aria-label="Explore the Brewday workspace">
+          <figure aria-label="From PowerShell to the Brewday sample" aria-roledescription="carousel">
             <div class="glass">
-              {views.map(([label, shot, description], i) => <a href={asset(`images/brewday/${shot}.png`)} data-screen={i} hidden={i !== 0} title="Open the full-sized capture">
-                <img width="1650" height="965" src={asset(`images/brewday/${shot}.png`)} alt={description} fetchpriority={i === 0 ? 'high' : 'low'} />
+              {chapters.map(([, label, shot, detail], i) => <a href={asset(`images/brewday/${shot}.png`)} data-screen={i} hidden={i !== 0} title="Open the full-sized capture">
+                <img width="1650" height="965" src={asset(`images/brewday/${shot}.png`)} alt={`${label}. ${detail}`} fetchpriority={i === 0 ? 'high' : 'low'} />
               </a>)}
             </div>
-            <figcaption><div class="choices" aria-label="Choose a view" role="group" hidden>
-              {views.map(([label], i) => <button data-view={i} aria-pressed={i === 0 ? 'true' : 'false'}>{label}</button>)}
-            </div><span class="sr" aria-live="polite" id="selected"></span></figcaption>
+            <figcaption>
+              <div class="choices" aria-label="Choose a screenshot" role="group" hidden>
+                {chapters.map(([, label], i) => <button data-view={i} aria-label={String(label)} title={String(label)} aria-pressed={i === 0 ? 'true' : 'false'}></button>)}
+              </div>
+              <div class="sequence">
+                <div aria-live="polite" aria-atomic="true">
+                  {chapters.map(([, label,, detail], i) => <div data-caption hidden={i !== 0}>
+                    <strong>{label === command ? <code>{command}</code> : label}</strong>
+                    <span>{i === 0 ? <>At the prompt, type <code>{command}</code>.</> : detail}</span>
+                  </div>)}
+                </div>
+                <div class="pager" hidden>
+                  <button aria-label="Previous screenshot" data-step="-1"><svg><use href="#arrow"/></svg></button>
+                  <button aria-label="Next screenshot" data-step="1"><svg><use href="#arrow"/></svg></button>
+                </div>
+              </div>
+            </figcaption>
           </figure>
         </div>
       </section>
@@ -108,16 +121,16 @@ const recipes = [
       </section>
       <section id="tour" class="film">
         <div class="width chapter">
-          <p class="kicker">02 / The walkthrough <span>00:37</span></p>
+          <p class="kicker">02 / The walkthrough <span>00:42</span></p>
           <h2>A $4 decision.</h2>
-          <p class="lede">A customer has $42 in the basket. Should delivery be free? Follow one change from the brief to the boundary test.</p>
+          <p class="lede">Type <code>{command}</code> in a terminal tab. A separate workspace opens with a $42 basket. Change the delivery rule and check the result.</p>
           <div class="cinema">
-            <video controls playsinline preload="none" poster={asset('images/brewday/01-checkout.png')} aria-label="A $4 decision. Silent walkthrough with captions." width="1600" height="900">
+            <video controls playsinline preload="none" poster={asset('images/brewday/00-prompt.png')} aria-label="A $4 decision. Silent walkthrough with captions." width="1600" height="900">
               <source src={link('brewday.mp4')} type="video/mp4" />
               <track kind="captions" src={link('brewday.vtt')} srclang="en" label="English"/>
             </video>
             <ol aria-label="Jump to a chapter">
-              {chapters.map(([time, label, description]) => <li><button data-time={time}><small>0:{String(time).padStart(2, '0')}</small><span>{label}<sub>{description}</sub></span></button></li>)}
+              {chapters.map(([time, label,, detail]) => <li><button data-time={time} title={String(detail)}><small>0:{String(time).padStart(2, '0')}</small><span>{label === command ? <code>{command}</code> : label}</span></button></li>)}
             </ol>
           </div>
           <div class="credit"><p>Real OverShell captures · Scripted MCP client · No model required</p><a href={link('brewday/')}>Run Brewday yourself <svg><use href="#arrow"/></svg></a></div>
@@ -152,15 +165,27 @@ const recipes = [
         try { localStorage.setItem('starlight-theme', root.dataset.theme); } catch {}
       };
       document.querySelector<HTMLElement>('.choices')!.hidden = false;
+      document.querySelector<HTMLElement>('.pager')!.hidden = false;
       const views = document.querySelectorAll<HTMLButtonElement>('[data-view]');
       const screens = document.querySelectorAll<HTMLAnchorElement>('[data-screen]');
-      views.forEach((button, index) => {
-        button.onclick = () => {
-          views.forEach((btn, i) => btn.setAttribute('aria-pressed', String(index === i)));
-          screens.forEach((shot, i) => shot.hidden = i !== index);
-          document.getElementById('selected')!.textContent = screens[index].querySelector('img')!.alt;
-        };
+      const captions = document.querySelectorAll<HTMLElement>('[data-caption]');
+      let selected = 0;
+      function select(index: number) {
+        selected = (index + views.length) % views.length;
+        views.forEach((btn, i) => btn.setAttribute('aria-pressed', String(selected === i)));
+        screens.forEach((shot, i) => shot.hidden = captions[i].hidden = i !== selected);
+      }
+      views.forEach((button, i) => button.onclick = () => select(i));
+      document.querySelectorAll<HTMLButtonElement>('[data-step]').forEach(button => {
+        button.onclick = () => select(selected + Number(button.dataset.step));
       });
+      document.querySelector('figure')!.onkeydown = e => {
+        if (e.altKey || e.ctrlKey || e.metaKey || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+        e.preventDefault();
+        select(selected + (e.key === 'ArrowLeft' ? -1 : 1));
+        if (e.target instanceof HTMLAnchorElement) screens[selected].focus();
+        if (e.target instanceof HTMLButtonElement && e.target.hasAttribute('data-view')) views[selected].focus();
+      };
       const copy = document.querySelector<HTMLButtonElement>('[data-copy]')!;
       copy.onclick = async () => {
         try { await navigator.clipboard.writeText(copy.dataset.copy!); copy.nextElementSibling!.textContent = 'Copied'; }
