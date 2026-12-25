@@ -90,7 +90,10 @@ public sealed class AgentRules
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(set.Id)) { _problems.Add($"{sourceName}: expected an agent ID"); return; }
+        if (string.IsNullOrWhiteSpace(set.Id) || set.Detect is not { Process: not null, Title: not null, Commandline: not null } ||
+            set.Progress == null || new[] { set.Screen, set.Title, set.Notification }.Any(s =>
+                s is not { Blocked: not null, Working: not null, Idle: not null, Done: not null, Error: not null }))
+        { _problems.Add($"{sourceName}: incomplete agent rules"); return; }
         if (!isUser && _byId.ContainsKey(set.Id)) return;
         _byId[set.Id] = set;
     }

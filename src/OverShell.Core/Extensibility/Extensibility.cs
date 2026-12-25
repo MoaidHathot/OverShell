@@ -200,6 +200,8 @@ public interface ITab : INotifyPropertyChanged
     bool IsRunning { get; }
     /// <summary>A live terminal being staged in another UI is read-only until ownership commits.</summary>
     bool AcceptsInput => IsConnected && IsRunning;
+    /// <summary>A fresh integrated shell prompt without pending input. Independent of agent state.</summary>
+    bool PromptReady => false;
 
     /// <summary>Effective terminal font size in points; null for an unsupported surface.</summary>
     double? FontSize => null;

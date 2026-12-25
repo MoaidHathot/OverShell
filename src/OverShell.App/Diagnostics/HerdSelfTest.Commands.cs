@@ -32,7 +32,9 @@ internal static partial class HerdSelfTest
         var result = await tool(22, "spawn", new { label = "Command fixture", activate = false });
         var id = JsonNode.Parse(Text(result)!)!["id"]!.ToString();
         var tab = window.Tabs.Single(t => t.Id == id);
-        check(await TransferUntilAsync(() => tab.ShellCommands.Ready), "integrated prompt ready in a background shell");
+        var ready = await tool(27, "wait", new { tab = id, untilPrompt = true, timeoutSeconds = 15 });
+        check(!Error(ready) && JsonNode.Parse(Text(ready)!)?["promptReady"]?.GetValue<bool>() == true && tab.PromptReady,
+            "MCP waits for a shell prompt independently of agent states");
         var run = await tool(23, "run", new { tab = id, command = "1..120 | ForEach-Object { 'item-' + $_ }; cmd /c exit 17", timeoutSeconds = 12 });
         if (Error(run)) throw new InvalidOperationException($"{Text(run)} / latest: {NativeShellMarks.Last(tab.TerminalHwnd)}");
         var body = JsonNode.Parse(Text(run)!)!;

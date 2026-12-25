@@ -56,7 +56,7 @@ public sealed partial class ModeCatalog
 
     // A broken package never takes the working set down with it. Personal files
     // have precedence; package-package conflicts are resolved in declaration order.
-    private void AddPlugins(PluginSet plugins)
+    internal void AddPlugins(PluginSet plugins)
     {
         if (plugins.All.Count == 0) return;
         var entries = plugins.All.ToArray();

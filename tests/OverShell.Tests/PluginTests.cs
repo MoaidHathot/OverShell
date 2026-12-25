@@ -41,6 +41,44 @@ public sealed class PluginTests : IDisposable
     }
 
     [Fact]
+    public async Task The_documented_package_filters_commands_and_uses_the_configured_report()
+    {
+        var store = Store;
+        store.Accept(await store.InstallAsync(Path.Combine(AppContext.BaseDirectory, "sample-plugin"), null));
+        store.SetOption("test-receipt", "openReport", "true");
+        store.SetOption("test-receipt", "report", "\"suite.xml\"");
+        var catalog = Load();
+        Task<IReadOnlyList<ModeEffect>> Run(string text) => catalog.InvokeAsync("event:command.finished", new()
+        {
+            ["id"] = "shell", ["cwd"] = _root,
+            ["data"] = new JsonObject { ["command"] = text, ["exitCode"] = 1, ["durationMs"] = 70 }
+        });
+        Assert.Empty(await Run("dotnet tester"));
+        Assert.Empty(await Run("git status"));
+        foreach (var line in new[] { "dotnet test", "DotNet Test --no-build" })
+        {
+            var actions = await Run(line);
+            Assert.Equal(["notify", "open"], actions.Select(x => x.Operation));
+            Assert.Equal("suite.xml", actions.Last().Arguments["input"]?["path"]?.ToString());
+            Assert.Equal("shell", actions.Last().Arguments["source"]?.ToString());
+        }
+    }
+
+    [Theory]
+    [InlineData("layouts/quiet.jsonc", "{\"tabs\":null}")]
+    [InlineData("agents/dummy.jsonc", "{\"detect\":null}")]
+    public async Task Bad_layout_or_agent_update_keeps_the_approved_revision(string file, string invalid)
+    {
+        var store = Store;
+        store.Accept(await store.InstallAsync(Source, null));
+        var original = Assert.Single(store.Discover().Active).Package!.Pin;
+        FileIn(Source, file, invalid);
+        var next = await store.PrepareAsync("doctor", "update");
+        Assert.Throws<ArgumentException>(() => store.Accept(next));
+        Assert.Equal(original, Assert.Single(store.Discover().Active).Package!.Pin);
+    }
+
+    [Fact]
     public async Task Startup_reads_an_approved_index_and_first_use_needs_no_source_or_network()
     {
         var store = Store;

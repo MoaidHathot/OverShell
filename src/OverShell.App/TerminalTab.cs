@@ -106,7 +106,6 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         // only this ring, see MainWindow.ApplyBackdrop).
         Surface.View.Margin = ViewMargin;
 
-        Session.OutputReceived += OnOutput;
         Session.Started += (_, _) => _dispatcher.BeginInvoke(SessionStarted);
         Session.Exited += (_, _) => _dispatcher.BeginInvoke(NotifyExited);
         Surface.Ready += (_, _) => MarkRevealed();
@@ -123,6 +122,10 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         Surface.TransferFailed += (_, error) => InputFailed?.Invoke(this, error.Message);
 
         Surface.Attach(Session);
+        // Attach registers the renderer before the observer. A D mark can
+        // complete an MCP request as soon as we publish it, so its final
+        // cells must already be in the native buffer at that point.
+        Session.OutputReceived += OnOutput;
 
         // Safety net: if the session never signals ready — a bad commandline, a shell
         // that dies instantly — reveal anyway rather than leaving a blank pane.
@@ -240,6 +243,7 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
     public bool IsRunning => Session.IsRunning;
     public bool IsConnected => Session is not Hosting.RemoteSession { IsConnected: false };
     public bool AcceptsInput => Session is Hosting.RemoteSession remote ? remote.AcceptsInput : IsRunning;
+    public bool PromptReady => AcceptsInput && !IsAgent && !IsOneShot && !PendingInput && !_stream.Alternate && ShellCommands.Ready;
 
     internal void InputAvailabilityChanged()
     {

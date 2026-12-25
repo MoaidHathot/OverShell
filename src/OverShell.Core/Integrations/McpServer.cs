@@ -393,6 +393,7 @@ public sealed partial class McpServer
             new JsonObject
             {
                 ["tab"] = Prop("string", "Tab id or unique label."),
+                ["untilPrompt"] = Prop("boolean", "Wait for a fresh integrated shell prompt instead of agent states. Check promptReady before using overshell_run."),
                 ["states"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["description"] = "States to wait for: Idle, Done, Blocked, Error, Exited, Working, Unknown." },
                 ["timeoutSeconds"] = Prop("integer", "How long to wait (default 60, max 120)."),
             }, "tab"),
@@ -659,7 +660,8 @@ public sealed partial class McpServer
                         ? string.Join(',', array.Select(s => s?.ToString()).Where(s => !string.IsNullOrWhiteSpace(s)))
                         : ShellControl.Str(arguments, "states") ?? string.Empty;
                     var timeout = Math.Clamp(Int(arguments, "timeoutSeconds") ?? 60, 0, (int)ShellControl.MaxWait.TotalSeconds);
-                    var (status, body) = await _http("GET", $"/v1/tabs/{Uri.EscapeDataString(tab)}/wait?states={Uri.EscapeDataString(states)}&timeout={timeout}", null, cancellation).ConfigureAwait(false);
+                    var prompt = ShellControl.Bool(arguments, "untilPrompt") == true ? "&prompt=1" : "";
+                    var (status, body) = await _http("GET", $"/v1/tabs/{Uri.EscapeDataString(tab)}/wait?states={Uri.EscapeDataString(states)}&timeout={timeout}{prompt}", null, cancellation).ConfigureAwait(false);
                     return status == 200 ? Text(Pretty(body)) : Failure(status, body);
                 }
 

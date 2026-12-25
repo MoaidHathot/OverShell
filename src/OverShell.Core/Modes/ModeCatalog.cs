@@ -17,9 +17,20 @@ public sealed record WorkspacePackages(ModeCatalog Modes, AppCatalog Apps, strin
 {
     public static WorkspacePackages Read(string root)
     {
+        // Hide the cost of reading declarations behind the existing personal
+        // and bundled script initialization. No task or state access for an
+        // installation with no plugin folder.
+        var plugins = Directory.Exists(Path.Combine(root, "plugins"))
+            ? Task.Run(() => PluginStore.For(root).Discover()) : null;
+        return Read(root, plugins);
+    }
+
+    public static WorkspacePackages Read(string root, Task<PluginSet>? plugins)
+    {
         try
         {
-            var modes = ModeCatalog.LoadRecovering(root, PluginStore.For(root).Discover());
+            var modes = ModeCatalog.LoadRecovering(root, PluginSet.Empty);
+            if (plugins != null) modes.AddPlugins(plugins.GetAwaiter().GetResult());
             var apps = AppCatalog.Load(root, modes);
             return new(modes, apps, modes.Problems.FirstOrDefault() ?? apps.Problems.FirstOrDefault());
         }

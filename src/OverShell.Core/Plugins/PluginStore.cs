@@ -45,7 +45,7 @@ public sealed class PluginStore
     }
 
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
-    private string Snapshot(string id, PluginPin pin) => Path.Combine(_local, Hash(id + Jsonc.Serialize(pin)) + ".json");
+    private string Snapshot(string id, PluginPin pin) => Path.Combine(_local, Hash(id) + "-" + Hash(Jsonc.Serialize(pin)) + ".json");
     private string Previous(string id) => Path.Combine(_local, Hash(id) + ".previous");
     public bool CanRollback(string id) => File.Exists(Previous(id));
     public string Definition(string id)
@@ -130,7 +130,10 @@ public sealed class PluginStore
         var spec = Parse<PluginSpec>(text);
         spec.Validate();
         var pin = Pins().GetValueOrDefault(id);
-        var current = Approved(id, pin);
+        PluginPackage? current;
+        try { current = Approved(id, pin); }
+        catch (Exception e) when (operation == "update" && e is IOException or ArgumentException or InvalidDataException or JsonException)
+        { current = null; } // Repair a bad local copy from a fresh, reviewed source.
         var target = operation switch
         {
             "rollback" => File.Exists(Previous(id)) ? Parse<PluginPin>(Read(Previous(id))) : throw new ArgumentException("No previous version here"),
@@ -157,7 +160,18 @@ public sealed class PluginStore
         foreach (var file in package.Files.Keys.Where(n => n.StartsWith("modes/") && n.EndsWith(".lua")))
             index.Add(file, PluginIndex.Describe(new LuaWorkspace(file, package.Files[file], new(id, spec, package), options)));
         var indexed = package with { Index = index };
-        ModeCatalog.ValidatePlugin(new(id, spec, indexed));
+        var entry = new InstalledPlugin(id, spec, indexed);
+        ModeCatalog.ValidatePlugin(entry);
+        var set = new PluginSet([entry]);
+        // Use the actual loaders on the isolated contribution before committing
+        // a revision. An invalid theme or layout must not strand the user's UI.
+        foreach (var (section, load) in new (string, Func<IReadOnlyList<string>>)[]
+        {
+            ("layouts", () => Layout.LayoutCatalog.Load(null, set).Problems),
+            ("agents", () => Agents.AgentRules.Load(null, set).Problems),
+            ("palettes", () => Appearance.PaletteCatalog.Load(null, set).Problems)
+        })
+            if (set.Contributions(section).Any() && load().FirstOrDefault() is { } problem) throw new ArgumentException(problem);
         var serialized = Jsonc.Serialize(indexed);
         if (Encoding.UTF8.GetByteCount(serialized) > 20 * 1024 * 1024) throw new InvalidDataException("Plugin index too large");
         Edit(pins =>
@@ -190,10 +204,9 @@ public sealed class PluginStore
     {
         var path = Definition(id);
         if (!File.Exists(path)) throw new ArgumentException($"No declaration for {id}");
-        var pin = pins.GetValueOrDefault(id);
         File.Delete(path);
         if (pins.Remove(id)) Write(LockFile, Jsonc.Serialize(pins));
-        if (pin != null) File.Delete(Snapshot(id, pin));
+        foreach (var snapshot in Directory.EnumerateFiles(_local, Hash(id) + "-*.json")) File.Delete(snapshot);
         File.Delete(Previous(id));
     });
 

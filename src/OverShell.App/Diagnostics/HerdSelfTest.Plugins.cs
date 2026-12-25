@@ -79,6 +79,23 @@ internal static partial class HerdSelfTest
         Assert(await TransferUntilAsync(() => window.TxtMessage.Text.Contains("Build finished")), "new option reaches the live command");
         store.Configure("test-receipt", false);
         Assert(await TransferUntilAsync(() => window.Commands.Find("lua.test-receipt") == null), "disable removes contributions");
+        if (Environment.GetEnvironmentVariable("OVERSHELL_CAPTURE_PLUGIN") is { Length: 40 } commit && commit.All(char.IsAsciiHexDigit))
+        {
+            // Opt-in gallery pass: open the actual public source for review only.
+            store.Remove("test-receipt");
+            var sample = await store.InstallAsync("github.com/MoaidHathot/OverShell/examples/plugins/test-receipt", commit);
+            var gallery = new PluginReviewWindow(window, sample);
+            gallery.Show();
+            try
+            {
+                await Task.Delay(200);
+                Capture(gallery, "plugin-public.png");
+                gallery.Files.SelectedIndex = 1;
+                Assert(gallery.Code.Text.Contains("openReport"), "published plugin source is inspectable before installation");
+                Capture(gallery, "plugin-source.png");
+            }
+            finally { gallery.Close(); }
+        }
         Assert(first.IsRunning && pid == first.Session.ProcessId, "original process survives installation and removal");
         Log("=== selftest (plugins) result: ALL PASS ===");
     }

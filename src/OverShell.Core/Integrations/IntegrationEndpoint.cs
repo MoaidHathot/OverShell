@@ -401,7 +401,7 @@ public sealed class IntegrationEndpoint : IDisposable
                     }
 
                     var states = ShellControl.ParseStates(request.QueryString["states"]);
-                    var outcome = await control.WaitAsync(tabKey, states, timeout, _stop.Token).ConfigureAwait(false);
+                    var outcome = await control.WaitAsync(tabKey, states, timeout, _stop.Token, request.QueryString["prompt"] == "1").ConfigureAwait(false);
                     return await WriteAsync(response, 200, outcome).ConfigureAwait(false);
                 }
             }
@@ -433,6 +433,7 @@ public sealed class IntegrationEndpoint : IDisposable
             {
                 var run = leaf == "run";
                 var enter = ShellControl.Bool(node, "enter");
+                if (!run && enter == true && node != null && !node.ContainsKey("text")) node["text"] = "";
                 var field = run ? "command" : "text";
                 if (node is null || node[field] is not JsonValue value || !value.TryGetValue<string>(out var text) ||
                     (node.ContainsKey("enter") && enter == null) || run && (string.IsNullOrWhiteSpace(text) || text.Any(char.IsControl) || text.Length > 8192))

@@ -301,14 +301,16 @@ public partial class App : Application
         // Register script-provided startup apps before restoring the first tab. Compile
         // on a worker while the UI thread initializes the palette and chrome.
         var configRoot = Core.AppPaths.ConfigRoot;
-        var workspacePackages = Task.Run(() => Core.Modes.WorkspacePackages.Read(configRoot));
+        var plugins = Directory.Exists(Path.Combine(configRoot, "plugins"))
+            ? Task.Run(() => Core.Plugins.PluginStore.For(configRoot).Discover()) : null;
+        var workspacePackages = Task.Run(() => Core.Modes.WorkspacePackages.Read(configRoot, plugins));
         var settings = Core.Settings.AppSettings.Load(File.Exists(Core.AppPaths.SettingsFile) ? Core.AppPaths.SettingsFile : null);
         Chrome.ChromeRendering.Configure(settings.Window);
         if (Chrome.ChromeRendering.SafeUi) _renderRecovery.UseSystemFonts(this);
 
         // Palettes, then the style: the style dictionary carries the templates the first window
         // instantiates, and its sizes are what that window's StaticResources resolve to.
-        Chrome.ThemeManager.LoadCatalog(Directory.Exists(Path.Combine(configRoot, "plugins")) ? (await workspacePackages).Modes.Plugins : null);
+        Chrome.ThemeManager.LoadCatalog(plugins == null ? null : await plugins);
         foreach (var problem in Chrome.ThemeManager.Catalog.Problems)
         {
             Diagnostics.TraceLog.Agents.Write($"palettes: {problem}");

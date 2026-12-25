@@ -62,7 +62,7 @@ public partial class MainWindow
             tab.AcceptsInput && _tabsById.GetValueOrDefault(tab.Id) == tab && _blocks.TryGetValue(tab.Id, out var block) && Controllable(block) &&
             session == tab.SessionId && agent == tab.IsAgent;
         if (!Available()) return ControlResult.Refused("Terminal is unavailable or changing owners");
-        if (run && (tab.IsAgent || tab.IsOneShot || tab.PendingInput || !state.Ready))
+        if (run && !tab.PromptReady)
             return ControlResult.Refused("Choose a fresh integrated shell prompt with no pending input");
         if (request.Text.Any(c => char.IsControl(c) && c is not ('\r' or '\n' or '\t')) || request.Text.Length > 131072)
             return ControlResult.BadRequest("Send plain text up to 131072 characters");

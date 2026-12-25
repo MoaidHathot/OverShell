@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using OverShell.Core.Blocks;
 using OverShell.Core.Input;
 using OverShell.Core.Modes;
@@ -40,29 +41,44 @@ public sealed record PluginIndex(ModeCommand[] Commands, Keybinding[] Bindings, 
 
 public sealed record PluginPackage(PluginPin Pin, Dictionary<string, string> Files, Dictionary<string, PluginIndex> Index)
 {
+    private PluginManifest? _manifest;
+    // Literal hints only. Never run a script to populate its own trust dialog.
+    private static readonly Regex Literal = new("""(?:\b(?<field>id|name|keys|executable)\s*=|(?<hook>\.on|\.set)\s*\()\s*['"](?<value>[^'"\r\n]{1,128})['"]""",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, TimeSpan.FromMilliseconds(500));
+
     public string Summary()
     {
-        var details = new StringBuilder(Manifest().Description).AppendLine().AppendLine();
+        var manifest = Manifest();
+        var details = new StringBuilder(manifest.Description).AppendLine().AppendLine();
         foreach (var (name, text) in Files.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
             if (name == "plugin.jsonc") continue;
             details.AppendLine(name);
             if (name.EndsWith(".lua"))
             {
-                // A preview is text, never an instruction to evaluate unapproved Lua.
-                foreach (var line in text.Split('\n').Where(s => s.Contains("register") || s.Contains(".on(") || s.Contains("command") ||
-                    s.Contains("keymap.") || s.Contains("keys") || s.Contains("id=") || s.Contains("id =")).Take(24))
-                    details.Append("  ").AppendLine(line.Trim());
+                var found = Literal.Matches(text).Take(24);
+                foreach (Match match in found)
+                {
+                    var label = match.Groups["hook"].Value switch { ".on" => "event", ".set" => "keys", _ => match.Groups["field"].Value };
+                    details.AppendLine($"  {label,-11} {match.Groups["value"].Value}");
+                }
             }
             else if (Jsonc.Parse(text, out _) is JsonObject obj)
                 foreach (var key in new[] { "id", "name", "keys", "host", "process", "launch", "dataSource" })
                     if (obj[key] != null) details.AppendLine($"  {key}: {obj[key]}");
         }
-        return details.AppendLine().Append("Source excerpts only. Open each file for the complete definition.").ToString();
+        if (manifest.Options is { Count: > 0 } options)
+        {
+            details.AppendLine().AppendLine("Options");
+            foreach (var (key, value) in options)
+                details.AppendLine($"  {value.Label ?? key}  ·  {value.Default?.ToString() ?? value.Type}");
+        }
+        return details.AppendLine().Append("Names found in source. Open each file to review its full behavior.").ToString();
     }
 
     public PluginManifest Manifest()
     {
+        if (_manifest != null) return _manifest;
         if (!Files.TryGetValue("plugin.jsonc", out var text)) throw new ArgumentException("Expected plugin.jsonc at the package root");
         var info = JsonSerializer.Deserialize<PluginManifest>(text, Jsonc.SerializerOptions);
         if (info == null || info.Schema != 1 || !AppCatalog.Identifier(info.Id) || string.IsNullOrWhiteSpace(info.Name) || string.IsNullOrWhiteSpace(info.Version))
@@ -72,7 +88,7 @@ public sealed record PluginPackage(PluginPin Pin, Dictionary<string, string> Fil
         AppCatalog.CheckInputs(info.Options);
         if (info.Options?.Values.Any(o => o.Type is not ("string" or "boolean" or "number" or "integer")) == true)
             throw new ArgumentException("Plugin options are string, boolean, integer or number");
-        return info;
+        return _manifest = info;
     }
 
     public JsonObject Options(PluginSpec spec)

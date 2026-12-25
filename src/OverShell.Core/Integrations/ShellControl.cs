@@ -109,6 +109,7 @@ public sealed class ShellControl
         ["group"] = t.Group,
         ["isRunning"] = t.IsRunning,
         ["acceptsInput"] = t.AcceptsInput,
+        ["promptReady"] = t.PromptReady,
         ["isActive"] = t.IsActive,
         ["isFocused"] = t.IsFocused,
         ["fontSize"] = t.FontSize,
@@ -326,7 +327,10 @@ public sealed class ShellControl
     /// <paramref name="timeout"/> passes. Polls the UI thread four times a second; the answer
     /// says which of the three it was.
     /// </summary>
-    public async Task<JsonObject> WaitAsync(string key, IReadOnlyCollection<AgentState>? states, TimeSpan timeout, CancellationToken cancellation)
+    public Task<JsonObject> WaitAsync(string key, IReadOnlyCollection<AgentState>? states, TimeSpan timeout, CancellationToken cancellation) =>
+        WaitAsync(key, states, timeout, cancellation, false);
+
+    internal async Task<JsonObject> WaitAsync(string key, IReadOnlyCollection<AgentState>? states, TimeSpan timeout, CancellationToken cancellation, bool prompt)
     {
         var resolvedId = await OnUiAsync(() => Resolve(_shell, key)?.Id).ConfigureAwait(false);
         var wanted = states is { Count: > 0 }
@@ -341,10 +345,10 @@ public sealed class ShellControl
         var deadline = started + timeout;
         while (true)
         {
-            var (found, id, state, connected) = await OnUiAsync(() =>
+            var (found, id, state, connected, ready) = await OnUiAsync(() =>
             {
                 var tab = resolvedId is null || _shell.Blocks?.AllowsTerminalControl(resolvedId) == false ? null : _shell.Find(resolvedId);
-                return tab is null ? (false, (string?)null, AgentState.Unknown, IsConnected) : (true, tab.Id, tab.State, tab.IsConnected);
+                return tab is null ? (false, (string?)null, AgentState.Unknown, IsConnected, false) : (true, tab.Id, tab.State, tab.IsConnected, tab.PromptReady);
             }).ConfigureAwait(false);
 
             if (!connected) return new JsonObject { ["id"] = resolvedId ?? key, ["state"] = "Disconnected", ["isConnected"] = false, ["closed"] = false, ["timedOut"] = false };
@@ -354,9 +358,9 @@ public sealed class ShellControl
                 return new JsonObject { ["id"] = id ?? resolvedId ?? key, ["state"] = "Closed", ["closed"] = true, ["timedOut"] = false, ["waitedMs"] = (long)(DateTimeOffset.UtcNow - started).TotalMilliseconds };
             }
 
-            if (wanted.Contains(state))
+            if (prompt ? ready || state == AgentState.Exited : wanted.Contains(state))
             {
-                return new JsonObject { ["id"] = id, ["state"] = state.ToString(), ["closed"] = false, ["timedOut"] = false, ["waitedMs"] = (long)(DateTimeOffset.UtcNow - started).TotalMilliseconds };
+                return new JsonObject { ["id"] = id, ["state"] = state.ToString(), ["promptReady"] = ready, ["closed"] = false, ["timedOut"] = false, ["waitedMs"] = (long)(DateTimeOffset.UtcNow - started).TotalMilliseconds };
             }
 
             if (DateTimeOffset.UtcNow >= deadline || cancellation.IsCancellationRequested)

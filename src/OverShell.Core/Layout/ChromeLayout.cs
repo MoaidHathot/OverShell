@@ -140,12 +140,17 @@ public sealed class LayoutCatalog
         }
 
         var layout = Jsonc.To<ChromeLayout>(node, out var shapeError);
-        if (layout is null)
+        if (layout is not { Tabs: not null, Status: not null, Sidebar: not null } || string.IsNullOrWhiteSpace(layout.Name) ||
+            !double.IsFinite(layout.Tabs.Width) || !double.IsFinite(layout.Sidebar.Width) || layout.Tabs.Width < 0 || layout.Sidebar.Width < 0)
         {
-            _problems.Add($"{sourceName}: {shapeError ?? "not an object"}");
+            _problems.Add($"{sourceName}: {shapeError ?? "invalid layout or region width"}");
             return;
         }
-
+        if (sourceName.StartsWith("plugin:") && _byName.ContainsKey(layout.Name))
+        {
+            _problems.Add($"{sourceName}: layout '{layout.Name}' already exists");
+            return;
+        }
         _byName[layout.Name] = layout;
     }
 }
