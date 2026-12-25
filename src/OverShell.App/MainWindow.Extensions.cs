@@ -95,6 +95,7 @@ public partial class MainWindow
             endpoint.Control = new OverShell.Core.Integrations.ShellControl(_shell)
             {
                 ReviewInput = ReviewInputAsync,
+                CanClose = tab => tab is TerminalTab terminal && !_reviewingClose && !NeedsCloseReview(terminal),
                 Created = (tab, owner) => { if (tab is TerminalTab terminal) terminal.ShellCommands.Owner = owner; }
             };
             var binding = OverShell.Core.Integrations.EndpointInfo.Current(endpoint.BaseUrl, endpoint.Token);
@@ -214,7 +215,7 @@ public partial class MainWindow
                 error = shown.Error;
                 // Failed creation must not leave an orphaned process or a misleading history entry.
                 tab.SetLifetime(lifetime with { History = false });
-                CloseTab(tab);
+                CloseTab(tab, transferred: false);
                 return null;
             }
         }

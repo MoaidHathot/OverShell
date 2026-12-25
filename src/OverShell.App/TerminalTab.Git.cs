@@ -49,6 +49,7 @@ public sealed partial class TerminalTab
     {
         get
         {
+            if (Agent.Program != null) return Detail;
             if (IsAgent)
             {
                 return AgentDetail();

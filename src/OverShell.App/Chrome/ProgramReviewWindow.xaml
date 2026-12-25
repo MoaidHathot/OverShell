@@ -1,0 +1,22 @@
+<Window x:Class="OverShell.App.Chrome.ProgramReviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:ClassModifier="internal" Title="Resume a program — OverShell" Style="{StaticResource WorkspaceWindow}"
+        WindowStartupLocation="CenterScreen" Width="564" MinWidth="340" SizeToContent="Height">
+    <DockPanel Margin="{DynamicResource Dialog.Padding}">
+        <WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button x:Name="Skip" IsCancel="True" IsDefault="True" Style="{StaticResource DialogButton}" Content="Start fresh" Margin="4" />
+            <Button x:Name="Resume" Style="{StaticResource DialogPrimary}" Content="Run once" Click="Approve" Margin="4" />
+        </WrapPanel>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel Margin="1,0,6,2">
+                <TextBlock Text="PROGRAM RESUME" Style="{StaticResource SectionLabel}" Foreground="{DynamicResource State.Blocked}" />
+                <TextBlock x:Name="Heading" Style="{StaticResource WindowHeading}" TextWrapping="Wrap" Margin="0,6,0,4" />
+                <TextBlock Text="A program in this terminal asked to reopen after a restart. Check the executable, folder and arguments before running it." Style="{StaticResource SupportText}" TextWrapping="Wrap" />
+                <TextBox x:Name="Preview" IsReadOnly="True" FontFamily="{DynamicResource Font.Mono}" Background="{DynamicResource Surface.Base}"
+                         BorderBrush="{DynamicResource Surface.Border}" Foreground="{DynamicResource Text.Primary}" Padding="11,10" Margin="0,15,0,12"
+                         MinHeight="80" MaxHeight="265" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Program, folder and arguments" />
+                <TextBlock Text="Run once starts a new process in this pane. Start fresh opens your usual profile." Style="{StaticResource SupportText}" TextWrapping="Wrap" />
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

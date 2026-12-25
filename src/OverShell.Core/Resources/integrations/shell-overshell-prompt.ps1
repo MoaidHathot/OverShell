@@ -3,10 +3,24 @@
 # Terminal documents for PowerShell), so an OverShell tab follows `cd` exactly and a restored tab
 # reopens where you were. Wraps whatever prompt is defined above this block; does nothing outside
 # OverShell and Windows Terminal.
-if (($env:OVERSHELL_TAB_ID -or $env:WT_SESSION) -and !(Test-Path Variable:global:__OverShellCommandMarks)) {
+# Use the session's own variable/function tables. Discovering the module that
+# exports Test-Path can take tens of seconds on a cold Windows PowerShell host.
+if (($env:OVERSHELL_TAB_ID -or $env:WT_SESSION) -and $null -eq $ExecutionContext.SessionState.PSVariable.Get('global:__OverShellCommandMarks')) {
     $global:__OverShellCommandMarks = $true
+    # On Arm64 Windows PowerShell 5.1, the first cd or Write-Host can spend
+    # tens of seconds discovering the built-in cmdlets. Use their inbox paths
+    # directly, without replacing profile commands or overriding autoload policy.
+    if ($PSVersionTable.PSVersion.Major -eq 5 -and $env:OVERSHELL_TAB_ID -and
+        ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64') -and
+        $ExecutionContext.SessionState.PSVariable.GetValue('PSModuleAutoLoadingPreference', 'All') -eq 'All') {
+        foreach ($__OverShellModule in 'Microsoft.PowerShell.Management', 'Microsoft.PowerShell.Utility') {
+            if (!(Microsoft.PowerShell.Core\Get-Module $__OverShellModule)) {
+                Microsoft.PowerShell.Core\Import-Module "$PSHOME\Modules\$__OverShellModule\$__OverShellModule.psd1" -NoClobber -ErrorAction SilentlyContinue
+            }
+        }
+    }
     # An earlier profile snippet may already have saved the user's actual prompt.
-    if (!(Test-Path Variable:global:__OverShellInnerPrompt)) {
+    if ($null -eq $ExecutionContext.SessionState.PSVariable.Get('global:__OverShellInnerPrompt')) {
         $global:__OverShellInnerPrompt = $function:prompt
     }
     if (!$global:__OverShellInnerPrompt) { $global:__OverShellInnerPrompt = { "PS $pwd> " } }
@@ -14,7 +28,7 @@ if (($env:OVERSHELL_TAB_ID -or $env:WT_SESSION) -and !(Test-Path Variable:global
     $global:__OverShellRunning = $false
     # Preserve the active line editor, including user handlers, history policy and
     # custom bindings. Only a submitted command starts output (not Ctrl+C or a redraw).
-    if ($env:OVERSHELL_TAB_ID -and (Test-Path Function:PSConsoleHostReadLine)) {
+    if ($env:OVERSHELL_TAB_ID -and $function:PSConsoleHostReadLine) {
         $global:__OverShellReadLine = $function:PSConsoleHostReadLine
         function global:PSConsoleHostReadLine {
             $line = & $global:__OverShellReadLine @args

@@ -170,6 +170,8 @@ public sealed class SessionSettings
 
     /// <summary>For a restored tab whose agent was running, bring the agent back: its session by id when one is known.</summary>
     public bool ResumeAgents { get; init; } = true;
+    /// <summary>Accept local program restore proposals in new terminals. Each launch is reviewed.</summary>
+    public bool ProgramResume { get; init; } = true;
 
     /// <summary>
     /// When no session id is known (no integration installed), resume the harness's most
@@ -193,6 +195,8 @@ public sealed class SessionSettings
     /// next start, but a mid-turn kill is rarely what Alt+F4 meant). Never on sign-out.
     /// </summary>
     public bool ConfirmCloseWithAgents { get; init; } = true;
+    /// <summary>Review an individual close that would interrupt work or discard an unseen result.</summary>
+    public bool ConfirmCloseBusyTabs { get; init; } = true;
     /// <summary>
     /// Ask Windows to start OverShell again after a restart or sign-out, when the Windows
     /// setting "Automatically save my restartable apps and restart them when I sign back in"

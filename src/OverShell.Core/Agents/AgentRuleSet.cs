@@ -36,6 +36,9 @@ public enum AgentAuthority
 
     /// <summary>A harness integration (hook or plugin) is reporting; it wins while it does.</summary>
     Integration,
+
+    /// <summary>OSC 7501. Evidence of program state, never proof of identity or a reply channel.</summary>
+    Program,
 }
 
 /// <summary>Regex lists that classify a piece of text into a state.</summary>

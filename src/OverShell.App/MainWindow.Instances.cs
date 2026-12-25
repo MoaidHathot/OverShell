@@ -268,7 +268,7 @@ public partial class MainWindow
         {
             case "closeSaved" when packet.Management?.Expected is { } reviewed && packet.Id is { } closeId:
                 if (_handoff is null && reviewed.Matches(_live.Name, Environment.ProcessId, Tabs.Select(t => t.Id)) &&
-                    _tabsById.TryGetValue(closeId, out var closing)) CloseTab(closing);
+                    _tabsById.TryGetValue(closeId, out var closing)) CloseTab(closing, transferred: false);
                 else ShowStatusMessage("Terminal selection changed; close cancelled");
                 break;
             case "terminate":

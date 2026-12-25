@@ -80,7 +80,7 @@ port 5173 and a report in the current project, the `overshell_mode` arguments ar
 
 ## Run a command and get its result
 
-In 0.15.1, ask the agent to run a command in a **new PowerShell tab**. The
+Ask the agent to run a command in a **new PowerShell tab**. The
 `overshell_run` arguments look like this:
 
 ```json
@@ -98,6 +98,8 @@ The result includes `exitCode`, `durationMs` and `output`, including retained
 scrollback. A timeout includes time spent waiting for approval. If input was
 already submitted, check the terminal before retrying. A client can use a tab it
 opened without another prompt until you type there or the UI changes hands.
+With busy-tab review on, `overshell_close` refuses to interrupt a job or
+discard an unseen result. Visit the tab to review the outcome.
 
 See [shell integration](/OverShell/manual/guide/#shell-commands) for PowerShell,
 Bash and Zsh. If the old client registration points into a versioned package,

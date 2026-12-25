@@ -67,6 +67,9 @@ public static class SessionRestore
 
     public static ResumePlan Plan(SavedTab tab, string? profileCommandLine, AgentRules rules, SessionSettings settings)
     {
+        // A program proposal is handled separately during cold startup. A
+        // missing or declined proposal must not start the most recent chat.
+        if (tab.ProgramTicket != null) return ResumePlan.None("program resume requires review");
         if (!settings.ResumeAgents)
         {
             return ResumePlan.None("session.resumeAgents is off");

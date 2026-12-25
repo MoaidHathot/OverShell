@@ -13,7 +13,7 @@ public partial class CloseWorkspaceWindow : Window
         Owner = owner;
         WindowWorkArea.Read(owner)?.Fit(this);
         Heading.Text = $"Close {name}?";
-        Summary.Text = $"{tabs} terminal{(tabs == 1 ? "" : "s")}  ·  {working} agent{(working == 1 ? "" : "s")} working  ·  {waiting} waiting for input";
+        Summary.Text = $"{tabs} terminal{(tabs == 1 ? "" : "s")}  ·  {working} working  ·  {waiting} waiting for input";
         if (!owner.CurrentSettings.Notifications.TrayIcon) ReconnectHint.Text = "Reconnect from the workspace switcher.";
         Hint.Text = $"Change later: {owner.HintFor("palette.commands") ?? "Command palette"} → Close behavior for this workspace";
         if (temporary) Remember.Visibility = Hint.Visibility = Visibility.Collapsed;

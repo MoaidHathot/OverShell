@@ -15,6 +15,7 @@ param(
     [string] $TempRoot = (Join-Path ([IO.Path]::GetTempPath()) 'overshell-quick-access'),
     [string] $Tag = 'final',
     [hashtable] $Env = @{},
+    [switch] $PlainPowerShell,
     [ValidateSet('adaptive','system','software')] [string] $WpfRendering = 'adaptive'
 )
 $ErrorActionPreference = 'Stop'
@@ -25,6 +26,13 @@ $fixture = Join-Path $Output 'profiles.json'
 # Windows PowerShell defaults to Restricted on clean machines. Permit only this
 # fixture process to load the generated prompt hook; the user's policy is untouched.
 [IO.File]::WriteAllText($fixture, '{"defaultProfile":"QA PowerShell","profiles":{"list":[{"guid":"302a0b80-f71f-49ed-83d2-057c26d389db","name":"QA PowerShell","commandline":"powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass"}]}}')
+if ($PlainPowerShell) {
+    # Control: same shell, only the two markers needed to time an interactive prompt.
+    $name = 'Plain PowerShell control'
+    $command = 'powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -NoExit -Command "function global:prompt { [string][char]27 + '']133;A'' + [char]7 + ''PS> '' + [char]27 + '']133;B'' + [char]7 }"'
+    $profileFixture = @{defaultProfile=$name; profiles=@{list=@(@{name=$name; commandline=$command})}}
+    [IO.File]::WriteAllText($fixture, ($profileFixture | ConvertTo-Json -Depth 6 -Compress))
+}
 $results = @()
 $originalTemp = $env:TEMP
 $originalTmp = $env:TMP
@@ -46,6 +54,10 @@ try {
         $env:TEMP = $temp
         $env:TMP = $temp
         $environment = @{ OVERSHELL_WT_SETTINGS = $fixture; OVERSHELL_TEST_NVIM_BRIDGE = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../docs/blocks/overshell.nvim.lua')) }
+        if ($mode -eq 'programs') {
+            $environment.OVERSHELL_TEST_PYTHON = (Get-Command python.exe -CommandType Application | Select-Object -First 1).Source
+            $environment.OVERSHELL_TEST_PROGRAM = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../tests/program-status.py'))
+        }
         foreach ($key in $Env.Keys) { $environment[$key] = $Env[$key] }
         $end = if ($mode -in @('details1', 'signout1')) { 'kill' } else { 'close' }
         & (Join-Path $PSScriptRoot 'Invoke-SelfTest.ps1') -Mode $mode -Exe $Exe -ConfigDir $config -StateDir $state -KeepState:$keep -Desktop "overshell-$Tag-$group" -Env $environment -End $end

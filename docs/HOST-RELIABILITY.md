@@ -133,6 +133,31 @@ Windows UI Automation on a private desktop. Use a released `-Exe` and newer
 `-UpgradeExe` for compatibility, or just `-Exe` with the current build to also
 exercise eviction and a conversation change before reattaching.
 
+#### Program status and resume (0.16)
+
+The streaming observer keeps OSC framing past the payload cap. Shell marks,
+bells, notifications, OSC 8 labels and program reports are observed in order.
+Only the host responds to a live OSC 7501 query. It enqueues the fixed reply
+before publishing the bytes to a renderer that might also reply to DA1.
+`started` carries live records and the start of a running integrated command.
+Integration reports outrank program state, which outranks inferred activity.
+The UI does not offer approval actions based on a program report alone.
+
+For OSC 7577 the host generates a fresh proof token per eligible PTY and
+removes it from `WSLENV`. The host verifies a report before changing a ticket.
+It retains one proposal per terminal and a handle to the owning process. The
+session references a Windows current-user protected file under `program-resume/`
+in the pool state root. A cold restore claims the file before showing the review.
+It passes the approved full executable and separately quoted Windows arguments
+to CreateProcess. A tab close, verified clear or owner exit retires the ticket.
+Only a foreground cold restore can ask; a host upgrade refuses pending reviews.
+
+Use `tools/Invoke-QuickAccessTests.ps1 -Modes programs` to exercise the ConPTY
+handshake, Inbox status, busy tab review and shell exit handling. Run
+`tools/Test-ProgramResume.ps1` as a standard user to exercise the complete
+proposal, clear, owner exit, decline and approval paths on private desktops.
+Both fixtures need Python 3. They make no model or agent requests.
+
 ### 4. Development preset
 
 `--dev` uses `instances.developmentHost` and `instances.developmentName` from

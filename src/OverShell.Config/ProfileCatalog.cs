@@ -43,6 +43,20 @@ public sealed class ProfileCatalog
     public string? SettingsError { get; }
     public bool CopyOnSelect { get; }
     public IReadOnlyList<string> Diagnostics { get; }
+    private IReadOnlyList<TerminalProfile> AdministratorProfiles { get; init; } = [];
+    public string? ElevationNotice => AdministratorProfiles.Count switch
+    {
+        0 => null,
+        1 => $"Skipped administrator profile ‘{AdministratorProfiles[0].Name}’. See Profiles: show source and diagnostics.",
+        var count => $"Skipped {count} administrator profiles. See Profiles: show source and diagnostics."
+    };
+
+    private static string ElevationError(TerminalProfile profile) =>
+        $"'{profile.Name}' requires administrator rights. Open it in Windows Terminal or choose a non-elevated profile.";
+
+    private TerminalProfile? Administrator(string? value) => string.IsNullOrWhiteSpace(value) ? null :
+        AdministratorProfiles.FirstOrDefault(p => NormalizeId(p.Id).Equals(NormalizeId(value), StringComparison.OrdinalIgnoreCase) ||
+            p.Name.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase));
 
     public ColorScheme SchemeFor(TerminalProfile profile) =>
         profile.ColorSchemeName is { } name && Schemes.TryGetValue(name, out var scheme)
@@ -56,7 +70,10 @@ public sealed class ProfileCatalog
     public TerminalProfile? ResolveProfile(string? nameOrId, out string? error)
     {
         error = null;
-        return string.IsNullOrWhiteSpace(nameOrId) ? DefaultProfile : Match(Profiles, nameOrId, out error);
+        if (string.IsNullOrWhiteSpace(nameOrId)) return DefaultProfile;
+        if (FindById(nameOrId) is { } exact) return exact;
+        if (Administrator(nameOrId) is { } admin) { error = ElevationError(admin); return null; }
+        return Match(Profiles, nameOrId, out error);
     }
 
     /// <summary>Restore by identity, then a unique saved name (another channel/machine), then the current default with a note.</summary>
@@ -64,6 +81,7 @@ public sealed class ProfileCatalog
     {
         note = null;
         if (FindById(id) is { } byId) return byId;
+        if ((Administrator(id) ?? Administrator(name)) is { } admin) { note = ElevationError(admin); return null; }
         if (!string.IsNullOrWhiteSpace(name) && Match(Profiles, name, out _) is { } byName) return byName;
         if (!string.IsNullOrWhiteSpace(id) || !string.IsNullOrWhiteSpace(name))
             note = $"Saved profile '{name ?? id}' is unavailable; using '{DefaultProfile?.Name ?? "no profile"}'";
@@ -143,6 +161,7 @@ public sealed class ProfileCatalog
         // Deduplicate before filtering so a hidden user entry cannot be resurrected by a resolver.
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var visible = new List<TerminalProfile>();
+        var administrator = new List<TerminalProfile>();
         foreach (var profile in merged)
         {
             if (!ids.Add(NormalizeId(profile.Id)))
@@ -150,7 +169,16 @@ public sealed class ProfileCatalog
                 diagnostics.Add($"duplicate profile id '{profile.Id}': keeping the first entry");
                 continue;
             }
-            if (!profile.Hidden && profile.IsLaunchable) visible.Add(profile with { Id = NormalizeId(profile.Id) });
+            if (profile.Hidden || !profile.IsLaunchable) continue;
+            // A window can attach to a pre-existing host. Its process token is
+            // not proof of the host's privilege. Never mix privilege levels.
+            if (profile.Elevate == true)
+            {
+                administrator.Add(profile);
+                diagnostics.Add(ElevationError(profile));
+                continue;
+            }
+            visible.Add(profile with { Id = NormalizeId(profile.Id) });
         }
 
         if (visible.Count == 0)
@@ -165,7 +193,8 @@ public sealed class ProfileCatalog
             ?? visible[0];
 
         return new ProfileCatalog(
-            visible, schemes, defaultProfile, location, settingsError, settings?.CopyOnSelect ?? false, diagnostics);
+            visible, schemes, defaultProfile, location, settingsError, settings?.CopyOnSelect ?? false, diagnostics)
+            { AdministratorProfiles = administrator };
 
         TerminalProfile? SelectDefault(string? value, string origin)
         {
@@ -235,6 +264,7 @@ public sealed class ProfileCatalog
             results.Add(entry with
             {
                 CommandLine = resolver.CommandLine,
+                Elevate = entry.Elevate ?? resolver.Elevate,
                 StartingDirectory = entry.StartingDirectory ?? resolver.StartingDirectory,
                 Icon = entry.Icon ?? resolver.Icon,
                 ColorSchemeName = entry.ColorSchemeName ?? resolver.ColorSchemeName,
@@ -252,7 +282,7 @@ public sealed class ProfileCatalog
 
                 if (!alreadyPresent)
                 {
-                    results.Add(resolver);
+                    results.Add(settings?.DefaultElevation is { } elevate ? resolver with { Elevate = elevate } : resolver);
                 }
             }
         }

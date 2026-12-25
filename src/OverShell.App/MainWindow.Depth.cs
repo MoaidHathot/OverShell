@@ -58,7 +58,7 @@ public partial class MainWindow
         {
             CurrentPrompt.SelectedTarget = PromptTarget.Blocked;
             ShowPromptBar(true);
-        }, () => Tabs.Any(t => t.State is AgentState.Blocked));
+        }, () => Tabs.Any(t => t.IsAgent && !t.ProgramWaiting && t.State is AgentState.Blocked));
 
         _commands.Register("tab.moveToGroup", "Move tab to group…", "Tabs", () => { if (TargetPage is { } page) ChoosePageGroup(page); }, () => TargetPage != null, "Empty name removes the tab from its group");
         _commands.Register("tab.moveLeft", "Move tab left / up", "Tabs", () => MoveRelative(-1), () => StripIndex() > 0);
@@ -88,8 +88,8 @@ public partial class MainWindow
     /// <summary>Tabs a prompt target resolves to right now.</summary>
     internal IReadOnlyList<TerminalTab> ResolvePromptTargets(PromptTarget target, TerminalTab? owner = null) => target switch
     {
-        PromptTarget.Agents => Tabs.Where(t => t.IsAgent && t.AcceptsInput).ToList(),
-        PromptTarget.Blocked => Tabs.Where(t => t.State is AgentState.Blocked && t.AcceptsInput).ToList(),
+        PromptTarget.Agents => Tabs.Where(t => t.IsAgent && !t.ProgramWaiting && t.AcceptsInput).ToList(),
+        PromptTarget.Blocked => Tabs.Where(t => t.IsAgent && !t.ProgramWaiting && t.State is AgentState.Blocked && t.AcceptsInput).ToList(),
         PromptTarget.Group => (owner ?? TargetTab) is { Group: { } group } ? Tabs.Where(t => t.AcceptsInput && string.Equals(t.Group, group, StringComparison.OrdinalIgnoreCase)).ToList() : (owner ?? TargetTab) is { } lone ? [lone] : [],
         PromptTarget.All => Tabs.Where(t => t.AcceptsInput).ToList(),
         _ => (owner ?? TargetTab) is { } active ? [active] : [],

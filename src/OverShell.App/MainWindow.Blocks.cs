@@ -475,6 +475,8 @@ public partial class MainWindow : IBlocks
                 HideBlock(block); return;
             case "close":
                 if (controlled && _blocks.Count == 1) throw new ArgumentException("Cannot close the last block through control");
+                if (controlled && block.Terminal is { } active && (_reviewingClose || NeedsCloseReview(active)))
+                    throw new ArgumentException("This terminal has work to review. Close it in OverShell.");
                 CloseBlock(id); return;
             case "split": OpenContent(new(App: Field(args, "app") ?? "terminal", Source: id,
                 Presentation: new("split", direction, Field(args, "size") ?? "50%"), Activate: args["activate"]?.GetValue<bool>()), controlled); return;
@@ -592,15 +594,20 @@ public partial class MainWindow : IBlocks
         try
         {
             if (_blocks.GetValueOrDefault(id)?.Terminal is { } tab) tab.SetLifetime(tab.Lifetime with { History = false });
-            CloseBlock(id);
+            CloseBlock(id, reviewed: true);
         }
         finally { _buildingBlocks = wasBuilding; }
     }
 
-    private void CloseBlock(string id)
+    private void CloseBlock(string id, bool reviewed = false)
     {
         if (!_blocks.TryGetValue(id, out var block)) return;
-        if (block.Terminal is not null) { CloseTab(block.Terminal); return; }
+        if (block.Terminal is { } tab)
+        {
+            if (reviewed) CloseTab(tab, transferred: false);
+            else CloseTab(tab);
+            return;
+        }
         if (_layout.Find(id) is { Root.Stack.Length: 1 } closingPage) TabEvent(closingPage, "closed", "close");
         if (!_pickRequests.ContainsKey(id)) RememberContent(block);
         if (block.View.Parent is Panel panel) panel.Children.Remove(block.View);

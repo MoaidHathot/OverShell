@@ -231,13 +231,15 @@ init` gives you the full default file, commented, as a starting point.
   "session": {
     "restore": true,                 // reopen last run's tabs, view and windows - also after a crash
     "resumeAgents": true,            // bring a tab's agent back: by session id when one is known
+    "programResume": true,           // review a local program's restart proposal (OSC 7577)
     "resumeWithoutId": true,         // ...else the tool's "most recent session" form (opencode --continue)
     "restoreWindows": true,          // main window and tear-offs back where they were
     "showPreviousScreen": "interrupted", // after a crash, the last screen as a dim preamble: interrupted | always | never
     "recoveryRows": 200,               // 1–2000 lines, up to 64K characters per tab
     "onWindowClose": "ask",         // ask | disconnect | terminate
     "confirmTerminate": true,        // explicit end-instance command
-    "confirmCloseWithAgents": true,  // when closing would terminate working agents
+    "confirmCloseWithAgents": true,  // before ending a workspace with active jobs
+    "confirmCloseBusyTabs": true,    // before closing a busy terminal or unseen result
     "restartWithWindows": false      // ask Windows to start OverShell again after a restart or sign-out
   },
 
@@ -299,6 +301,11 @@ then PowerShell Core or the first available profile. Duplicate names
 can be selected precisely by ID. The default affects fresh tabs and an empty startup;
 session restoration uses saved profile identities, then unique saved names when IDs
 have changed, with a recorded default-profile fallback if the saved profile is gone.
+
+Windows Terminal profiles that require administrator rights (`elevate: true`,
+including an inherited value) are skipped. **Profiles: show source and diagnostics**
+names them. Use Windows Terminal for that profile or choose a non-elevated one.
+A saved administrator profile never silently resumes in a different shell.
 
 All three preferences are available from the command palette as **Setting: Profile
 source**, **Setting: Profile settings file**, and **Setting: Default profile**. The
@@ -450,7 +457,7 @@ shown on the right. These defaults assume both optional profiles are off:
 | `Ctrl+Shift+H` | `navigation.return` | Return from a float or attention chain to the original work |
 | `Ctrl+Alt+Shift+T` | `tab.scratch.new` | New scratch floating terminal |
 | `Shift+Enter` in the tab picker | `palette.openFloating` | Float the selected tab; elsewhere the chord reaches the application |
-| `Ctrl+Shift+W` | `tab.close` | Close tab |
+| `Ctrl+Shift+W` | `tab.close` | Close the focused terminal or block; review busy terminals first |
 | `Ctrl+Shift+D` | `tab.duplicate` | Another tab like this one: same profile, directory and group, next to it |
 | `Ctrl+Shift+Z` | `tab.reopenClosed` | Reopen the most recently closed tab or panel. Repeat to go further back. |
 | `Ctrl+Shift+;` then `Shift+Z` | `session.history` | Search [History](HISTORY.md), check multiple rows or choose tabs inside an earlier window. |
@@ -751,8 +758,10 @@ cannot be recovered. Each field is bounded at 2 Mi UTF-16 code units. If there i
 no result the clipboard stays as it was.
 
 The shell supplies `OSC 133` marks: prompt start (A), ready for input (B),
-output start (C), finish and status (D). A background shell command that ran for
-at least five seconds can notify on completion. The [Lua event](LUA.md#events-and-safety-boundaries)
+output start (C), finish and status (D). A nonzero exit in the background shows
+**error** and the exit code, even for a short command. Successful commands and
+those with unknown status can notify after five seconds. Visit the tab to clear
+the mark. The [Lua event](LUA.md#events-and-safety-boundaries)
 `command.finished` works for shorter commands too. A shell stays a shell.
 
 PowerShell uses the active PSReadLine function and preserves the prompt from
@@ -779,6 +788,33 @@ The helpers live in the executable; `integrations show bash` and `show zsh`
 print them without editing the Linux file system.
 
 ## 5. Tabs, groups, reorder, tear-off windows
+
+### Live program status
+
+Run this at a normal PowerShell prompt. Switch tabs before the pause to see a
+request in the tab strip and Inbox. Return to the terminal and press Enter.
+
+```powershell
+function Show-JobStatus($fields) {
+    [Console]::Write("$([char]27)]7501;app=checkout:$fields$([char]7)")
+}
+Show-JobStatus 'state=working:progress=63'; Start-Sleep 5; Show-JobStatus 'state=blocked:kind=question'; Read-Host 'Press Enter to finish'; Show-JobStatus 'state=done'
+```
+
+![A checkout waiting for approval beside PowerShell](images/program-status.png)
+
+Programs using [OSC 7501](https://www.superlogical.com/rex/docs/build/program-status)
+report idle, working, waiting, done or error. They can supply a task name, a
+percentage and a one-line message. A waiting task can ask for approval, an answer
+or sign-in. A waiting worker surfaces even when its parent is idle. **Ctrl+Shift+E**
+shows the source, task and progress. Answer in the terminal: these reports alone
+cannot authorize replies. An active harness integration takes precedence.
+
+Background shells can also send one-off OSC 9, 99 and 777 notifications. The
+terminal stays a shell. The host responds to status probes once and keeps the
+current records through a live reconnect. Replaying output sends no new notices.
+A UI connected to an older host can display unsolicited live reports; programs
+that probe first need a 0.16 or newer host.
 
 ### Where new tabs open
 
@@ -839,6 +875,14 @@ when its original signal has left scrollback. With an older host, the UI uses
 the last retained progress signal. If none remains, the next live signal will
 update the line. A clear removes it, even while the agent is still working.
 
+Press `Ctrl+Shift+E` and read **progress** to see the value and its source:
+
+| Source | Meaning |
+|---|---|
+| `live output` | The program has sent a progress update to this UI. |
+| `session host` | The host supplied its current value on attachment. |
+| `retained history` | The UI recovered the last progress signal in scrollback. |
+
 A reported agent-session
 directory owns its project context while that integration is active. Shell
 announcements are remembered separately for returning to the shell, and background
@@ -892,7 +936,8 @@ application/profile titles, with the same duplicate handling.
   profile creation. The `+` and profile arrow follow the last tab and stay pinned at
   the right edge when the tabs need to scroll.
 - **Explain** (`Ctrl+Shift+E`): state, why, who decided (detector or which integration),
-  harness, session id, resume command, processes below the shell, the last transitions.
+  progress value and source, harness, session id, resume command, processes below
+  the shell and the last transitions.
 
 ### 5.1 Aliases, floating terminals, and returning
 
@@ -1892,14 +1937,14 @@ pool is selected unless you add `--host NAME`. A pool can have several windows,
 so `--instance` is deliberately unavailable here.
 
 ```powershell
-dotnet dnx OverShell@0.15.1 -- --instances                  # check the UI and host versions
-dotnet dnx OverShell@0.15.1 -- --upgrade-host --preview     # read-only check; no dialog
-dotnet dnx OverShell@0.15.1 -- --upgrade-host               # review an immediate restart
-dotnet dnx OverShell@0.15.1 -- --upgrade-host --when-idle   # review a scheduled restart
-dotnet dnx OverShell@0.15.1 -- --upgrade-host --host lab --preview
+dotnet dnx OverShell@0.16.0 -- --instances                  # check the UI and host versions
+dotnet dnx OverShell@0.16.0 -- --upgrade-host --preview     # read-only check; no dialog
+dotnet dnx OverShell@0.16.0 -- --upgrade-host               # review an immediate restart
+dotnet dnx OverShell@0.16.0 -- --upgrade-host --when-idle   # review a scheduled restart
+dotnet dnx OverShell@0.16.0 -- --upgrade-host --host lab --preview
 ```
 
-With a downloaded build, replace `dotnet dnx OverShell@0.15.1 --` with
+With a downloaded build, replace `dotnet dnx OverShell@0.16.0 --` with
 `.\OverShell.exe`. If all you need is the new UI, Lua or tab placement, use
 `--upgrade --instance main` or `--upgrade-all` and leave the host running.
 
@@ -2147,10 +2192,39 @@ a tab whose program Windows ended (exit code `0x40010004`, or any exit while Win
 out) is saved as it was just before — directory, label, agent and session id — so it comes
 back and its agent resumes. A shell you ended yourself (`exit`) still does not come back.
 
-**When closing would interrupt working agents**, the window offers Hide, End
+**When closing would interrupt active jobs**, the window offers Hide, End
 or Cancel, with a second confirmation before ending busy terminals. Windows
 sign-out does not ask. `session.confirmCloseWithAgents: false` disables the extra
-agent safeguard; it doesn't disable `session.onWindowClose: "ask"`.
+workspace safeguard; it doesn't disable `session.onWindowClose: "ask"`.
+
+For a single terminal, **Ctrl+Shift+W** and the close button check for a running
+command, a waiting program, pending input or an unseen outcome. **Keep open**
+has keyboard focus. **End terminal** stops that process. Set
+`session.confirmCloseBusyTabs` to `false` to skip this check. With the check on,
+MCP close requests for these terminals are refused; review them in the window.
+
+![Keep open is the default when a program is waiting for approval](images/close-busy.png)
+
+**Program resume.** On a cold start, a cooperating local program can offer to
+reopen in its pane via [OSC 7577](https://www.superlogical.com/rex/docs/build/program-resume).
+Check the executable, working folder and each argument. **Start fresh** (Enter
+or Esc) opens the usual profile. **Run once** starts the reviewed executable
+directly with those arguments. This starts a new process; its application owns
+the saved state. A live reconnect needs no review and keeps the original process.
+
+![The program review shows the resolved executable, directory and separate arguments. Start fresh has focus.](images/program-review.png)
+
+* Requires a new restorable terminal on a 0.16 or newer host. Temporary workspaces,
+  scratch and one-shot launches, controlled tabs and elevated hosts are excluded.
+  Set `session.programResume` to `false` to turn it off. `session.resumeAgents`
+  also applies when restoring a recognized agent.
+* The host checks a fresh per-terminal proof, time and process owner. Windows
+  protects the proposal for your account. An application in the terminal can
+  still request a command: read the arguments before accepting. Only local `.exe`
+  targets are supported; shell aliases, batch files and remote paths don't qualify.
+* Closing a tab deliberately discards its proposal. A declined or unavailable
+  proposal doesn't fall back to the last conversation. Automatic host replacement
+  requires you to finish programs that need this review first.
 
 **Agents come back too.** A tab whose agent was running gets it resumed:
 

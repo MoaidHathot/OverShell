@@ -153,6 +153,16 @@ internal static partial class HerdSelfTest
                 Check(await TransferUntilAsync(() => ui.ProgressIndeterminate && tests.Progress == 0.63), "the tab strip shows both forms of terminal progress");
                 await Task.Delay(800);
                 await CaptureActivityAsync(window);
+                window.Commands.TryExecute("tab.explain");
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Check(window.Explain?.Text.Contains("animated · live output", StringComparison.Ordinal) == true &&
+                    ExplainWindow.Describe(tests).Contains("63% · live output", StringComparison.Ordinal),
+                    "Explain distinguishes indeterminate and measured progress and names the source");
+                if (window.Explain is { } panel)
+                {
+                    SaveVisual((FrameworkElement)panel.Content, "progress-explain.png", (Brush)window.FindResource("Surface.Base"));
+                    panel.Close();
+                }
             }
         }
         finally

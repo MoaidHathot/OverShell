@@ -43,6 +43,7 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+        Environment.SetEnvironmentVariable("OSC7577_TOKEN", null);
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             Record("AppDomain", args.ExceptionObject as Exception);
@@ -442,6 +443,13 @@ public partial class App : Application
     {
         CompleteStartup(message);
         Shutdown(2);
+    }
+
+    // A restore review can legitimately stay open longer than the tool
+    // launcher's handshake timeout. The review itself is a visible window.
+    internal void ProgramReviewShown()
+    {
+        if (_startingWindow && _client?.Welcome.Ticket == null) CompleteStartup(null);
     }
 
     private void CompleteStartup(string? error)

@@ -148,7 +148,7 @@ public partial class MainWindow : ISavedWorkLibrary
             if (!IsVisible || !HostConnected || _handoff is not null || !Tabs.Contains(tab) || copy?.Revision != item.Revision || tab.SessionId != item.Tab.SessionId)
             { ShowStatusMessage("The task changed; review it before closing"); return; }
             DismissSaved(sender, e);
-            CloseTab(tab);
+            CloseTab(tab, transferred: false); // already reviewed
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ShowStatusMessage(ex.Message); }
     }

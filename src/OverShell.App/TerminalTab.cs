@@ -29,8 +29,6 @@ namespace OverShell.App;
 /// </summary>
 public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, Core.Extensibility.ITab
 {
-    private readonly TerminalAnnouncements _announcements = new();
-    private readonly Lock _tailGate = new();
     private readonly TerminalStreamState _stream = new();
     private bool _redrawOnAttach;
     private readonly Dispatcher _dispatcher;
@@ -45,7 +43,8 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
     private bool _disposed;
     private DispatcherTimer? _revealTimeout;
 
-    internal TerminalTab(TerminalProfile profile, ColorScheme scheme, Dispatcher dispatcher, AgentServices agents, string? userLabel = null, string? preamble = null, string? namingId = null, Core.Tabs.TabLifetime? lifetime = null, bool oneShot = false, string? processCommandLine = null, Hosting.LiveTab? live = null)
+    internal TerminalTab(TerminalProfile profile, ColorScheme scheme, Dispatcher dispatcher, AgentServices agents, string? userLabel = null, string? preamble = null, string? namingId = null, Core.Tabs.TabLifetime? lifetime = null, bool oneShot = false, string? processCommandLine = null, Hosting.LiveTab? live = null,
+        bool allowProgramResume = false, Hosting.ReviewedLaunch? reviewed = null)
     {
         if (live is not null) Id = live.Id;
         Lifetime = lifetime ?? Core.Tabs.TabLifetime.Standard;
@@ -61,17 +60,18 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         Background = TerminalThemeMapper.ToBrush(EffectiveScheme.Background);
         Foreground = TerminalThemeMapper.ToBrush(EffectiveScheme.Foreground);
 
-        var startingDirectory = live?.Saved.WorkingDirectory ?? ResolveStartingDirectory(profile);
+        var startingDirectory = reviewed?.Program.Directory ?? live?.Saved.WorkingDirectory ?? ResolveStartingDirectory(profile);
 
         // Seed the directory so the status bar is useful before the shell emits OSC 7/9;9.
         _directory = new Core.Tabs.TabDirectory(startingDirectory);
 
-        var commandLine = processCommandLine ?? Expand(profile.CommandLine) ?? "powershell.exe";
+        var commandLine = reviewed?.Executable ?? processCommandLine ?? Expand(profile.CommandLine) ?? "powershell.exe";
         _vimRoot = Core.Input.KeyProfile.IsVim(ShellLaunch.ProgramFromCommandLine(commandLine));
 
         // A plain PowerShell launch takes the shell integration along (12.15); the detector
         // keeps looking at the profile's own command line, not at what was added to it.
         ShellIntegration = live is not null ? new ShellLaunchPlan(commandLine, false, "reconnected to a running terminal")
+            : reviewed != null ? new ShellLaunchPlan(commandLine, false, "reviewed program launch")
             : oneShot ? new ShellLaunchPlan(commandLine, false, "explicit process launch") : agents.Detection.InjectShellIntegration
             ? InjectedScript.Value is { } script
                 ? ShellLaunch.Inject(commandLine, script)
@@ -81,6 +81,8 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         var descriptor = new SessionDescriptor
         {
             CommandLine = ShellIntegration.CommandLine,
+            AllowProgramResume = allowProgramResume && Lifetime.Restore && !Lifetime.Scratch && !oneShot,
+            ReviewedProgram = reviewed?.Program,
             WorkingDirectory = startingDirectory,
             ProfileId = profile.Id,
             ReloadEnvironment = agents.Compatibility.ReloadEnvironmentVariables,
@@ -243,7 +245,8 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
     public bool IsRunning => Session.IsRunning;
     public bool IsConnected => Session is not Hosting.RemoteSession { IsConnected: false };
     public bool AcceptsInput => Session is Hosting.RemoteSession remote ? remote.AcceptsInput : IsRunning;
-    public bool PromptReady => AcceptsInput && !IsAgent && !IsOneShot && !PendingInput && !_stream.Alternate && ShellCommands.Ready;
+    public bool PromptReady => AcceptsInput && !IsAgent && !IsOneShot && !PendingInput && !_stream.Alternate &&
+        Agent.Program?.State is not (AgentState.Working or AgentState.Blocked) && ShellCommands.Ready;
 
     internal void InputAvailabilityChanged()
     {
@@ -570,16 +573,8 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
                 (text.Length - start <= 3 || text.AsSpan(start).StartsWith("http", StringComparison.OrdinalIgnoreCase)) ? text[start..] : "";
         }
         Interlocked.Increment(ref _outputVersion);
-        _stream.Observe(chunk);
+        var (title, cwd) = _stream.Observe(chunk);
         if (Session is not Hosting.RemoteSession { Replaying: true }) NoteOutput();
-
-        string? title;
-        string? cwd;
-
-        lock (_tailGate)
-        {
-            (title, cwd) = _announcements.Observe(chunk);
-        }
 
         if (title is null && cwd is null) return;
 
@@ -685,6 +680,9 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
         }
 
         _exitNotified = true;
+        // The exit callback has higher dispatcher priority than a pending
+        // signal drain. Preserve a program's final report before marking exit.
+        Drain();
 
         // The shell is gone; further keystrokes would hit a dead pseudoconsole.
         SuppressInput();

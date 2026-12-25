@@ -60,8 +60,16 @@ public partial class MainWindow
     {
         if (_layout.Find(CurrentBlock) is not { } page) return;
         var ids = page.Root.Ids().ToArray();
-        if (ids.Length > 1 && await _shell.Ui.AskAsync($"Close {ids.Length} blocks in this tab?", ["Cancel", "Close blocks"]) != 1) return;
-        foreach (var id in ids.Where(i => _layout.Find(i) == page)) CloseBlock(id);
+        if (ids.Length > 1)
+        {
+            var active = ids.Select(i => _blocks[i].Terminal).OfType<TerminalTab>().Where(NeedsCloseReview).ToArray();
+            var note = active.Length == 0 ? "" : " This ends work in: " + string.Join(", ", active.Select(t => t.DisplayLabel)) + ".";
+            if (await _shell.Ui.AskAsync($"Close {ids.Length} blocks in this tab?{note}", ["Cancel", "Close blocks"]) != 1) return;
+            if (_handoff != null || _superseded || !ids.SequenceEqual(page.Root.Ids()) || ids.Any(i => _layout.Find(i) != page ||
+                _blocks[i].Terminal is { } t && NeedsCloseReview(t) && !active.Contains(t)))
+            { ShowStatusMessage("The tab changed. Close cancelled."); return; }
+        }
+        foreach (var id in ids.Where(i => _layout.Find(i) == page)) CloseBlock(id, reviewed: ids.Length > 1);
     }
 
     private async void ShowPaneKeys()

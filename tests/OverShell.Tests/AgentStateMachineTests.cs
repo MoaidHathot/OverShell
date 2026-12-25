@@ -174,7 +174,9 @@ public class AgentStateMachineTests
         Assert.Equal(0d, tab.Progress);
         tab.RestoreProgress(TerminalProgress.FromOsc(1, 63));
         Assert.Equal(0.63, tab.Progress);
-        tab.RestoreProgress(TerminalProgress.FromOsc(3, 0));
+        Assert.Equal(ProgressOrigin.History, tab.ProgressSource);
+        Assert.True(tab.RestoreProgress(TerminalProgress.FromOsc(3, 0), ProgressOrigin.SessionHost));
+        Assert.Equal(ProgressOrigin.SessionHost, tab.ProgressSource);
         Assert.True(tab.ProgressIndeterminate);
         Assert.Null(tab.Progress);
         Assert.Equal(AgentState.Unknown, tab.State);
@@ -182,6 +184,8 @@ public class AgentStateMachineTests
         Assert.False(tab.Unread);
         Assert.Empty(events);
         tab.OnProgress(0, 0, At(1));
+        Assert.False(tab.RestoreProgress(TerminalProgress.FromOsc(3, 0), ProgressOrigin.SessionHost));
+        Assert.Equal(ProgressOrigin.LiveOutput, tab.ProgressSource);
         Assert.False(tab.ProgressIndeterminate);
         Assert.Null(tab.Progress);
     }
@@ -336,6 +340,48 @@ public class AgentStateMachineTests
         shell.OnPromptMark('C', At(10));
         shell.OnPromptMark('D', At(30));
         Assert.Equal(AgentState.Done, shell.State);
+    }
+
+    [Theory]
+    [InlineData(1, 60)]
+    [InlineData(7, 2)]
+    [InlineData(-1, 10)]
+    public void Background_failure_is_distinct_from_success_and_clears_on_view(int code, int seconds)
+    {
+        var shell = new AgentStateMachine(Rules.Generic, false);
+        var events = new List<AgentAttention>();
+        shell.AttentionRequested += events.Add;
+        shell.SetViewed(false, T0);
+        shell.OnPromptMark('C', T0);
+        shell.OnPromptMark('D', At(seconds), code);
+        shell.OnPromptMark('A', At(seconds));
+        shell.OnBell(At(seconds + 1));
+        Assert.Equal(AgentState.Error, shell.State);
+        Assert.Contains($"exit {code}", Assert.Single(events).Message);
+        Assert.True(shell.NeedsAttention);
+        shell.SetViewed(true, At(seconds + 2));
+        Assert.Equal(AgentState.Unknown, shell.State);
+        Assert.False(shell.NeedsAttention);
+        shell.OnPromptMark('C', At(100));
+        shell.OnPromptMark('D', At(110), code);
+        Assert.Single(events);
+    }
+
+    [Fact]
+    public void Shell_notifications_reach_attention_without_creating_an_agent_or_a_permission()
+    {
+        var shell = new AgentStateMachine(Rules.Generic, false);
+        var events = new List<AgentAttention>();
+        shell.AttentionRequested += events.Add;
+        shell.OnNotification(null, "seen", T0);
+        Assert.Empty(events);
+        shell.SetViewed(false, At(1));
+        shell.OnNotification("Import", "Approve?", At(2));
+        shell.OnNotification("Import", "Approve?", At(2.2));
+        Assert.Equal("Import · Approve?", Assert.Single(events).Message);
+        Assert.True(shell.Unread);
+        Assert.False(shell.IsAgent);
+        Assert.NotEqual(AgentState.Blocked, shell.State);
     }
 
     [Fact]

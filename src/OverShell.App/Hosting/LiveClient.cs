@@ -188,6 +188,10 @@ internal sealed class RemoteSession(LiveClient client, string id, SessionDescrip
     private bool? _trimmed;
     internal bool ReplayTrimmed => _trimmed == true;
     internal TerminalProgress? InitialProgress { get; private set; }
+    internal ProgramStatus[]? InitialPrograms { get; private set; }
+    internal DateTimeOffset? InitialCommand { get; private set; }
+    private volatile string? _programTicket;
+    internal string? ProgramTicket => _programTicket;
     public Func<LiveTab>? Describe { get; set; }
     public SessionDescriptor Descriptor => descriptor;
     public bool HasStarted => _started;
@@ -225,11 +229,15 @@ internal sealed class RemoteSession(LiveClient client, string id, SessionDescrip
                 ProcessId = packet.Pid;
                 EnvironmentSource = packet.Text ?? "session host";
                 InitialProgress = packet.Progress;
+                InitialPrograms = packet.Programs;
+                InitialCommand = packet.CommandStarted;
+                _programTicket = packet.ProgramTicket;
                 _started = true;
                 Started?.Invoke(this, EventArgs.Empty);
                 break;
             case "exited": ExitCode = packet.X; _exited = true; Exited?.Invoke(this, EventArgs.Empty); break;
             case "listening": _listening = packet.Flag == true; break;
+            case "programTicket": _programTicket = packet.Text; break;
             default: return false;
         }
         return true;

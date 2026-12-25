@@ -37,7 +37,7 @@ internal static partial class HerdSelfTest
     {
         if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode is not ("interactions" or "workspacechrome" or "workspacemoves" or "rememberhide" or "rememberend" or "shelf"
             or "blocks" or "blockrestore1" or "blockrestore2" or "modes" or "providers" or "panes" or "herdorder" or "keymap" or "historyhub" or "composer"
-            or "fontloss" or "renderloop" or "tabplacement" or "luasdk" or "luaexamples" or "brewday" or "brewday-prompt" or "connectai" or "plugins"))
+            or "fontloss" or "renderloop" or "tabplacement" or "luasdk" or "luaexamples" or "brewday" or "brewday-prompt" or "connectai" or "plugins" or "startup" or "programs"))
         {
             return;
         }
@@ -45,8 +45,9 @@ internal static partial class HerdSelfTest
         // The runs end by closing the window from outside with agents mid-report; the close
         // question (§12.14) is for people, and has its own mode below.
         MainWindow.AutoConfirmClose = true;
+        if (Mode is "startup" or "inject") ObserveStartup(window, firstTab);
 
-        var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(3000) };
+        var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(Mode == "startup" ? 50 : 3000) };
         timer.Tick += async (_, _) =>
         {
             timer.Stop();
@@ -215,6 +216,12 @@ internal static partial class HerdSelfTest
                         break;
                     case "find":
                         await RunFindAsync(window, firstTab);
+                        break;
+                    case "programs":
+                        await RunProgramsAsync(window, firstTab);
+                        break;
+                    case "startup":
+                        await RunStartupAsync(firstTab);
                         break;
                     case "inject":
                         await RunInjectAsync(window, firstTab);
@@ -1115,6 +1122,14 @@ internal static partial class HerdSelfTest
         // ---- close, and the last-tab guard ----
         if (opened is not null)
         {
+            if (window.CurrentSettings.Session.ConfirmCloseBusyTabs)
+            {
+                (status, _) = await CallAsync("DELETE", "/v1/tabs/spawned-api");
+                Check(status == 409 && opened.IsRunning, "control cannot discard an unseen result");
+                window.ActiveTab = opened;
+                window.Activate();
+                Check(await TransferUntilAsync(() => opened.IsFocused && !opened.Unread && !opened.PendingInput), "the finished turn has been reviewed");
+            }
             (status, _) = await CallAsync("DELETE", "/v1/tabs/spawned-api");
             await Task.Delay(300);
             Check(status == 200 && window.Shell.Find(opened.Id) is null, "DELETE /v1/tabs/{id} closes the tab");
@@ -2455,14 +2470,14 @@ internal static partial class HerdSelfTest
         var script = AppPaths.ShellIntegrationScript;
 
         // ---- the default profile: injected ----
-        // Cold PSReadLine initialization on the Arm runner can take longer
-        // than the viewport poll. Require both marks before timing the cd.
-        var startup = Stopwatch.StartNew();
-        var announced = await WaitForAsync(() => first.AnnouncesDirectory && first.ShellCommands.Ready, 60);
+        // Require both marks before timing the cd. The self-test timer starts
+        // late, so the startup observer records the actual process-relative times.
+        var announced = await WaitForAsync(() => first.AnnouncesDirectory && first.ShellCommands.Ready, 12);
+        LogStartup();
         Log($"  default profile: injected={first.ShellIntegration.Injected} reason='{first.ShellIntegration.Reason}' commandline='{first.ShellIntegration.CommandLine}'");
         Check(first.ShellIntegration.Injected && first.ShellIntegration.CommandLine.Contains($"-NoExit -Command \"try {{ . '{script}' }} catch {{ }}\"", StringComparison.Ordinal), "a plain pwsh profile gets -NoExit -Command with the script");
         Check(System.IO.File.Exists(script) && System.IO.File.ReadAllText(script) == IntegrationInstaller.ShellPromptContent(), "the script is on disk under the state root, current");
-        Check(announced, $"the first integrated prompt announces both directory and readiness in {startup.Elapsed.TotalSeconds:F1}s (directory={first.AnnouncesDirectory}, ready={first.ShellCommands.Ready})");
+        Check(announced, $"the first integrated prompt announces both directory and readiness (directory={first.AnnouncesDirectory}, ready={first.ShellCommands.Ready})");
         first.RequestScreen();
         await Task.Delay(400);
         var rows = first.ScreenRows;
@@ -2476,8 +2491,9 @@ internal static partial class HerdSelfTest
         Check(followed && sw.Elapsed < TimeSpan.FromSeconds(2.5), "cd is followed at once - the prompt announced it, no probe cycle");
 
         await WaitForPromptAsync(first);
-        first.SendText("Write-Host \"psrl=$([bool](Get-Module PSReadLine)) profile=$([bool]$global:__OverShellPromptWrapped) wrapped=$([bool]$global:__OverShellInnerPrompt) host=$($Host.Name) interactive=$([Environment]::UserInteractive)\"\r");
-        await Task.Delay(1500);
+        sw.Restart();
+        first.SendText("Write-Host \"psrl=$([bool](Get-Module PSReadLine)) profile=$([bool]$global:__OverShellPromptWrapped) wrapped=$([bool]$global:__OverShellInnerPrompt) host=$($Host.Name) interactive=$([Environment]::UserInteractive) arch=$env:PROCESSOR_ARCHITECTURE\"\r");
+        Check(await WaitForAsync(() => first.PromptReady, 6), $"Write-Host returns to the prompt in {sw.Elapsed.TotalSeconds:F1}s");
         first.RequestScreen();
         await Task.Delay(400);
         var status = first.ScreenRows.LastOrDefault(r => r.StartsWith("psrl=", StringComparison.Ordinal)) ?? string.Empty;

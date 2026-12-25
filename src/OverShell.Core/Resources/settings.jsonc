@@ -150,11 +150,13 @@
     "confirmTerminate": true, // confirm the explicit End instance command
     "restore": true,
     "resumeAgents": true,
+    "programResume": true, // accept OSC 7577 in new tabs; review before each cold restore
     "resumeWithoutId": true,
     "restoreWindows": true,
     "showPreviousScreen": "interrupted",
     "recoveryRows": 200,            // 1–2000. Encrypted local output, up to 64K characters per tab.
     "confirmCloseWithAgents": true,
+    "confirmCloseBusyTabs": true, // protect individual panes and tabs, including Ctrl+Shift+W
     "restartWithWindows": false,
     "autosaveMinutes": 10,
     "autosaveDays": 7

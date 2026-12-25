@@ -104,6 +104,13 @@ public sealed class ExplainWindow : Window
         sb.AppendLine($"state      {tab.State}{(tab.Unread ? "  (unseen)" : string.Empty)}   since {tab.ActivityText}");
         sb.AppendLine($"why        {agent.Explain}");
         sb.AppendLine($"authority  {agent.Authority}{(agent.AuthoritySource is null ? string.Empty : " — " + agent.AuthoritySource)}");
+        sb.AppendLine($"progress   {tab.ProgressEvidence}");
+        if (agent.Program is { } program)
+        {
+            sb.AppendLine($"program    {program.App ?? "unnamed"} · {program.State} · {(program.Id.Length == 0 ? "root" : program.Id)} (OSC 7501)");
+            if (program.Title is { Length: > 0 }) sb.AppendLine($"task       {program.Title}");
+            if (program.Kind is { } kind) sb.AppendLine($"waiting    {kind} · respond in the terminal");
+        }
         sb.AppendLine($"harness    {(tab.IsAgent ? $"{tab.Harness ?? "generic"} ({agent.Rules.DisplayName}), rules '{agent.Rules.Id}'" : "none (shell)")}");
         if (agent.SessionId is not null)
         {

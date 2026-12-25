@@ -89,6 +89,10 @@ internal sealed record Packet(string Kind, string? Id = null, string? Text = nul
     // Only on the subscription's started frame. Missing means a legacy host;
     // a present but empty value supersedes any progress in the replay.
     public TerminalProgress? Progress { get; init; }
+    public ProgramStatus[]? Programs { get; init; }
+    public DateTimeOffset? CommandStarted { get; init; }
+    public bool? SupportsProgramResume { get; init; }
+    public string? ProgramTicket { get; init; }
 }
 
 /// <summary>One ordered writer per pipe. A stalled UI loses its connection, never the terminal.</summary>
@@ -130,6 +134,7 @@ internal sealed class Outbox(Stream pipe)
 
     // Frames containing whole layouts are rare but cannot be allowed to build up indefinitely.
     private static long Cost(Packet packet) => 128L + (packet.Text?.Length ?? 0) * 2L +
+        (packet.Programs?.Length ?? 0) * 5120L +
         (packet.Tabs?.Length ?? 0) * 4096L + (packet.Report is null ? 0 : 4096);
 
     public void Complete()
