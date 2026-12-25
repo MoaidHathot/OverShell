@@ -3,6 +3,17 @@
   "title": "OverShell workspace settings (other settings are allowed)",
   "type": "object",
   "properties": {
+    "endpoint": {
+      "type": "object", "properties": {
+        "control": { "type": "boolean", "default": true },
+        "confirmInput": { "type": "boolean", "default": true }
+      }
+    },
+    "session": {
+      "type": "object", "properties": {
+        "recoveryRows": { "type": "integer", "minimum": 1, "maximum": 2000, "default": 200 }
+      }
+    },
     "tabs": {
       "type": "object", "properties": {
         "newTabPosition": {

@@ -331,6 +331,7 @@
 ---@class OverShellSDK
 ---@field version 1
 ---@field apiLevel 2
+---@field plugin? {id:string, version:string, options:fun():table<string,string|number|boolean>} Approved packages only. Read options inside a callback.
 ---@field tabs OverShellTabs
 ---@field panes OverShellPanes
 ---@field windows OverShellWindows

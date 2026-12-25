@@ -66,6 +66,24 @@ jobs:
           $path = 'artifacts/selftest/quick-access/final/inject/inject-overshell-selftest.log'
           if (Test-Path $path) { Get-Content $path }
 
+  arm-tool:
+    name: Verify the packaged tool on Windows Arm64
+    needs: build
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: overshell-ci-${{ github.run_number }}
+          path: artifacts
+      - name: DNX must select the native payload from the x64 packaging job
+        run: |
+          $result = dotnet dnx OverShell@0.0.0-ci.${{ github.run_number }} --source ./artifacts/release/dist -- version
+          $result
+          if ($LASTEXITCODE -ne 0 -or !($result -match 'win-arm64')) { throw 'Unexpected tool selection' }
+
   build:
     name: Build, test, package (unsigned)
     runs-on: windows-latest
@@ -103,8 +121,9 @@ jobs:
 
       - name: Verify the multi-architecture package on Windows x64
         run: |
-          dotnet dnx OverShell@0.0.0-ci.${{ github.run_number }} --source ./artifacts/release/dist -- version
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $result = dotnet dnx OverShell@0.0.0-ci.${{ github.run_number }} --source ./artifacts/release/dist -- version
+          $result
+          if ($LASTEXITCODE -ne 0 -or !($result -match 'win-x64')) { throw 'Unexpected tool selection' }
           ./tools/Invoke-QuickAccessTests.ps1 -Modes mcp,plugins -Exe artifacts/release/stage/x64/fd/OverShell.exe -Tag ci
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

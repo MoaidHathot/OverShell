@@ -18,7 +18,7 @@ internal static partial class HerdSelfTest
             throw new InvalidOperationException("Missing input review");
         var dialog = window.OwnedWindows.OfType<InputReviewWindow>().Single();
         if (!approve) SaveVisual((FrameworkElement)System.Windows.Media.VisualTreeHelper.GetParent((FrameworkElement)dialog.Content),
-            dialog.Preview.Text.StartsWith("dotnet") ? "command-review.png" : "takeover.png", dialog.Background);
+            dialog.Preview.Text.StartsWith("dotnet") ? "command-review.png" : dialog.ShowActivated ? "paste-review.png" : "takeover.png", dialog.Background);
         (approve ? dialog.Allow : dialog.Reject).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 

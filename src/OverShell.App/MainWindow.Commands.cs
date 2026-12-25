@@ -92,7 +92,7 @@ public partial class MainWindow
                 }
                 finally { _reviewInput = null; }
             }
-            if (!Available() || revision != state.Revision || token.IsCancellationRequested || run && tab.PendingInput)
+            if (!Available() || revision != state.Revision || token.IsCancellationRequested || run && tab.PendingDelivery)
                 return ControlResult.Refused("The terminal changed before submission");
             var expected = state.Next;
             if (run) state.Finished += Finished;

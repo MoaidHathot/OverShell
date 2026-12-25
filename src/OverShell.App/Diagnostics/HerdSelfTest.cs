@@ -3984,12 +3984,15 @@ internal static partial class HerdSelfTest
         await Task.Delay(400);
         Check(tab.ScreenRows.Any(r => r.Contains("ghost-live-output", StringComparison.Ordinal) && !r.Contains("Write-Host", StringComparison.Ordinal)), "the shell works normally under the ghost");
 
-        // The screens file for this run.
+        // The screens file must reach above the viewport, including a hard
+        // line break near the beginning, without persisting readable text.
+        tab.SendText("1..90 | ForEach-Object { 'recovery-line-' + $_ }\r");
         await Task.Delay(6000);
         var screens = SessionScreens.Load(AppPaths.SessionScreensFile, out var error, new Hosting.WindowsShelf());
         var mine = screens?.Tabs.GetValueOrDefault(tab.Id);
         Log($"  screens file: tabs={screens?.Tabs.Count} mine={(mine is null ? "-" : $"{mine.Rows.Count} rows, last '{mine.Rows.LastOrDefault()}'")} error={error ?? "-"}");
         Check(mine is not null && mine.Rows.Any(r => r.Contains("ghost-live-output", StringComparison.Ordinal)), "the screens file carries this tab's current rows under its id");
+        Check(mine != null && mine.Rows.Contains("recovery-line-1") && mine.Rows.Contains("recovery-line-90"), "recovery reaches beyond the old thirty-row limit");
         Check(!System.IO.File.ReadAllText(AppPaths.SessionScreensFile).Contains("ghost-live-output"), "screen text is protected on disk");
         Check(screens is not null && !screens.Tabs.ContainsKey("ghost001"), "the previous run's tab id is gone from the file (it is this run's file now)");
 
