@@ -839,6 +839,14 @@ when its original signal has left scrollback. With an older host, the UI uses
 the last retained progress signal. If none remains, the next live signal will
 update the line. A clear removes it, even while the agent is still working.
 
+Press `Ctrl+Shift+E` and read **progress** to see the value and its source:
+
+| Source | Meaning |
+|---|---|
+| `live output` | The program has sent a progress update to this UI. |
+| `session host` | The host supplied its current value on attachment. |
+| `retained history` | The UI recovered the last progress signal in scrollback. |
+
 A reported agent-session
 directory owns its project context while that integration is active. Shell
 announcements are remembered separately for returning to the shell, and background
@@ -892,7 +900,8 @@ application/profile titles, with the same duplicate handling.
   profile creation. The `+` and profile arrow follow the last tab and stay pinned at
   the right edge when the tabs need to scroll.
 - **Explain** (`Ctrl+Shift+E`): state, why, who decided (detector or which integration),
-  harness, session id, resume command, processes below the shell, the last transitions.
+  progress value and source, harness, session id, resume command, processes below
+  the shell and the last transitions.
 
 ### 5.1 Aliases, floating terminals, and returning
 

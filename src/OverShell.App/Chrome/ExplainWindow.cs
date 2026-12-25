@@ -104,6 +104,7 @@ public sealed class ExplainWindow : Window
         sb.AppendLine($"state      {tab.State}{(tab.Unread ? "  (unseen)" : string.Empty)}   since {tab.ActivityText}");
         sb.AppendLine($"why        {agent.Explain}");
         sb.AppendLine($"authority  {agent.Authority}{(agent.AuthoritySource is null ? string.Empty : " — " + agent.AuthoritySource)}");
+        sb.AppendLine($"progress   {tab.ProgressEvidence}");
         sb.AppendLine($"harness    {(tab.IsAgent ? $"{tab.Harness ?? "generic"} ({agent.Rules.DisplayName}), rules '{agent.Rules.Id}'" : "none (shell)")}");
         if (agent.SessionId is not null)
         {

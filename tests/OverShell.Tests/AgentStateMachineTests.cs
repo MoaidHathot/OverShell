@@ -174,7 +174,9 @@ public class AgentStateMachineTests
         Assert.Equal(0d, tab.Progress);
         tab.RestoreProgress(TerminalProgress.FromOsc(1, 63));
         Assert.Equal(0.63, tab.Progress);
-        tab.RestoreProgress(TerminalProgress.FromOsc(3, 0));
+        Assert.Equal(ProgressOrigin.History, tab.ProgressSource);
+        Assert.True(tab.RestoreProgress(TerminalProgress.FromOsc(3, 0), ProgressOrigin.SessionHost));
+        Assert.Equal(ProgressOrigin.SessionHost, tab.ProgressSource);
         Assert.True(tab.ProgressIndeterminate);
         Assert.Null(tab.Progress);
         Assert.Equal(AgentState.Unknown, tab.State);
@@ -182,6 +184,8 @@ public class AgentStateMachineTests
         Assert.False(tab.Unread);
         Assert.Empty(events);
         tab.OnProgress(0, 0, At(1));
+        Assert.False(tab.RestoreProgress(TerminalProgress.FromOsc(3, 0), ProgressOrigin.SessionHost));
+        Assert.Equal(ProgressOrigin.LiveOutput, tab.ProgressSource);
         Assert.False(tab.ProgressIndeterminate);
         Assert.Null(tab.Progress);
     }

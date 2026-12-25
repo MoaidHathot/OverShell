@@ -6,6 +6,9 @@ public sealed record AgentTransition(AgentState From, AgentState To, string Reas
 /// <summary>Something the user should hear about, with the agent's own words when it had any.</summary>
 public sealed record AgentAttention(AgentState State, string Reason, string? Message, DateTimeOffset At);
 
+/// <summary>Where the current progress display (including a clear) came from.</summary>
+public enum ProgressOrigin { None, LiveOutput, SessionHost, History, Reset }
+
 /// <summary>Display state of the OSC 9;4 line. The default is an explicit clear,
 /// distinct from both zero percent and an indeterminate task.</summary>
 public readonly record struct TerminalProgress(double? Value, bool Indeterminate)
@@ -106,6 +109,7 @@ public sealed class AgentStateMachine
     public bool ProgressIndeterminate => CurrentProgress.Indeterminate;
 
     public TerminalProgress CurrentProgress { get; private set; }
+    public ProgressOrigin ProgressSource { get; private set; }
 
     /// <summary>One line describing what the agent is doing, from the integration or the screen.</summary>
     public string? Summary { get; private set; }
@@ -166,7 +170,7 @@ public sealed class AgentStateMachine
             // Back to a plain shell: the agent's evidence no longer applies — except an
             // unseen Done, which is the whole point of the mark; viewing clears it.
             _fromTitle = _fromScreen = _fromProgress = null;
-            CurrentProgress = default;
+            ResetProgress();
             Summary = null;
             _authoritySource = null;
             SessionId = null;
@@ -224,9 +228,20 @@ public sealed class AgentStateMachine
 
     /// <summary>A reattached view needs the line, not a new detector observation.
     /// Historical progress must not change authority, recency or attention.</summary>
-    public void RestoreProgress(TerminalProgress progress)
+    public void RestoreProgress(TerminalProgress progress) => RestoreProgress(progress, ProgressOrigin.History);
+
+    public bool RestoreProgress(TerminalProgress progress, ProgressOrigin origin)
     {
-        CurrentProgress = State is AgentState.Idle or AgentState.Done or AgentState.Exited ? default : progress;
+        if (State is AgentState.Idle or AgentState.Done or AgentState.Exited || ProgressSource == ProgressOrigin.LiveOutput) return false;
+        CurrentProgress = progress;
+        ProgressSource = origin;
+        return true;
+    }
+
+    private void ResetProgress()
+    {
+        CurrentProgress = default;
+        ProgressSource = ProgressOrigin.Reset;
     }
 
     /// <summary>OSC 9;4 progress: state 0 clear, 1 normal, 2 error, 3 indeterminate, 4 paused/warning.</summary>
@@ -234,6 +249,7 @@ public sealed class AgentStateMachine
     {
         if (State == AgentState.Exited) return;
         CurrentProgress = TerminalProgress.FromOsc(state, percent);
+        ProgressSource = ProgressOrigin.LiveOutput;
         if (!_isAgent)
         {
             return;
@@ -400,7 +416,7 @@ public sealed class AgentStateMachine
     {
         LastActivity = now;
         _authoritySource = null;
-        CurrentProgress = default;
+        ResetProgress();
         Set(AgentState.Exited, code is { } c ? $"process exited with code {c}" : "session ended", now);
         if (!_viewed)
         {
@@ -474,7 +490,7 @@ public sealed class AgentStateMachine
                 break;
 
             case AgentState.Idle or AgentState.Done:
-                CurrentProgress = default;
+                ResetProgress();
                 _fromProgress = null;
                 if (State == AgentState.Done && !_viewed)
                 {
@@ -534,7 +550,7 @@ public sealed class AgentStateMachine
                     _fromTitle = _fromScreen = _fromProgress = null;
                     _lastOutput = _firstOutputInBurst = _workingSince = null;
                     _authoritySource = null;
-                    CurrentProgress = default;
+                    ResetProgress();
                     Set(AgentState.Unknown, "session changed", now);
                 }
             }
@@ -556,7 +572,7 @@ public sealed class AgentStateMachine
         }
 
         _authoritySource = null;
-        CurrentProgress = default;
+        ResetProgress();
         _fromProgress = null;
         _reportSequences.Remove(source);
         SessionTitleIsSeeded = SessionTitleKnown || SessionTitleIsSeeded;
@@ -604,7 +620,7 @@ public sealed class AgentStateMachine
                 break;
 
             case AgentState.Idle or AgentState.Done:
-                CurrentProgress = default;
+                ResetProgress();
                 if (State == AgentState.Done && !_viewed)
                 {
                     Explain = reason;

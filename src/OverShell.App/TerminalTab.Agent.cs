@@ -428,6 +428,24 @@ public sealed partial class TerminalTab
 
     public bool ProgressIndeterminate => Agent.ProgressIndeterminate;
 
+    internal string ProgressEvidence
+    {
+        get
+        {
+            if (!IsConnected) return "unavailable · session host disconnected";
+            var value = ProgressIndeterminate ? "animated" : Progress is { } fraction ? $"{fraction * 100:0}%" : "cleared";
+            return Agent.ProgressSource switch
+            {
+                ProgressOrigin.LiveOutput => $"{value} · live output (OSC 9;4)",
+                ProgressOrigin.SessionHost => $"{(Agent.CurrentProgress == default ? "none" : value)} · session host",
+                ProgressOrigin.History => $"{value} · retained history",
+                ProgressOrigin.Reset => "none · reset by agent state or conversation change",
+                _ when Session is Hosting.RemoteSession { ReplayTrimmed: true } => "none · history trimmed, no retained progress signal",
+                _ => "none · no progress signal received",
+            };
+        }
+    }
+
     public string? Summary => Agent.Summary;
 
     /// <summary>The viewport as last read through UI Automation, top to bottom; empty until the first snapshot.</summary>
@@ -969,15 +987,21 @@ public sealed partial class TerminalTab
         if (_disposed) return;
         // The pipe orders this callback after the restored conversation and
         // before new live output. A host snapshot (even a clear) always wins.
-        if (Session is Hosting.RemoteSession { IsRunning: true } remote &&
-            (remote.InitialProgress ?? _replayedProgress) is { } progress)
+        if (Session is Hosting.RemoteSession { IsRunning: true } remote)
         {
-            Agent.RestoreProgress(progress);
-            Raise(nameof(Progress));
-            Raise(nameof(ProgressIndeterminate));
+            if (remote.InitialProgress is { } current) RestoreProgress(current, ProgressOrigin.SessionHost);
+            else if (_replayedProgress is { } retained) RestoreProgress(retained, ProgressOrigin.History);
         }
         Raise(nameof(IsRunning));
         InputAvailabilityChanged();
+    }
+
+    private void RestoreProgress(TerminalProgress line, ProgressOrigin source)
+    {
+        if (!Agent.RestoreProgress(line, source)) return;
+        Raise(nameof(Progress));
+        Raise(nameof(ProgressIndeterminate));
+        _agents.Trace.Write($"[{Id}] progress: {ProgressEvidence}");
     }
 
     private void ScheduleDrain()
