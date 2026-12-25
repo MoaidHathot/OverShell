@@ -1,11 +1,13 @@
 """Real interactive shells under a PTY: the same hooks used in WSL."""
 
 import os
+import fcntl
 import pty
 import re
 import select
 import subprocess
 import tempfile
+import termios
 import time
 from pathlib import Path
 
@@ -18,7 +20,14 @@ def check(name):
         config = Path(home, '.' + name + 'rc')
         config.write_text(f"PS1='custom> '\nsource '{hook}'\nsource '{hook}'\n")
         env = dict(HOME=home, ZDOTDIR=home, PATH=os.environ['PATH'], TERM='xterm-256color', OVERSHELL_TAB_ID='fixture')
-        process = subprocess.Popen([name, '-i'], stdin=slave, stdout=slave, stderr=slave, env=env)
+        def attach():
+            os.setsid()
+            fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+        # The runner's global zshrc may start a system completion wizard. Load
+        # just this fixture's .zshrc and give ZLE a real controlling terminal.
+        args = ['zsh', '-d', '-i'] if name == 'zsh' else ['bash', '--noprofile', '-i']
+        process = subprocess.Popen(args, stdin=slave, stdout=slave, stderr=slave, env=env, preexec_fn=attach)
         os.close(slave)
 
         def prompt():
