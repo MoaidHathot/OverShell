@@ -29,8 +29,6 @@ namespace OverShell.App;
 /// </summary>
 public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, Core.Extensibility.ITab
 {
-    private readonly TerminalAnnouncements _announcements = new();
-    private readonly Lock _tailGate = new();
     private readonly TerminalStreamState _stream = new();
     private bool _redrawOnAttach;
     private readonly Dispatcher _dispatcher;
@@ -570,16 +568,8 @@ public sealed partial class TerminalTab : INotifyPropertyChanged, IDisposable, C
                 (text.Length - start <= 3 || text.AsSpan(start).StartsWith("http", StringComparison.OrdinalIgnoreCase)) ? text[start..] : "";
         }
         Interlocked.Increment(ref _outputVersion);
-        _stream.Observe(chunk);
+        var (title, cwd) = _stream.Observe(chunk);
         if (Session is not Hosting.RemoteSession { Replaying: true }) NoteOutput();
-
-        string? title;
-        string? cwd;
-
-        lock (_tailGate)
-        {
-            (title, cwd) = _announcements.Observe(chunk);
-        }
 
         if (title is null && cwd is null) return;
 

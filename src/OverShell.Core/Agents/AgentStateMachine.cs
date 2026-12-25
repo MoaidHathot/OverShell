@@ -59,7 +59,9 @@ public sealed class AgentStateMachine
     private DateTimeOffset? _lastOutput;
     private DateTimeOffset? _workingSince;
     private DateTimeOffset? _lastBell;
+    private DateTimeOffset? _lastNotification;
     private DateTimeOffset? _commandStarted;
+    public DateTimeOffset? CommandStarted => _commandStarted;
 
     // Integration evidence.
     private string? _authoritySource;
@@ -196,7 +198,7 @@ public sealed class AgentStateMachine
         if (viewed)
         {
             Unread = false;
-            if (State == AgentState.Done)
+            if (State == AgentState.Done || !_isAgent && State == AgentState.Error)
             {
                 // A shell has no "idle"; its resting state is Unknown.
                 Set(_isAgent ? AgentState.Idle : AgentState.Unknown, "viewed", now);
@@ -275,7 +277,7 @@ public sealed class AgentStateMachine
         if (!_isAgent)
         {
             // A shell rang: something finished. Worth a mark when nobody is looking.
-            if (!_viewed && State != AgentState.Exited)
+            if (!_viewed && State is not (AgentState.Exited or AgentState.Error or AgentState.Blocked))
             {
                 Set(AgentState.Done, "bell", now);
                 Unread = true;
@@ -304,8 +306,24 @@ public sealed class AgentStateMachine
     public void OnNotification(string? title, string body, DateTimeOffset now)
     {
         LastActivity = now;
-        if (!_isAgent || Authority == AgentAuthority.Integration || State == AgentState.Exited)
+        if (Authority == AgentAuthority.Integration || State == AgentState.Exited)
         {
+            return;
+        }
+
+        if (!_isAgent)
+        {
+            // A notification is informational. Never guess an approval or
+            // register an agent from untrusted text printed by a shell command.
+            if (_viewed || State is AgentState.Error or AgentState.Blocked ||
+                _lastNotification is { } last && now - last < BellDebounce) return;
+            var line = ProgramText.Display(string.IsNullOrEmpty(title) ? body : string.IsNullOrEmpty(body) ? title : $"{title} · {body}");
+            if (string.IsNullOrWhiteSpace(line)) return;
+            _lastNotification = now;
+            Set(AgentState.Done, "program notification", now);
+            Unread = true;
+            AttentionSince ??= now;
+            AttentionRequested?.Invoke(new(AgentState.Done, Explain, Truncate(line), now));
             return;
         }
 
@@ -340,16 +358,18 @@ public sealed class AgentStateMachine
         {
             case 'C':
                 _commandStarted = now;
+                if (!_isAgent && State is AgentState.Done or AgentState.Error) Set(AgentState.Unknown, "new command", now);
                 break;
 
             case 'D':
-                if (!_isAgent && _commandStarted is { } started && !_viewed && now - started >= MinimumCommandForDone && State != AgentState.Exited)
+                var failed = exitCode is not (null or 0);
+                if (!_isAgent && _commandStarted is { } started && !_viewed && (failed || now - started >= MinimumCommandForDone) && State != AgentState.Exited)
                 {
-                    var reason = exitCode is null ? "command finished" : $"command finished · exit {exitCode}";
-                    Set(AgentState.Done, reason, now);
+                    var reason = failed ? $"Command failed · exit {exitCode}" : exitCode is null ? "Command finished" : "Command finished · exit 0";
+                    Set(failed ? AgentState.Error : AgentState.Done, reason, now);
                     Unread = true;
                     AttentionSince ??= now;
-                    AttentionRequested?.Invoke(new AgentAttention(AgentState.Done, reason, null, now));
+                    AttentionRequested?.Invoke(new AgentAttention(State, reason, reason, now));
                 }
 
                 _commandStarted = null;
@@ -815,7 +835,7 @@ public sealed class AgentStateMachine
         return null;
     }
 
-    private static string Truncate(string s) => s.Length <= 120 ? s : s[..117] + "…";
+    private static string Truncate(string s) => s.Length <= 120 ? s : s[..(char.IsHighSurrogate(s[116]) ? 116 : 117)] + "…";
 
     private void Set(AgentState state, string reason, DateTimeOffset now)
     {

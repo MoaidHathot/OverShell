@@ -1,4 +1,5 @@
-using System.Text.RegularExpressions;
+using System.Buffers;
+using System.Text;
 using OverShell.App.Terminal.Hyperlinks;
 
 namespace OverShell.App.Terminal;
@@ -42,32 +43,23 @@ internal readonly record struct TerminalSignal(
 /// any tail by the time the user pastes.
 /// </para>
 /// </summary>
-internal sealed partial class TerminalStreamState
+internal sealed class TerminalStreamState
 {
-    // Longest sequence we must be able to reassemble across two chunks: an OSC 8 opener
-    // with a long URI. Anything longer than this is not worth the buffer.
-    private const int CarryLength = 2048;
+    // Keep framing even after the limit. An arbitrarily long clipboard write
+    // can span many reads: its final BEL is still a terminator, never a bell.
+    private const int MaxBody = 8192;
     private const int LedgerCapacity = 128;
-
-    // DECSET/DECRST and RIS, in stream order. A terminal reset clears input modes too.
-    [GeneratedRegex("\u001b(?:\\[\\?([0-9;]+)([hl])|c)", RegexOptions.Compiled)]
-    private static partial Regex PrivateModeRegex { get; }
-
-    // OSC 8 ; params ; URI ST  <text>  OSC 8 ; ; ST — the text may carry SGR sequences.
-    [GeneratedRegex("\u001b\\]8;[^;\u0007\u001b]*;([^\u0007\u001b]+)(?:\u0007|\u001b\\\\)(.*?)\u001b\\]8;;(?:\u0007|\u001b\\\\)", RegexOptions.Compiled | RegexOptions.Singleline)]
-    private static partial Regex Osc8Regex { get; }
-
-    // Any complete OSC string: ESC ] <number> ; <payload> BEL|ST. The number picks the handler below.
-    [GeneratedRegex("\u001b\\]([0-9]+)(?:;([^\u0007\u001b]*))?(?:\u0007|\u001b\\\\)", RegexOptions.Compiled)]
-    private static partial Regex OscRegex { get; }
-
-    [GeneratedRegex("\u001b\\[[0-9;?]*[ -/]*[@-~]", RegexOptions.Compiled)]
-    private static partial Regex CsiRegex { get; }
+    private static readonly SearchValues<char> StringEnds = SearchValues.Create("\a\u001b\u0018\u001a");
+    private enum Phase { Text, Escape, Csi, Osc, OscEscape, Ignore }
 
     private readonly Lock _gate = new();
     private readonly Dictionary<string, string> _ledger = new(StringComparer.Ordinal);
     private readonly LinkedList<string> _ledgerOrder = new();
-    private string _carry = string.Empty;
+    private Phase _phase;
+    private readonly StringBuilder _body = new();
+    private bool _discard;
+    private string? _link;
+    private readonly StringBuilder _label = new();
 
     private volatile bool _bracketedPaste;
     private volatile bool _mouseTracking;
@@ -90,125 +82,132 @@ internal sealed partial class TerminalStreamState
     /// </summary>
     public event Action<TerminalSignal>? Signal;
 
-    public void Observe(string chunk)
+    public (string? Title, string? Directory) Observe(string chunk)
     {
-        var now = DateTimeOffset.Now;
+        (string? Title, string? Directory) announcements = default;
         List<TerminalSignal>? signals = null;
-
         lock (_gate)
         {
-            // Every recognized sequence starts with ESC or BEL. Plain build logs
-            // need neither the 2 KiB carry concatenation nor three regex scans.
-            if (_carry.Length == 0 && chunk.AsSpan().IndexOfAny('\u001b', '\u0007') < 0) return;
-            var text = _carry.Length == 0 ? chunk : _carry + chunk;
-            var newFrom = _carry.Length;
-
-            foreach (Match m in PrivateModeRegex.Matches(text))
+            var input = chunk.AsSpan();
+            var now = DateTimeOffset.Now;
+            while (!input.IsEmpty)
             {
-                // Matches entirely inside the carried-over prefix were applied last time.
-                if (m.Index + m.Length <= newFrom)
+                if (_phase is Phase.Text or Phase.Osc or Phase.Ignore)
                 {
-                    continue;
-                }
-
-                if (m.Value == "\u001bc")
-                {
-                    _bracketedPaste = _mouseTracking = _focusEvents = _alternate = false;
-                    continue;
-                }
-
-                var enable = m.Groups[2].Value == "h";
-                foreach (var number in m.Groups[1].Value.Split(';'))
-                {
-                    switch (number)
+                    var end = _phase == Phase.Text ? input.IndexOfAny('\u001b', '\a') : input.IndexOfAny(StringEnds);
+                    var run = end < 0 ? input : input[..end];
+                    if (_phase == Phase.Osc && !_discard)
                     {
-                        case "47" or "1047" or "1049":
-                            _alternate = enable;
-                            break;
-                        case "2004":
-                            _bracketedPaste = enable;
-                            break;
-                        case "1000" or "1002" or "1003":
-                            _mouseTracking = enable;
-                            break;
-                        case "1004":
-                            _focusEvents = enable;
-                            break;
+                        if (run.Length > MaxBody - _body.Length) _discard = true;
+                        else _body.Append(run);
+                    }
+                    else if (_phase == Phase.Text && _link != null)
+                    {
+                        if (run.Length > MaxBody - _label.Length) _link = null;
+                        else _label.Append(run);
+                    }
+                    if (end < 0) break;
+                    input = input[end..];
+                }
+
+                var c = input[0];
+                input = input[1..];
+                if (_phase == Phase.OscEscape)
+                {
+                    if (c == '\\')
+                    {
+                        EndOsc(now, ref signals, ref announcements);
+                        continue;
+                    }
+                    _phase = Phase.Escape; // previous OSC was aborted by a new escape
+                }
+                if (c == '\u001b')
+                {
+                    _phase = _phase == Phase.Osc ? Phase.OscEscape : Phase.Escape;
+                    continue;
+                }
+                if (c is '\u0018' or '\u001a') { _phase = Phase.Text; continue; }
+                if (c == '\a')
+                {
+                    if (_phase == Phase.Osc) EndOsc(now, ref signals, ref announcements);
+                    else if (_phase != Phase.Ignore) (signals ??= []).Add(new(TerminalSignalKind.Bell, now));
+                    continue;
+                }
+                if (_phase == Phase.Escape)
+                {
+                    _phase = c switch
+                    {
+                        ']' => Phase.Osc, '[' => Phase.Csi,
+                        'P' or '_' or '^' or 'X' => Phase.Ignore,
+                        _ => Phase.Text
+                    };
+                    _body.Clear();
+                    _discard = false;
+                    if (c == 'c')
+                    {
+                        _bracketedPaste = _mouseTracking = _focusEvents = _alternate = false;
+                        _link = null;
+                        _ledger.Clear();
+                        _ledgerOrder.Clear();
+                    }
+                }
+                else if (_phase == Phase.Csi)
+                {
+                    if (c is >= '@' and <= '~')
+                    {
+                        if (!_discard && c is 'h' or 'l' && _body.Length > 1) PrivateModes(_body.ToString().AsSpan(1), c == 'h');
+                        _phase = Phase.Text;
+                    }
+                    else if (!_discard)
+                    {
+                        if (_body.Length >= 256 || (_body.Length == 0 ? c != '?' : !char.IsAsciiDigit(c) && c != ';')) _discard = true;
+                        else _body.Append(c);
                     }
                 }
             }
-
-            foreach (Match m in Osc8Regex.Matches(text))
-            {
-                if (m.Index + m.Length <= newFrom)
-                {
-                    continue;
-                }
-
-                var visible = CsiRegex.Replace(m.Groups[2].Value, string.Empty).Trim();
-                if (visible.Length > 0)
-                {
-                    Remember(visible, m.Groups[1].Value);
-                }
-            }
-
-            // Bells that terminate an OSC are string terminators, not bells: every complete
-            // OSC in the new part is decoded once and its terminator remembered.
-            HashSet<int>? terminators = null;
-            var lastOscEnd = 0;
-            foreach (Match m in OscRegex.Matches(text))
-            {
-                lastOscEnd = m.Index + m.Length;
-                if (lastOscEnd <= newFrom)
-                {
-                    continue;
-                }
-
-                if (text[lastOscEnd - 1] == '\u0007')
-                {
-                    (terminators ??= []).Add(lastOscEnd - 1);
-                }
-
-                Decode(m, now, ref signals);
-            }
-
-            // An OSC that has begun but not ended waits for the next chunk: nothing after its
-            // introducer can be judged yet, and its BEL, when it comes, completes the match. A
-            // stray ESC inside it means it was never going to complete (a VT parser would have
-            // abandoned it too), so judging resumes.
-            var lastOpen = text.LastIndexOf("\u001b]", StringComparison.Ordinal);
-            var unterminated = lastOpen >= lastOscEnd && text.IndexOf('\u001b', lastOpen + 2) < 0;
-            var judgeUntil = unterminated ? lastOpen : text.Length;
-            for (var i = newFrom; i < judgeUntil; i++)
-            {
-                if (text[i] == '\u0007' && terminators?.Contains(i) != true)
-                {
-                    (signals ??= []).Add(new TerminalSignal(TerminalSignalKind.Bell, now));
-                }
-            }
-
-            var suffix = Math.Max(0, text.Length - CarryLength);
-            var firstEscape = text.IndexOf('\u001b', suffix);
-            _carry = firstEscape < 0 ? string.Empty : text[firstEscape..];
         }
 
         if (signals is not null && Signal is { } handler)
+            foreach (var signal in signals) handler(signal);
+        return announcements;
+    }
+
+    private void PrivateModes(ReadOnlySpan<char> modes, bool enable)
+    {
+        foreach (var part in modes.Split(';'))
         {
-            foreach (var signal in signals)
+            switch (modes[part])
             {
-                handler(signal);
+                case "47" or "1047" or "1049": _alternate = enable; break;
+                case "2004": _bracketedPaste = enable; break;
+                case "1000" or "1002" or "1003": _mouseTracking = enable; break;
+                case "1004": _focusEvents = enable; break;
             }
         }
     }
 
-    /// <summary>Turns one complete OSC string into a signal, if it is one we understand.</summary>
-    private static void Decode(Match m, DateTimeOffset now, ref List<TerminalSignal>? signals)
+    private void EndOsc(DateTimeOffset now, ref List<TerminalSignal>? signals, ref (string? Title, string? Directory) announcements)
     {
-        var number = m.Groups[1].Value;
-        var payload = m.Groups[2].Success ? m.Groups[2].Value : string.Empty;
-
-        switch (number)
+        _phase = Phase.Text;
+        if (_discard) return;
+        var text = _body.ToString();
+        var split = text.IndexOf(';');
+        if (split < 1) return;
+        var payload = text[(split + 1)..];
+        switch (text.AsSpan(0, split))
         {
+            case "0" or "2": announcements.Title = payload; break;
+            case "7" when payload.StartsWith("file://", StringComparison.Ordinal) && payload.IndexOf('/', 7) is >= 7 and var start:
+                announcements.Directory = Uri.UnescapeDataString(payload[start..]).TrimStart('/').Replace('/', '\\');
+                break;
+            case "8" when payload.IndexOf(';') is >= 0 and var separator:
+                if (_link != null && _label.ToString().Trim() is { Length: > 0 } label) Remember(label, _link);
+                _label.Clear();
+                _link = separator + 1 < payload.Length ? payload[(separator + 1)..] : null;
+                break;
+            case "9" when payload.StartsWith("9;", StringComparison.Ordinal):
+                announcements.Directory = payload[2..].Trim('"');
+                break;
             case "9":
                 // ConEmu family: 9;4;<state>;<percent> is progress, 9;9;<cwd> is the working
                 // directory (read elsewhere), anything else is a notification body.
@@ -229,10 +228,12 @@ internal sealed partial class TerminalStreamState
             case "99":
                 // kitty: 99;<key=value:key=value>;<payload>. p=title or p=body (default body).
                 {
-                    var separator = payload.IndexOf(';');
-                    var metadata = separator < 0 ? payload : payload[..separator];
-                    var body = separator < 0 ? string.Empty : payload[(separator + 1)..];
-                    var isTitle = metadata.Split(':').Any(kv => kv == "p=title");
+                    var boundary = payload.IndexOf(';');
+                    if (boundary < 0) break;
+                    var metadata = payload[..boundary].Split(':');
+                    if (metadata.Any(k => k.StartsWith("p=", StringComparison.Ordinal) && k is not ("p=title" or "p=body"))) break;
+                    var body = payload[(boundary + 1)..];
+                    var isTitle = !metadata.Contains("p=body");
                     if (body.Length > 0)
                     {
                         (signals ??= []).Add(isTitle
