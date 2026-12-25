@@ -802,7 +802,50 @@ public partial class MainWindow
 
     private string WorkspaceKey => $"{_live.Launch.Pool ?? "default"}/{_live.Name}";
     private string? WorkspaceClosePolicy => _settings.Instances.Badge(_live.Launch.Pool, _live.Name).OnWindowClose;
-    private static bool BusyAgent(TerminalTab t) => t.IsAgent && t.State is Core.Agents.AgentState.Working or Core.Agents.AgentState.Blocked;
+    private static bool BusyAgent(TerminalTab t) => t.State is Core.Agents.AgentState.Working or Core.Agents.AgentState.Blocked;
+
+    private bool _reviewingClose;
+
+    private static string CloseDetail(TerminalTab tab) => tab switch
+    {
+        { State: Core.Agents.AgentState.Blocked } => tab.StateText,
+        { PendingInput: true } => "input pending",
+        { IsAgent: false, Agent.CommandStarted: { } since } => $"command running for {Math.Max(0, (int)(DateTimeOffset.Now - since).TotalSeconds)} s",
+        { State: Core.Agents.AgentState.Working } => "working",
+        { Unread: true } => $"{tab.StateText} · unseen",
+        { IsOneShot: true } => "process running",
+        _ => tab.LastProcessImages.FirstOrDefault() ?? "program running"
+    };
+
+    private bool NeedsCloseReview(TerminalTab tab) => _settings.Session.ConfirmCloseBusyTabs &&
+        (Ongoing(tab) || tab.Unread && tab.NeedsAttention || tab.PendingInput || Tabs.Count == 1 && HasComposerDraft);
+
+    private bool ReviewTabClose(TerminalTab tab)
+    {
+        if (AutoConfirmClose || WindowsEnding) return true;
+        if (_reviewingClose || _askingToClose || _handoff != null || _superseded || !Tabs.Contains(tab)) return false;
+        if (!NeedsCloseReview(tab)) return true;
+        var owner = OwnerForTab(tab);
+        var session = tab.SessionId;
+        var job = tab.Agent.CommandStarted;
+        _reviewingClose = true;
+        try
+        {
+            var prompt = new SessionPrompt(owner, "Close this terminal?",
+                "Closing ends the process. Reopening a tab can restore its folder, but not a running job.",
+                $"{tab.DisplayLabel}  ·  {CloseDetail(tab)}\n{tab.WorkingDirectory}\nPID {tab.Session.ProcessId}",
+                "End terminal", destructive: true);
+            prompt.Cancel.Content = "Keep open";
+            if (prompt.Ask() != SessionChoice.Proceed) return false;
+            // ShowDialog pumps the dispatcher. Don't apply the prior answer
+            // to another command, conversation or owner of this terminal.
+            if (IsVisible && HostConnected && !_superseded && _handoff == null && Tabs.Contains(tab) &&
+                session == tab.SessionId && (tab.Agent.CommandStarted == null || job == tab.Agent.CommandStarted)) return true;
+            ShowStatusMessage("The terminal changed. Close cancelled.");
+            return false;
+        }
+        finally { _reviewingClose = false; RefocusOwner(owner); }
+    }
 
     // Cancel the first WM_CLOSE, then ask on a fresh dispatcher turn. No
     // nested closing event can bypass a pending confirmation or settings save.
@@ -813,8 +856,8 @@ public partial class MainWindow
             return true;
         }
 
-        if (_askingToClose) return false;
-        var action = _settings.Session.CloseAction(_live.Launch.Temporary, Tabs.Any(BusyAgent), WorkspaceClosePolicy);
+        if (_askingToClose || _reviewingClose) return false;
+        var action = _settings.Session.CloseAction(_live.Launch.Temporary, Tabs.Any(Ongoing), WorkspaceClosePolicy);
         if (action != WindowCloseAction.Ask)
         {
             _preserveHost = action == WindowCloseAction.Disconnect;
@@ -836,16 +879,16 @@ public partial class MainWindow
             var ids = Tabs.Select(t => t.Id).ToHashSet();
             bool StillCurrent() => IsVisible && HostConnected && _handoff is null && !WindowsEnding &&
                 name == WorkspaceKey && ids.SetEquals(Tabs.Select(t => t.Id));
-            var working = Tabs.Count(t => BusyAgent(t) && t.State == Core.Agents.AgentState.Working);
-            var prompt = new CloseWorkspaceWindow(this, WorkspaceTitle, ids.Count, working, Tabs.Count(BusyAgent) - working, _live.Launch.Temporary);
+            var waiting = Tabs.Count(t => t.State == Core.Agents.AgentState.Blocked);
+            var prompt = new CloseWorkspaceWindow(this, WorkspaceTitle, ids.Count, Tabs.Count(Ongoing) - waiting, waiting, _live.Launch.Temporary);
             prompt.ShowDialog();
             if (prompt.Choice is not { } choice) return;
             if (!StillCurrent()) { ShowStatusMessage("The workspace changed. Close cancelled."); return; }
-            var reviewed = Tabs.Where(BusyAgent).ToArray();
+            var reviewed = Tabs.Where(Ongoing).ToArray();
             if (choice == WindowCloseAction.Terminate && _settings.Session.ConfirmCloseWithAgents && reviewed.Length > 0)
             {
-                var active = reviewed.Select(t => $"{t.Label} · {t.StateText}");
-                var warning = new SessionPrompt(this, "Close terminals with active agents?", $"Ending {WorkspaceTitle} closes all {ids.Count} terminals and may interrupt these tasks.",
+                var active = reviewed.Select(t => $"{t.Label} · {CloseDetail(t)}");
+                var warning = new SessionPrompt(this, "End running work?", $"Ending {WorkspaceTitle} closes all {ids.Count} terminals and may interrupt these tasks.",
                     string.Join('\n', active), "Close all terminals", destructive: true);
                 if (warning.Ask() != SessionChoice.Proceed || !StillCurrent()) return;
             }
@@ -854,7 +897,7 @@ public partial class MainWindow
             // Rendering the confirmation and waiting for the file lock both
             // pump the dispatcher. A different agent may now be at work.
             if (!StillCurrent() || choice == WindowCloseAction.Terminate && _settings.Session.ConfirmCloseWithAgents &&
-                Tabs.Any(t => BusyAgent(t) && !reviewed.Contains(t)))
+                Tabs.Any(t => Ongoing(t) && !reviewed.Contains(t)))
             {
                 ShowStatusMessage("The workspace changed. Close cancelled.");
                 return;

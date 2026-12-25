@@ -255,7 +255,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         tab.Exited += (_, _) =>
         {
             NoteExited(tab);
-            if (Tabs.Contains(tab) && tab.Lifetime.ShouldClose(tab.ExitCode)) CloseTab(tab);
+            if (Tabs.Contains(tab) && tab.Lifetime.ShouldClose(tab.ExitCode)) CloseTab(tab, transferred: false);
         };
         tab.LabelInputsChanged += _ => RefreshTabLabels();
 
@@ -336,7 +336,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         return tab;
     }
 
-    internal void CloseTab(TerminalTab tab) => CloseTab(tab, transferred: false);
+    internal void CloseTab(TerminalTab tab)
+    {
+        if (ReviewTabClose(tab)) CloseTab(tab, transferred: false);
+    }
 
     private void CloseTab(TerminalTab tab, bool transferred)
     {

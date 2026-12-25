@@ -50,6 +50,7 @@ public sealed class ShellControl
     private readonly IShell _shell;
     public Func<ITab, InputRequest, CancellationToken, Task<ControlResult>>? ReviewInput { get; init; }
     public Action<ITab, Guid>? Created { get; init; }
+    public Func<ITab, bool>? CanClose { get; init; }
     public bool IsConnected => _shell.IsConnected;
 
     public ShellControl(IShell shell)
@@ -245,6 +246,7 @@ public sealed class ShellControl
         {
             return ControlResult.Refused("the tab is not running an agent");
         }
+        if (tab.ReplyChannel == ReplyChannel.None) return ControlResult.Refused("No live reply channel. Respond in the terminal.");
 
         if (answer is not null)
         {
@@ -392,6 +394,7 @@ public sealed class ShellControl
             return ControlResult.Refused("not the last tab: closing it would close the window");
         }
 
+        if (CanClose?.Invoke(tab) == false) return ControlResult.Refused("This terminal has work to review. Close it in OverShell.");
         _shell.Trace($"[{tab.Id}] control: closed");
         _shell.Close(tab);
         return ControlResult.Ok;

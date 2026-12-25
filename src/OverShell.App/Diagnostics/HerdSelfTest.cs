@@ -37,7 +37,7 @@ internal static partial class HerdSelfTest
     {
         if (!Enabled && !QuickAccessMode && !TabNavigationMode && Mode is not ("interactions" or "workspacechrome" or "workspacemoves" or "rememberhide" or "rememberend" or "shelf"
             or "blocks" or "blockrestore1" or "blockrestore2" or "modes" or "providers" or "panes" or "herdorder" or "keymap" or "historyhub" or "composer"
-            or "fontloss" or "renderloop" or "tabplacement" or "luasdk" or "luaexamples" or "brewday" or "brewday-prompt" or "connectai" or "plugins" or "startup"))
+            or "fontloss" or "renderloop" or "tabplacement" or "luasdk" or "luaexamples" or "brewday" or "brewday-prompt" or "connectai" or "plugins" or "startup" or "programs"))
         {
             return;
         }
@@ -216,6 +216,9 @@ internal static partial class HerdSelfTest
                         break;
                     case "find":
                         await RunFindAsync(window, firstTab);
+                        break;
+                    case "programs":
+                        await RunProgramsAsync(window, firstTab);
                         break;
                     case "startup":
                         await RunStartupAsync(firstTab);
@@ -2461,7 +2464,7 @@ internal static partial class HerdSelfTest
         // ---- the default profile: injected ----
         // Require both marks before timing the cd. The self-test timer starts
         // late, so the startup observer records the actual process-relative times.
-        var announced = await WaitForAsync(() => first.AnnouncesDirectory && first.ShellCommands.Ready, 60);
+        var announced = await WaitForAsync(() => first.AnnouncesDirectory && first.ShellCommands.Ready, 12);
         LogStartup();
         Log($"  default profile: injected={first.ShellIntegration.Injected} reason='{first.ShellIntegration.Reason}' commandline='{first.ShellIntegration.CommandLine}'");
         Check(first.ShellIntegration.Injected && first.ShellIntegration.CommandLine.Contains($"-NoExit -Command \"try {{ . '{script}' }} catch {{ }}\"", StringComparison.Ordinal), "a plain pwsh profile gets -NoExit -Command with the script");
@@ -2480,8 +2483,9 @@ internal static partial class HerdSelfTest
         Check(followed && sw.Elapsed < TimeSpan.FromSeconds(2.5), "cd is followed at once - the prompt announced it, no probe cycle");
 
         await WaitForPromptAsync(first);
-        first.SendText("Write-Host \"psrl=$([bool](Get-Module PSReadLine)) profile=$([bool]$global:__OverShellPromptWrapped) wrapped=$([bool]$global:__OverShellInnerPrompt) host=$($Host.Name) interactive=$([Environment]::UserInteractive)\"\r");
-        await Task.Delay(1500);
+        sw.Restart();
+        first.SendText("Write-Host \"psrl=$([bool](Get-Module PSReadLine)) profile=$([bool]$global:__OverShellPromptWrapped) wrapped=$([bool]$global:__OverShellInnerPrompt) host=$($Host.Name) interactive=$([Environment]::UserInteractive) arch=$env:PROCESSOR_ARCHITECTURE\"\r");
+        Check(await WaitForAsync(() => first.PromptReady, 6), $"Write-Host returns to the prompt in {sw.Elapsed.TotalSeconds:F1}s");
         first.RequestScreen();
         await Task.Delay(400);
         var status = first.ScreenRows.LastOrDefault(r => r.StartsWith("psrl=", StringComparison.Ordinal)) ?? string.Empty;

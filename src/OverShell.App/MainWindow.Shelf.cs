@@ -85,7 +85,9 @@ public partial class MainWindow
     }
 
     private ResumePlan ResumeWorkPlan(SavedWork item) => item.Plan(RestoreCommandLine(ProfileFor(item.Tab)), _agents.Rules, _settings.Session.ResumeAgents);
-    private static bool Ongoing(TerminalTab t) => BusyAgent(t) || t.IsRunning && (!t.IsAgent && t.LastProcessImages.Count > 0 || t.IsOneShot);
+    private static bool Ongoing(TerminalTab t) => BusyAgent(t) || t.IsRunning && (t.IsOneShot || !t.IsAgent &&
+        (t.Agent.CommandStarted != null || t.AlternateScreen || !t.PromptReady &&
+            (t.LastProcessImages.Count > 0 || !Core.Agents.ShellCwdTarget.IsShell(Core.Integrations.ShellLaunch.ProgramFromCommandLine(t.Session.Descriptor.CommandLine)))));
 
     private async Task<CapturedOutput> CaptureOutputAsync(TerminalTab tab, string mode)
     {
@@ -164,7 +166,7 @@ public partial class MainWindow
             }
             if (dialog.After == "close")
             {
-                foreach (var t in tabs) CloseTab(t);
+                foreach (var t in tabs) CloseTab(t, transferred: false); // reviewed together above
                 if (!IsVisible) return;
                 SaveSession(force: true);
                 PublishLive();

@@ -193,6 +193,8 @@ public sealed class SessionSettings
     /// next start, but a mid-turn kill is rarely what Alt+F4 meant). Never on sign-out.
     /// </summary>
     public bool ConfirmCloseWithAgents { get; init; } = true;
+    /// <summary>Review an individual close that would interrupt work or discard an unseen result.</summary>
+    public bool ConfirmCloseBusyTabs { get; init; } = true;
     /// <summary>
     /// Ask Windows to start OverShell again after a restart or sign-out, when the Windows
     /// setting "Automatically save my restartable apps and restart them when I sign back in"
