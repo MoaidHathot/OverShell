@@ -1063,7 +1063,7 @@ public sealed partial class TerminalTab
                     Agent.OnProgress(signal.State, signal.Percent, signal.At);
                     break;
                 case TerminalSignalKind.PromptMark:
-                    ShellCommands.Mark(signal);
+                    ShellCommands.Mark(signal, WorkingDirectory);
                     Agent.OnPromptMark(signal.Mark, signal.At, signal.ExitCode);
                     break;
             }

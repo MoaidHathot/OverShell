@@ -28,6 +28,7 @@ internal sealed class FindBarController : IDisposable
         bar.QueryChanged += OnQueryChanged;
         bar.StepRequested += OnStepRequested;
         bar.CloseRequested += Close;
+        bar.ExpandRequested += Expand;
 
         // Highlights are positioned in screen pixels: stale the moment the window moves, and
         // in the way when another window covers the terminal.
@@ -61,6 +62,7 @@ internal sealed class FindBarController : IDisposable
         _bar.QueryChanged -= OnQueryChanged;
         _bar.StepRequested -= OnStepRequested;
         _bar.CloseRequested -= Close;
+        _bar.ExpandRequested -= Expand;
         _owner.LocationChanged -= OnLocationChanged;
         _owner.SizeChanged -= OnSizeChanged;
         _owner.Activated -= OnActivated;
@@ -69,6 +71,13 @@ internal sealed class FindBarController : IDisposable
 
     /// <summary>The live session, for diagnostics and the self-test.</summary>
     internal FindSession? Session => _session;
+
+    private void Expand(bool regex)
+    {
+        if (_session?.Tab is not { } tab || Application.Current.MainWindow is not MainWindow window) return;
+        Close();
+        window.BrowseOutput(tab, !regex, regex, _bar.Text, _bar.IsMatchCase);
+    }
 
     /// <summary>Shows the bar over <paramref name="tab"/>, searching what the box already holds.</summary>
     public void Open(TerminalTab tab)

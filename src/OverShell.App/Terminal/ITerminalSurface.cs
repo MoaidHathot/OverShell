@@ -72,6 +72,9 @@ public interface ITerminalSurface : IDisposable
     double? DefaultFontSize => null;
     bool SetFontSize(double? points) => false;
 
+    /// <summary>Scroll the local view without injecting any input into the PTY.</summary>
+    bool Scroll(int rows) => false;
+
     /// <summary>The pointer to show over the terminal body. Set by the chrome, e.g. while hovering a link.</summary>
     TerminalPointer Pointer { get; set; }
 

@@ -249,6 +249,16 @@ internal sealed class WindowsTerminalSurface : ITerminalSurface
 
     public string GetSelectedText() => _control.GetSelectedText();
 
+    public bool Scroll(int rows)
+    {
+        if (_disposed || _scrollBar is not { } bar || bar.Maximum <= bar.Minimum) return false;
+        // Use the same WPF Scroll event as the thumb. Setting Value alone only
+        // moves the thumb; sending wheel input would reach mouse-aware TUIs.
+        bar.Value = Math.Clamp(bar.Value + rows, bar.Minimum, bar.Maximum);
+        bar.RaiseEvent(new ScrollEventArgs(ScrollEventType.ThumbPosition, bar.Value) { RoutedEvent = ScrollBar.ScrollEvent });
+        return true;
+    }
+
     public ITerminalPreview? CreatePreview(nint destination)
     {
         _control.Dispatcher.VerifyAccess();

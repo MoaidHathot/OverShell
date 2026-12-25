@@ -371,6 +371,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         _findBar.Forget(tab);
         _terminalSearch.Forget(tab.TerminalHwnd);
+        RecentCommands.Forget(tab.Id);
+        CommandBlocks?.Refresh();
         _endpoint?.Commands.Forget(tab.Id);
         _shell?.RaiseTabClosed(tab);
         _navigationHistory.Forget(tab.Id);

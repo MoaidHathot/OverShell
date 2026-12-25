@@ -26,6 +26,7 @@ public partial class FindBar : UserControl
     public event Action<int>? StepRequested;
 
     public event Action? CloseRequested;
+    internal event Action<bool>? ExpandRequested;
 
     public string Text
     {
@@ -68,6 +69,10 @@ public partial class FindBar : UserControl
         var shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
         switch (e.Key)
         {
+            case Key.R when Keyboard.Modifiers == ModifierKeys.Control:
+                e.Handled = true;
+                ExpandRequested?.Invoke(true);
+                break;
             case Key.Return:
             case Key.F3:
                 e.Handled = true;
@@ -85,4 +90,6 @@ public partial class FindBar : UserControl
     private void Down_Click(object sender, RoutedEventArgs e) => StepRequested?.Invoke(1);
 
     private void Close_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
+    private void PatternClick(object sender, RoutedEventArgs e) => ExpandRequested?.Invoke(true);
+    private void AcrossClick(object sender, RoutedEventArgs e) => ExpandRequested?.Invoke(false);
 }

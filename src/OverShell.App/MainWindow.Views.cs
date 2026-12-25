@@ -624,6 +624,7 @@ public partial class MainWindow
         {
             var previousSession = _settings.Session;
             _settings = _settings.Reload(File.Exists(AppPaths.SettingsFile) ? AppPaths.SettingsFile : null);
+            if (!_settings.Terminal.CommandBlocks) ClearCommandBlocks();
             if (_settings.HasLoadError)
             {
                 ShowStatusMessage($"Settings not reloaded; keeping previous values. {_settings.Problems.FirstOrDefault()}");

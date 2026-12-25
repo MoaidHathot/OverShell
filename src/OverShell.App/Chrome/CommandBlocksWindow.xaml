@@ -1,0 +1,63 @@
+<Window x:Class="OverShell.App.Chrome.CommandBlocksWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource WorkspaceWindow}" Title="Command blocks — OverShell" Width="936" Height="602" MinWidth="385" MinHeight="360"
+        WindowStartupLocation="CenterOwner" PreviewKeyDown="HandleKey" SizeChanged="Fit">
+    <DockPanel Margin="{DynamicResource Dialog.Padding}">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+            <Button DockPanel.Dock="Right" Content="Clear all" Style="{StaticResource DialogButton}" ToolTip="Forget command blocks in this window" Click="ClearClick" />
+            <TextBlock Text="Command blocks" Style="{StaticResource WindowHeading}" VerticalAlignment="Center" />
+        </DockPanel>
+        <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+            <TextBox x:Name="Query" Style="{StaticResource DialogSearch}" Tag="Search commands, folders or output" AutomationProperties.Name="Search command blocks" TextChanged="Changed" />
+            <TextBlock Style="{StaticResource SearchGlyph}" />
+        </Grid>
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <CheckBox x:Name="AllTabs" Content="All terminals" Margin="0,0,14,0" Style="{StaticResource DialogCheck}" Click="Changed" />
+            <CheckBox x:Name="Failures" Content="Failures" Margin="0,0,14,0" Style="{StaticResource DialogCheck}" Click="Changed" />
+            <CheckBox x:Name="Long" Content="5 s or longer" Style="{StaticResource DialogCheck}" Click="Changed" />
+        </WrapPanel>
+        <WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="CopyCommand" Style="{StaticResource DialogButton}" Content="Copy command" Click="CopyClick" Margin="0,3,6,0" />
+            <Button x:Name="CopyOutput" Style="{StaticResource DialogButton}" Content="Copy output" Click="CopyClick" Margin="0,3,6,0" />
+            <Button x:Name="Ask" Style="{StaticResource DialogPrimary}" Content="Ask an agent…" ToolTip="Choose a conversation and review a draft" Click="AskClick" Margin="0,3,0,0" />
+        </WrapPanel>
+        <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="0,12,0,0" Style="{StaticResource SupportText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition x:Name="ListWidth" Width="0.85*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition x:Name="ListHeight" Height="0"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <ListBox x:Name="Rows" Grid.Row="1" Margin="0,0,12,0" Style="{StaticResource WorkspaceList}" ItemContainerStyle="{StaticResource WorkspaceRow}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Recent command blocks" SelectionChanged="Selected">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel Margin="0,3">
+                            <TextBlock x:Name="Badge" DockPanel.Dock="Right" Text="{Binding Status}" Foreground="{DynamicResource State.Success}"
+                                       Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                            <StackPanel>
+                                <TextBlock Text="{Binding Title}" Style="{StaticResource RowTitle}" FontFamily="{DynamicResource Font.Mono}" ToolTip="{Binding Command}" />
+                                <TextBlock Text="{Binding Context}" Margin="0,5,0,0" Style="{StaticResource SupportText}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Failed}" Value="True"><Setter TargetName="Badge" Property="Foreground" Value="{DynamicResource State.Error}" /></DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <Border Grid.Column="1" Grid.Row="1" Style="{StaticResource Well}" x:Name="Panel">
+                <DockPanel>
+                    <TextBlock x:Name="Details" Style="{StaticResource SectionLabel}" DockPanel.Dock="Top" Foreground="{DynamicResource Accent.Base}" />
+                    <TextBlock x:Name="Folder" Style="{StaticResource SupportText}" DockPanel.Dock="Top" Margin="0,5,0,12" />
+                    <TextBox x:Name="Command" DockPanel.Dock="Top" MaxHeight="90" Style="{StaticResource CopyableInfo}" Foreground="{DynamicResource Text.Primary}"
+                             IsUndoEnabled="False" AutomationProperties.Name="Command" />
+                    <Border DockPanel.Dock="Top" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Surface.Border}" Margin="0,11" />
+                    <TextBox x:Name="Output" Style="{StaticResource CopyableInfo}" IsInactiveSelectionHighlightEnabled="True" IsUndoEnabled="False"
+                             IsReadOnlyCaretVisible="True" AutomationProperties.Name="Command output" />
+                </DockPanel>
+            </Border>
+            <StackPanel Grid.RowSpan="2" Grid.ColumnSpan="2" x:Name="Empty" Margin="8" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <TextBlock Style="{StaticResource SectionHeading}" TextAlignment="Center" Text="No commands to show" />
+                <TextBlock Style="{StaticResource SupportText}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,5,0,0" Text="Run a command at an integrated prompt or change the filters." />
+            </StackPanel>
+        </Grid>
+    </DockPanel>
+</Window>

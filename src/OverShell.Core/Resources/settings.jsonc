@@ -190,7 +190,7 @@
   },
 
   // Runtime zoom is per open tab; reset uses the imported profile's font size.
-  "terminal": { "fontSizeStep": 1 },
+  "terminal": { "fontSizeStep": 1, "commandBlocks": true }, // bounded recent commands in memory for Ctrl+Shift+L
 
   "scratch": {
     "profile": null,

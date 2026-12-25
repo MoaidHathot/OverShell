@@ -75,9 +75,19 @@ public partial class PromptBar : UserControl
 
     public string RouteText => _preview?.Address ?? "";
 
+    private PromptRecipient? _boundDraft;
+    internal void PrepareQuestion(PromptRecipient recipient, string text)
+    {
+        _boundDraft = recipient;
+        SelectedTarget = PromptTarget.Active;
+        Text = text;
+        RefreshPreview();
+    }
+
     private void Input_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (TransferError == null) return;
+        if (Input.Text.Length == 0) _boundDraft = null;
         TransferError.Visibility = Visibility.Collapsed;
         RefreshPreview();
     }
@@ -154,6 +164,8 @@ public partial class PromptBar : UserControl
         Hint.Visibility = Input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (PreviewRequested == null) return;
         _preview = PreviewRequested(Input.Text, _target);
+        if (_boundDraft is { } bound && (_preview.Recipients is not [var one] || !bound.SameConversation(one)))
+            _preview = _preview with { Error = $"Return to {bound.Label} or clear this draft to change recipients" };
         var targets = _preview.Recipients;
         var waiting = targets.Count(t => t.Route(_mode) == DeliveryAction.Wait);
         var rejected = targets.Count(t => t.Route(_mode) == DeliveryAction.Reject);
@@ -303,6 +315,11 @@ public partial class PromptBar : UserControl
     public async Task SendAsync()
     {
         if (_sending) return;
+        if (_boundDraft != null)
+        {
+            RefreshPreview();
+            if (_preview?.Error != null) return;
+        }
         _sending = true;
         BtnSend.IsEnabled = false;
         var expected = _preview?.Recipients ?? [];

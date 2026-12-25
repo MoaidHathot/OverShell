@@ -373,6 +373,9 @@ public partial class MainWindow
         }
 
         var command = decision.Command!.Command;
+        if ((TextInputHasFocus() || CurrentBlock is { } current && _blocks.GetValueOrDefault(current)?.Content != null ||
+             VimOwnsInput || TargetTab?.AlternateScreen == true) && IsTerminalScroll(command) &&
+            _keybindings.Bindings.TryGetValue(new KeySequence(chord), out var binding) && binding.Source == "defaults") return false;
         if (ComplexLayout && command == "tab.hints.pick") { ShowPaneHints(true); return true; }
         if (ComplexLayout && command is "tab.mruNext" or "tab.mruPrevious") { PickBlock("focus"); return true; }
 

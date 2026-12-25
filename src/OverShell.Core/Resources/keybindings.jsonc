@@ -93,6 +93,16 @@
   // Shift+Enter / Shift+F3 down, Esc closes. terminal.findUp / terminal.findDown are
   // unbound by default.
   { "keys": "ctrl+shift+f",        "command": "terminal.find" },
+  { "keys": "ctrl+shift+m",        "command": "terminal.copyMode" },
+  { "keys": "ctrl+shift+u",        "command": "terminal.findAll" },
+  { "keys": "ctrl+shift+up",       "command": "terminal.scrollUp" },
+  { "keys": "ctrl+shift+down",     "command": "terminal.scrollDown" },
+  { "keys": "ctrl+shift+pgup",     "command": "terminal.pageUp" },
+  { "keys": "ctrl+shift+pgdn",     "command": "terminal.pageDown" },
+  { "keys": "ctrl+shift+home",     "command": "terminal.scrollTop" },
+  { "keys": "ctrl+shift+end",      "command": "terminal.scrollBottom" },
+  { "keys": "ctrl+shift+l",        "command": "terminal.commandBlocks" },
+  { "keys": "<leader> shift+e",    "command": "terminal.askFailure" },
 
   // Runtime font size on the focused terminal, including embedded and detached views.
   { "keys": "ctrl+plus",          "command": "terminal.zoomIn" },

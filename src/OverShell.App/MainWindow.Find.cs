@@ -26,6 +26,7 @@ public partial class MainWindow
     private void InitializeFind()
     {
         _findBar = new FindBarController(Find, this, _terminalSearch);
+        RegisterOutputCommands();
 
         _commands.Register(
             "terminal.find",

@@ -44,11 +44,13 @@
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" MaxWidth="320" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
@@ -61,7 +63,6 @@
                        Foreground="{StaticResource Text.Secondary}" />
 
             <Border Grid.Column="1"
-                    Width="320"
                     Background="{StaticResource Surface.Base}"
                     BorderBrush="{StaticResource Surface.Border}"
                     BorderThickness="1"
@@ -114,8 +115,12 @@
                           Checked="MatchCase_Changed"
                           Unchecked="MatchCase_Changed" />
 
+            <Button Grid.Column="5" x:Name="Pattern" Content=".*" Style="{StaticResource ChromeIconButton}"
+                    FontFamily="{DynamicResource Font.Mono}" ToolTip="Regular expression in scrollback (Ctrl+R)" AutomationProperties.Name="Regular expression" Click="PatternClick" />
+            <Button Grid.Column="6" x:Name="Across" Content="All" Style="{StaticResource ChromeIconButton}" FontFamily="{DynamicResource Font.Ui}"
+                    ToolTip="Search all terminals" AutomationProperties.Name="Search all terminals" Click="AcrossClick" />
             <TextBlock x:Name="Status"
-                       Grid.Column="5"
+                       Grid.Column="7" MaxWidth="120"
                        Margin="12,0,8,0"
                        VerticalAlignment="Center"
                        FontFamily="{StaticResource Font.Ui}"
@@ -123,7 +128,7 @@
                        Foreground="{StaticResource Text.Secondary}"
                        TextTrimming="CharacterEllipsis" />
 
-            <Button Grid.Column="6"
+            <Button Grid.Column="8"
                     Margin="2,0,0,0"
                     Content="&#xE8BB;"
                     FontSize="9"
