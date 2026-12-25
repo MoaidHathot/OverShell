@@ -110,6 +110,12 @@ jobs:
       - name: Test ConPTY updates and package verification
         run: ./tests/ConPty.Tests.ps1
 
+      - name: Test Windows PowerShell and pwsh with module discovery disabled
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./tests/PowerShellHooks.Tests.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pwsh.exe -NoProfile -File ./tests/PowerShellHooks.Tests.ps1
+
       - name: Test
         run: >
           dotnet test tests/OverShell.Tests/OverShell.Tests.csproj -c Debug -p:Platform=x64
