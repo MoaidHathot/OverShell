@@ -193,6 +193,17 @@ public sealed class IntegrationEndpoint : IDisposable
         }
 
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (path == "/v1/events" && request.HttpMethod == "GET")
+        {
+            if (AttachedWindow is { } attached) return await ForwardAsync(attached, request, response).ConfigureAwait(false);
+            if (Control is not { } active) return await WriteAsync(response, 403, new JsonObject { ["error"] = "Workspace control unavailable" }).ConfigureAwait(false);
+            if (!long.TryParse(request.QueryString["after"] ?? "0", out var after) || after < 0 ||
+                !int.TryParse(request.QueryString["timeout"] ?? "0", out var seconds) || seconds is < 0 or > 30)
+                return await WriteResultAsync(response, ControlResult.BadRequest("Use a non-negative cursor and a timeout of 0–30 seconds")).ConfigureAwait(false);
+            var events = await active.Events.ReadAsync(after, request.QueryString["stream"], TimeSpan.FromSeconds(seconds), _stop.Token).ConfigureAwait(false);
+            if (active != Control || !active.IsConnected) return await WriteResultAsync(response, ControlResult.Disconnected).ConfigureAwait(false);
+            return await WriteAsync(response, events["error"] == null ? 200 : 409, events).ConfigureAwait(false);
+        }
         if (segments is ["v1", "work", var operation])
         {
             if (AttachedWindow is { } attached) return await ForwardAsync(attached, request, response).ConfigureAwait(false);
@@ -259,7 +270,7 @@ public sealed class IntegrationEndpoint : IDisposable
         var controlRoute = blockRoute || path == "/v1/navigation/return" || onTabs && (
             (request.HttpMethod == "POST" && segments.Length == 2) ||
             (request.HttpMethod is "GET" or "DELETE" && segments.Length == 3) ||
-            (segments.Length == 4 && leaf is "screen" or "wait" or "input" or "run" or "reply" or "alias" or "presentation" or "shortcut" or "lifetime"));
+            (segments.Length == 4 && leaf is "screen" or "wait" or "input" or "run" or "result" or "reply" or "alias" or "presentation" or "shortcut" or "lifetime"));
         if (controlRoute)
         {
             if (AttachedWindow is { } window) return await ForwardAsync(window, request, response).ConfigureAwait(false);
@@ -409,10 +420,18 @@ public sealed class IntegrationEndpoint : IDisposable
             return await WriteAsync(response, 405, new JsonObject { ["error"] = "method not allowed" }).ConfigureAwait(false);
         }
 
-        if (request.HttpMethod == "POST" && leaf is "input" or "run" or "reply" or "alias" or "presentation" or "shortcut" or "lifetime")
+        if (request.HttpMethod == "POST" && leaf is "input" or "run" or "result" or "reply" or "alias" or "presentation" or "shortcut" or "lifetime")
         {
             var body = await ReadBodyAsync(request).ConfigureAwait(false);
             var node = (body is null ? null : Jsonc.Parse(body, out _)) as JsonObject;
+            if (leaf == "result")
+            {
+                var id = ShellControl.Str(node, "runId");
+                if (!Guid.TryParseExact(id, "N", out _)) return await WriteResultAsync(response, ControlResult.BadRequest("A runId is required")).ConfigureAwait(false);
+                var wait = int.TryParse(ShellControl.Str(node, "timeoutSeconds"), out var value) ? Math.Clamp(value, 0, 115) : 0;
+                var receipt = await control.ResultAsync(tabKey, id!, ShellControl.Controller(node), wait, _stop.Token).ConfigureAwait(false);
+                return await WriteResultAsync(response, control == Control ? receipt : ControlResult.Disconnected).ConfigureAwait(false);
+            }
             if (leaf == "lifetime")
                 return await WriteResultAsync(response, await control.LifetimeAsync(tabKey, node ?? new JsonObject()).ConfigureAwait(false)).ConfigureAwait(false);
             if (leaf == "presentation")
@@ -439,11 +458,13 @@ public sealed class IntegrationEndpoint : IDisposable
                     (node.ContainsKey("enter") && enter == null) || run && (string.IsNullOrWhiteSpace(text) || text.Any(char.IsControl) || text.Length > 8192))
                     return await WriteResultAsync(response, ControlResult.BadRequest(run ? "Send one command line up to 8192 characters" : "Expected text and an optional boolean enter")).ConfigureAwait(false);
                 var timeout = int.TryParse(ShellControl.Str(node, "timeoutSeconds"), out var seconds) ? Math.Clamp(seconds, 1, 115) : 60;
-                var input = new InputRequest(text, run || enter != false, ShellControl.Controller(node), run ? timeout : null);
+                var input = new InputRequest(text, run || enter != false, ShellControl.Controller(node), run ? timeout : null)
+                    { Client = ShellControl.Str(node, "_client") };
                 return await WriteResultAsync(response, await control.InputAsync(tabKey, input, _stop.Token).ConfigureAwait(false)).ConfigureAwait(false);
             }
 
-            return await WriteResultAsync(response, await control.ReplyAsync(tabKey, ShellControl.Str(node, "answer"), ShellControl.Str(node, "text")).ConfigureAwait(false)).ConfigureAwait(false);
+            return await WriteResultAsync(response, await control.ReplyAsync(tabKey, ShellControl.Str(node, "answer"), ShellControl.Str(node, "text"),
+                ShellControl.Str(node, "_client"), ShellControl.Controller(node)).ConfigureAwait(false)).ConfigureAwait(false);
         }
 
         return await WriteAsync(response, 405, new JsonObject { ["error"] = "method not allowed" }).ConfigureAwait(false);

@@ -391,6 +391,8 @@ public static class SettingsCatalog
         new("git.branch", "Git branch on tabs", "The branch name from .git/HEAD; no process spawned.", SettingKind.Toggle, [On, Off]),
         new("git.dirty", "Git dirty marker", "A '*' when the repository has changes - runs git status per repository.", SettingKind.Toggle, [On, Off]),
         new("endpoint.control", "Control API", "Read screens, send text, reply and open tabs over the loopback endpoint; off keeps it to the integrations' reports.", SettingKind.Toggle, [On, Off]),
+        new("endpoint.confirmInput", "Review external terminal input", "Ask before external input reaches a terminal the caller does not own.", SettingKind.Toggle, [On, Off]),
+        new("endpoint.recordActivity", "Keep AI and client activity", "Keep a local, in-memory preview of recent control input in this window. Switching off clears the list.", SettingKind.Toggle, [On, Off]),
         new("protocol.register", "Register overshell://", "Register the URL scheme for this user at start, so toast clicks find their tab.", SettingKind.Toggle, [On, Off]),
         new("prompts.delivery", "Message delivery", "Default for the message composer and agent broadcasts.", SettingKind.Choice,
             [new("\"whenReady\"", "When ready", "wait for idle · default"), new("\"sendNow\"", "Send now", "immediate"),

@@ -30,6 +30,7 @@ public sealed class WindowsTerminalSettings
     public string? DefaultProfileId { get; }
     public bool CopyOnSelect { get; }
     internal bool? DefaultElevation { get; private init; }
+    internal bool DisableSsh { get; private init; }
 
     /// <summary>Candidate settings.json locations, most preferred first.</summary>
     public static IEnumerable<string> CandidatePaths()
@@ -92,7 +93,12 @@ public sealed class WindowsTerminalSettings
             profiles,
             schemes,
             Json.NormalizeGuid(root.Str("defaultProfile")) ?? root.Str("defaultProfile")?.Trim(),
-            root.Bool("copyOnSelect") ?? false) { DefaultElevation = defaults.Bool("elevate") };
+            root.Bool("copyOnSelect") ?? false)
+        {
+            DefaultElevation = defaults.Bool("elevate"),
+            DisableSsh = root.Array("disabledProfileSources").Any(n => n.ValueKind == JsonValueKind.String &&
+                string.Equals(n.GetString(), Generators.SshHostGenerator.SourceId, StringComparison.OrdinalIgnoreCase))
+        };
     }
 
     private static TerminalProfile ReadProfile(JsonElement element, JsonElement defaults)

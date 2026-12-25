@@ -79,6 +79,7 @@ public partial class MainWindow
 
     private void ApplyEndpointControl()
     {
+        if (!_settings.Endpoint.RecordActivity) ClearClientActivity();
         if (_handoff is not null || _superseded) return;
         if (_endpoint is not { } endpoint) return;
         if (endpoint.Control is null && !_settings.Endpoint.Control)
@@ -95,6 +96,7 @@ public partial class MainWindow
             endpoint.Control = new OverShell.Core.Integrations.ShellControl(_shell)
             {
                 ReviewInput = ReviewInputAsync,
+                Activity = RecordClientAction,
                 CanClose = tab => tab is TerminalTab terminal && !_reviewingClose && !NeedsCloseReview(terminal),
                 Created = (tab, owner) => { if (tab is TerminalTab terminal) terminal.ShellCommands.Owner = owner; }
             };

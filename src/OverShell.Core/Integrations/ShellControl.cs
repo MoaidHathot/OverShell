@@ -27,7 +27,10 @@ public sealed record ControlResult(ControlStatus Status, string? Message = null)
     public static ControlResult BadRequest(string why) => new(ControlStatus.BadRequest, why);
 }
 
-public sealed record InputRequest(string Text, bool Enter, Guid Controller, int? WaitSeconds = null);
+public sealed record InputRequest(string Text, bool Enter, Guid Controller, int? WaitSeconds = null)
+{
+    public string? Client { get; init; }
+}
 
 /// <summary>
 /// The control API's meaning (DESIGN.md §12.18), on the extensibility surface alone: list and
@@ -51,6 +54,9 @@ public sealed class ShellControl
     public Func<ITab, InputRequest, CancellationToken, Task<ControlResult>>? ReviewInput { get; init; }
     public Action<ITab, Guid>? Created { get; init; }
     public Func<ITab, bool>? CanClose { get; init; }
+    public Action<ITab, string, string?, Guid, string>? Activity { get; init; }
+    public CommandRuns Runs { get; } = new();
+    public TerminalEvents Events { get; } = new();
     public bool IsConnected => _shell.IsConnected;
 
     public ShellControl(IShell shell)
@@ -147,6 +153,14 @@ public sealed class ShellControl
 
     public Task<JsonObject?> DescribeAsync(string key) => OnUiAsync(() => Resolve(_shell, key) is { } t ? Describe(t) : null);
 
+    internal async Task<ControlResult> ResultAsync(string key, string run, Guid controller, int timeout, CancellationToken stop)
+    {
+        var id = await OnUiAsync(() => Resolve(_shell, key)?.Id).ConfigureAwait(false);
+        if (id == null) return ControlResult.NotFound(key);
+        var result = await Runs.WaitAsync(id, run, controller, TimeSpan.FromSeconds(timeout), stop).ConfigureAwait(false);
+        return await OnUiAsync(() => IsConnected && Resolve(_shell, id)?.Id == id ? result : ControlResult.Disconnected).ConfigureAwait(false);
+    }
+
     /// <summary>The viewport, oldest row first, after asking the terminal for a fresh copy.</summary>
     public async Task<JsonObject?> ScreenAsync(string key)
     {
@@ -234,7 +248,9 @@ public sealed class ShellControl
     /// text as the reply - each the way <see cref="ITab.Answer"/> / <see cref="ITab.Reply"/> do it
     /// (§12.17): the integration's own API when it listens, the rule file's keys, typed text.
     /// </summary>
-    public Task<ControlResult> ReplyAsync(string key, string? answer, string? text) => OnUiAsync(() =>
+    public Task<ControlResult> ReplyAsync(string key, string? answer, string? text) => ReplyAsync(key, answer, text, null, default);
+
+    internal Task<ControlResult> ReplyAsync(string key, string? answer, string? text, string? client, Guid controller) => OnUiAsync(() =>
     {
         if (Resolve(_shell, key) is not { } tab)
         {
@@ -264,6 +280,7 @@ public sealed class ShellControl
             }
 
             if (!tab.IsConnected) return ControlResult.Disconnected;
+            Activity?.Invoke(tab, "Reply", client, controller, approve ? "Approve" : "Deny");
             _shell.Trace($"[{tab.Id}] control: {(approve ? "approved" : "denied")} via {tab.ReplyChannel}");
             return ControlResult.Ok;
         }
@@ -275,6 +292,7 @@ public sealed class ShellControl
 
         tab.Reply(text);
         if (InputError(tab) is { } lost) return lost;
+        Activity?.Invoke(tab, "Reply", client, controller, text);
         _shell.Trace($"[{tab.Id}] control: replied via {tab.ReplyChannel}");
         return ControlResult.Ok;
     });
@@ -319,6 +337,7 @@ public sealed class ShellControl
 
         var controller = Controller(body);
         if (controller != Guid.Empty) Created?.Invoke(tab, controller);
+        Activity?.Invoke(tab, "Open", Str(body, "_client"), controller, command ?? request.Process?.Executable ?? "New terminal");
         _shell.Trace($"[{tab.Id}] control: opened{(command is null ? string.Empty : " with command")}{(request.Prompt is null ? string.Empty : " and a first prompt")}");
         return (Describe(tab), ControlResult.Ok);
     });

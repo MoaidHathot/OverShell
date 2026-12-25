@@ -322,6 +322,7 @@ public sealed class EndpointSettings
     public bool Control { get; init; } = true;
     /// <summary>Require a local decision for external input into user-owned tabs.</summary>
     public bool ConfirmInput { get; init; } = true;
+    public bool RecordActivity { get; init; } = true;
 }
 
 /// <summary>

@@ -31,6 +31,8 @@ public partial class MainWindow
             () => { if (TargetTab is { } t) BrowseOutput(t, false, true); }, () => TargetTab != null);
         _commands.Register("terminal.commandBlocks", "Command blocks: review recent commands…", "Terminal", () => ShowCommandBlocks(false));
         _commands.Register("terminal.history", "Command history: all terminals…", "Terminal", () => ShowCommandBlocks(true));
+        _commands.Register("terminal.activity", "AI and client activity…", "Terminal", ShowClientActivity,
+            description: "Review recent external commands, input, replies and opened terminals");
         _commands.Register("terminal.clearHistory", "Clear command blocks in this window", "Terminal", ClearCommandBlocks, () => RecentCommands.Count != 0);
         _commands.Register("terminal.askFailure", "Ask an agent about the last failure…", "Terminal",
             () => AskFailure(RecentCommands.Items.FirstOrDefault(r => r.TabId == TargetTab?.Id && r.Failed)),

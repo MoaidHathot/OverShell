@@ -118,6 +118,8 @@ public sealed class ProfileCatalog
         else if (settings is null) diagnostics.Add("settings.json not found — using generated profiles only");
 
         var resolvers = generatedProfiles?.ToList() ?? Generate(diagnostics);
+        if (settings?.DisableSsh == true) resolvers.RemoveAll(p => p.Source == SshHostGenerator.SourceId);
+        else if (generatedProfiles == null) resolvers.AddRange(new SshHostGenerator().Generate(diagnostics));
         return Build(settings, resolvers, options, location, settingsError, diagnostics);
     }
 
@@ -181,16 +183,16 @@ public sealed class ProfileCatalog
             visible.Add(profile with { Id = NormalizeId(profile.Id) });
         }
 
-        if (visible.Count == 0)
+        if (!visible.Any(p => p.Source != SshHostGenerator.SourceId))
         {
-            diagnostics.Add("no launchable profiles resolved — falling back to PowerShell");
+            diagnostics.Add("no local profiles resolved — falling back to PowerShell");
             visible.Add(FallbackProfile());
         }
 
         var defaultProfile = SelectDefault(options.DefaultProfile, "profiles.defaultProfile")
             ?? SelectDefault(settings?.DefaultProfileId, "Windows Terminal defaultProfile")
             ?? visible.FirstOrDefault(p => p.Source == PowerShellCoreGenerator.SourceId)
-            ?? visible[0];
+            ?? visible.First(p => p.Source != SshHostGenerator.SourceId);
 
         return new ProfileCatalog(
             visible, schemes, defaultProfile, location, settingsError, settings?.CopyOnSelect ?? false, diagnostics)

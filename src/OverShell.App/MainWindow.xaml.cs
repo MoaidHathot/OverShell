@@ -246,11 +246,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     internal TerminalTab AddTab(TerminalProfile profile, bool activate, string? preamble = null, IReadOnlyDictionary<string, string>? extra = null, string? namingId = null, string? userLabel = null, ColorScheme? scheme = null,
         Core.Tabs.TabLifetime? lifetime = null, bool oneShot = false, Action<TerminalTab>? initialize = null, string? processCommandLine = null, LiveTab? live = null,
-        TabBirth? birth = null, ReviewedLaunch? reviewed = null)
+        TabBirth? birth = null, ReviewedLaunch? reviewed = null, string? literalDirectory = null)
     {
         if (Tabs.Any(t => string.Equals(t.NamingId, namingId, StringComparison.OrdinalIgnoreCase))) namingId = null;
         var tab = new TerminalTab(profile, scheme ?? _catalog.SchemeFor(profile), Dispatcher, _agents, userLabel, preamble, namingId, lifetime, oneShot,
-            processCommandLine, live, CanResumePrograms && birth?.Controlled != true, reviewed);
+            processCommandLine, live, CanResumePrograms && birth?.Controlled != true, reviewed, literalDirectory);
         tab.Group = birth?.Group ?? live?.Saved.Group;
         if (tab.Session is RemoteSession session) session.Describe = () => DescribeLive(tab);
         tab.Exited += (_, _) =>
@@ -298,6 +298,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         tab.AttentionRequested += (t, a) => _shell?.RaiseAttention(t, a);
         tab.StateChanged += (t, transition) =>
         {
+            RecordEvent(t, "state");
             RefreshAttention();
             _shell?.RaiseStateChanged(t, transition);
         };
@@ -326,6 +327,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // A tab opened in the background is not being looked at; say so now rather than at the next activation.
         UpdateViewed();
         _shell?.RaiseTabOpened(tab);
+        RecordEvent(tab, live == null ? "opened" : "attached");
 
         if (Tabs.Count == 1)
         {
@@ -371,6 +373,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         _findBar.Forget(tab);
         _terminalSearch.Forget(tab.TerminalHwnd);
+        RecordEvent(tab, transferred ? "moved" : "closed");
+        _endpoint?.Control?.Runs.Forget(tab.Id);
         RecentCommands.Forget(tab.Id);
         CommandBlocks?.Refresh();
         _endpoint?.Commands.Forget(tab.Id);

@@ -98,6 +98,12 @@ internal sealed record InstanceLaunch(LaunchAction Action = LaunchAction.Start, 
                 case "--new-instance": Select(LaunchAction.Start); break;
                 case "--reuse": Select(LaunchAction.Reuse); break;
                 case "--new-tab": Select(LaunchAction.NewTab); break;
+                case "--open-directory":
+                    if (++i >= args.Count || !Path.IsPathFullyQualified(args[i]) || !Directory.Exists(args[i]))
+                        throw new ArgumentException("--open-directory needs an existing absolute directory");
+                    var directory = Path.GetFullPath(args[i]);
+                    links.Add(ProtocolRequest.NewUrl + "?here=1&cwd=" + Uri.EscapeDataString(directory));
+                    break;
                 case "--new-window": Select(LaunchAction.NewWindow); break;
                 case "--upgrade": Select(LaunchAction.Upgrade); break;
                 case "--safe-ui": safeUi = true; break;
