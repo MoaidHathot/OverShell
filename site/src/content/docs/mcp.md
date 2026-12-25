@@ -95,11 +95,16 @@ and exact input before a client types in your tab. Choose **Allow once** to send
 or **Cancel** to leave it alone. `overshell_send` goes through the same review.
 
 The result includes `exitCode`, `durationMs` and `output`, including retained
-scrollback. A timeout includes time spent waiting for approval. If input was
-already submitted, check the terminal before retrying. A client can use a tab it
+scrollback. A timeout includes time spent waiting for approval. If `completed`
+is false and `submitted` is true, call **overshell_wait** with the returned `tab`
+and `runId` from the same connection and conversation. Check for completion;
+never submit the same command just because the wait ended. A client can use a tab it
 opened without another prompt until you type there or the UI changes hands.
 With busy-tab review on, `overshell_close` refuses to interrupt a job or
 discard an unseen result. Visit the tab to review the outcome.
+
+Use **AI and client activity…** in the palette to review client input. For the
+same workflow from PowerShell see [terminal automation](/OverShell/manual/guide/#terminal-automation).
 
 See [shell integration](/OverShell/manual/guide/#shell-commands) for PowerShell,
 Bash and Zsh. If the old client registration points into a versioned package,

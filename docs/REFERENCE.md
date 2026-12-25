@@ -254,6 +254,12 @@ and [private browser automation](BLOCKS.md#private-browser-automation). [Plugin 
 are managed from the CLI or command palette.
 `"endpoint": { "control": false }` turns both off.
 
+The [script interface](GUIDE.md#terminal-automation) provides `tabs`, `run`, `wait`,
+`capture`, `send` and `events`. `overshell_wait` also accepts a `runId` from
+`overshell_run` to keep waiting without submitting twice. See **AI and client
+activity…** for a local input history. `overshell explorer register` opts into
+the Explorer folder menu. Explicit Windows OpenSSH aliases appear in Profiles.
+
 **Coming back.** The **herd log** (herd mode `L`) lists everything that happened this run - every
 state change with its reason, every call for attention - newest first, and keeps it as JSON lines
 under the state folder's `logs\`. When an agent's turn ends in a tab you are not looking at, the tab
@@ -388,7 +394,7 @@ dnx OverShell -- --attach main               # live only; never restart a shell
 ```
 
 **Need the new host too?** From a separate PowerShell window, run
-`dotnet dnx OverShell@0.16.0 -- --upgrade-host --preview` for a read-only check.
+`dotnet dnx OverShell@0.18.0 -- --upgrade-host --preview` for a read-only check.
 Then `--upgrade-host` opens a [review for the whole pool](GUIDE.md#restart-the-host-and-restore-workspaces).
 After confirmation it saves recovery copies in History, **ends the processes**
 and reopens eligible tabs and conversations. Use `--upgrade` when jobs and shell

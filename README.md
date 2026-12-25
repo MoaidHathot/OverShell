@@ -69,6 +69,10 @@ Know which background command failed and which job needs a decision. Programs
 can [report their own status](docs/GUIDE.md#live-program-status) without a plugin.
 If a program offers to reopen after a restart, review its arguments before running it.
 
+Use `overshell explorer register` for **Open in OverShell** on folders. The
+profile picker includes explicit OpenSSH aliases. For scripts, `overshell tabs`,
+`run`, `wait`, `capture`, `send` and `events` use the [local control API](docs/GUIDE.md#terminal-automation).
+
 [Shell profiles](docs/GUIDE.md#31-profile-source-and-default) · [Keyboard map](docs/GUIDE.md#4-keys-and-the-command-palette) · [Live sessions and upgrades](https://moaidhathot.github.io/OverShell/multiplex/)
 
 ## A tab can be a tool
