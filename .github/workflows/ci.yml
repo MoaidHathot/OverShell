@@ -39,6 +39,28 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
 
 jobs:
+  shell-hooks:
+    name: Interactive Bash and Zsh command boundaries
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y zsh
+      - run: python3 tests/shell-hooks.py
+
+  arm:
+    name: Native Windows Arm64
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Test and start a real terminal on Arm64
+        run: |
+          dotnet test OverShell.slnx -c Release -p:Platform=ARM64 -warnaserror -m:1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./tools/Invoke-QuickAccessTests.ps1 -Modes inject -Exe artifacts/bin/OverShell.App/release_win-arm64/OverShell.exe -Tag arm
+
   build:
     name: Build, test, package (unsigned)
     runs-on: windows-latest
@@ -74,6 +96,12 @@ jobs:
       - name: Release artifacts (dry run)
         run: ./build/Release.ps1 -Version 0.0.0-ci.${{ github.run_number }}
 
+      - name: Verify the multi-architecture package on Windows x64
+        run: |
+          dotnet dnx OverShell@0.0.0-ci.${{ github.run_number }} --source ./artifacts/release/dist -- version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./tools/Invoke-QuickAccessTests.ps1 -Modes mcp,plugins -Exe artifacts/release/stage/x64/fd/OverShell.exe -Tag ci
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
@@ -81,4 +109,5 @@ jobs:
           path: |
             artifacts/release/dist/
             artifacts/test-results/
+            artifacts/selftest/quick-access/final/
           retention-days: 7

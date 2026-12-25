@@ -4,7 +4,7 @@
   binaries can be signed in between.
 
 .DESCRIPTION
-  Phase "build":   publish framework-dependent and self-contained win-x64, pack the .NET tool,
+  Phase "build":   publish framework-dependent and self-contained x64 and Arm64, pack the .NET tool,
                    unpack the tool package - everything lands under artifacts/release/stage/ -
                    and write stage/signing-catalog.txt, the exact list of binaries we sign:
                    our own (OverShell*.exe, OverShell*.dll) and the terminal control's two when
@@ -42,7 +42,8 @@ $out = Join-Path $root 'artifacts\release'
 $stage = Join-Path $out 'stage'
 $catalog = Join-Path $stage 'signing-catalog.txt'
 $project = Join-Path $root 'src\OverShell.App\OverShell.App.csproj'
-$common = @('-c', 'Release', '-p:Platform=x64', '-r', 'win-x64', "-p:Version=$Version", '-nologo', '-v:m')
+$common = @('-c', 'Release', "-p:Version=$Version", '-nologo', '-v:m', '-m:1')
+$architectures = @('x64', 'arm64')
 $utf8 = [Text.UTF8Encoding]::new($false)
 
 function Step([string] $text) { Write-Host "==> $text" -ForegroundColor Cyan }
@@ -70,21 +71,22 @@ if ($Phase -in 'build', 'all') {
     if (Test-Path $out) { Remove-Item -Recurse -Force $out }
     New-Item -ItemType Directory -Path $stage | Out-Null
 
-    Step 'Publish framework-dependent (needs Microsoft.WindowsDesktop.App 10)'
-    Invoke-Dotnet (@('publish', $project) + $common + @('--self-contained', 'false', '-o', (Join-Path $stage 'fd')))
-
-    Step 'Publish self-contained (no prerequisites)'
-    Invoke-Dotnet (@('publish', $project) + $common + @('--self-contained', 'true', '-o', (Join-Path $stage 'sc')))
-
-    Step 'Pack the .NET tool'
-    $packDir = Join-Path $out 'nupkg-unsigned'
-    Invoke-Dotnet (@('pack', $project) + $common + @('-o', $packDir))
-    $nupkg = Get-ChildItem $packDir -Filter "OverShell.$Version.nupkg" | Select-Object -First 1
-    if (-not $nupkg) { throw "pack produced no OverShell.$Version.nupkg in $packDir" }
-
-    Step 'Unpack the tool package for signing'
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [IO.Compression.ZipFile]::ExtractToDirectory($nupkg.FullName, (Join-Path $stage 'nupkg'))
+    foreach ($arch in $architectures) {
+        $platform = if ($arch -eq 'arm64') { 'ARM64' } else { 'x64' }
+        $options = $common + @("-p:Platform=$platform", '-r', "win-$arch")
+        Step "Publish win-$arch (framework dependent and self-contained)"
+        Invoke-Dotnet (@('publish', $project) + $options + @('--self-contained', 'false', '-o', (Join-Path $stage "$arch/fd")))
+        Invoke-Dotnet (@('publish', $project) + $options + @('--self-contained', 'true', '-o', (Join-Path $stage "$arch/sc")))
+        Step "Pack win-$arch tool payload"
+        $packDir = Join-Path $out "nupkg-unsigned/$arch"
+        Invoke-Dotnet (@('pack', $project) + $options + @('-o', $packDir))
+        $unpacked = if ($arch -eq 'x64') { Join-Path $stage 'nupkg' } else { Join-Path $packDir 'unpacked' }
+        [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $packDir "OverShell.$Version.nupkg"), $unpacked)
+        if ($arch -ne 'x64') {
+            Move-Item -LiteralPath (Join-Path $unpacked "tools/net10.0/win-$arch") -Destination (Join-Path $stage 'nupkg/tools/net10.0')
+        }
+    }
 
     Step 'Signing catalog'
     # Paths relative to the catalog's own directory, one per line - the shape
@@ -113,7 +115,7 @@ if ($Phase -in 'package', 'all') {
     }
     foreach ($sample in Get-ChildItem -LiteralPath (Join-Path $root 'examples/brewday') -File) {
         $expected = (Get-FileHash -LiteralPath $sample.FullName).Hash
-        foreach ($layout in 'fd', 'sc', 'nupkg/tools/net10.0/win-x64') {
+        foreach ($layout in 'x64/fd', 'x64/sc', 'arm64/fd', 'arm64/sc', 'nupkg/tools/net10.0/win-x64', 'nupkg/tools/net10.0/win-arm64') {
             $path = Join-Path $stage $layout 'examples/brewday' $sample.Name
             if ((Get-FileHash -LiteralPath $path).Hash -ne $expected) { throw "Wrong sample file: $path" }
         }
@@ -122,14 +124,22 @@ if ($Phase -in 'package', 'all') {
     Step 'Verify ConPTY payloads against the pinned Microsoft package'
     $pin = Get-ConPtyPin (Join-Path $root 'Directory.Packages.props')
     $hashes = Get-ConPtyPackageHashes (Get-ConPtyArchive $root $pin) $pin.Version $pin.Sha256
-    $binaries = @{
-        'conpty.dll' = 'runtimes/win-x64/native/conpty.dll'
-        'x64/OpenConsole.exe' = 'build/native/runtimes/x64/OpenConsole.exe'
-    }
-    foreach ($name in $binaries.Keys) {
-        foreach ($layout in 'fd', 'sc', 'nupkg/tools/net10.0/win-x64') {
-            $path = Join-Path $stage "$layout/$name"
-            if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $hashes[$binaries[$name]]) { throw "Wrong ConPTY binary: $path" }
+    foreach ($arch in $architectures) {
+        $binaries = @{
+            'conpty.dll' = "runtimes/win-$arch/native/conpty.dll"
+            "$arch/OpenConsole.exe" = "build/native/runtimes/$arch/OpenConsole.exe"
+        }
+        foreach ($layout in "$arch/fd", "$arch/sc", "nupkg/tools/net10.0/win-$arch") {
+            foreach ($name in $binaries.Keys) {
+                $path = Join-Path $stage "$layout/$name"
+                if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $hashes[$binaries[$name]]) { throw "Wrong ConPTY binary: $path" }
+            }
+            $machine = if ($arch -eq 'arm64') { 0xaa64 } else { 0x8664 }
+            foreach ($file in 'OverShell.exe', 'Microsoft.Terminal.Control.dll', 'conpty.dll', 'WebView2Loader.dll', 'e_sqlite3.dll') {
+                $path = Join-Path $stage "$layout/$file"
+                $bytes = [IO.File]::ReadAllBytes($path)
+                if ([BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 60) + 4) -ne $machine) { throw "Wrong architecture: $path" }
+            }
         }
     }
 
@@ -156,10 +166,13 @@ if ($Phase -in 'package', 'all') {
 
     Step 'Zip the publish flavours'
     $fdZip = Join-Path $dist "OverShell-$Version-win-x64.zip"
-    $scZip = Join-Path $dist "OverShell-$Version-win-x64-selfcontained.zip"
-    foreach ($pair in @(@{ Src = (Join-Path $stage 'fd'); Zip = $fdZip }, @{ Src = (Join-Path $stage 'sc'); Zip = $scZip })) {
-        if (Test-Path $pair.Zip) { Remove-Item $pair.Zip }
-        [IO.Compression.ZipFile]::CreateFromDirectory($pair.Src, $pair.Zip, [IO.Compression.CompressionLevel]::Optimal, $false)
+    foreach ($arch in $architectures) {
+        foreach ($layout in 'fd', 'sc') {
+            $suffix = if ($layout -eq 'sc') { '-selfcontained' } else { '' }
+            $zip = Join-Path $dist "OverShell-$Version-win-$arch$suffix.zip"
+            if (Test-Path $zip) { Remove-Item $zip }
+            [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $stage "$arch/$layout"), $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
+        }
     }
 
     Step 'Checksums'

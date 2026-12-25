@@ -58,9 +58,10 @@ function Get-ConPtyPackageHashes([string] $Path, [string] $Version, [string] $Sh
             finally { $stream.Dispose() }
         }
         [void][IO.Directory]::CreateDirectory($scratch)
-        foreach ($name in 'runtimes/win-x64/native/conpty.dll', 'build/native/runtimes/x64/OpenConsole.exe') {
+        foreach ($name in 'runtimes/win-x64/native/conpty.dll', 'build/native/runtimes/x64/OpenConsole.exe',
+                          'runtimes/win-arm64/native/conpty.dll', 'build/native/runtimes/arm64/OpenConsole.exe') {
             $file = Join-Path $scratch (Split-Path $name -Leaf)
-            [IO.Compression.ZipFileExtensions]::ExtractToFile($archive.GetEntry($name), $file)
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($archive.GetEntry($name), $file, $true)
             $signature = Get-AuthenticodeSignature -LiteralPath $file
             if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate -or $signature.SignerCertificate.Subject -notmatch $publisher) {
                 throw "Invalid Microsoft signature on $name"
