@@ -62,6 +62,8 @@ Use PowerShell, WSL or your usual Windows Terminal profiles. OverShell reads you
 After a build, choose **Copy last command output** in the palette. OverShell uses
 the shell's command boundaries, even when the result has scrolled off screen.
 Use **Jump to previous prompt** and **Jump to next prompt** to navigate the buffer.
+Press **Ctrl+Shift+L** for recent command blocks, **Ctrl+Shift+M** to select text
+with the keyboard or **Ctrl+Shift+U** to search output across terminals.
 
 Know which background command failed and which job needs a decision. Programs
 can [report their own status](docs/GUIDE.md#live-program-status) without a plugin.

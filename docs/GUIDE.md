@@ -482,6 +482,13 @@ shown on the right. These defaults assume both optional profiles are off:
 | `Ctrl+Shift+Q`, then a hint | `tab.hints.pick` | Pick by the small marker below a tab's status dot; Esc cancels |
 | `Ctrl+Shift+P` | `palette.commands` | Command palette |
 | `Ctrl+Shift+F` | `terminal.find` | Find in this tab's buffer, scrollback included (below) |
+| `Ctrl+Shift+U` | `terminal.findAll` | Search output across terminals, with optional regular expressions |
+| `Ctrl+Shift+M` | `terminal.copyMode` | Select and copy from a stable scrollback snapshot |
+| `Ctrl+Shift+L` | `terminal.commandBlocks` | Browse recent command blocks in this terminal |
+| Leader, `Shift+E` | `terminal.askFailure` | Prepare a question about the most recent failure |
+| `Ctrl+Shift+↑` / `↓` | `terminal.scrollUp` / `terminal.scrollDown` | Scroll a row |
+| `Ctrl+Shift+PgUp` / `PgDn` | `terminal.pageUp` / `terminal.pageDown` | Scroll a page |
+| `Ctrl+Shift+Home` / `End` | `terminal.scrollTop` / `terminal.scrollBottom` | Top or bottom of scrollback |
 | `Ctrl+=`, `Ctrl++`, `Ctrl+NumPad+` | `terminal.zoomIn` | Increase the focused terminal's font size |
 | `Ctrl+-`, `Ctrl+NumPad-` | `terminal.zoomOut` | Decrease the focused terminal's font size |
 | `Ctrl+0` | `terminal.zoomReset` | Reset to this tab's profile font size |
@@ -737,8 +744,32 @@ and the other matches on screen are tinted. **Enter** or **F3** goes to the prev
 upwards, through older text, scrolling to it when needed; **Shift+Enter** / **Shift+F3**
 downwards; both wrap. `Aa` matches case; the counter reads *3 of 5*, *No matches*, or
 *500+*. **Esc** gives the keyboard back to the terminal and leaves the selection where it
-is. The box follows the active tab, and a tear-off window has one of its own. Plain text
-only — no regular expressions.
+is. The box follows the active tab, and a tear-off window has one of its own.
+Choose `.*` (`Ctrl+R` in the box) for a regular expression or **All** to
+carry the query into a snapshot of all the terminals in this workspace.
+
+### Search output and copy mode
+
+**Ctrl+Shift+U** opens all-terminal search. Try `error \d+` with **Regex** on.
+Browse with ↑/↓, F3 and Shift+F3. Select a result to see it in context. **Go to
+tab** visits the live terminal. The selection stays in the read-only preview so
+you can copy the exact text you saw even as the live screen changes. **F5**
+refreshes the snapshot. Use Ctrl+F for the search box and F6 for the text.
+
+![A regular expression matches rows from two PowerShell terminals](images/search-output.png)
+
+**Ctrl+Shift+M** opens the same view on the current terminal and places the
+cursor at the end. Use Shift+arrows to select, or press `v` then `h`, `j`, `k`,
+`l`, `b` or `w` to extend by character, row or word. Press `y` or Enter to copy
+the selection and Esc to leave. In the live terminal, Ctrl+Shift with the
+vertical arrows, Page Up/Down or Home/End moves the viewport. These default
+scroll keys yield to text fields, full-screen applications and Vim navigation.
+
+Output is captured on request, including retained scrollback. The limit is
+1,048,576 UTF-16 code units per terminal with an 8 Mi-unit shared target. The
+view flags trimmed history. Searches show up to 500 non-empty matches. Regex
+uses .NET's non-backtracking syntax, with a timeout and a 512-character pattern
+limit. Backreferences and lookarounds are not supported.
 
 ### Shell commands
 
@@ -750,6 +781,10 @@ Open a new PowerShell tab and run a command. In **Ctrl+Shift+P** choose:
 | Jump to next prompt | `terminal.nextPrompt` |
 | Copy last command | `terminal.copyCommand` |
 | Copy last command output | `terminal.copyOutput` |
+| Command blocks | `terminal.commandBlocks` |
+| Command history: all terminals | `terminal.history` |
+| Clear command blocks in this window | `terminal.clearHistory` |
+| Ask an agent about the last failure | `terminal.askFailure` |
 
 Jumps move the viewport through prompt marks. Copy uses the last complete marked
 command retained by the terminal. Soft wraps are joined. The copy contains visible
@@ -763,6 +798,24 @@ output start (C), finish and status (D). A nonzero exit in the background shows
 those with unknown status can notify after five seconds. Visit the tab to clear
 the mark. The [Lua event](LUA.md#events-and-safety-boundaries)
 `command.finished` works for shorter commands too. A shell stays a shell.
+
+**Ctrl+Shift+L** opens the **Command blocks** view. Each block shows one marked
+command, its folder, start time, duration, result and retained output. Filter by
+text, folder, exit status (`exit 17`), failure or duration. Select **All terminals**
+to look across this window. The separate view leaves the terminal buffer intact.
+
+![Command blocks with a failed delivery check and its output](images/command-blocks.png)
+
+For a failed command choose **Ask an agent…** and select an open conversation.
+Read the draft, remove anything private, then send it from the prompt bar.
+Changing tabs or conversations cannot redirect this draft. Clear the text to
+release the recipient. The action also works from the palette or Leader, `Shift+E`.
+
+The list is kept in this window's memory. It includes only new, complete,
+readable marks in terminals with history enabled. It holds at most 200 commands,
+2 Mi UTF-16 code units total and 48 Ki units of output per command. It doesn't
+import shell history. Closing or moving a terminal removes its entries. **Clear
+all** forgets the list; `terminal.commandBlocks: false` also stops collecting it.
 
 PowerShell uses the active PSReadLine function and preserves the prompt from
 your profile. This is automatic for plain interactive launches that permit the
