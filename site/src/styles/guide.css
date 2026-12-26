@@ -23,7 +23,8 @@
 .site-title img { width: 2rem; height: 2rem; }
 h1,h2,h3 { letter-spacing: -.035em; text-wrap: balance; }
 .sl-markdown-content { line-height: 1.76; }
-.sl-markdown-content img, .sl-markdown-content video { border-radius: .65rem; max-width: 100%; }
+.sl-markdown-content img, .sl-markdown-content video { border-radius: .65rem; max-width: 100%; height: auto; }
+.sl-markdown-content .capture { display: block; cursor: zoom-in; border-radius: .65rem; }
+.sl-markdown-content .capture:is(:hover,:focus-visible) img { outline: 2px solid var(--sl-color-accent); outline-offset: 2px; }
 .sl-markdown-content a { text-underline-offset: .22em; }
 .sl-markdown-content table { font-size: .93em; }
-.sl-markdown-content :is(h2,h3) { scroll-margin-top: 6rem; }

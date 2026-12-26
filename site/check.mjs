@@ -15,12 +15,20 @@ function visit(node, file, ids) {
   const attrs = Object.fromEntries((node.attrs || []).map(a => [a.name, a.value]));
   if (attrs.id) ids.add(attrs.id);
   if (node.tagName === 'img') assert.ok('alt' in attrs, `${file}: missing alt text`);
+  if (node.tagName === 'img' && file !== 'index.html' && attrs.src?.startsWith('/OverShell/generated/images/')) {
+    assert.ok(attrs.width > 0 && attrs.height > 0 && attrs.loading === 'lazy', `${file}: missing screenshot dimensions or lazy loading: ${attrs.src}`);
+    assert.ok(node.parentNode.tagName === 'a', `${file}: screenshot should link to a full-size view: ${attrs.src}`);
+  }
   if (file === 'index.html' && 'data-screen' in attrs) screenshots.push(attrs);
   if (file === 'index.html' && 'data-time' in attrs) chapters.push(Number(attrs['data-time']));
   if (node.tagName === 'video' && ['index.html', 'brewday/index.html'].includes(file)) posters.push(attrs.poster);
   for (const key of ['src', 'href', 'poster']) {
-    if (!(key in attrs) || /^(data:|mailto:|https?:|overshell:)/.test(attrs[key])) continue;
-    links.push([file, attrs[key]]);
+    const href = attrs[key];
+    if (href == null || /^(data:|mailto:|overshell:)/.test(href)) continue;
+    // Starlight emits a /404/ canonical for GitHub Pages' special 404.html file.
+    if (file === '404.html' && attrs.rel === 'canonical' && href === base + '404/') continue;
+    if (/^https?:/.test(href) && !href.startsWith(base)) continue;
+    links.push([file, href]);
   }
   for (const child of node.childNodes || []) visit(child, file, ids);
 }
@@ -31,6 +39,24 @@ for (const file of files) {
   visit(parse(readFileSync(`dist/${file}`, 'utf8')), file, ids);
 }
 assert.ok(pages.has('index.html') && pages.has('manual/guide/index.html') && files.has('pagefind/pagefind.js'));
+// These links and the slideshow thumbnails are created outside Astro's Markdown pipeline.
+const gallery = 'generated/gallery.html';
+const frames = [...readFileSync(`dist/${gallery}`, 'utf8').matchAll(/^\s*\['[^']+','([^']+)',/gm)].map(m => m[1]);
+assert.equal(frames[0], 'brewday/00-prompt', 'The gallery starts at the prompt');
+assert.equal(new Set(frames).size, frames.length, 'Gallery fragment IDs must be unique');
+for (const frame of frames) {
+  pages.get(gallery).add(frame);
+  links.push([gallery, `images/${frame}.png`]);
+}
+links.push([gallery, 'images/agent-indicators.gif']);
+for (const file of ['README.md', 'build/nuget/README.md']) {
+  for (const [, href] of readFileSync(`../${file}`, 'utf8').matchAll(/(?:\]\(|href="|src="|srcset=")([^\s")]+)/g)) {
+    if (file.startsWith('build/')) assert.ok(href.startsWith('https://'), `NuGet removes relative URLs: ${href}`);
+    if (href.startsWith(base)) links.push([file, href]);
+    const image = href.replace('https://raw.githubusercontent.com/MoaidHathot/OverShell/main/', '');
+    if (image.startsWith('docs/images/')) links.push([file, '/OverShell/generated/' + image.slice('docs/'.length)]);
+  }
+}
 const broken = new Set();
 for (const [file, href] of links) {
   const url = new URL(href, base + file);
@@ -54,13 +80,4 @@ const example = unzipSync(readFileSync('dist/generated/brewday.zip'));
 for (const file of readdirSync('../examples/brewday')) {
   assert.deepEqual(Buffer.from(example[`brewday/${file}`]), readFileSync(`../examples/brewday/${file}`));
 }
-const nuget = readFileSync('../build/nuget/README.md', 'utf8');
-for (const [, url] of nuget.matchAll(/\]\(([^)]*)\)/g)) {
-  assert.ok(url.startsWith('https://'), `NuGet removes relative URLs: ${url}`);
-  if (url.startsWith(base)) {
-    const [path, anchor] = url.slice(base.length).split('#');
-    const page = pages.get(`${path}index.html`);
-    assert.ok(page && (!anchor || page.has(anchor)), `Unknown NuGet destination: ${url}`);
-  }
-}
-console.log(`${pages.size} pages, ${links.length} internal references, Pagefind, NuGet links and downloadable sample verified.`);
+console.log(`${pages.size} pages, ${links.length} internal references, ${frames.length} gallery captures, Pagefind, README and NuGet links and downloadable sample verified.`);

@@ -71,21 +71,22 @@ are a separate, short, isolated input-desktop test.
 
 ## Native preview dependency
 
-OverShell 0.15.0 restores **OverShell.Terminal.Wpf 1.26.261221.3**, which carries
-the preview ABI in signed x64 and ARM64 native binaries. The implementation originated
+OverShell 0.18.0 uses **OverShell.Terminal.Wpf 1.26.261221.4**, which carries
+the preview ABI and [native command reads](https://github.com/MoaidHathot/terminal/blob/wpf-v1.26.261221.4/build/overshell/RELEASE-1.26.261221.4.md)
+in signed x64 and Arm64 binaries. The preview implementation originated
 in terminal-fork commit `0f7770824`; its touched source files use LF line endings.
-For a local rebuild with the [fork's Visual Studio/SDK prerequisites](https://github.com/MoaidHathot/terminal/blob/wpf-v1.26.261221.3/build/overshell/README.md#building-locally), including MSVC 14.51 for x64 Release:
+For a local rebuild with the [fork's Visual Studio/SDK prerequisites](https://github.com/MoaidHathot/terminal/blob/wpf-v1.26.261221.4/build/overshell/README.md#building-locally), including MSVC 14.51 for x64 Release:
 
 ```powershell
-.\build\overshell\Build.ps1 -Platform x64 -Wpf -Version 1.26.261221.3
-.\build\overshell\Pack.ps1 -Version 1.26.261221.3-local.1 -Platforms x64
-dotnet nuget push .\artifacts\packages\OverShell.Terminal.Wpf.1.26.261221.3-local.1.nupkg --source C:\nuget\local-feed
+.\build\overshell\Build.ps1 -Platform x64 -Wpf -Version 1.26.261221.4
+.\build\overshell\Pack.ps1 -Version 1.26.261221.4-local.1 -Platforms x64
+dotnet nuget push .\artifacts\packages\OverShell.Terminal.Wpf.1.26.261221.4-local.1.nupkg --source C:\nuget\local-feed
 ```
 
 Select a local rebuild explicitly in `Directory.Packages.props` when testing it.
 Preview entrypoints are capability-detected; a renderer without them uses the text
-fallback. The local example builds x64, matching OverShell's supported architecture;
-the native release workflow builds both x64 and ARM64.
+fallback. This local example targets x64 only. Both OverShell and the native
+release workflow support x64 and Arm64.
 
 ## Evidence
 

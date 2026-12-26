@@ -158,6 +158,19 @@ handshake, Inbox status, busy tab review and shell exit handling. Run
 proposal, clear, owner exit, decline and approval paths on private desktops.
 Both fixtures need Python 3. They make no model or agent requests.
 
+#### What stays with the window (0.17–0.18)
+
+The host keeps the terminal process and its bounded output. A new window can
+recover current program state, but replay must not publish command events or
+trigger Lua handlers. Command blocks, client input previews, event cursors
+and run receipts belong to the window. An outstanding run can continue in
+the shell even after its original receipt has gone. Inspect the job before
+submitting more input. [Command tracking and verification](PROGRAMMABLE-WORKSPACE.md#terminal-workflows).
+
+After a UI-only upgrade, a pre-0.18 relay may not forward `/result` or
+`/v1/events`. Target the upgraded instance explicitly (`--instance NAME`)
+to use those routes. [CLI targeting](AUTOMATION.md#choose-the-workspace).
+
 ### 4. Development preset
 
 `--dev` uses `instances.developmentHost` and `instances.developmentName` from

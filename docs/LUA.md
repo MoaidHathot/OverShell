@@ -310,6 +310,11 @@ or `ctx.app` rather than assuming the source still has focus.
 | `settings.changed` | Settings, keybindings or agent definitions reloaded. Read the new snapshot. Also `settings.on('changed', fn)`. |
 | `command.finished` | [Integrated shell](GUIDE.md#shell-commands) reported a result. `data.command` is the rendered command when available, `data.exitCode` the reported status when known, and `data.durationMs` elapsed milliseconds. No command output in this event. |
 
+`command.finished` works for short commands too. It isn't replayed on reconnect.
+For a handler that reads a report, see the [Test receipt plugin](PLUGINS.md).
+The [CLI event stream](AUTOMATION.md#watch-without-reading-the-screen) is separate:
+it omits command text. Use `run` and `wait` when a caller needs the actual output.
+
 `tabs.on('opened', fn)` subscribes to `tab.opened`; plain `on('opened', fn)`
 subscribes to each block. See the [block and companion event list](MODES.md#context-and-events).
 Notifications can be coalesced or dropped if the source closes. Don't use them
@@ -328,7 +333,8 @@ as a durable log. Recursive deliveries are bounded.
   that allow it. Direct `tabs.*` mutations are local. `allowControl=false` also
   applies to nested calls. Project code needs explicit revision approval.
 * The restricted MoonSharp VM sees data, never WPF objects. Use trusted personal
-  scripts: they can invoke installed tools. No `io`, `os`, `require` or CLR access.
+  scripts: they can invoke installed tools. No `io`, `os` or CLR access. Only an
+  approved [plugin](PLUGINS.md#package-format) can `require` its own `lib/` helpers.
   Budget: 128 contributions per module, 128 snapshot queries per callback,
   100,000 VM instructions, 32 actions including nested calls, four nested command
   levels and eight event hops. Store a list locally before looping over it.

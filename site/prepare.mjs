@@ -10,6 +10,9 @@ const content = 'src/content/docs';
 mkdirSync(gen, { recursive: true });
 mkdirSync(`${content}/manual`, { recursive: true });
 cpSync('../docs/images', `${gen}/images`, { recursive: true });
+// The slideshow works from a checkout too. Keep one set of captions and images.
+writeFileSync(`${gen}/gallery.html`, readFileSync('../docs/gallery.html', 'utf8')
+  .replace('../brand/orbit.svg', 'orbit.svg').replace('href="GALLERY.md"', 'href="../manual/gallery/"'));
 for (const file of readdirSync('../brand').filter(x => /\.(svg|png)$/.test(x))) cpSync(`../brand/${file}`, `${gen}/${file}`);
 for (const font of ['manrope', 'jetbrains-mono']) {
   cpSync(`node_modules/@fontsource-variable/${font}/LICENSE`, `${gen}/${font}-license.txt`);
@@ -26,22 +29,27 @@ for (const [name, directory, extensions] of [
 }
 
 const manuals = {
+  TUTORIAL: 'Hands-on tutorial', OUTPUT: 'Find and copy output', AUTOMATION: 'Automate a terminal',
   COOKBOOK: 'Cookbook', BLOCKS: 'Apps, panes and panels', MODES: 'Programmable modes',
   LUA: 'Lua SDK', PLUGINS: 'Plugins', HISTORY: 'History and recovery', EXTENSIONS: 'Extensions',
-  GUIDE: 'Complete user guide', CONPTY: 'Updating ConPTY',
+  GUIDE: 'Complete user guide', REFERENCE: 'Build and configuration', CONPTY: 'Updating ConPTY',
+  GALLERY: 'In pictures', ROADMAP: 'Roadmap',
 };
 for (const [slug, title] of Object.entries(manuals)) {
   const source = readFileSync(`../docs/${slug}.md`, 'utf8').replace(/^# .*\n/, '');
-  const body = source.split(/^```/m).map((part, i) => i % 2 ? part : part.replace(/(\]\()([^\s)]+)(\))/g, (_, open, path, close) => {
+  // Keep fenced examples intact, including the ones inside numbered steps.
+  const fences = /(^[ \t]{0,3}```[\s\S]*?^[ \t]{0,3}```[ \t]*\r?$)/m;
+  const body = source.split(fences).map((part, i) => i % 2 ? part : part.replace(/(\]\()([^\s)]+)(\))/g, (_, open, path, close) => {
+    if (path.startsWith('https://moaidhathot.github.io/OverShell/')) return _.replace('https://moaidhathot.github.io', '');
     if (/^(?:#|[a-z]+:|\/)/i.test(path)) return _;
     const [file, anchor] = path.split('#');
     const name = file.replace(/\.md$/, '');
     let dest;
-    if (file.startsWith('images/')) dest = `/OverShell/generated/${file}`;
-    else if (Object.hasOwn(manuals, name) && !anchor) dest = `/OverShell/manual/${name.toLowerCase()}/`;
-    else dest = `${repo}/blob/main/${posix.normalize('docs/' + path)}`;
-    return open + dest + close;
-  })).join('```');
+    if (file.startsWith('images/') || file === 'gallery.html') dest = `/OverShell/generated/${file}`;
+    else if (Object.hasOwn(manuals, name)) dest = `/OverShell/manual/${name.toLowerCase()}/`;
+    else dest = `${repo}/${file.endsWith('/') ? 'tree' : 'blob'}/main/${posix.normalize('docs/' + file)}`;
+    return open + dest + (anchor ? `#${anchor}` : '') + close;
+  })).join('');
   writeFileSync(`${content}/manual/${slug.toLowerCase()}.md`, `---\ntitle: ${title}\n---\n${body}`);
 }
 

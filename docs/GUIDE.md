@@ -1,5 +1,19 @@
 # OverShell — user guide
 
+OverShell is a programmable terminal and local multiplexer for Windows, built on
+Microsoft's Windows Terminal engine. Start with the shell you already use.
+Split a tab, search command output and reconnect to jobs you leave running.
+If you use coding agents, the same window shows which ones need an answer.
+
+In the command palette, **Help: Tutorial** opens [Your first workspace](https://moaidhathot.github.io/OverShell/start/).
+For a longer tour, follow the [hands-on tutorial](TUTORIAL.md) or [browse the screenshots](GALLERY.md).
+
+**[Find and copy output](OUTPUT.md)** — search every open terminal, copy with
+the keyboard and inspect a failed command. Start with **Ctrl+Shift+L**.
+
+**[Automate a terminal](AUTOMATION.md)** — run a command in a second PowerShell
+tab, collect its result after a timeout and see which client sent input.
+
 **[Customize with Lua](LUA.md)** — choose where tabs open, bind your own commands,
 inspect panes and agents, and build native panels. Press **Ctrl+Shift+P** and choose
 **Install a Lua example…** to read an example before installing it.
@@ -13,23 +27,17 @@ mode, **E** to review the current conversation, **X** to toggle its companion
 stack, or **Shift+A** to manage apps, edit a mode and create another one. A new
 mode can be a Lua file, a Lua package or a short list of JSONC open requests.
 
-OverShell is a Windows terminal shell built around Microsoft's Windows Terminal rendering
-engine, made for running several AI coding agents at once: it tells you which tab is
-working, which one is waiting for you, and which one finished while you were looking
-elsewhere. This guide is about using it; [DESIGN.md](../DESIGN.md) is about why it is
-built the way it is. New here? [TUTORIAL.md](TUTORIAL.md) walks through the features in ten
-minutes, hands on; in the palette it is **Help: Tutorial**.
-
-Prefer to see the interface first? [Take the screenshot tour](GALLERY.md). The
-captions explain which key opens each view and when to use it.
+**[Install plugins](PLUGINS.md)** — review, pin and update Lua and JSONC packages
+with **Manage plugins…**. See the [configuration reference](REFERENCE.md) and
+[design notes](../DESIGN.md) for the build and implementation.
 
 Contents
 
 1. [Install, or build and run](#1-install-or-build-and-run)
 2. [Where configuration lives](#2-where-configuration-lives)
 3. [`settings.jsonc`](#3-settingsjsonc)
-4. [Keys and the command palette](#4-keys-and-the-command-palette) — with [herd mode, MRU switching, summon, addressing](#herd-mode-the-keyboard-way-around-many-tabs)
-5. [Tabs, groups, reorder, tear-off windows](#5-tabs-groups-reorder-tear-off-windows)
+4. [Keys and the command palette](#4-keys-and-the-command-palette) · [Herd mode](#herd-mode-the-keyboard-way-around-many-tabs) · [Search and copy](#search-output-and-copy-mode) · [Shell commands](#shell-commands)
+5. [Tabs, groups, reorder, tear-off windows](#5-tabs-groups-reorder-tear-off-windows) · [Live program status](#live-program-status)
 6. [Views and layouts](#6-views-and-layouts)
 7. [Agents: what OverShell sees and how](#7-agents-what-overshell-sees-and-how)
 8. [Harness integrations](#8-harness-integrations)
@@ -38,7 +46,7 @@ Contents
 11. [Sessions: restore, resume and history](#11-sessions-restore-resume-and-history)
 12. [`overshell://` and toast clicks](#12-overshell-and-toast-clicks)
 13. [Appearance: styles, palettes and skins](#13-appearance-styles-palettes-and-skins)
-14. [Command line](#14-command-line)
+14. [Command line](#14-command-line) · [Terminal automation](#terminal-automation)
 15. [Diagnostics and troubleshooting](#15-diagnostics-and-troubleshooting)
 
 ---
@@ -50,7 +58,7 @@ Pick one:
 
 | | |
 |---|---|
-| **.NET tool** | `dotnet tool install -g OverShell`, then `overshell`. Or without installing: `dnx OverShell`. Update with `dotnet tool update -g OverShell`. |
+| **.NET tool** | With the .NET 10 SDK and Desktop Runtime: `dotnet tool install -g OverShell`, then `overshell`. Or without installing: `dotnet dnx OverShell`. Update with `dotnet tool update -g OverShell`. |
 | **Zip** | From the [releases page](https://github.com/MoaidHathot/OverShell/releases), choose `win-x64` or `win-arm64`. The smaller ZIP needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0); `-selfcontained.zip` includes it. Unzip anywhere, run `OverShell.exe`. `SHA256SUMS.txt` lists every asset. |
 
 **Try a complete workspace.** With Node.js 22+ and WebView2 installed, run
@@ -95,8 +103,10 @@ dotnet build OverShell.slnx -c Debug -p:Platform=x64
 dotnet test OverShell.slnx -c Debug -p:Platform=x64     # the unit tests
 ```
 
-`build\Release.ps1 -Version 0.1.0` builds every release artefact locally
-(`artifacts\release\dist`): both zips, the tool package and the winget manifests.
+For Windows on Arm use `-p:Platform=ARM64` and `debug_win-arm64`. Pass `--dev`
+to the executable to try a build with a separate host pool and configuration.
+`build\Release.ps1 -Version 0.18.0-local.1` builds four ZIPs, the combined
+.NET tool, checksums and WinGet manifests locally in `artifacts\release\dist`.
 
 ## 2. Where configuration lives
 
@@ -192,6 +202,7 @@ init` gives you the full default file, commented, as a starting point.
   "theme": "system",                 // system | dark | light
   "accent": "palette",               // palette | system | "#RRGGBB"
   "terminalColors": "profile",       // profile (each profile's scheme) | palette
+  "terminal": { "commandBlocks": true }, // remember recent marked results in this window (§4)
   "density": "comfortable",          // comfortable | compact | adaptive
   "contextBar": { "visible": true, "placement": "bottom" },   // bottom | top
 
@@ -320,7 +331,9 @@ Explorer command for a selected folder or the folder background. On Windows 11
 look under **Show more options**. It opens the default profile in that folder,
 using a live workspace when available. Check `overshell explorer status`, repeat
 registration after moving the executable or changing a versioned tool path,
-and use `overshell explorer unregister` to remove both entries.
+and use `overshell explorer unregister` to remove both entries. For a one-off
+launch, `overshell --open-directory "$HOME"` takes an existing absolute folder
+as a literal path. It starts there without typing a `cd` command.
 
 All three preferences are available from the command palette as **Setting: Profile
 source**, **Setting: Profile settings file**, and **Setting: Default profile**. The
@@ -482,7 +495,7 @@ shown on the right. These defaults assume both optional profiles are off:
 | `Ctrl+PgDn` / `Ctrl+PgUp` | `tab.next` / `tab.previous` | The same walk |
 | `Ctrl+Shift+K` then a key | herd mode | One leader, then single keys for everything you do to the herd (below) |
 | `` Win+` `` | `window.summon` | From any application: OverShell to the front, on the tab that needs you; again puts it away |
-| `Ctrl+Shift+I` | `inbox.open` | The inbox: everything waiting for you, answered from one place (§9) |
+| `Ctrl+Shift+I` | `inbox.open` | Review waiting tabs, jump to a terminal or reply to a supported agent (§9) |
 | `Alt+1` … `Alt+9` | `tab.switchTo.N` | Jump to the Nth tab as the strip shows them, groups included |
 | `Ctrl+Shift+J` | `tab.jumpToAttention` | The tab that needs you: blocked first, then finished-unseen; the one that has waited longest (`attention.order`) |
 | `Ctrl+Shift+R` | `tab.rename` | Name this tab (restored and reopened with this tab only) |
@@ -500,6 +513,8 @@ shown on the right. These defaults assume both optional profiles are off:
 | `Ctrl+Shift+U` | `terminal.findAll` | Search output across terminals, with optional regular expressions |
 | `Ctrl+Shift+M` | `terminal.copyMode` | Select and copy from a stable scrollback snapshot |
 | `Ctrl+Shift+L` | `terminal.commandBlocks` | Browse recent command blocks in this terminal |
+| Palette | `terminal.history` | Open command blocks with **All terminals** selected |
+| Palette | `terminal.activity` | Find input from a CLI or MCP client in this window |
 | Leader, `Shift+E` | `terminal.askFailure` | Prepare a question about the most recent failure |
 | `Ctrl+Shift+↑` / `↓` | `terminal.scrollUp` / `terminal.scrollDown` | Scroll a row |
 | `Ctrl+Shift+PgUp` / `PgDn` | `terminal.pageUp` / `terminal.pageDown` | Scroll a page |
@@ -511,7 +526,7 @@ shown on the right. These defaults assume both optional profiles are off:
 | `Ctrl+Shift+1` … `4` | `view.terminal` / `view.herd` / `view.dashboard` / `view.zen` | Views; Herd, Dashboard and Zen again return to the view before |
 | `` Ctrl+Shift+` `` | `view.toggle` | Back to the previous view |
 | `Ctrl+Shift+Enter` | `prompt.toggle` | Show or hide the message composer |
-| `Ctrl+Shift+B` | `prompt.broadcast` | Compose for all agents using the configured default delivery mode |
+| `Ctrl+Shift+B` | `prompt.broadcast` | Compose for eligible agents using the configured default delivery mode |
 | `Ctrl+C` | `clipboard.copyIfSelection` | Copies when something is selected, else reaches the shell as an interrupt |
 | `Ctrl+V`, `Ctrl+Shift+V`, `Shift+Insert` | `clipboard.paste` | Paste text, files or media (text is bracketed when the application asked for it) |
 | `Ctrl+Shift+C` | `clipboard.copy` | Copy |
@@ -765,7 +780,8 @@ carry the query into a snapshot of all the terminals in this workspace.
 
 ### Search output and copy mode
 
-**Ctrl+Shift+U** opens all-terminal search. Try `error \d+` with **Regex** on.
+**Ctrl+Shift+U** searches the open terminals in this window. Try `error \d+`
+with **Regex** on, or [follow a two-tab example](OUTPUT.md).
 Browse with ↑/↓, F3 and Shift+F3. Select a result to see it in context. **Go to
 tab** visits the live terminal. The selection stays in the read-only preview so
 you can copy the exact text you saw even as the live screen changes. **F5**
@@ -822,15 +838,20 @@ to look across this window. The separate view leaves the terminal buffer intact.
 ![Command blocks with a failed delivery check and its output](images/command-blocks.png)
 
 For a failed command choose **Ask an agent…** and select an open conversation.
-Read the draft, remove anything private, then send it from the prompt bar.
+Review the folder, command, exit code and retained output in the draft. Remove
+anything private before sending it from the prompt bar.
 Changing tabs or conversations cannot redirect this draft. Clear the text to
 release the recipient. The action also works from the palette or Leader, `Shift+E`.
 
 The list is kept in this window's memory. It includes only new, complete,
-readable marks in terminals with history enabled. It holds at most 200 commands,
-2 Mi UTF-16 code units total and 48 Ki units of output per command. It doesn't
-import shell history. Closing or moving a terminal removes its entries. **Clear
-all** forgets the list; `terminal.commandBlocks: false` also stops collecting it.
+readable marks in terminals with history enabled. It skips command lines over
+8,192 characters and holds at most 200 commands or 2 Mi UTF-16 code units total.
+It keeps the last 48 Ki units of output per command and flags trimmed output.
+It doesn't import shell history. Closing or transferring a terminal to another
+workspace removes its entries. **Clear all** forgets the list;
+`terminal.commandBlocks: false` also stops collecting it.
+This is separate from [closed-tab History](HISTORY.md), [client activity](AUTOMATION.md#review-client-activity)
+and the [herd log](#coming-back-the-herd-log-and-what-changed).
 
 PowerShell uses the active PSReadLine function and preserves the prompt from
 your profile. This is automatic for plain interactive launches that permit the
@@ -859,14 +880,15 @@ print them without editing the Linux file system.
 
 ### Live program status
 
-Run this at a normal PowerShell prompt. Switch tabs before the pause to see a
-request in the tab strip and Inbox. Return to the terminal and press Enter.
+Run this at a normal PowerShell prompt. Switch tabs during the five-second
+pause. Look for progress, then a request in the tab strip and **Ctrl+Shift+I**
+Inbox. Visit the terminal and press **Enter** at the `Read-Host` prompt.
 
 ```powershell
 function Show-JobStatus($fields) {
     [Console]::Write("$([char]27)]7501;app=checkout:$fields$([char]7)")
 }
-Show-JobStatus 'state=working:progress=63'; Start-Sleep 5; Show-JobStatus 'state=blocked:kind=question'; Read-Host 'Press Enter to finish'; Show-JobStatus 'state=done'
+Show-JobStatus 'state=working:progress=63'; Start-Sleep 5; Show-JobStatus 'state=blocked:kind=question:progress=80'; Read-Host 'Press Enter to finish'; Show-JobStatus 'state=done'
 ```
 
 ![A checkout waiting for approval beside PowerShell](images/program-status.png)
@@ -930,7 +952,8 @@ off. A plain shell uses its profile colour. Agent colours follow your theme:
 - **Plain dot**: **done** (usually green until you view the tab), **error**
   (red), **idle** or **exited**. A small badge by the title marks an unread state.
 
-**The thin line under a tab** shows progress reported by the program (`OSC 9;4`).
+**The thin line under a tab** shows progress from `OSC 9;4` or a
+[program status report](#live-program-status) (`OSC 7501`).
 A moving segment means work is under way with no percentage yet. A filled line
 shows the reported fraction. An agent can be working without reporting progress,
 so the rotating arc can appear on its own.
@@ -938,16 +961,18 @@ so the rotating arc can appear on its own.
 ![Tab 3 shows a moving progress segment and tab 4 shows 63 percent](images/agent-progress.png)
 
 The line follows a running terminal through live UI upgrades, reconnects and
-moves between windows. Session hosts from 0.12.4 keep the current value even
-when its original signal has left scrollback. With an older host, the UI uses
-the last retained progress signal. If none remains, the next live signal will
-update the line. A clear removes it, even while the agent is still working.
+moves between windows. Hosts from 0.12.4 keep the current `OSC 9;4` value even
+when the signal has left scrollback. With an older host the UI can recover a
+retained signal or wait for a new one. Program status records need a 0.16 or
+newer host for live recovery. Clearing progress removes the line even if the
+agent is still working.
 
 Press `Ctrl+Shift+E` and read **progress** to see the value and its source:
 
 | Source | Meaning |
 |---|---|
-| `live output` | The program has sent a progress update to this UI. |
+| `live output` | This UI received an `OSC 9;4` update. |
+| `program status` | A live `OSC 7501` report supplied progress or a waiting state. |
 | `session host` | The host supplied its current value on attachment. |
 | `retained history` | The UI recovered the last progress signal in scrollback. |
 
@@ -1272,16 +1297,21 @@ title, or from an integration's own report. The **state** is one of:
 
 | State | Meaning | Comes from |
 |---|---|---|
-| working | producing output or reporting a turn | output activity, title spinner, OSC 9;4 progress, integration |
-| **needs you** (blocked) | a permission or question prompt | an explicit match on the screen or a notification, or an integration — **never from silence** |
-| **done** | the turn ended while the tab was not being looked at; stays until you look | quiet after work, an explicit idle signal, a bell, an integration |
-| idle | waiting, and you saw it | |
-| error | the agent reported a failure | |
-| exited | the process ended | |
+| working | work in progress | integration, program status, agent output, title spinner or progress |
+| **needs you** (blocked) | approval, a question or sign-in | an explicit report, a screen match or a notification, **never silence** |
+| **done** | an unseen result | a report, an agent turn ending or a background [shell command](#shell-commands) lasting at least five seconds |
+| idle | no current work reported | an idle signal or acknowledgement of an agent result |
+| error | a failure | an integration, program status or a nonzero background command exit, even for a short command |
+| exited | the process ended | terminal process exit |
+| unknown | no current activity signal | normal for a plain shell, even at a ready prompt |
 
-Two authorities, never both: while an integration reports for a tab its word is final;
-otherwise the detector weighs the evidence. A tab "viewed" is the active tab in a
-focused window (or a focused tear-off) — that is what clears **done**.
+Press **Ctrl+Shift+E** to see the evidence. An active **integration** has
+priority. Otherwise a current **program status** report (OSC 7501) takes
+precedence over the **detector**, which uses terminal and process signals.
+Advisory reports, such as Codex's turn-complete hook, don't take ownership
+of the tab. A program can show a waiting state without being an agent or
+gaining a reply channel. A viewed tab is active in a focused window or
+focused tear-off; visiting it acknowledges unseen results.
 
 **The working directory** shown in the status bar, the cards and the sidebar is what the
 shell announces (OSC 9;9 / OSC 7, as Windows Terminal reads them). A plain PowerShell
@@ -1357,7 +1387,9 @@ up after 90 s and the status bar says so.
 
 ### The control API and `OverShell mcp`
 
-Everything above is also available *to a program*. Each terminal has its own stable
+For a script, start with the [two-terminal CLI walkthrough](AUTOMATION.md).
+For a trusted MCP client, choose **Ctrl+Shift+P → Connect your AI**. Both
+use the local control API. Each terminal has its own stable
 loopback endpoint (`OVERSHELL_ENDPOINT`, bearer `OVERSHELL_TOKEN`) that forwards
 control requests to its current window. Outside a tab, use the window's separate
 `endpoint.json` in its state directory, or `OverShell mcp --instance NAME`.
@@ -1365,25 +1397,25 @@ A tab is its runtime id, an exact alias (`alias:build` is explicit), or a unique
 
 | Call | Does |
 |---|---|
-| `GET /v1/tabs` | every tab: id, label, harness, state, needsAttention, cwd, the open request, the reply channel |
+| `GET /v1/tabs` | accessible terminals: id, alias, label, harness, state, promptReady, needsAttention, cwd, request and reply channel |
 | `GET /v1/tabs/{tab}` | one tab |
 | `GET /v1/tabs/{tab}/screen` | the visible rows |
 | `GET /v1/tabs/{tab}/wait?states=idle,done&timeout=60` | holds until the state is one of those, the tab closes, or the timeout (max 120 s) |
-| `POST /v1/tabs` `{ "harness", "command", "cwd", "label", "group", "prompt", "profile", "activate" }` | opens a tab, starts the agent, delivers the first prompt |
-| `POST /v1/tabs/{tab}/input` `{ "text", "enter": true }` | requests input in the tab; confirmation for user-owned tabs |
-| `POST /v1/tabs/{tab}/run` `{ "command", "timeoutSeconds": 60 }` | run a single line at a fresh integrated prompt; returns terminal ID, `exitCode`, `durationMs` and `output` |
-| `POST /v1/tabs/{tab}/result` `{ "runId", "timeoutSeconds": 0 }` | retrieve the original command result or wait up to 115 seconds for it |
+| `POST /v1/tabs` `{ "profile": "PowerShell", "alias": "build" }` | opens a terminal; use `harness`, `cwd`, `label`, `group` and `prompt` to start an agent with a first task |
+| `POST /v1/tabs/{tab}/input` `{ "text": "Get-Date", "enter": true }` | requests input in the tab; confirmation for user-owned tabs |
+| `POST /v1/tabs/{tab}/run` `{ "command": "Get-Date", "timeoutSeconds": 60 }` | submit one line at a fresh integrated prompt; returns `tab`, `runId`, `completed` and, on completion, `exitCode`, `durationMs` and `output` |
+| `POST /v1/tabs/{tab}/result` `{ "runId": "<returned ID>", "timeoutSeconds": 0 }` | retrieve the original command result or wait up to 115 seconds for it |
 | `GET /v1/events?after=0&timeout=0` | read recent terminal event metadata or wait up to 30 seconds for more |
 | `POST /v1/tabs/{tab}/reply` `{ "answer": "approve" }` or `{ "text": "..." }` | answers the open request the way the inbox does (409 when the tab has no such channel) |
-| `DELETE /v1/tabs/{tab}` | closes the tab (never the last one) |
+| `DELETE /v1/tabs/{tab}` | closes a terminal; refuses the last one and terminals that require close review |
 | `POST /v1/tabs/{tab}/alias` `{ "alias": "build" }` | assigns an alias; null/empty clears it |
 | `POST /v1/tabs/{tab}/presentation` `{ "mode": "floating" }` | `floating`, `toggle`, `hide`, or `regular`; Hide keeps the process alive |
 | `POST /v1/tabs/{tab}/shortcut` `{ "keys": "ctrl+alt+b", "action": "tab.float.toggle" }` | temporary binding; optional `global: true`; `remove: true` removes this tab's registrations |
 | `POST /v1/tabs/{tab}/lifetime` `{ "scratch": false, "restore": true, "history": true, "onExit": "keep" }` | changes retention/exit policy; omitted fields retain their values |
 | `POST /v1/navigation/return` `{}` | returns from the current float or attention chain |
 
-**Review input.** OverShell asks before `overshell_send` or `overshell_run` writes
-to your terminal. Inspect the destination and text. **Allow once** permits that
+**Review input.** By default OverShell asks before a CLI or MCP client uses
+`send` or `run` to write to your terminal. Inspect the destination and text. **Allow once** permits that
 request only. **Cancel** refuses it. To give the review window keyboard focus,
 choose **Review pending terminal input…**. A client can type in a terminal it
 created until you type there, it moves to another UI or the client reconnects.
@@ -1442,17 +1474,22 @@ Screen reads and waits retain their resolved runtime ID across asynchronous work
 `"endpoint": { "control": false }` turns the control routes off (the integrations keep
 working) and removes this run's `endpoint.json`. The switch applies live.
 
-**`OverShell mcp`** is the same surface as a [Model Context Protocol](https://modelcontextprotocol.io)
-server over stdio, for an agent that should oversee the herd itself - from one of the tabs,
-or from outside. Add it to the host's MCP servers:
+**`overshell mcp`** is a [Model Context Protocol](https://modelcontextprotocol.io)
+server over stdio. [Connect your AI](https://moaidhathot.github.io/OverShell/mcp/)
+shows how to register and verify the server. For OpenCode V2, use `/reload`
+and check `/mcps`. To configure it by hand, merge this into `opencode.jsonc`:
 
 ```jsonc
-// OpenCode V2: opencode.json or opencode.jsonc
-"mcp": { "servers": { "overshell": { "type": "local", "command": ["OverShell.exe", "mcp"] } } }
+{
+  "mcp": { "servers": {
+    "overshell": { "type": "local", "command": ["overshell", "mcp"] }
+  } }
+}
 ```
 
-(`overshell mcp` through the .NET tool shim, or the full path to `OverShell.exe` from a
-zip.) The tools: `overshell_list_tabs`, `overshell_read_screen`, `overshell_send`, `overshell_run`,
+This uses the .NET tool on PATH. For a ZIP, replace `"overshell"` in `command`
+with the full path, e.g. `"C:\\Tools\\OverShell\\OverShell.exe"`.
+The terminal tools: `overshell_list_tabs`, `overshell_read_screen`, `overshell_send`, `overshell_run`,
 `overshell_reply`, `overshell_spawn` (harness, cwd, label, prompt), `overshell_wait`,
 `overshell_close`, `overshell_set_alias`, `overshell_present`, `overshell_shortcut`,
 `overshell_return`, and `overshell_keep`. The [workspace tools](BLOCKS.md#cli-control-api-and-mcp)
@@ -1464,29 +1501,34 @@ itself. For optional saved-work tools, see [MCP and saved work](#mcp-and-saved-w
 
 ## 8. Harness integrations
 
-An integration makes the harness itself tell OverShell what it is doing — exact, and
-with the session id for resume. Inside every tab, `OVERSHELL_ENDPOINT`,
-`OVERSHELL_TOKEN` and `OVERSHELL_TAB_ID` are set; anything that can POST JSON can report:
+An integration reports activity and, when available, the session ID for
+resume. For an ordinary program use [program status](#live-program-status).
+An integration running inside a tab can send JSON to its loopback endpoint.
+Here is a one-off advisory report from PowerShell:
 
 ```powershell
-curl.exe -X POST "$env:OVERSHELL_ENDPOINT/v1/report?token=$env:OVERSHELL_TOKEN" `
-  -H "Content-Type: application/json" `
-  -d "{`"tab`":`"$env:OVERSHELL_TAB_ID`",`"source`":`"me`",`"state`":`"blocked`",`"message`":`"needs a decision`"}"
+$report = @{
+    tab = $env:OVERSHELL_TAB_ID; source = 'build'; state = 'done'
+    summary = 'Tests finished'; advisory = $true
+}
+Invoke-RestMethod -Method Post -Uri "$env:OVERSHELL_ENDPOINT/v1/report" `
+    -Headers @{ Authorization = "Bearer $env:OVERSHELL_TOKEN" } `
+    -ContentType 'application/json' -Body ($report | ConvertTo-Json)
 ```
 
 States: `idle`, `working`, `blocked` (also `waiting`, `permission`, `question`), `done`,
 `error`, `exited`. Optional: `seq` (stale numbers from the same source are dropped),
 `summary`, `harness`, `session: { id, title, resumeCommand }`, `cwd`, and `"advisory": true` for a
 one-shot report that should mark the moment without becoming the tab's authority.
-`GET /v1/tabs?token=…` lists every tab's state and explanation.
+`overshell tabs` lists accessible terminals with their current state and explanation.
 
 Use `session.title` for the stable task name and `summary` for changing activity. A
 `"metadataOnly": true` report can rename a session or update its directory without
 changing its working/idle state or producing a completion notification. An explicit
 `session.id: null` clears the current session; `session.title: null` clears its title.
 
-The shipped integrations are installed with one command each and do nothing outside
-OverShell:
+Install only the integrations you use. The agent hooks report inside OverShell;
+the optional PowerShell profile hook also announces directories in Windows Terminal.
 
 | Harness | `OverShell integrations install …` | What is written |
 |---|---|---|
@@ -1494,7 +1536,7 @@ OverShell:
 | Copilot CLI | `copilot` | `~/.copilot/hooks/overshell.json` (`COPILOT_HOME` honoured) — hooks for session start/end, prompt, stop, permission and elicitation notifications |
 | Claude Code | `claude` | hook entries **merged into** `~/.claude/settings.json` (`CLAUDE_CONFIG_DIR` honoured) under a marker; `uninstall` removes only those. A file with comments is refused, not rewritten — `integrations show claude` prints the entries to add by hand |
 | Codex CLI | `codex` | a PowerShell script next to `~/.codex/config.toml` (`CODEX_HOME` honoured) and one marked `notify = […]` line among the top-level keys. A `notify` you wrote is never replaced — `integrations show codex` prints ours to combine |
-| PowerShell (the shell itself) | `shell` | **usually unnecessary** — a plain PowerShell profile gets the integration on its command line (§7). For a profile that runs its own command or file, or under a `Restricted` execution policy: a marked block at the end of both PowerShell profiles (`PowerShell\` and `WindowsPowerShell\` under Documents) that wraps your `prompt` and emits OSC 9;9 — only inside OverShell or Windows Terminal, only for file-system locations. `uninstall shell` removes the block |
+| PowerShell (the shell itself) | `shell` | **Usually unnecessary.** For a custom launch that loads profiles, a marked block in the PowerShell 7 and Windows PowerShell profiles announces directories (OSC 9;9) and adds [command marks](#shell-commands) in OverShell with PSReadLine. `uninstall shell` removes that block. This requires a policy that allows the profile to run. |
 
 `OverShell integrations status` shows what is installed and whether the harness is on
 PATH. For OpenCode V2, use `/reload` after installing or updating the bridge. Codex's hook only
@@ -1546,13 +1588,15 @@ that needs you.
 
 ### Answering from where you are
 
-**The inbox** (`Ctrl+Shift+I`, herd mode `i`) lists every tab waiting for you - blocked
-first, then finished unseen - oldest first, each with the line that asked (the permission
-text, the question, the row that matched) and the tab's screen beside it. `j`/`k` move,
-**Enter** jumps to the tab, **y** / **n** approve or deny without leaving the inbox (the
-item leaves when the tab moves on and the selection moves to the next), **i** or Tab
-focuses the reply box - type a reply, Enter sends it - **Shift+A** approves everything that
-can be approved after a question, Esc closes.
+**The Inbox** (`Ctrl+Shift+I`, herd mode `i`) shows blocked tabs first, then
+unseen results, with the request and a screen preview. `j`/`k` move, **Enter**
+visits the tab and **Esc** closes. For a [program status](#live-program-status)
+request, visit the terminal to answer. A status report can draw attention but
+can't enable replies from the Inbox, toast, API or composer.
+
+For a supported agent permission, **y** / **n** approve or deny from the
+Inbox. **Shift+A** asks before approving all eligible requests. Where a text
+reply is available, **i** or **Tab** focuses the reply box; **Enter** sends it.
 
 How a reply reaches the agent depends on the tab, and the inbox says which: *through the
 integration* when the harness's plugin is connected (OpenCode with the `opencode`
@@ -1595,8 +1639,9 @@ work. `"extensions": { "git.changes": { "enabled": false } }` turns it off.
 ## 10. The prompt bar and snippets
 
 **Ctrl+Shift+Enter** toggles the composer. **Compose message…** in Herd opens it
-with the current selection. **Ctrl+Shift+B** starts a broadcast to all agents in
-this workspace. The delivery modes and message outbox are available from 0.12.1.
+with the current selection. **Ctrl+Shift+B** targets eligible agents in this
+workspace. A program waiting for input via OSC 7501 needs a direct answer in
+its terminal. It cannot opt into a broadcast with a status report.
 
 ![Message composer with All agents selected, When ready enabled and three waiting recipients](images/composer-broadcast.png)
 
@@ -2254,10 +2299,11 @@ the active tab, the view and layout overrides, where the main window and every t
 sit, and for each tab whose agent is running its harness, session id and resume command.
 Closing the window writes it one last time with how the run ended.
 
-**After a restart** everything comes back: the tabs in their directories, the windows
-where they were (on the monitors you still have — a window saved on a screen that is gone
-moves to the desktop corner), the tear-offs as tear-offs, the tab you were looking at in
-front.
+**After a cold restart**, eligible tabs start new processes in their saved
+directories. OverShell restores the active tab, layout, windows and tear-offs
+on the monitors you still have. Running jobs and shell variables need a
+[live reconnect](#live-instances-and-upgrades). Window-local command blocks,
+client activity and run receipts don't come back from disk.
 
 **After a crash or a power cut** the same happens, and the status bar says *Restored N
 tabs from an interrupted session (saved HH:mm)* — the file never got its closing note, so
@@ -2276,10 +2322,11 @@ reopening whatever keeps bringing the window down.
 Windows ends every shell first, before it asks OverShell to close or without asking at all;
 a tab whose program Windows ended (exit code `0x40010004`, or any exit while Windows signs
 out) is saved as it was just before — directory, label, agent and session id — so it comes
-back and its agent resumes. A shell you ended yourself (`exit`) still does not come back.
+back and its agent can resume when supported. A shell you ended yourself (`exit`)
+still does not come back.
 
-**When closing would interrupt active jobs**, the window offers Hide, End
-or Cancel, with a second confirmation before ending busy terminals. Windows
+**Closing a persistent window** normally offers **Hide and keep running**,
+**End workspace** or **Cancel**, with a second confirmation before ending busy terminals. Windows
 sign-out does not ask. `session.confirmCloseWithAgents: false` disables the extra
 workspace safeguard; it doesn't disable `session.onWindowClose: "ask"`.
 
@@ -2305,14 +2352,15 @@ the saved state. A live reconnect needs no review and keeps the original process
   Set `session.programResume` to `false` to turn it off. `session.resumeAgents`
   also applies when restoring a recognized agent.
 * The host checks a fresh per-terminal proof, time and process owner. Windows
-  protects the proposal for your account. An application in the terminal can
+  protects the single-use proposal for your account. An application in the terminal can
   still request a command: read the arguments before accepting. Only local `.exe`
   targets are supported; shell aliases, batch files and remote paths don't qualify.
 * Closing a tab deliberately discards its proposal. A declined or unavailable
   proposal doesn't fall back to the last conversation. Automatic host replacement
   requires you to finish programs that need this review first.
 
-**Agents come back too.** A tab whose agent was running gets it resumed:
+**Agent session resume** is a separate path for eligible tabs without a
+program proposal. With `session.resumeAgents` enabled, OverShell tries:
 
 - by **session id** when one is known — `opencode --session <id>`, `copilot --resume=<id>`,
   `claude --resume <id>`, `codex resume <id>` — from the integration's report;
@@ -2653,6 +2701,8 @@ with a rendering mode the official control does not have; DESIGN.md §12.20 has 
 OverShell                                   # return to the preferred workspace or Main (§11)
 OverShell --new-instance                    # independent workspace window
 OverShell --instance work                   # open, focus or reconnect work
+OverShell --attach work                     # reconnect only if still live
+OverShell --disconnect --instance work      # hide the UI, keep processes running
 OverShell --saved                           # browse Saved for later
 OverShell --resume-saved ID[,ID...]         # resume by saved ID
 OverShell --reuse                           # focus an existing instance or launch
@@ -2667,7 +2717,8 @@ OverShell --upgrade-host                    # review restarting all processes in
 OverShell --upgrade-host --when-idle        # schedule a confirmed restart when supported
 OverShell --fresh                           # the window without the last session (kept in the history)
 OverShell overshell://focus/<tabId>         # same, with a request for the running window
-OverShell settings path|init|open
+OverShell settings path|init|open|sdk|validate
+OverShell settings example [ID]              # list or install a Lua example
 OverShell palettes list                     # every palette, built in and yours, and which one shows
 OverShell palettes new <name> [--from <id>] # palettes\<name>.jsonc to edit, every colour listed (§13)
 OverShell palettes path|open                # where your palettes go
@@ -2691,8 +2742,10 @@ a .NET tool the command is `overshell`; the wrapper returns at once for the wind
 
 ### Terminal automation
 
-Open a new PowerShell tab, assign it the alias `build`, and use a **different**
-prompt to run the following. Approve the request in the destination terminal.
+For a first run, [collect a result without a project or agent](AUTOMATION.md).
+For a .NET project, open a new PowerShell tab in the solution folder, assign it
+the alias `build`, and use a **different** prompt for the example below. Check
+`promptReady` before submitting a command. Review the request in the window.
 
 ```powershell
 overshell tabs
@@ -2702,6 +2755,11 @@ if ($run.submitted -and !$run.completed) {
     $run = overshell wait $run.tab --run $run.runId --timeout 90 | ConvertFrom-Json
 }
 $run
+```
+
+To inspect a terminal or follow activity, use these separately:
+
+```powershell
 overshell capture alias:build --text
 overshell send alias:build --no-enter -- 'git status'
 overshell events --follow

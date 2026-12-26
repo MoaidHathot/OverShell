@@ -18,7 +18,8 @@ change into the test report and the project’s native Lua panel.
 
 | Arriving with… | First win | Where the story goes next |
 |---|---|---|
-| PowerShell, WSL or a favourite Windows Terminal profile | Open a familiar prompt, split it, find a command by name. | Leave a job running and reconnect to that same process. |
+| PowerShell, WSL or a favourite Windows Terminal profile | Open a familiar prompt, split it and [find a line across terminals](OUTPUT.md). | Leave a job running and reconnect to that same process. |
+| A long-running build | Inspect the command, its output and exit code together. | [Run it once from another tab](AUTOMATION.md) and collect the result by ID. |
 | A local project | Read a document, inspect data or preview a site beside the command that produced it. | Turn the layout into a repeatable project workflow. |
 | A keyboard-driven setup or a team convention | Bind a JSONC mode to a key. Keep Alt for the window manager and Space for the editor. | Use Lua to decide what to open, where it goes and how a panel responds. |
 | One agent, several agents, or an MCP client | Ask a tool to show its work in the workspace. | Answer a request in context, review the actual result and send feedback. |
@@ -33,6 +34,8 @@ extend it without first adopting another editor, agent or programming language.
    profiles, splits, keyboard navigation and a local session host. Show a build
    advancing while the UI is disconnected. Reconnecting to a live host preserves
    the process. History and a host restart open new processes; explain the difference.
+   Show the single-use program review only for a cold start. A live shell can
+   outlast the window's command blocks, input previews and run receipts.
 2. **A tab can be a tool.** Open a file, browser, Git diff, test report or form as
    a first-class view. Split it, stack it, float it, or keep it beside its source.
    Show an entire tab with no shell in it. Explain *block* and *companion* after
@@ -46,7 +49,9 @@ extend it without first adopting another editor, agent or programming language.
    time. A client can discover and run an installed mode, present a choice as native
    UI and update it in place. No bundled model or agent subscription is implied.
    Tracking is one useful part: inspect why a request is waiting and reply where
-   the integration supports it. A quiet terminal alone is never a request.
+   the integration supports it. A quiet terminal alone is never a request. A
+   program status report can ask for attention without granting permission to
+   reply. Show the destination and editable draft before sharing failed output.
 
 ## What we learned from Rex
 

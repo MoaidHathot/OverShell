@@ -63,6 +63,7 @@ app, mode and pane shortcuts. Press the workspace leader (`keys.leader`, default
 | A / B | Open an app / switch block, including hidden ones |
 | Shift+A / M | Manage apps and modes / choose a mode |
 | E / X | Run the shipped Review mode / hide or restore mode companions |
+| Shift+E | Choose an agent and review a [draft about the terminal's most recent failure](OUTPUT.md#ask-about-the-failure) |
 | O / Shift+F / Shift+T | Smart Open / choose files / run a project task |
 | R / D | Split right / below |
 | Arrows / Shift+arrows | Focus / swap with the neighboring pane, repeatable |
@@ -89,8 +90,12 @@ empty tab-strip space for a new tab, or outside the window to detach. The highli
 previews the drop. **Esc** cancels. Right-click a stack entry for actions; middle-click
 closes that entry. The overflow chevron lists titles when space is tight.
 
-**Ctrl+Shift+W** closes the focused block. **Ctrl+Shift+Z** reopens eligible content
-near its former position. **Ctrl+Shift+F** finds text in supported hosts.
+**Ctrl+Shift+W** closes the focused block. A busy terminal or an unread result
+can prompt for review; **Keep open** is selected. **Ctrl+Shift+Z** reopens
+eligible content near its former position with a new process for a terminal.
+**Ctrl+Shift+F** finds text in supported hosts. **Ctrl+Shift+U** searches
+terminal buffers. **Ctrl+Shift+L** shows [command blocks](OUTPUT.md), the
+recent commands and results inside a terminal, rather than the pane layout.
 **Ctrl+Shift+H** returns to the source or dismisses the foreground float. Promote to
 make an independent tab. Closing a detached block window brings its content back to
 the main window. A single pinned pane can stay alongside the active tab. Use
@@ -335,6 +340,12 @@ Native drag/drop in the built-in Files panel uses Windows file data. Yazi's own
 Kitty drag-and-drop protocol is separate and isn't implemented in this terminal engine.
 
 ## CLI, control API and MCP
+
+Use **`overshell block list`** to inspect a layout. For shell commands, use
+**`overshell tabs`** and target the terminal ID, not its enclosing page ID.
+[Terminal automation](AUTOMATION.md) covers `run`, `wait`, `send`, `capture`
+and `events`, including retrieving a result after a timeout. External terminal
+input goes through [input review](GUIDE.md#the-control-api-and-overshell-mcp).
 
 `GET /v1/blocks` returns `blocks` and `tabs` (the page trees). `GET` also works for
 `/v1/blocks/list`, `/v1/blocks/apps`, `/v1/blocks/intents` and `/v1/blocks/modes`.

@@ -4,6 +4,29 @@ Start with [Review changes and the SDK](MODES.md) or [apps and panes](BLOCKS.md)
 This is the engineering record: what the host owns, what a package can replace,
 and what was measured on the Windows x64 verification machine.
 
+## Terminal workflows
+
+Releases 0.16–0.18 share the renderer and ConPTY pins in
+[Directory.Packages.props](../Directory.Packages.props). The UI uses
+`OverShell.Terminal.Wpf 1.26.261221.4` for command reads and prompt jumps;
+the host uses stable `Microsoft.Windows.Console.ConPTY 1.25.261221001`.
+
+| Boundary | Owner and lifetime | Verification |
+|---|---|---|
+| Program signals | The host handles probes and snapshots current OSC 7501 reports. The UI gives integrations priority and restores program state without replaying alerts. A waiting task grants no reply channel. | [ConPTY fixture](../tests/program-status.py) and [UI checks](../src/OverShell.App/Diagnostics/HerdSelfTest.Programs.cs) |
+| Program restart | A per-terminal proof, time and ownership checks precede a user-protected, single-use OSC 7577 proposal. Only a cold start can ask to run it. Approval launches an executable with separate arguments. | [Two cold starts per decision](../tools/Test-ProgramResume.ps1) |
+| Rendered output | Search and keyboard selection use on-demand text snapshots. The window matches live OSC 133 completions against native marked regions for [command blocks](OUTPUT.md). A failure draft captures its conversation. | `output` private-desktop scenario |
+| Command results | Each accepted `run` gets a terminal- and caller-scoped receipt. The initial timeout stops waiting. Tracking continues until verified completion, interruption or expiry. A later `wait` never writes input. | [CLI fixture](../src/OverShell.App/Diagnostics/HerdSelfTest.TerminalCli.cs) and [MCP checks](../src/OverShell.App/Diagnostics/HerdSelfTest.Commands.cs) |
+
+Window-local state includes command blocks, run results, input previews and
+event cursors. It is separate from the host's retained terminal output and
+from session archives. Replacing the UI can keep a job alive without retaining
+its receipt. [Retention limits](AUTOMATION.md) · [Live upgrade and recovery](GUIDE.md#live-instances-and-upgrades)
+
+[0.18.0 CI](https://github.com/MoaidHathot/OverShell/actions/runs/51867555033)
+exercised both architectures and the Bash/Zsh hooks. The [build reference](REFERENCE.md#build--run)
+includes the local commands for testing these paths.
+
 ## Whole-window startup · 0.16.0
 
 `tools/Measure-Plugins.ps1 -WholeWindow -Samples 11` launched fresh Release x64

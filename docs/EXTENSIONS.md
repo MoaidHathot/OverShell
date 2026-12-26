@@ -122,17 +122,22 @@ See [apps and blocks](BLOCKS.md#extensions). Each terminal entry has:
 - Location/presentation: `cwd`, `project`, `group`, `isActive`, `isFocused`,
   `detached`, `floating`.
 
-The feed describes OverShell's observations, including uncertainty. It does not
-discover nested subagents. Consumers can group known session IDs, keep unknown
-identities separate, and exclude `isAgent: false` themselves. An idle-looking
-session with a non-null `request` still needs input; an unread completion should
-not be hidden merely because idle sessions are hidden.
+The feed describes OverShell's observations. A shell can be `Blocked` with
+`isAgent: false` and `request: null` when a [program reports a question](GUIDE.md#live-program-status)
+via OSC 7501. A waiting worker can determine the tab state; this doesn't
+create one tab per worker or authorize a reply. Show the terminal to the user.
+A short failed shell command can also leave an unread `Error`. Check `isAgent`
+before offering agent actions, keep unknown session identities separate and
+don't hide an unread result or open `request` just because a tab looks idle.
 
 Changes are coalesced on OverShell's existing 500 ms heartbeat. Identical snapshots
 are suppressed. There are no terminal screen reads, output/activity timestamps,
 HTTP polls, or extra refresh timers. At most one unsent snapshot is retained, so a
 slow command receives current state rather than a growing backlog. This is a
-current-state feed, not a lossless transition log. Use the herd log for history.
+current-state feed, not a lossless transition log. For recent command exit codes
+and durations use the bounded [terminal event stream](AUTOMATION.md#watch-without-reading-the-screen).
+For recorded activity and reasons behind state changes, see the
+[herd log](GUIDE.md#coming-back-the-herd-log-and-what-changed).
 
 Readers should ignore unknown fields. Incompatible changes require a new protocol
 version. A restarted command always receives a fresh full snapshot.

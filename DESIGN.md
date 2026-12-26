@@ -3,10 +3,15 @@
 > **OverShell** = *Overseer Shell*. A Windows terminal **shell** (chrome, tabs, layout)
 > wrapped around the real Windows Terminal rendering engine.
 
-Last updated: 2026-10-30
+Current through OverShell 0.18.0 · 2026-12-26
 
 How to *use* it - configuration, keys, views, agents, integrations, notifications - is
 in [docs/GUIDE.md](docs/GUIDE.md). This document is about why it is built the way it is.
+
+The field notes and phase-by-phase measurements below describe the builds
+under test at the time. For the current boundaries, see [live session ownership](docs/LIVE-SESSIONS.md),
+[host operations](docs/HOST-RELIABILITY.md), [terminal workflows](docs/PROGRAMMABLE-WORKSPACE.md#terminal-workflows)
+and [distribution](#13-distribution).
 
 The runtime alias, interactive floating, interruption-return and scratch-terminal APIs
 and their verification are recorded in [docs/TAB-QUICK-ACCESS.md](docs/TAB-QUICK-ACCESS.md).
@@ -24,9 +29,11 @@ display-order, badge-layer, default-key-layer and scoped-key-mode contracts.
 OverShell is a WPF application that hosts Microsoft's actual Windows Terminal control
 and puts **our own** window chrome, tab strip and layout engine on top of it.
 
-The terminal emulation — VT/ANSI parsing, the text buffer, the GPU-accelerated
-DirectWrite renderer, selection, scrollback — is Microsoft's, unmodified. Everything
-around it is ours.
+Microsoft's Windows Terminal engine supplies VT parsing, the text buffer, the
+GPU-accelerated renderer, selection and scrollback. Our [WPF control fork](https://github.com/MoaidHathot/terminal/tree/overshell/build/overshell)
+adds the native interfaces for composition, previews and shell marks. A separate
+local host owns ConPTY and the processes. The window can be replaced while those
+processes continue to run.
 
 ```
 ┌──────────────────────────────────────────────────────┐
@@ -263,8 +270,9 @@ dotnet build OverShell.slnx -c Debug -p:Platform=x64
 ```
 
 Requires .NET 10 SDK, Windows 10 19041+ (Windows 11 22621+ for the system backdrop).
-**x64 only** — `Microsoft.Terminal.Control.dll` is not published for AnyCPU, and the
-solution pins x64 so only that copy is shipped.
+The native control and ConPTY are architecture-specific. Build for **x64** as
+above or use `-p:Platform=ARM64` and `debug_win-arm64` on Windows on Arm.
+Use `--dev` to try the build in a separate host pool and configuration.
 
 ### Environment variables
 
@@ -633,8 +641,8 @@ Learned while replacing the wrapper (`ConPtySession`, `winconpty.cpp` on `main`)
   `Exited`. Verified live by killing `pwsh.exe` under a running tab.
 - **`conpty.dll` looks for `<dir>\OpenConsole.exe`, then `<dir>\<arch>\OpenConsole.exe`,
   then falls back to `System32\conhost.exe`.** The NuGet package copies
-  `x64\OpenConsole.exe` when `PlatformTarget=x64`; `ConptyRequiresARM64Host` is switched
-  off in the csproj so the ARM64 copy is not shipped as well.
+  `x64\OpenConsole.exe` for x64 and `arm64\OpenConsole.exe` for Arm64.
+  [Release packaging](docs/CONPTY.md) checks each against the pinned Microsoft package.
 - **The environment block is ours.** `WT_SESSION` and `WT_PROFILE_ID` are set as Windows
   Terminal does, and `SessionDescriptor.Environment` overlays on top. This is the hook
   the agent-session work needs (§11.6).
@@ -789,6 +797,19 @@ queue on the UI thread into `AgentStateMachine`, one dispatcher operation per bu
 
 ## 8. Status
 
+### Terminal workflows in 0.16–0.18
+
+- **0.16:** the host answers OSC 7501 probes and retains current program
+  state. A status report never grants a reply channel. OSC 7577 proposals
+  are protected per user and require explicit review on a cold start.
+- **0.17:** keyboard copy and regex search operate on rendered snapshots.
+  The window keeps bounded command blocks and builds failure drafts for a
+  specific conversation. These use the existing native shell-mark ABI.
+- **0.18:** CLI and MCP use the control endpoint. `run` separates submission
+  from waiting; the original caller can retrieve a retained result without
+  writing twice. Client input previews and metadata-only event cursors have
+  separate retention. [Design and evidence](docs/PROGRAMMABLE-WORKSPACE.md#terminal-workflows).
+
 ### Closed
 
 | Item | Notes |
@@ -812,7 +833,7 @@ queue on the UI thread into `AgentStateMachine`, one dispatcher operation per bu
 | **Herd overseer P1 — views** (§12.10) | Layouts as JSONC regions (`layouts/*.jsonc`, 8 presets, user files replace by name); four views (`terminal`, `herd`, `dashboard`, `zen`) = layout + content, retunable in `settings.jsonc`; the tab strip in three shapes (strip / list / rail) moved between caption, bottom and side hosts — the terminal never re-parents; the **Herd sidebar** (grouped by project, attention → recency, rollups, activity age, context menu); the **Dashboard** (one card per tab, body = UIA screen text in the tab's colours, refreshed once a second while showing); view switch with attention badge; `view.*`, `view.toggle`, `layout.*` (per-session override), `settings.reload` commands; **hot reload** of `settings.jsonc`, `keybindings.jsonc`, `agents\`, `layouts\` (watcher, 400 ms debounce); switcher screen preview; git branch from `.git/HEAD` (+ optional dirty marker via `git status`); right-click tab menu. 110 unit tests; 60+ in-process checks incl. every preset rendered (§12.10) |
 | **Herd overseer P2 — depth** (§12.11) | **Session restore**: `session.json` written on close and every 30 s, tabs (profile, directory, label, group), view and layout overrides reopened at start, an agent that was running gets its **resume command typed** once the shell is quiet (`opencode --session <id>` etc., from the integration's report or the rule file). **`overshell://`** registered per user (HKCU) at start; a second instance hands its URL to the running one over a named pipe and exits, granting it the foreground — so a Palantir toast click (`--launch overshell://focus/{tab.id}`, now in the shipped recipe) lands on its tab. **Prompt bar** (`Ctrl+Shift+Enter`): send to the active tab, every agent, the agents needing you, or every tab; history; **snippets** from `snippets.jsonc` as commands and a menu. **Tab groups** (`tab.moveToGroup`, headers in strip and list) and **drag reorder** (live move as the pointer crosses neighbours; crossing a group joins it). **Explain panel** (`Ctrl+Shift+E`): harness, authority, session, processes, transitions. **XAML skins** (`skins\<name>.xaml`, `settings.skin`) with live recolour. **Claude Code hooks** merged into `~/.claude/settings.json` under a marker (refused, not rewritten, when the file has comments), `/v1/claude/{tab}/{event}`. 138 unit tests; 75 in-process checks + a restart pair; ConPTY-safe throughout |
 | **Herd overseer P3 — reach** (§12.12) | **Codex CLI `notify`**: `integrations install codex` writes a PowerShell shim next to `config.toml` and a marked `notify` line among its top-level keys (a `notify` of the user's is never replaced); the payload becomes an **advisory** report — the turn's end, the thread id for `codex resume`, the last message as summary — without taking authority, since Codex never says `working`. **Native toast sink** (`type: toast`): WinRT over hand-written COM, no CsWinRT (the output stays at 2 MB); AUMID under HKCU; click → `overshell://focus/<tab>`; verified by reading the shell's notification history back with Windows PowerShell. **Tear-off windows** (`Ctrl+Shift+X` / `Ctrl+Shift+A`): the live surface moves into a window of its own and back — same HWND, session alive — while the tab stays in the collection for detection, sidebar, dashboard, notifications and the session file; chords, right-click and link hover follow the window they happen in. 145 unit tests; 84 in-process checks + restart pair + OpenCode e2e |
-| **Distribution** (13) | Three channels from one tag: **winget** `MoaidHathot.OverShell` (framework-dependent zip as a portable, alias `overshell`, `Microsoft.DotNet.DesktopRuntime.10` as a dependency), the **.NET tool** `OverShell` (`dotnet tool install -g OverShell`, `dnx OverShell`; the window detaches from the wrapper), and the **GitHub Release** with both zips (self-contained too), the tool package and `SHA256SUMS.txt`. `build/Release.ps1` builds everything in two phases with a signing catalogue in between; `release.yml` signs the four OverShell assemblies in every layout with Azure Artifact Signing over OIDC, publishes, pushes to nuget.org and opens the winget-pkgs pull request. Verified locally: pack, install from the repacked package, shim and `dnx` return at once, `overshell://` handoff through the shim, self-contained zip with no shared runtime, `winget validate`. Not yet exercised: a signed run and the first winget review |
+| **Distribution** (§13) | Signed x64 and Arm64 ZIPs, one dual-architecture .NET tool and checksums on GitHub Releases. NuGet.org uses Trusted Publishing. WinGet manifests are generated locally; submission is opt-in and deferred. |
 | **Herd overseer P4 — resilience and history** (§12.13) | The session file is written every two seconds and says how the run ended; a start after a crash or power cut restores everything and says so; the main window and tear-offs come back where they were (clamped to the desktop that exists now); a restored agent resumes by id, or by the harness's "most recent session" form when no id is known, relaunched when the profile's program is the agent; **history**: closed tabs reopen (`Ctrl+Shift+Z`), earlier sessions are archived and a picker (`session.history`) brings a tab or a whole session back; opt-in restart with Windows; vector harness icons. 169 unit tests; 85 + 16 + 16 + 17 + 5 in-process checks, OpenCode resume e2e |
 | **Herd overseer P5 — polish, honesty, depth** (§12.14) | Chords follow Windows Terminal (`Ctrl+T` back to the shell); `tab.duplicate`; atomic `state.json`; app icon + AUMID; the **working directory** probed from the shell process (cmd, bash) or read from the prompt line (PowerShell) with `integrations install shell` for the OSC hook; restore **held** after two interrupted runs in a minute; a **close question** when agents are working; the **previous screen** as a dim preamble after a crash; **workspaces** (`workspaces\*.jsonc`, `workspace.save`, `workspace.open.*`) and four more `overshell://` actions; tab-strip **overflow** (width band, wheel, fades, overflow button); taskbar **jump list**; **themes** `system`/`dark`/`light` with the Windows accent, live; **tear-offs** with the main window's chrome; **find in the buffer** (`Ctrl+Shift+F`, scrollback included, the current match as the terminal's selection, the rest tinted). Two pre-existing bugs fixed on the way (§12.14: the endpoint's disposed-listener retry, the `FindText` no-hit exception that hid the link probe's fallback). 207 unit tests; ten new self-test modes, 85-check still 85/85 |
 | **Terminal parity** (§12.15) | **Shell integration on the command line**: a plain PowerShell profile gets `-NoExit -Command ". '<script>'"` (VS Code's way), so the directory is announced exactly with no profile edit; profiles that run their own command, and other shells, are left alone; `detection.injectShellIntegration`. **Environment rebuilt per tab** from the registry with `CreateEnvironmentBlock`, as Terminal does (`compatibility.reloadEnvironmentVariables`), with `WT_SESSION`/`WT_PROFILE_ID`/`OVERSHELL_*` named in `WSLENV` - a tool installed after the launcher is on PATH in the next tab. One pre-existing bug fixed (a shell announcing its starting directory was not counted as announcing). 250 unit tests; `inject` 14/14, `env` 13/13 |
@@ -913,8 +934,8 @@ Everything below is on `tools/Show-LinkTestCard.ps1` (§7.8), last sections; run
 
 ### Open — later
 
-- [ ] Find: regular expressions (the UIA provider offers plain text only, §12.14) and a
-      results list; both come free with an xterm.js surface (§11.4a).
+- [x] [Search and copy](docs/OUTPUT.md): regular expressions, all-terminal
+      results and keyboard selection in a stable preview on the existing surface.
 - [x] Terminal-body transparency through a fork of the control (§12.20): the fork builds
       `OverShell.Terminal.Wpf` on GitHub Actions, the composed mode renders through a
       composition visual on the top-level window, `window.terminalOpacity` opts in.
@@ -938,18 +959,18 @@ Everything below is on `tools/Show-LinkTestCard.ps1` (§7.8), last sections; run
 |---|---|---|
 | Terminal-body transparency needs `window.terminalOpacity` < 1 and a restart to switch mode | A terminal's HWND is created once, in the mode chosen at start (§12.20); the opacity itself follows live | By design |
 | No background image / retro effect / per-profile acrylic | The composed mode gives the body an opacity over the window's backdrop (§12.20); the engine's image and shader paths are not wired through the C API | Additive exports in the fork, the same way |
-| Scrollback lost when moving a session | ConPTY repaints viewport only (§7.1) | No |
+| Older output can be missing after reconnect | The host replays bounded retained output; a viewport repaint alone cannot reconstruct scrollback | Inspect the host history limits before a move. Command blocks and receipts are local to the owning window. |
 | WPF cannot draw over the terminal in-tree | Airspace — same as WebView2 | `OverlayHost` (§7.12); HTML overlays inside an xterm.js surface |
 | Chrome text is grayscale-antialiased | Transparent composition target disables ClearType | `OVERSHELL_BACKDROP=none` |
-| No shell-integration marks in the control; find is plain text, no regex | Not in the Hwnd C API; find is built over the UIA text provider (§12.14), which searches literal text | Marks: `TerminalStreamState` (§11.6). Regex: a second surface |
+| A command result needs retained shell marks | `TerminalReadCommand` reads the last completed OSC 133 region. Evicted or overwritten rows are not a transcript. | Use [shell integration](docs/GUIDE.md#shell-commands); regex and cross-terminal search use a separate text snapshot. |
 | Find highlights disappear while another window is in front | They are a separate click-through window over the terminal and would float over whatever covers it | By design; they return when OverShell is the foreground window again |
 | A PowerShell profile that runs its own command (`-Command`, `-File`) has its directory read from the prompt line on screen unless the shell emits OSC 9;9 / 7 | The integration is only injected into a plain launch (§12.15); `Set-Location` does not change the process directory, so the PEB probe that serves cmd and bash is useless for pwsh; a prompt that does not show the path hides the directory | `integrations install shell` adds the OSC hook to both PowerShell profiles |
 | A PowerShell tab starts at its prompt, without the version banner | `-Command` suppresses the banner; the shell integration rides on `-Command` (§12.15) | `detection.injectShellIntegration: false` (the probe follows `cd` instead), or the profile block |
 | A variable set only in the shell that started OverShell is not in its tabs | The environment is rebuilt from the registry per tab, as Windows Terminal does (§12.15) | `compatibility.reloadEnvironmentVariables: false` |
 | A URL ending in the last column of a non-wrapped row, or longer than 9 rows, gets approximate or no geometry | `FindText` off-by-one pushes such a match out of range (§7.10); the row walk is capped | Cosmetic; the link still opens |
 | A link whose text is not uniformly coloured is underlined in the scheme foreground | The colour attribute reports "mixed" for the range | Split by colour run if it ever matters |
-| x64 only | Native control not published AnyCPU | No |
-| The terminal control is not signed by Microsoft | `OverShell.Terminal.Wpf` is built from source by our fork on GitHub Actions (§12.20); upstream signs its CI output with internal tooling, and there is still no release of the control ([microsoft/terminal#15404](https://github.com/microsoft/terminal/issues/15404)) | Since 1.26.260930.2 the fork's release signs the two binaries with the owner's Azure Artifact Signing certificate (the same one OverShell's release uses), so the whole shipped tree carries one signer; OverShell's release leaves signed files alone |
+| No AnyCPU build | The renderer and ConPTY are native | Use the x64 or Arm64 build. |
+| The WPF control is project-signed | `OverShell.Terminal.Wpf` is built from source by our fork on GitHub Actions (§12.20) | The fork signs both binaries. Microsoft's ConPTY files retain their Microsoft signatures. |
 | Restored window placement can be a few pixels off on a mixed-DPI desktop | Placement is saved and clamped in the primary monitor's DIPs; a window on a monitor with another scale is converted by WPF at show time (§12.13) | Cosmetic; the window is always on a visible monitor |
 | A tiling window manager re-tiles restored windows | It moves every new window; OverShell asked for the saved rectangle (traced at `SourceInitialized`) and the manager overrode it | Expected with such a manager; nothing to do |
 
@@ -2379,8 +2400,8 @@ the API on, the window writes `state\endpoint.json` (url, token, pid) for its li
 a process started later can find it; the token is per run, so a stale file names a dead
 pid.
 
-**`OverShell mcp`.** A Model Context Protocol server over stdio (`McpServer`, Core):
-`initialize`, `ping`, `tools/list`, `tools/call`; seven tools - `overshell_list_tabs`,
+**`OverShell mcp` at this milestone.** A Model Context Protocol server over stdio (`McpServer`, Core):
+`initialize`, `ping`, `tools/list`, `tools/call`; the original seven tools - `overshell_list_tabs`,
 `overshell_read_screen`, `overshell_send`, `overshell_reply`, `overshell_spawn`,
 `overshell_wait`, `overshell_close` - each one control call against the running window
 through `endpoint.json`, re-read at every call so a restarted window (new port, new token)
@@ -2388,8 +2409,8 @@ is picked up without restarting the host. A window that is not there is a *tool*
 a protocol error, so a host still starts. Nothing but JSON-RPC lines goes to stdout; run by
 hand with no pipes the verb explains itself and leaves. The point: an agent in one tab (or
 outside OverShell altogether) can now oversee the herd - spawn three workers on three
-worktrees, wait for them, read what they ask, answer - with the same seven verbs a human
-has.
+worktrees, wait for them and read what they ask. See the current [terminal](docs/AUTOMATION.md#command-reference)
+and [workspace](docs/BLOCKS.md#cli-control-api-and-mcp) tool mappings.
 
 **Bugs found.** (1) The heartbeat only re-evaluated a `Working` agent, so a TUI that drew
 its screen and said nothing stayed `Unknown` until the next output - 68 s in one run;
@@ -3355,23 +3376,21 @@ top, the picker previewing, and Herd in both styles. Two things only the screen 
 
 ### 13.1 Channels - and why each artefact is what it is
 
-One tag `vX.Y.Z` produces three ways in, all from the same `build/Release.ps1` run:
+One tag `vX.Y.Z` produces four Windows ZIPs, a .NET tool package and
+`SHA256SUMS.txt` from one [release build](build/Release.ps1). See
+[downloads](https://moaidhathot.github.io/OverShell/download/) for user instructions.
 
-| Channel | Artefact | Runtime | Size |
-|---|---|---|---|
-| **winget** `MoaidHathot.OverShell` (moniker `overshell`) | `OverShell-<v>-win-x64.zip`, framework-dependent, installed as a *portable* with the command alias `overshell` | `Microsoft.DotNet.DesktopRuntime.10`, declared as a package dependency so winget installs it when missing | 1.9 MB zipped, 3.7 MB on disk |
-| **.NET tool** `OverShell` | `OverShell.<v>.nupkg`; `dotnet tool install -g OverShell` then `overshell`, or `dnx OverShell` | whatever `dotnet` the user already has (10.x) | 1.9 MB |
-| **GitHub Release** | the two above plus `OverShell-<v>-win-x64-selfcontained.zip` and `SHA256SUMS.txt` | the self-contained zip needs nothing | 65 MB zipped, 143 MB on disk |
+| Channel | Artefact | Runtime |
+|---|---|---|
+| GitHub Releases | `OverShell-<v>-win-<arch>-selfcontained.zip` | .NET runtime included |
+| GitHub Releases | `OverShell-<v>-win-<arch>.zip` | .NET 10 Desktop Runtime |
+| NuGet.org and GitHub Releases | `OverShell.<v>.nupkg` with both architectures | .NET 10 SDK for `dotnet tool` or `dotnet dnx`, Desktop Runtime for WPF |
 
-The framework-dependent build is the default for the two package managers because
-they can resolve the runtime themselves and the difference is thirty-five-fold; the
-self-contained zip is for machines where a runtime cannot be installed, and it is on
-the release page only. Every layout ships the same natives next to `OverShell.exe`:
-`Microsoft.Terminal.Control.dll`, `Microsoft.Terminal.Wpf.dll`, `conpty.dll`,
-`x64\OpenConsole.exe` - all four already carry Microsoft's Authenticode signature
-(`Get-AuthenticodeSignature`: `Valid`, CN=Microsoft Corporation), so the pipeline signs
-only ours. Release builds embed their PDBs (`DebugType=embedded`) so the crash log keeps
-line numbers without loose `.pdb` files in any artefact.
+Each layout uses the matching `x64` or `arm64` assets. The fork signs
+`Microsoft.Terminal.Control.dll` and `Microsoft.Terminal.Wpf.dll`. `conpty.dll`
+and `<arch>\OpenConsole.exe` retain Microsoft's signatures. Release builds
+embed symbols (`DebugType=embedded`). WinGet submission is deferred; §13.3
+records the portable packaging design.
 
 ### 13.2 The tool package - three things the SDK does not do for a WPF app
 
@@ -3379,7 +3398,7 @@ line numbers without loose `.pdb` files in any artefact.
 (`PackAsToolCannotSupportTargetPlatformIdentifier`) for any `-windows` TFM, and WPF
 needs `net10.0-windows`. The tool is Windows-only by nature, so a target running before
 `_PackToolValidation` blanks `TargetPlatformIdentifier`/`TargetPlatformMoniker`; the
-package then comes out as `tools/net10.0/win-x64/` - exactly where `dotnet tool install`
+package then comes out as `tools/net10.0/win-<arch>/` - exactly where `dotnet tool install`
 looks - with `DotnetToolSettings.xml` saying `Runner="executable"
 EntryPoint="OverShell.exe"`, because a RID-specific tool with an apphost is launched
 through the apphost, not `dotnet OverShell.dll`. Same idea as Palantir's
@@ -3400,11 +3419,9 @@ stdout pipe, and anything capturing that output (`overshell | Out-Null`, a scrip
 until the window closes - measured at 190 s for `dnx OverShell` before the cause was
 understood; 1 s after.
 
-**Testing locally.** The reference machine's global NuGet configuration uses package
-source mapping, which makes `dotnet tool install --add-source` fail; a throwaway
-`NuGet.config` with `<clear />` and the local folder as the only source, passed with
-`--configfile`, is the way to install a freshly packed tool. nuget.org itself is
-TLS-blocked from that machine, so publishing happens only from GitHub Actions.
+**Testing locally.** Use a temporary `NuGet.config` with `<clear />` and only
+the test source, passed with `--configfile` and a dedicated `--tool-path`.
+This isolates the package from global source mapping and installed tools.
 
 ### 13.3 winget portable - the alias is a symlink, and that is fine
 
@@ -3436,42 +3453,35 @@ matters more for the tool store, where the path changes with every version
 `build/Release.ps1 -Version <v> -Phase build|package|all` is the whole build, usable
 locally without any account:
 
-1. **build** - `dotnet publish` framework-dependent and self-contained (`-r win-x64`,
-   `-p:Version=<v>`), `dotnet pack` the tool, unpack the `.nupkg`, and write
-   `artifacts/release/stage/signing-catalog.txt`: the relative paths of every
-   `OverShell*.exe`/`OverShell*.dll` in the three layouts - twelve files, nothing else.
+1. **build** - publish framework-dependent and self-contained layouts and pack
+   the tool for each RID (`win-x64`, `win-arm64`). Merge the two tool payloads
+   into a single package tree. Write the signing catalogue for all six layouts
+   under `artifacts/release/stage/`.
 2. *(CI only)* `azure/login@v3` with OIDC, then `azure/artifact-signing-action@v2` with
    `files-catalog` pointing at that file - so exactly our binaries are signed and the
    Microsoft ones keep their signature - `SHA256`, RFC 3161 timestamp from
    `timestamp.acs.microsoft.com`.
-3. **package** - re-zip the tool package from the staged (signed) tree, zip both publish
-   folders, `SHA256SUMS.txt`, and render the winget manifests from `winget/templates`
+3. **package** - check the README, icon, Brewday sample, ConPTY payloads and
+   signatures. Repack the tool, zip the four publish folders, write
+   `SHA256SUMS.txt` and render the WinGet manifests from `winget/templates`
    (version, release date, the zip's URL on the release and its SHA-256). With
    `-RequireSigned` it refuses to package if any catalogued file is not validly signed,
    so a silent signing failure cannot ship unsigned bits under a signed-looking release.
 
-`.github/workflows/release.yml` runs on a `v*` tag in the `release` environment - which
-makes the OIDC subject `repo:MoaidHathot@<owner id>/OverShell@<repo id>:environment:release`
-(GitHub's token carries the numeric ids), one federated credential in Entra instead of one per
-tag - and then: GitHub Release (both zips, the
-`.nupkg`, the sums; prerelease when the version has a `-`), `dotnet nuget push` with
-`NUGET_API_KEY`, and `wingetcreate submit` of the rendered manifest folder with
-`WINGET_CREATE_GITHUB_TOKEN` (the documented CI form; `submit` also works for the first
-version, where `update` has nothing to update). Every channel is optional: a missing
-secret skips its step, so the workflow is usable before the accounts exist, and a manual
-run builds the same artefacts without publishing. Prereleases never go to winget. The
-tag is the version; a `Directory.Build.props` `<Version>` that disagrees produces a
-warning, not a failure, since `-p:Version` wins anyway. `ci.yml` builds with
-`-warnaserror`, runs the tests and dry-runs the same script on every push, so the
-packaging cannot rot between tags.
-
-Secrets the workflow reads: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
-`AZURE_SUBSCRIPTION_ID` (Entra app registration with a federated credential for the
-`release` environment, plus the *Artifact Signing Certificate Profile Signer* role on the
-account), `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE`,
-`NUGET_API_KEY`, `WINGET_TOKEN`.
+The [release workflow](.github/workflows/release.yml) uses the tag as the
+version, publishes a GitHub Release and uses NuGet Trusted Publishing with
+OIDC for NuGet.org. Verify the public package before mirroring it to a local
+feed. Manual workflow runs rehearse the build without publishing. WinGet
+submission requires a separate explicit opt-in on a stable tag.
 
 ### 13.5 Verified
+
+For [0.18.0](https://github.com/MoaidHathot/OverShell/actions/runs/51868208235),
+verification covered 48 timestamped signatures across the six layouts and
+88 matching payload entries in the public NuGet package, followed by a
+local-feed install and DNX checks. WinGet submission remains deferred.
+
+Original 0.1.0 measurements:
 
 - `dotnet pack` → `OverShell.0.1.0.nupkg`, 1.86 MB, package type `DotnetTool`, content
   under `tools/net10.0/win-x64/`; the **repacked** package (the unzip/re-zip cycle
@@ -3488,7 +3498,3 @@ account), `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROF
 - `winget validate` on the rendered manifests: "Manifest validation succeeded" (the
   runtime dependency is reported as not validated locally, by design).
 - `Release.ps1 -Phase all` end to end on the reference machine.
-
-Not yet exercised: a signed run (needs the secrets), the first winget-pkgs review (a new
-package is checked by a person), and `winget install` from the published manifest -
-its URL exists only after the first tag.

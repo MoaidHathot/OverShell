@@ -21,7 +21,7 @@ A saved entry means the command is registered. Check the connection in your clie
 
 | Client | Where to check |
 | --- | --- |
-| OpenCode | Open `/mcps`. If `overshell` is pending, select it to connect. |
+| OpenCode V2 | Use `/reload`, then `/mcps`. If `overshell` is pending, select it to connect. |
 | Claude Code | Use `/mcp` in a project you trust. Claude can defer checks in untrusted folders. |
 | GitHub Copilot CLI | `copilot mcp list` shows the registration. Try the mode question above to check a real call. |
 | Codex CLI | Open `/mcp` and look for `overshell`. |
@@ -38,7 +38,14 @@ copilot mcp add overshell -- $exe mcp
 codex mcp add overshell -- $exe mcp
 ```
 
-If the client already has an `overshell` entry, setup leaves it in place. If you moved the application or upgraded a versioned .NET tool, check that the registered executable still exists. To change or remove it, edit `mcp.servers.overshell` in OpenCode's global `opencode.json(c)`, or use `claude mcp remove --scope user overshell`, `copilot mcp remove overshell` or `codex mcp remove overshell` as appropriate. Run setup again to register the new path.
+If the client already has an `overshell` entry, setup leaves it in place.
+If you moved the application or upgraded a versioned .NET tool, check that
+the registered executable still exists. To change or remove it, edit
+`mcp.servers.overshell` in OpenCode's global `opencode.json(c)`
+([V2 example](/OverShell/manual/guide/#the-control-api-and-overshell-mcp)),
+or use `claude mcp remove --scope user overshell`, `copilot mcp remove overshell`
+or `codex mcp remove overshell` as appropriate. Run setup again to register
+the new path.
 
 ## Other MCP clients
 
@@ -80,36 +87,58 @@ port 5173 and a report in the current project, the `overshell_mode` arguments ar
 
 ## Run a command and get its result
 
-Ask the agent to run a command in a **new PowerShell tab**. The
-`overshell_run` arguments look like this:
+Open a **new PowerShell tab** in a .NET project and give it the alias `build`
+from its tab menu. Leave it at an empty prompt. Ask the agent in another tab:
+
+> Run `dotnet test` once in the OverShell tab with alias `build`. If the wait
+> times out after submission, collect the result by run ID. Show me the exit
+> code and the first failure.
+
+The `overshell_run` arguments look like this:
 
 ```json
-{ "tab": "alias:build", "command": "dotnet test --no-build", "timeoutSeconds": 90 }
+{ "tab": "alias:build", "command": "dotnet test", "timeoutSeconds": 90 }
 ```
 
 Use a terminal ID from `overshell_list_tabs` or an alias you assigned. The shell
 must have returned to a fresh integrated prompt. After opening a tab, use
 `overshell_wait` with `untilPrompt: true` and check `promptReady`.
-Your window shows the destination
-and exact input before a client types in your tab. Choose **Allow once** to send it
+Your window shows the destination and input before a client types in your
+tab. Choose **Allow once** to send it
 or **Cancel** to leave it alone. `overshell_send` goes through the same review.
 
 The result includes `exitCode`, `durationMs` and `output`, including retained
 scrollback. A timeout includes time spent waiting for approval. If `completed`
 is false and `submitted` is true, call **overshell_wait** with the returned `tab`
-and `runId` from the same connection and conversation. Check for completion;
-never submit the same command just because the wait ended. A client can use a tab it
+and `runId` from the same connection and conversation. For example, replace
+both sample identifiers below with the returned values:
+
+```json
+{ "tab": "b2715e24", "runId": "88079be91d1e4c029e9fd9b1364f14c9", "timeoutSeconds": 60 }
+```
+
+Wait again if needed. Don't submit another command just because the wait
+ended. If the receipt is unavailable, inspect the original job first. Local
+typing, moving a tab or replacing the window can interrupt tracking while
+the process continues. A client can use a tab it
 opened without another prompt until you type there or the UI changes hands.
 With busy-tab review on, `overshell_close` refuses to interrupt a job or
 discard an unseen result. Visit the tab to review the outcome.
 
-Use **AI and client activity…** in the palette to review client input. For the
-same workflow from PowerShell see [terminal automation](/OverShell/manual/guide/#terminal-automation).
+## See what a client sent
+
+Choose **Ctrl+Shift+P → AI and client activity…** to search by client,
+destination or input. Names come from the client. This window keeps the last
+150 previews in memory. **Clear** forgets them. Turn off **Keep AI and client
+activity** to clear the list and stop collection. For a PowerShell-only
+walkthrough see [Automate a terminal](/OverShell/manual/automation/).
+
+![CLI and MCP requests with a selected command preview](/OverShell/generated/images/client-activity.png)
 
 See [shell integration](/OverShell/manual/guide/#shell-commands) for PowerShell,
-Bash and Zsh. If the old client registration points into a versioned package,
-update the registered executable. Use a current session host for the new routes
-when connecting through an inherited terminal endpoint.
+Bash and Zsh. After a [live UI upgrade](/OverShell/multiplex/#upgrade-the-window),
+an older session host might not forward result requests. For Main, register
+the server with `mcp --instance main` to target the window directly.
 
 ## Check a local web preview
 
@@ -153,4 +182,4 @@ Keep the returned `id`. A click sets that block's `result.button` in
 contents with `overshell_update_ui` or close the block with `overshell_manage_block`.
 This is an application choice, separate from an agent's permission prompts.
 
-[Try it locally](/OverShell/brewday/) · [See the complete tool mapping](/OverShell/manual/blocks/)
+[Try it locally](/OverShell/brewday/) · [Terminal tools](/OverShell/manual/automation/#command-reference) · [Workspace tools](/OverShell/manual/blocks/#cli-control-api-and-mcp)

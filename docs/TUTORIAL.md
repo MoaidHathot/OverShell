@@ -1,30 +1,39 @@
-# OverShell in ten minutes
+# OverShell hands-on tutorial
 
-New here? [Open your first workspace](https://moaidhathot.github.io/OverShell/start/)
-or [try a working checkout](../examples/brewday/README.md) without an agent.
-This longer tour goes deeper into keyboard navigation, tools and agent workflows.
+Start at a PowerShell prompt. Open another tab, track down a failed command,
+then run a job in one terminal from the other. You can do all three without
+installing an agent or opening a project.
 
-A hands-on walk through what OverShell does, in the order you will meet it: one shell, then
-a few, then an agent in one of them, then a herd of agents and the ways to keep up with it.
-Every step says what to do and what you should see. The [guide](GUIDE.md) has the whole story
-per topic; this page is the short road through it.
-
-You need Windows 10 19041+ (Windows 11 22621+ for the translucent window), x64, and
-PowerShell 7. An AI coding agent (OpenCode, Copilot CLI, Claude Code or Codex) makes steps 4
-onwards real, but the steps work with any program that prints and waits.
+- **First ten minutes:** follow steps 0–2. Then try [changing a setting](#3-make-it-look-like-yours),
+  [switching views](#7-four-views-of-the-same-tabs) or [leaving a job running](#10-leave-and-come-back).
+- **Working with agents?** Start at [step 4](#4-run-an-agent-and-watch-it) for
+  activity, the Inbox and conversations. [Step 11](#11-let-an-agent-oversee-the-herd)
+  connects an MCP client.
+- **Prefer a short demo?** [Open your first workspace](https://moaidhathot.github.io/OverShell/start/)
+  or [try a checkout with a scripted client](../examples/brewday/README.md).
 
 ## 0. Install and start
 
-Pick one:
+Use OverShell 0.18 or newer on **Windows 10 build 19041+ or Windows 11**, x64
+or Arm64. The exercises work with **Windows PowerShell 5.1** and **PowerShell 7**.
+
+The [self-contained ZIP](https://github.com/MoaidHathot/OverShell/releases/latest)
+includes the runtime. Extract the whole folder and open `OverShell.exe`. For
+command-line examples, replace `overshell` with your executable, for example
+`& 'C:\Tools\OverShell\OverShell.exe'`.
+
+With the .NET 10 SDK and Desktop Runtime, you can instead install the global tool:
 
 ```powershell
-dotnet tool install -g OverShell ; overshell        # or run once without installing: dnx OverShell
-# or: unzip OverShell-<version>-win-x64.zip from https://github.com/MoaidHathot/OverShell/releases and run OverShell.exe
+dotnet tool install --global OverShell
+overshell
 ```
 
-The first start opens one tab with your selected default profile. Above its prompt,
-in dim text, a short welcome note names the keys you need to begin and this page. It
-shows once: OverShell knows a first start because it has no state yet.
+Start in a new, interactive PowerShell tab. **Ctrl+Shift+N** opens the profile
+picker if your default is another shell. On first launch, a short note above
+the prompt points to the palette and the first workspace guide.
+
+![PowerShell waiting at a prompt in the Brewday example](images/brewday/00-prompt.png)
 
 > OverShell reads your Windows Terminal `settings.json` for the profiles, colour schemes and
 > font. It changes nothing there.
@@ -64,7 +73,35 @@ tab's directory and, once there are agents, how many are working, waiting for yo
 **You see:** a searchable profile picker, showing the default and the imported settings
 file. Arrow keys select a row; Enter opens that profile and focuses its terminal; Esc
 cancels. **New tab: &lt;profile&gt;** in the command palette opens a profile directly.
-The [guide](GUIDE.md#32-open-a-specific-profile-with-the-keyboard) shows direct shortcuts.
+If you use Windows OpenSSH, look for **SSH - name** for explicit host aliases.
+Profiles requiring elevation are skipped. Choose **Profiles: show source and
+diagnostics** to see why a profile is missing. [Profile shortcuts](GUIDE.md#32-open-a-specific-profile-with-the-keyboard)
+
+### Find a result without running the command again
+
+**Do:** keep two PowerShell tabs open. In the first, run this one line, then
+switch to the second before the six seconds are up:
+
+```powershell
+Start-Sleep 6; Write-Output 'Delivery: expected 5.00, got 0.00'; cmd /c exit 17
+```
+
+**You see:** the first tab marks an error. Only `cmd` exited. From the second
+tab, press **Ctrl+Shift+L**, check **All terminals** and search for `exit 17`.
+Check the command, folder and elapsed time. Choose **Copy output** to get the
+delivery message. Visit the first tab to clear the mark. The command stays in
+the list while you work.
+
+![Command blocks with a failed delivery check selected and the output beside it](images/command-blocks.png)
+
+**Try:** run `1..150 | ForEach-Object { "Receipt $_" }`. Press **Ctrl+Shift+U**,
+turn on **Regex** and search for `Receipt 10[0-2]`. Press **F3** to step through
+the matches, **F6** to focus the selected text, then **y** to copy it. **F5**
+refreshes the snapshot. **Esc** returns to the live prompt.
+
+Hold **Ctrl+Shift** and press **Page Up** to scroll the terminal itself.
+**Ctrl+Shift+End** returns to the bottom. For a longer selection, press
+**Ctrl+Shift+M** and use Shift+arrows, then **y**. [More ways to read output](OUTPUT.md)
 
 **Do:** open several tabs, then make the window narrow.
 
@@ -74,7 +111,7 @@ The [guide](GUIDE.md#32-open-a-specific-profile-with-the-keyboard) shows direct 
 searchable picker. In a side-list or rail layout, the creation/profile buttons stay
 below the scrolling list. The button tooltips and menu show your configured shortcuts.
 
-**Do:** `Ctrl+Shift+T` for a second tab. In it, `cd` somewhere. Press `Ctrl+Shift+R` and type
+**Do:** `Ctrl+Shift+T` for a spare tab. In it, `cd` somewhere. Press `Ctrl+Shift+R` and type
 a name, say `notes`. Press `Ctrl+Shift+G` and type a group name, say `writing`.
 
 **You see:** the tab's label is `notes`, the strip shows a `writing` header over it, and the
@@ -85,7 +122,7 @@ to individual tabs and return when those tabs are restored or reopened.
 
 **Do:** `Ctrl+Shift+Z`.
 
-**You see:** your tab comes back with its directory, label and group. Try closing
+**You see:** a new process opens with your tab's directory, label and group. Try closing
 two spare tabs and pressing `Ctrl+Shift+Z` twice. The last one returns first.
 Use **History** (step 10) to choose exactly what to bring back.
 
@@ -95,10 +132,11 @@ Use **History** (step 10) to choose exactly what to bring back.
 the scrollback stays: the same terminal is re-parented. Tear-offs are for the agent you want
 on the other monitor; they come back as tear-offs after a restart.
 
-`Alt+1` ... `Alt+9` jump to a tab by position; dragging reorders; `Ctrl+PgUp` / `Ctrl+PgDn`
+Dragging reorders tabs. `Ctrl+PgUp` / `Ctrl+PgDn`
 cycle, and so do `Ctrl+Tab` / `Ctrl+Shift+Tab` - right and left as the strip shows the tabs,
 wrapping at the ends, like Windows Terminal (`switcherMode: "mru"` makes `Ctrl+Tab` a
 most-recently-used switcher instead: hold Ctrl, tap Tab, release to land).
+If Alt is available, `Alt+1` … `Alt+9` jump by position.
 
 **Do:** look for the small **tab hint** below a status dot. Press **Ctrl+Shift+Q**,
 release the modifiers, then type that hint.
@@ -112,26 +150,46 @@ covers configuration and rebinding.
 
 ### A temporary address and a quick detour
 
-**Do:** right-click a tab, choose **Set alias…**, and call it `build`. Switch to another
+**Do:** right-click a PowerShell tab, choose **Set alias…**, and call it `build`. Switch to another
 tab, open `Ctrl+Shift+Space`, type `@build`, then press **Shift+Enter**.
 
 **You see:** the build terminal is interactive in an inset panel inside the existing
 window, so your Windows tiling manager does not rearrange it. The main tab remains
 selected underneath. Type or inspect what you need, then click the float's **X** or press
 **Ctrl+Shift+H**. The float hides, the process keeps running, and input returns to your work.
-**Ctrl+Shift+W** would terminate the floating tab instead. Escape belongs to the terminal.
+**Ctrl+Shift+W** requests a close instead. Escape belongs to the terminal.
 
 **Do:** use **Assign shortcut…** on that tab and choose **Toggle floating**. Your chosen
 chord now opens/hides that same live tab even if you rename its alias. Closing the tab
 releases both its alias and assigned shortcut; they do not return after a restart.
 
-**Do:** press **Ctrl+Alt+Shift+T** for a scratch terminal. Use **Run a command in a scratch
+**Do:** press **Ctrl+Alt+Shift+T** for a scratch terminal. With **Alt-free**
+enabled, use **Ctrl+Shift+;** then **Shift+N** instead. Use **Run a command in a scratch
 float…** from the palette to run a one-shot command, or **Keep this tab** to preserve a
 useful scratch shell in your session. The [guide](GUIDE.md#52-scratch-and-one-shot-terminals)
 describes retention, exit policies, and configured shortcuts.
 
 After several **Ctrl+Shift+J** attention jumps, **Ctrl+Shift+H** returns to the original
 work. **Ctrl+Shift+K, L** remains the simpler last-tab switch.
+
+### Run a command in the other PowerShell tab
+
+Leave `build` at an empty prompt. From a **different** PowerShell tab in the
+same window, check readiness, then run one command:
+
+```powershell
+overshell wait alias:build --prompt --timeout 10
+overshell run alias:build -- 'Write-Output (6 * 7)'
+```
+
+**You see:** the first call reports `promptReady: true`. Review the proposed
+input and choose **Allow once**. Look for `output` of `42`, `exitCode` of `0`
+and a `runId`. In the palette, open **AI and client activity…** to see the
+client, destination and command.
+
+For a slower job, a timeout can leave you with `submitted: true` and
+`completed: false`. Keep the returned `tab` and `runId` and **wait instead of
+running it again**. [Try an intentional timeout and collect the result](AUTOMATION.md).
 
 ### Put files and a preview beside the shell
 
@@ -172,8 +230,20 @@ is the same for keys: Windows Terminal's shape, later entries win, `"unbound"` r
 
 ## 4. Run an agent and watch it
 
+### See a program ask for attention
+
+Try the [PowerShell status example](GUIDE.md#live-program-status) before
+starting an agent. Switch tabs while it runs. The tab shows progress and then
+a request. Press **Ctrl+Shift+E** on that tab to see **program status (OSC
+7501)**. Press **Esc** and answer the example in the terminal with **Enter**.
+The status report doesn't turn PowerShell into an agent or enable replies.
+
+![Checkout reports that it needs approval beside an ordinary PowerShell tab](images/program-status.png)
+
+### Follow a conversation
+
 **Do:** in a tab, start your agent - `opencode` is the example here - and give it something
-to do that takes a minute. Switch to another tab (`Alt+1`).
+to do that takes a minute. Switch to another tab (`Ctrl+Tab`).
 
 **You see:** an open arc turns slowly around the dot while the agent works. It stays
 still if animations are off or high contrast is on. On a two-line tab, `working`
@@ -189,8 +259,8 @@ green and stays green until you look: *done* is unread until seen.
 process below the shell, the title), the state and why, which rule decided, the session id
 when one is known, the processes below the shell. Nothing is a guess you cannot inspect.
 
-**Do:** `Ctrl+Shift+P`, **Integrations: install opencode** (or `OverShell integrations install
-opencode` in any shell), then restart the agent inside the tab.
+**Do:** `Ctrl+Shift+P`, **Integrations: install opencode** (or `overshell integrations install opencode`
+in PowerShell), then use `/reload` in OpenCode V2 inside the tab.
 
 **You see:** the states now come from the harness itself - exact, with the session id - and
 the explain panel says *authority: integration*. OpenCode V2 gets a small `overshell-v2`
@@ -201,9 +271,15 @@ the tab selector shows small numbers to distinguish them when choosing a tab.
 **Setting: Tab labels** selects session-first, project-first or harness-name labels.
 The guide's [section 8](GUIDE.md#8-harness-integrations) has Copilot, Claude and Codex.
 
-> *Needs you* never comes from silence. A quiet agent is working or done, never "probably
-> waiting"; blocked is an explicit prompt on the screen, a notification, or the integration's
-> word. That is why you can trust the amber dot.
+**Try:** go back to the terminal with the failed command from step 2. Press
+**Ctrl+Shift+;**, release, then **Shift+E**. Choose the agent conversation.
+Read the proposed question, folder, command and output. Edit or clear the
+draft. Nothing is sent until you submit it. To pick a different failure, use
+**Ctrl+Shift+L → Ask an agent…** on that result.
+
+*Needs you* requires an explicit signal. An integration takes priority over a
+current program report, which takes priority over detection from the screen
+and other terminal signals. Silence alone never means a question.
 
 ## 5. Several agents: herd mode
 
@@ -237,16 +313,15 @@ away again. The key is a setting (**Setting: Summon key**).
 
 **Do:** with an agent waiting on a permission, press `Ctrl+Shift+I`.
 
-**You see:** the inbox: every tab waiting for you, oldest first, each with the line that asked
-and the tab's screen beside it. `y` approves, `n` denies, without leaving the inbox; the item
-leaves when the tab moves on and the selection moves to the next. `Enter` jumps to the tab,
-`i` or `Tab` focuses a reply box for a free-text answer, `Shift+A` approves everything that
-can be approved after a question.
+**You see:** the Inbox lists waiting tabs with a preview. Check the reply
+route before acting. A supported permission can go through an integration
+(such as OpenCode's permission API) or use the agent's configured keys.
+When offered, `y` approves and `n` denies. For a text reply use `i` or `Tab`
+and review the message before pressing `Enter`.
 
-The inbox says *how* each reply travels: through the integration when the plugin is connected
-(OpenCode's own permission API, never typed into its dialog), or as the harness's own keys
-typed into the tab when the rule file knows them, or typed as text otherwise. The toast's
-**Allow** / **Deny** buttons go the same way.
+**Enter** on a row takes you to the terminal. Use it for a program-only
+request: only the program itself can take your answer there. The Inbox,
+toast buttons and broadcasts can't answer it for you.
 
 Two more keys in herd mode: `m` mutes a tab (its dot still shows, nothing fires for it,
 survives a restart) and `w` watches a tab for a pattern - a regular expression over its screen,
@@ -293,17 +368,19 @@ extract; **Enlarge previews on hover** controls mouse enlargement.
 Press `Enter` in the composer. The text appears in the terminal. Press `Esc` and
 then `Enter` in the terminal to run it.
 
-`Ctrl+Shift+B` targets all agents. **When ready** waits independently for each
+`Ctrl+Shift+B` targets eligible agents. **When ready** waits independently for each
 busy agent. `F6` previews recipients; `F4` opens the outbox. Try editing or
 cancelling one waiting message. [How the four modes work](GUIDE.md#10-the-prompt-bar-and-snippets).
 
 ![The message composer in a narrow window with a working recipient](images/composer-tiled-light.png)
 
-**Do:** type `@2 run the tests` or `@api what is left?` or `#writing status`.
+**Do:** with **Draft** selected, type `@2 echo hello` or `#writing echo hello`.
+Press **F6** to preview recipients, then clear the draft. Groups can include shells.
 
 **You see:** the bar echoes where it will go (`-> api, web`) before you press Enter. `@3` is a
 tab by number, `@name` by label (a prefix is enough), `#group` a group, `@blocked` /
-`@working` / `@done` by state, `@agents` / `@all`. Reusable prompts go in `snippets.jsonc` and
+`@working` / `@done` by state, `@agents` / `@all`. A program's status alone
+doesn't make it an agent recipient. Reusable prompts go in `snippets.jsonc` and
 appear on the bar's menu and as `Snippet: ...` commands.
 
 ## 9. Spawn agents with their first task
@@ -338,6 +415,20 @@ in the saved directories. An agent with a known session ID can resume the same
 conversation. Read [restore and resume](GUIDE.md#cold-restore-and-history) for
 profile fallbacks, crash recovery and how to disable automatic resume.
 
+**Closing one terminal?** With a job running, a request waiting or an unseen
+result, **Ctrl+Shift+W** can ask first. **Keep open** is selected by default.
+**End terminal** stops the process. Reopening a closed tab can't bring that
+running job back.
+
+![Close this terminal with Keep open selected for a pending approval](images/close-busy.png)
+
+**Starting after a restart?** A cooperating local program can propose how to
+reopen. Inspect its executable, folder and arguments. **Start fresh** opens
+your normal profile. **Run once** starts a new process with the reviewed
+arguments. Reconnecting to live work needs neither choice.
+
+![A single-use program proposal with Start fresh selected](images/program-review.png)
+
 To keep notes for later, use **Save for later** on a tab. Open **Workspace Hub** →
 **Saved for later** to find that task by title, tag, collection or directory.
 
@@ -368,26 +459,24 @@ jump list offers the five most recent sessions and your workspace recipes.
 
 ## 11. Let an agent oversee the herd
 
-Everything above is also available to a program, on the loopback endpoint every tab carries
-in its environment (`OVERSHELL_ENDPOINT`, `OVERSHELL_TOKEN`):
+The integration in step 4 reports activity. **Connect your AI** gives a trusted
+client tools to read terminal output, launch processes and work with panes.
 
-```powershell
-curl.exe "$env:OVERSHELL_ENDPOINT/v1/tabs" -H "Authorization: Bearer $env:OVERSHELL_TOKEN"
-curl.exe -X POST "$env:OVERSHELL_ENDPOINT/v1/tabs" -H "Authorization: Bearer $env:OVERSHELL_TOKEN" `
-  -H "Content-Type: application/json" -d '{ "harness": "opencode", "cwd": "D:\\src\\api", "label": "api", "prompt": "Add tests for the auth module" }'
-```
+1. Press **Ctrl+Shift+P → Connect your AI**. Choose OpenCode, Claude Code,
+   GitHub Copilot CLI or Codex CLI. Review the command and executable path.
+   **Set up** registers `overshell mcp` in the client's user settings.
+2. Verify the connection. In OpenCode V2 use `/reload` and open `/mcps`.
+   The entry lives under `mcp.servers`. [Setup and removal for each client](https://moaidhathot.github.io/OverShell/mcp/).
+3. Ask **“Which OverShell modes can I use?”** Look for Review. Then ask:
 
-And as a Model Context Protocol server, for an agent that should run the herd itself:
+> Find the PowerShell tab with alias `build`. Wait for its prompt. Run
+> `Write-Output (6 * 7)` once and show me its output and exit code.
 
-```jsonc
-// opencode.json (or any MCP host)
-"mcp": { "overshell": { "type": "local", "command": ["overshell", "mcp"] } }
-```
-
-The tools are `overshell_list_tabs`, `overshell_read_screen`, `overshell_send`,
-`overshell_reply`, `overshell_spawn`, `overshell_wait`, `overshell_close`. An agent in one tab
-can then open three more, wait for them, read their screens and answer their prompts.
-[Guide, section 7](GUIDE.md#the-control-api-and-overshell-mcp).
+Review the destination and text. Choose **Allow once** to see the same `42`
+as in step 2. Check **AI and client activity…** to compare the two requests.
+For long jobs, the same client and conversation can call `overshell_wait`
+with `tab` and `runId` from `overshell_run`. [Terminal tools](AUTOMATION.md#command-reference)
+· [Control API](GUIDE.md#the-control-api-and-overshell-mcp)
 
 ## 12. Where next
 
@@ -403,4 +492,5 @@ can then open three more, wait for them, read their screens and answer their pro
 - [DESIGN.md](../DESIGN.md) is the why behind every one of these decisions, and what was
   measured before each was made.
 
-The palette has this page under **Help: Tutorial**, and the guide under **Help: User guide**.
+In the palette, **Help: Tutorial** opens [Your first workspace](https://moaidhathot.github.io/OverShell/start/).
+**Help: User guide** opens the complete guide. For more exercises, see the [cookbook](COOKBOOK.md).

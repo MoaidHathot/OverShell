@@ -1,5 +1,12 @@
 # Live sessions and replaceable OverShell windows
 
+This is the original implementation record. For current commands see
+[live instances and upgrades](GUIDE.md#live-instances-and-upgrades).
+The host preserves processes across a UI replacement. Window-local
+[command blocks](OUTPUT.md), [run receipts and client activity](AUTOMATION.md)
+do not move with them. See [host reliability](HOST-RELIABILITY.md) for
+program status, recovery and full host replacement.
+
 ## Goal and evidence
 
 An agent building OverShell should still be running, with the same process and
@@ -7,7 +14,7 @@ terminal input, after its user switches to the new build. Opening a test build m
 not overwrite the main session. Disk restore remains a fallback for actual process
 loss (including machine restart), never a way to simulate a live migration.
 
-* `App.OnStartup` currently forwards even an empty launch to `SingleInstance`.
+* At the start of this work `App.OnStartup` forwarded even an empty launch to `SingleInstance`.
   `ToolLaunch` already starts the exact executable selected by the tool wrapper.
   `dnx --help` confirms package pinning with `@version` and forwarding arguments.
 * `TerminalTab.Dispose` disposes both the surface and the session. Microsoft's
