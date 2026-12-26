@@ -5,18 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OverShell · In pictures</title>
 <style>
-:root { color-scheme:dark; --ink:#efedf8; --quiet:#b8b4cb; --line:#363448; --rose:#edbcbb; --tile:#201f2e; --hover:#302e44;
+:root { color-scheme:dark; --ink:#efedf8; --quiet:#b8b4cb; --line:#363448; --rose:#edbcbb; --tile:#201f2e; --hover:#302e44; --active:#3d3041; --border:#936b7b; --shadow:#0b091f70;
     font:15px/1.5 'Segoe UI Variable','Segoe UI',sans-serif; color:var(--ink); background:#14131f }
+@media(prefers-color-scheme:light) {
+  :root { color-scheme:light; --ink:#17182b; --quiet:#51546a; --line:#dcdde5; --rose:#3d50d3; --tile:#f0f0f7; --hover:#e5e7f7; --active:#e8ecff; --border:#8397ff; --shadow:#28264d1f; background:#fcfbf7 }
+}
 * { box-sizing:border-box }
 body { margin:auto; max-width:1850px; padding:clamp(14px,2.2vw,34px) }
 button,a { font:inherit; cursor:pointer; color:inherit; border-radius:9px; padding:7px 12px; background:var(--tile); border:1px solid var(--line); text-decoration:none }
 button:hover,a:hover { background:var(--hover); color:var(--rose) }
-button[aria-pressed=true] { background:#3d3041; border-color:#936b7b; color:var(--rose) }
+button[aria-pressed=true] { background:var(--active); border-color:var(--border); color:var(--rose) }
 :focus-visible { outline:2px solid var(--rose); outline-offset:2px }
 header,.brand,nav,.actions,.top { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
 header,.top { justify-content:space-between }
 header { border-bottom:1px solid var(--line); padding-bottom:19px; gap:16px }
-.brand { font-size:21px; font-weight:630; gap:12px; letter-spacing:-.5px }
+.brand { font-size:21px; font-weight:630; gap:12px; letter-spacing:-.5px; padding:0; background:none; border:0 }
 .brand small { font-weight:400; color:var(--quiet); font-size:15px; letter-spacing:0 }
 nav button { background:transparent; border-color:transparent; font-size:14px }
 .actions { font-size:14px }
@@ -29,13 +32,13 @@ h1 { font-size:clamp(22px,2.1vw,34px); font-weight:605; letter-spacing:-.8px; li
 h2 { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--quiet); font-weight:650; margin:0 0 12px }
 #caption { color:var(--quiet); max-width:98ch; margin:10px 0 18px; text-wrap:pretty }
 #full { display:flex; justify-content:center; align-items:center; border-radius:12px; padding:0; border:0; cursor:zoom-in; background:transparent }
-#photo { display:block; max-width:100%; max-height:max(330px,calc(100dvh - 282px)); width:auto; height:auto; border-radius:12px; border:1px solid #504963; box-shadow:0 12px 45px #0b091f70 }
+#photo { display:block; max-width:100%; max-height:max(330px,calc(100dvh - 282px)); width:auto; height:auto; border-radius:12px; border:1px solid var(--line); box-shadow:0 12px 45px var(--shadow) }
 .help { display:flex; justify-content:space-between; gap:12px; margin-top:18px; flex-wrap:wrap; font-size:13px; color:var(--quiet) }
 .help a { border:0; padding:0; background:transparent; color:var(--rose) }
 #strip { display:grid; gap:5px; max-height:calc(100dvh - 166px); overflow:auto; scrollbar-width:thin; padding:4px 10px 5px 4px; margin:-4px }
 #strip button { display:grid; align-items:center; grid-template-columns:94px 1fr; gap:13px; text-align:left; padding:9px; font-size:14px; background:transparent; border-color:transparent; border-radius:11px; min-width:0 }
 #strip button:hover { background:var(--tile) }
-#strip button[aria-pressed=true] { background:#383045; color:var(--ink); border-color:#6a5062 }
+#strip button[aria-pressed=true] { background:var(--active); color:var(--ink); border-color:var(--border) }
 #strip img { display:block; width:100%; border-radius:5px; object-fit:contain; aspect-ratio:1.62; background:#11101b }
 #strip small { display:block; font-size:11px; letter-spacing:.08em; text-transform:uppercase; margin-bottom:3px; color:var(--quiet) }
 #strip button[aria-pressed=true] small { color:var(--rose) }
@@ -60,7 +63,7 @@ h2 { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(-
 </head>
 <body>
 <header>
-  <div class="brand"><img width="36" height="36" src="../brand/orbit.svg" alt="">OverShell <small>In pictures</small></div>
+  <a class="brand" href="GALLERY.md"><img width="36" height="36" src="../brand/orbit.svg" alt="">OverShell <small>In pictures</small></a>
   <nav aria-label="Filter screenshots"></nav>
   <div class="actions"><button id="grid" aria-pressed="false">Grid</button><span id="counter"></span><button id="prev" aria-label="Previous screenshot">←</button><button id="next" aria-label="Next screenshot">→</button></div>
 </header>
@@ -72,7 +75,7 @@ h2 { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(-
   </main>
   <aside><h2>Browse captures</h2><div id="strip"></div></aside>
 </div>
-<noscript>Open GALLERY.md for the illustrated tour or open each PNG in the images folder.</noscript>
+<noscript>Follow the OverShell link above for the illustrated guide.</noscript>
 <script>
 const frames = [
  ['Brewday','brewday/00-prompt','A PowerShell tab','The terminal is ready for input after listing the sample files and reading the last three lines of Shipping.md.'],
@@ -83,6 +86,12 @@ const frames = [
  ['Brewday','brewday/04-review','Review the result','The Lua Review mode opens the checkout again. Delivery is now free.'],
  ['Brewday','brewday/05-tests','Check the boundary','Inspect the JUnit report for three cases.'],
  ['Brewday','brewday/06-receipt','A Lua tab','A native panel shows the new total.'],
+ ['Terminal','command-blocks','Which command failed?','Ctrl+Shift+L opens Command blocks. Select All terminals and filter by exit code. Copy just the result, or draft a question about the failure.'],
+ ['Terminal','search-output','One search, two shells','Ctrl+Shift+U searches open terminals. Use Ctrl+R for regex, F6 to select text and F5 for a fresh snapshot. Ctrl+Shift+M opens keyboard copy mode.'],
+ ['Terminal','program-status','Checkout needs an answer','Press Ctrl+Shift+E to see which program is asking. A status report can signal a request. Respond in the terminal.'],
+ ['Terminal','close-busy','Keep the job running','Ctrl+Shift+W checks before ending a busy terminal. Keep open is selected. History can restore a folder, but it cannot recover a running job.'],
+ ['Terminal','program-review','Review a proposed restart','After a cold restart, read the executable, folder and arguments. Start fresh opens the usual profile. Run once launches the reviewed command.'],
+ ['Terminal','client-activity','Who sent that command?','Search for AI and client activity in the palette. This window remembers the last 150 client input previews. Clear forgets them.'],
  ['History','history-overview','Pick up where you left off','Open Workspace Hub → History or press Ctrl+Shift+; then Shift+Z. Browse by day or search for a terminal, project, folder or workspace.'],
  ['History','history-choose-tabs','Just two of four','Choose Windows and check the tabs you need. Here Coupon validation and Shipping thresholds are ready to reopen together.'],
  ['History','history-windows','Bring back two windows','Choose the five tabs here, or reopen the two complete snapshots in separate workspaces. Your current processes keep running.'],
@@ -136,6 +145,7 @@ function show(n) {
   const url=`images/${file}.${file==='agent-indicators' && !still.matches ? 'gif' : 'png'}`;
   $('h1').textContent=name; $('#caption').textContent=caption;
   document.title=`${name} · OverShell`;
+  if (location.protocol !== 'file:' && (location.hash || file!==frames[0][1])) history.replaceState(null,'',`#${file}`);
   $('#photo').src=url; $('#photo').alt=`${section} — ${name}`;
   $('#full').href=$('#original').href=url;
   $('#counter').textContent=`${index+1} / ${visible.length}`;
@@ -152,7 +162,7 @@ function browse(selected) {
   $('#strip').replaceChildren();
   visible.forEach(([section,file,title],i)=>{
     const b=document.createElement('button'),pic=document.createElement('img'),label=document.createElement('span'),category=document.createElement('small');
-    pic.src=`images/${file}.png`;pic.alt='';category.textContent=section;
+    pic.loading='lazy';pic.src=`images/${file}.png`;pic.alt='';category.textContent=section;
     label.append(category,title);b.append(pic,label);b.onclick=()=>{index=i;grid(false);window.scrollTo(0,0);};
     $('#strip').append(b);
   });

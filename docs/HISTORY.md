@@ -4,12 +4,21 @@
 before it. **Looking for something specific?** Open **Workspace Hub → History**
 or press `Ctrl+Shift+;`, release, then press `Shift+Z`.
 
-History is available in Workspace Hub starting with 0.12.1. The `session.history`
-command also works from the command palette and the taskbar jump list.
+**History reopens saved context in a new process.** To keep the same running
+shell, choose **Workspace: Hide and keep running** in the palette before
+leaving, then **Reconnect**. When a single busy terminal asks whether to
+close, **Keep open** protects that process. **End terminal** stops it.
+
+Looking for output instead? **Ctrl+Shift+L** opens [command blocks](OUTPUT.md).
+**AI and client activity…** shows [recent external input](AUTOMATION.md#review-client-activity).
+Both lists live in the window's memory. Neither is restored by History.
 
 ![A chronological list of closures and a preview of the four tabs in Brewday](images/history-overview.png)
 
 ## Pick what to recover
+
+The `session.history` command also works from the command palette and the
+taskbar jump list.
 
 1. Type a title, folder, project, profile, group, agent or workspace. Multiple
    words narrow the results. Searching a terminal title also finds windows that
@@ -104,10 +113,22 @@ keys, swap the commands in `keybindings.jsonc`:
 * **Autosaves** keep periodic snapshots when the layout or tabs change. The default
   interval is ten minutes. [Retention and settings](GUIDE.md#cold-restore-and-history).
 
-Reopening starts a **new process**. If a profile disappeared, OverShell can fall
-back to the default profile; a missing directory falls back to its start folder.
+If a profile disappeared, OverShell can fall back to the default profile; a
+missing directory falls back to its start folder. A profile requiring elevation
+is skipped rather than silently resumed in another shell.
 `session.resumeAgents` and `session.resumeWithoutId` control agent recovery. In a
 batch, at most one tab per harness can use its most-recent-conversation fallback.
 For the original running process, shell variables and jobs, choose **Background →
 Reconnect**. For notes, collections and optional transcripts, use [Saved for
 later](GUIDE.md#saved-for-later).
+
+## When a program asks to reopen
+
+During a **cold start**, a cooperating program in a restorable terminal can
+offer a single-use proposal (OSC 7577). **Start fresh** opens the usual
+profile. **Run once** starts the executable shown, in the displayed folder,
+with the listed arguments. Either choice consumes the proposal. No proposal
+is replayed by **Ctrl+Shift+Z** or by reopening a History entry. Closing the
+tab deliberately discards it. See [program resume settings and exceptions](GUIDE.md#cold-restore-and-history).
+
+![Review of the executable and argument list with Start fresh selected](images/program-review.png)

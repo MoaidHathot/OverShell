@@ -7,7 +7,7 @@ to discuss a change. For security reports use [private reporting](SECURITY.md).
 
 ## Run it locally
 
-Use Windows x64, the .NET 10 SDK and Node 24. In PowerShell at the repository root:
+Use Windows x64 or Arm64, the .NET 10 SDK and Node 24. In PowerShell at the repository root:
 
 ```powershell
 dotnet build OverShell.slnx -c Debug -p:Platform=x64 -warnaserror
@@ -17,9 +17,11 @@ node --experimental-vm-modules --test tests/OverShell.Tests/OpenCodeV2Bridge.tes
 ./tests/ConPty.Tests.ps1
 ```
 
-`--dev` uses a separate pool and configuration. For package source mapping or
-offline builds see [ConPTY restore](docs/CONPTY.md). Run the website independently
-using [the site guide](site/README.md).
+On Arm64 use `-p:Platform=ARM64` and `debug_win-arm64`. `--dev` uses a separate
+pool and configuration. For package source mapping or offline builds see
+[ConPTY restore](docs/CONPTY.md). The [build reference](docs/REFERENCE.md#build--run)
+covers private-desktop checks for shell output, automation and program resume.
+Run the website independently using [the site guide](site/README.md).
 
 ## Where a change belongs
 
@@ -27,6 +29,7 @@ using [the site guide](site/README.md).
 |---|---|
 | Windows UI, accessibility, input or session behaviour | `src/OverShell.App`, [architecture](DESIGN.md), [live session checks](docs/HOST-RELIABILITY.md) |
 | Commands, rules and workspace APIs | `src/OverShell.Core`, `tests/OverShell.Tests`, [Lua](docs/LUA.md) |
+| Program status, command output or the terminal CLI | [Shell marks](docs/GUIDE.md#shell-commands), [copy and search](docs/OUTPUT.md), [automation](docs/AUTOMATION.md) |
 | A reproducible workspace | [Brewday](examples/brewday/README.md) or [cookbook](docs/COOKBOOK.md) |
 | A task guide, reference or screen capture | `site/src/content/docs`, `docs`, [media kit](brand/README.md) |
 

@@ -14,6 +14,7 @@ to 124 px, then switch to the standalone symbol.
 | [128 px PNG](overshell.png) · [multi-size ICO](../src/OverShell.App/Assets/OverShell.ico) | NuGet and Windows |
 | [Social card](social.png) | GitHub repository social preview, 1280 × 640 |
 | [42-second walkthrough](../site/public/brewday.mp4) · [captions](../site/public/brewday.vtt) · [short GIF](../docs/images/brewday/tour.gif) | From a PowerShell prompt to the Brewday example, captured on Windows |
+| [Terminal captures](../docs/GALLERY.md#find-a-result) · [interactive gallery](https://moaidhathot.github.io/OverShell/generated/gallery.html) | Search, command blocks, program status, busy close, reviewed resume and client input |
 
 Ink `#141629`, paper `#fcfbf5`, orbit `#8297ff`, signal `#61e6bd`. Use ink on
 the two accent colours. Manrope for titles and prose, JetBrains Mono for commands
@@ -43,3 +44,10 @@ Use `-KeepPrice` with a different `-Output` directory to check the alternative.
 The film is an edited sequence with camera moves, captions and a click indicator.
 It shows a scripted MCP client. The bottom status path is cropped for sharing.
 Review the eight stills and the social card before updating the site.
+
+For the additional terminal captures, run the [private-desktop checks](../docs/REFERENCE.md#build--run)
+with `programs`, `output` and `mcp`. Review the generated PNGs under
+`artifacts/selftest/` before selecting images for `docs/images/`. Keep the
+captions in [the illustrated guide](../docs/GALLERY.md) and [the slideshow](../docs/gallery.html)
+in sync. The [media page](https://moaidhathot.github.io/OverShell/media/#terminal-workflows)
+links to the full-size originals.

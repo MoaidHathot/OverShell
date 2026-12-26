@@ -16,10 +16,52 @@ These are captures of OverShell on Windows with example projects and sessions.
 Open a picture at full size for details. The workspace leader below is
 `Ctrl+Shift+;`: press it once, release, then press the next key.
 
-For a local slideshow open [gallery.html](gallery.html) from your checkout. Use the arrow
-keys to browse or press `G` for the thumbnail grid. All pictures are local.
+[Open the interactive gallery](https://moaidhathot.github.io/OverShell/generated/gallery.html).
+Use the arrow keys to browse or press `G` for the thumbnail grid. Offline,
+open [gallery.html](gallery.html) in your checkout.
 
-[Composer](#compose-for-the-herd) · [History](#recover-closed-work) · [Panes](#panes-and-tools) · [Review](#review-a-checkout) · [Modes](#make-it-yours) · [Keyboard](#learn-the-keys) · [Workspaces](#find-your-work)
+[Output](#find-a-result) · [Status](#know-when-to-come-back) · [Automation](#review-client-input) · [Composer](#compose-for-the-herd) · [History](#recover-closed-work) · [Panes](#panes-and-tools) · [Review](#review-a-checkout) · [Modes](#make-it-yours) · [Keyboard](#learn-the-keys) · [Workspaces](#find-your-work)
+
+## Find a result
+
+**Ctrl+Shift+L → All terminals → Failures.** Inspect the folder, exit code and
+output together. Copy just the result, or select **Ask an agent…** to review
+a question about the failure before sending it.
+
+![Command blocks with a delivery rate mismatch and exit 17](images/command-blocks.png)
+
+**Ctrl+Shift+U → Regex.** The same search finds receipts in Build and Checkout.
+**F6** puts you in the read-only text. **Ctrl+Shift+M** takes you straight to
+copy mode in one terminal. [Reproduce the search in PowerShell](OUTPUT.md).
+
+![A regular expression finds Receipt 101 and shows the surrounding lines](images/search-output.png)
+
+## Know when to come back
+
+**Ctrl+Shift+E.** Checkout reports a request for approval. Inspect the source
+of the request, then answer in the terminal. [Try a program status report](GUIDE.md#live-program-status).
+
+![An amber ring next to Checkout and an ordinary PowerShell tab](images/program-status.png)
+
+**Ctrl+Shift+W.** OverShell asks before ending this waiting process.
+**Keep open** has focus. To leave the whole workspace running, use **Hide and
+keep running** when closing its window.
+
+![Confirmation with terminal name, folder and process ID](images/close-busy.png)
+
+**After a cold restart.** Check the executable, folder and arguments of a
+program's single-use proposal. **Start fresh** opens the usual profile.
+**Run once** starts a new process. [Recovery choices](HISTORY.md).
+
+![Program resume review with both arguments visible and Start fresh selected](images/program-review.png)
+
+## Review client input
+
+**Ctrl+Shift+P → AI and client activity…** Filter by client, command or target.
+Here the list shows requests from the CLI and a test MCP client. [Try it with
+two PowerShell tabs](AUTOMATION.md).
+
+![Activity with a submitted command selected and a preview of the exact input](images/client-activity.png)
 
 ## Compose for the herd
 
@@ -35,7 +77,7 @@ follow their running terminals when the UI reconnects.
 
 ![Two working agents showing indeterminate and measured progress](images/agent-progress.png)
 
-**Ctrl+Shift+B** targets all agents. These three are busy or waiting for input.
+**Ctrl+Shift+B** targets eligible agents. These three are busy or waiting for input.
 The [delivery guide](GUIDE.md#10-the-prompt-bar-and-snippets) explains what happens next.
 
 ![The themed composer and its recipient preview](images/composer-broadcast.png)

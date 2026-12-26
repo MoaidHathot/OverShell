@@ -4,6 +4,41 @@ Start in a PowerShell tab **inside OverShell**, with `overshell` on PATH. ZIP
 users can substitute the full path to `OverShell.exe`. Everything here works
 without a coding agent. Press **Ctrl+Shift+P** to search commands by name.
 
+## Find a failure after the prompt returns
+
+```powershell
+Write-Output 'Delivery rate mismatch'; cmd /c exit 17
+Get-Date
+```
+
+Run each line separately. **Ctrl+Shift+L → Failures** shows the earlier
+command even though the last one succeeded. Search for `exit 17` or part of
+the message. **Copy output** gets the error alone. For a line anywhere in
+scrollback, [search every open terminal](OUTPUT.md) with **Ctrl+Shift+U**.
+
+## Collect a long build without running it twice
+
+In a second PowerShell tab, change to your .NET solution's folder, give the
+tab the alias `build` and leave its prompt empty. From the first tab:
+
+```powershell
+overshell wait alias:build --prompt --timeout 10
+$job = overshell run alias:build --timeout 30 -- 'dotnet build' | ConvertFrom-Json
+```
+
+Review the destination and choose **Allow once**. If the build outlasts the
+wait, work in the first terminal until you're ready to check again:
+
+```powershell
+if ($job.submitted -and !$job.completed) {
+    $job = overshell wait $job.tab --run $job.runId --timeout 90 | ConvertFrom-Json
+}
+$job | Format-List completed, exitCode, output
+```
+
+Repeat only the wait while the result is pending. If verification stops,
+inspect the build tab. [Try a timed example without a project](AUTOMATION.md).
+
 ## Keep a document beside the command
 
 From a repository with a README:
@@ -80,6 +115,7 @@ map turns either option off. [Keyboard reference](GUIDE.md#leaders-alt-free-shor
 ## Prove a process survived
 
 In an ordinary PowerShell tab run `$marker = [guid]::NewGuid(); $PID; $marker`.
-Choose **Run in background** when closing a persistent workspace. Reconnect via
-Workspace Hub and run `$PID; $marker`. Both values should match. Ending the
-host or restoring from History starts new processes. [Live sessions](LIVE-SESSIONS.md)
+Choose **Workspace: Hide and keep running** in the palette of a persistent
+workspace. Reconnect via Workspace Hub and run `$PID; $marker`. Both values
+should match. A [host restart](GUIDE.md#restart-the-host-and-restore-workspaces)
+or [History restore](HISTORY.md) starts new processes.

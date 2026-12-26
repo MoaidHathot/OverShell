@@ -19,7 +19,17 @@ same tools through MCP.
 - [Brewday · 42-second MP4](/OverShell/brewday.mp4) · [Captions](/OverShell/brewday.vtt)
 - [Short GIF](/OverShell/generated/images/brewday/tour.gif) · [Live checkout](/OverShell/generated/images/brewday/04-review.png)
 - [Native decision tab](/OverShell/generated/images/brewday/03-choice.png) · [Lua summary](/OverShell/generated/images/brewday/06-receipt.png)
-- [Full gallery on GitHub](https://github.com/MoaidHathot/OverShell/blob/main/docs/GALLERY.md)
+
+## Terminal workflows
+
+[Browse the interactive gallery](/OverShell/generated/gallery.html) · [Illustrated guide](/OverShell/manual/gallery/) · [Originals on GitHub](https://github.com/MoaidHathot/OverShell/tree/main/docs/images)
+
+| Workflow | Full-size Windows captures |
+|---|---|
+| Read the result | [Command blocks](/OverShell/generated/images/command-blocks.png) · [Regex across terminals](/OverShell/generated/images/search-output.png) |
+| Respond to a program | [Status in the tab strip](/OverShell/generated/images/program-status.png) · [Busy terminal review](/OverShell/generated/images/close-busy.png) |
+| Start again | [Program resume review](/OverShell/generated/images/program-review.png) |
+| Review automation | [Input confirmation](/OverShell/generated/images/command-review.png) · [AI and client activity](/OverShell/generated/images/client-activity.png) |
 
 These are real application captures with example data. Brewday uses a scripted
 MCP client. For reproduction details see the [media pipeline](https://github.com/MoaidHathot/OverShell/tree/main/brand).

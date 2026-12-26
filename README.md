@@ -17,6 +17,7 @@
   <strong><a href="https://github.com/MoaidHathot/OverShell/releases/latest">Download for Windows</a></strong> ·
   <a href="https://moaidhathot.github.io/OverShell/">Website</a> ·
   <a href="https://moaidhathot.github.io/OverShell/start/">First session</a> ·
+  <a href="https://moaidhathot.github.io/OverShell/manual/tutorial/">Tutorial</a> ·
   <a href="https://moaidhathot.github.io/OverShell/manual/cookbook/">Cookbook</a> ·
   <a href="https://moaidhathot.github.io/OverShell/releases/">What's new</a>
 </p>
@@ -30,7 +31,7 @@
   </a>
 </p>
 
-**[Watch the 42-second tour](https://moaidhathot.github.io/OverShell/#tour)** · [Full-size screenshots](docs/GALLERY.md) · [Try `overshell --demo`](examples/brewday/README.md) · [Connect your AI](https://moaidhathot.github.io/OverShell/mcp/)
+**[Watch the 42-second tour](https://moaidhathot.github.io/OverShell/#tour)** · [Interactive gallery](https://moaidhathot.github.io/OverShell/generated/gallery.html) · [Try `overshell --demo`](examples/brewday/README.md) · [Connect your AI](https://moaidhathot.github.io/OverShell/mcp/)
 
 ## Get started
 
@@ -55,25 +56,50 @@ overshell
 
 ## Your everyday terminal
 
-Use PowerShell, WSL or your usual Windows Terminal profiles. OverShell reads your existing settings without changing them. Split panes, stack tools and move a live terminal between workspaces. Leave a job running in the background and reconnect to the same process while the local session host is alive.
+Use PowerShell, WSL or your usual Windows Terminal profiles. OverShell reads your existing settings without changing them. **Ctrl+Shift+N** also lists named OpenSSH hosts. Run `overshell explorer register` to add **Open in OverShell** to your Explorer folder menu, or `overshell --open-directory "$HOME"` for a one-off launch.
 
 ![PowerShell beside a project tree and a Markdown preview](docs/images/panes.png)
 
-After a build, choose **Copy last command output** in the palette. OverShell uses
-the shell's command boundaries, even when the result has scrolled off screen.
-Use **Jump to previous prompt** and **Jump to next prompt** to navigate the buffer.
-Press **Ctrl+Shift+L** for recent command blocks, **Ctrl+Shift+M** to select text
-with the keyboard or **Ctrl+Shift+U** to search output across terminals.
+Split panes, stack tools and move a live terminal between workspaces. **Hide and
+keep running** lets you reconnect to the same process while the local host is
+alive. OverShell [asks before closing a busy terminal](docs/images/close-busy.png).
+After a restart, you can [review a program's proposed launch](docs/images/program-review.png)
+or start fresh.
 
-Know which background command failed and which job needs a decision. Programs
-can [report their own status](docs/GUIDE.md#live-program-status) without a plugin.
-If a program offers to reopen after a restart, review its arguments before running it.
+**Ctrl+Shift+E** explains why a tab needs you. A background command can show an
+error even if it failed in a fraction of a second. Programs can [report progress
+and ask for attention](docs/GUIDE.md#live-program-status) without a plugin.
 
-Use `overshell explorer register` for **Open in OverShell** on folders. The
-profile picker includes explicit OpenSSH aliases. For scripts, `overshell tabs`,
-`run`, `wait`, `capture`, `send` and `events` use the [local control API](docs/GUIDE.md#terminal-automation).
+![A normal PowerShell tab next to Checkout, which needs approval](docs/images/program-status.png)
 
 [Shell profiles](docs/GUIDE.md#31-profile-source-and-default) · [Keyboard map](docs/GUIDE.md#4-keys-and-the-command-palette) · [Live sessions and upgrades](https://moaidhathot.github.io/OverShell/multiplex/)
+
+## Find a result without rerunning the command
+
+| Ctrl+Shift+U · Search every terminal | Ctrl+Shift+L · Inspect a command |
+|---|---|
+| ![Regex matches from two PowerShell tabs](docs/images/search-output.png) | ![Exit 17 with the command, folder and delivery rate mismatch](docs/images/command-blocks.png) |
+| Search by phrase or regex. Copy a match while the live output keeps scrolling. | Filter by failure, duration or folder. Copy just the output or draft a question for an agent. |
+
+**Ctrl+Shift+M** opens keyboard copy mode. Select with Shift+arrows, or press
+`v` and move with `h j k l`. Press `y` to copy. [Try it with two PowerShell tabs](docs/OUTPUT.md).
+
+## Run once, collect later
+
+Give a second PowerShell tab the alias `build` and leave its prompt empty.
+From the first tab, run a command and review the proposed input:
+
+```powershell
+overshell wait alias:build --prompt
+overshell run alias:build -- 'Write-Output (6 * 7)'
+```
+
+Choose **Allow once**. The result includes `42`, the exit code and elapsed
+time. For a job that outlasts its wait, use `overshell wait TAB --run ID`
+with the returned `tab` and `runId`. **AI and client activity…** shows
+[who sent input](docs/images/client-activity.png).
+
+[PowerShell walkthrough and CLI reference](docs/AUTOMATION.md) · [Control API](docs/GUIDE.md#the-control-api-and-overshell-mcp)
 
 ## A tab can be a tool
 
@@ -108,9 +134,10 @@ Press **Ctrl+Shift+P → Connect your AI**. Choose OpenCode, Claude Code, GitHub
 Ask **“Which OverShell modes can I use?”** Then ask your agent to show a running site and its tests in Review, the same mode you can open from the keyboard.
 
 For an integrated shell, `overshell_run` returns the exit status, duration and
-output. Review proposed input before it reaches your terminal. Your next keystroke
-takes back control of a terminal the agent opened. In a private local preview,
-the agent can inspect errors, capture a screenshot and try the controls.
+output. `overshell_wait` can collect a pending result by `runId` in the same
+connection and conversation. Your next keystroke takes back control of a terminal
+the agent opened. In a private local preview it created, the agent can inspect
+errors, capture a screenshot and try the controls.
 
 **Try it without a model:** run `overshell --demo` with Node.js 22+ and WebView2. A scripted MCP client uses a separate sample workspace. Choose a free-delivery threshold, inspect the checkout and see which tests ran. [Follow the walkthrough](https://moaidhathot.github.io/OverShell/brewday/).
 
@@ -126,6 +153,6 @@ The UI runs [our build of the Windows Terminal WPF control](https://github.com/M
 
 ## Explore and contribute
 
-- [Complete guide](docs/GUIDE.md) · [Build and configuration reference](docs/REFERENCE.md) · [Architecture](DESIGN.md)
+- [Hands-on tutorial](docs/TUTORIAL.md) · [Screenshots](docs/GALLERY.md) · [Complete guide](docs/GUIDE.md) · [Build and configuration reference](docs/REFERENCE.md) · [Architecture](DESIGN.md)
 - [Contributing](CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md) · [Report a problem](https://github.com/MoaidHathot/OverShell/issues/new/choose) · [Security](SECURITY.md)
 - [Brand and media kit](brand/README.md) · [MIT licence](LICENSE)

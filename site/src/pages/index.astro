@@ -16,7 +16,7 @@ const chapters = [
   [36, 'Keep the receipt', '06-receipt', 'Lua builds a summary tab from the result.'],
 ];
 const headline = 'A terminal your AI knows how to use.';
-const description = 'A programmable terminal for Windows. Open a browser beside your shell, build a tab in Lua and let your agent use the same tools through MCP.';
+const description = 'A programmable terminal and local multiplexer for Windows. Search every terminal, reconnect to running jobs and share workspace tools with your AI through MCP.';
 const recipes = [
   ['JSONC', 'Put the brief beside your shell.', 'Describe which tool to open and where it belongs. Give the mode a name, then run it from the palette.', '02-policy', 'policy.jsonc', 'customize/'],
   ['MCP', 'Ask the question as a form.', 'An agent or script can offer a choice, read the response and update the same native tab.', '03-choice', 'flow.mjs', 'mcp/'],
@@ -113,15 +113,39 @@ const recipes = [
         <div class="split">
           <a class="screenshot" href={asset('images/panes.png')}><img loading="lazy" src={asset('images/panes.png')} alt="OverShell project explorer with a live terminal, file tree and Markdown in one tab" /></a>
           <div class="points">
-            <article><h3>Bring your profiles.</h3><p>Open your usual PowerShell or WSL profile. OverShell reads your Windows Terminal settings without rewriting them.</p><a href={link('start/')}>First session <svg><use href="#arrow"/></svg></a></article>
+            <article><h3>Bring your profiles.</h3><p>Open PowerShell, WSL or an OpenSSH host. OverShell reads your Windows Terminal settings without rewriting them.</p><a href={link('start/')}>First session <svg><use href="#arrow"/></svg></a></article>
             <article><h3>Leave the build running.</h3><p>Disconnect the window. Reconnect to the same shell, variables and live processes while the local session host is running.</p><a href={link('multiplex/')}>Try a reconnect <svg><use href="#arrow"/></svg></a></article>
-            <article><h3>See what needs you.</h3><p>When an agent asks a question, open the Inbox. Check the request and its reply route before answering.</p><a href={link('integrations/')}>Connect your tools <svg><use href="#arrow"/></svg></a></article>
+            <article><h3>See what needs you.</h3><p>Spot a failed build, a program waiting for approval or a question from an agent. Open the Inbox to see where to answer.</p><a href={link('integrations/')}>Read the tab indicators <svg><use href="#arrow"/></svg></a></article>
           </div>
         </div>
       </section>
+      <section class="width chapter" id="output">
+        <p class="kicker">02 / Terminal output</p>
+        <h2>Which tab had that error?</h2>
+        <div class="results">
+          <article>
+            <a class="shot" href={asset('images/search-output.png')}><img loading="lazy" width="1374" height="844" src={asset('images/search-output.png')} alt="A search across Build and Checkout finds Receipt 101 and shows the surrounding lines" /></a>
+            <kbd>Ctrl + Shift + U</kbd>
+            <h3>Search every terminal.</h3>
+            <p>Find a phrase or a regular expression across open terminals. Select and copy a few lines while new output keeps scrolling.</p>
+            <a href={link('manual/output/')}>Try a two-tab search <svg><use href="#arrow"/></svg></a>
+          </article>
+          <article>
+            <a class="shot" href={asset('images/command-blocks.png')}><img loading="lazy" width="1383" height="847" src={asset('images/command-blocks.png')} alt="Command blocks showing a checkout failure with exit 17 and the delivery rate mismatch" /></a>
+            <kbd>Ctrl + Shift + L</kbd>
+            <h3>Read the failed command.</h3>
+            <p>See the folder, duration, exit code and output together. Copy just the result or draft a question for an agent you choose.</p>
+            <a href={link('manual/output/#find-a-failed-command')}>Inspect a failure <svg><use href="#arrow"/></svg></a>
+          </article>
+        </div>
+        <article class="receipt">
+          <div><h3>Run once. Collect later.</h3><p>If a build outlasts the wait, use its run ID to get the result.</p></div>
+          <a href={link('manual/automation/')}>Automate a terminal <svg><use href="#arrow"/></svg></a>
+        </article>
+      </section>
       <section id="tour" class="film">
         <div class="width chapter">
-          <p class="kicker">02 / The walkthrough <span>00:42</span></p>
+          <p class="kicker">03 / The walkthrough <span>00:42</span></p>
           <h2>A $4 decision.</h2>
           <p class="lede">Type <code>{command}</code> in a terminal tab. A separate workspace opens with a $42 basket. Change the delivery rule and check the result.</p>
           <div class="cinema">
@@ -137,7 +161,7 @@ const recipes = [
         </div>
       </section>
       <section class="width chapter" id="program">
-        <p class="kicker">03 / Beyond the prompt</p>
+        <p class="kicker">04 / Beyond the prompt</p>
         <h2>Give a script a tab.</h2>
         <p class="lede">The shipping brief, decision and receipt are three small pieces you can take apart. Make one your own.</p>
         <div class="recipes">
@@ -154,7 +178,7 @@ const recipes = [
       </section>
     </main>
     <footer class="width"><a href={home} class="logo"><img alt="" src={asset('orbit.svg')} width="30" height="30"/>OverShell</a>
-      <a href={link('manual/guide/')}>Reference</a><a href={link('media/')}>Media kit</a><a href={repo + '/issues/new/choose'}>Feedback</a><a href={repo + '/blob/main/SECURITY.md'}>Security</a><a href={repo}>GitHub ↗</a>
+      <a href={link('manual/tutorial/')}>Tutorial</a><a href={link('manual/guide/')}>Reference</a><a href={link('manual/gallery/')}>Screenshots</a><a href={link('media/')}>Media kit</a><a href={repo + '/issues/new/choose'}>Feedback</a><a href={repo + '/blob/main/SECURITY.md'}>Security</a><a href={repo}>GitHub ↗</a>
     </footer>
     <script>
       const theme = document.querySelector<HTMLButtonElement>('.theme')!;

@@ -2,9 +2,10 @@
 
 OverShell bundles two terminal components. The UI loads `OverShell.Terminal.Wpf`
 from [our renderer fork](https://github.com/MoaidHathot/terminal/tree/overshell/build/overshell).
-The session host loads `conpty.dll` and `x64/OpenConsole.exe` from Microsoft's
-`Microsoft.Windows.Console.ConPTY` package. The renderer follows its own upstream
-line. The ConPTY updater follows **stable** [Windows Terminal releases](https://github.com/microsoft/terminal/releases/latest).
+The session host loads `conpty.dll` and the matching `x64/OpenConsole.exe` or
+`arm64/OpenConsole.exe` from Microsoft's `Microsoft.Windows.Console.ConPTY`
+package. The renderer follows its own upstream line. The ConPTY updater follows
+**stable** [Windows Terminal releases](https://github.com/microsoft/terminal/releases/latest).
 Installing OverShell gets both; see [UI and host upgrades](GUIDE.md#restart-the-host-and-restore-workspaces).
 
 ## Who proposes updates?
@@ -22,8 +23,9 @@ runs on Mondays at 06:47 UTC. **Run workflow** defaults to a read-only check. Cl
 | `Dependabot` | Both versions are on NuGet.org. The existing weekly NuGet updates handle the bump. |
 
 The [check](../build/Update-ConPty.ps1) verifies the GitHub asset digest, Microsoft
-package signature and both timestamped x64 binary signatures. Only a 404 for the
-exact gallery version counts as missing. A listed package must match the gallery
+package signature and the timestamped signatures on both binaries for x64 and
+Arm64. Only a 404 for the exact gallery version counts as missing. A listed
+package must match the gallery
 SHA-512 and every GitHub payload entry. The `.signature.p7s` files are verified
 separately because NuGet.org countersigns the package. Ambiguous releases, changed
 bytes under the same GitHub pin, service errors and verification failures stop the run.
@@ -54,7 +56,8 @@ in `artifacts/conpty/` and checks `ConPtySha256` on every restore. For offline u
 put the original GitHub archive there first. With package source mapping, also mirror
 the verified package to a permitted feed. A literal NuGet `PackageVersion` needs only
 your normal package sources. The [packaging check](../build/Release.ps1) verifies
-the package and compares the shipped binaries in both ZIP layouts and the .NET tool.
+the package and compares the shipped binaries in both ZIP layouts and the .NET
+tool for each architecture.
 
 This fallback first shipped for [Microsoft's non-AVX correction](https://github.com/microsoft/terminal/releases/tag/v1.25.3551.0)
 when the gallery still listed the [affected build](https://github.com/microsoft/terminal/issues/21082).

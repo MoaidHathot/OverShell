@@ -1,9 +1,8 @@
 # Build and configuration notes
 
-The detailed command, configuration and integration examples from the original
-README. Commands with repository paths assume you are in the repository root.
-Start with the [first session](TUTORIAL.md), [cookbook](COOKBOOK.md) or the
-[complete guide](GUIDE.md) for task-oriented instructions.
+Commands with repository paths assume you are in the repository root. For
+day-to-day use, start with the [tutorial](TUTORIAL.md), [keyboard map](#keys--palette),
+[shell output guide](OUTPUT.md) or [terminal automation reference](AUTOMATION.md).
 
 ## Build & run
 
@@ -65,6 +64,20 @@ the last pair abruptly terminates an isolated instance and verifies the next pro
 restored subtitles. See the [tab-hint verification record](TAB-HINTS-AND-RESTORE.md).
 `-Mode sixel -Visible` checks native images and their pixels through ConPTY;
 the [Sixel crash report](SIXEL-CRASH.md) includes the real DNX application check.
+
+To run the terminal workflow checks on private desktops with the Debug build
+above, use PowerShell 7.6 and Python on Windows:
+
+```powershell
+$exe = '.\artifacts\bin\OverShell.App\debug_win-x64\OverShell.exe'
+./tools/Invoke-QuickAccessTests.ps1 -Exe $exe -Modes mcp,plugins,programs,output,openhere -Tag terminal
+./tools/Test-ProgramResume.ps1 -Exe $exe
+```
+
+These cover command receipts and input review, plugin registration, program
+status, scrollback, literal folder launches and cold-start resume decisions.
+See [the startup measurements](PROGRAMMABLE-WORKSPACE.md#whole-window-startup--0160)
+for the alternating empty-window and 30-plugin benchmark.
 
 ## Configuration
 
@@ -129,6 +142,17 @@ The palette offers **Setting: Profile source**, **Setting: Profile settings file
 **Setting: Default profile**. Profile changes apply to new tabs; imported file edits
 reload automatically. `OVERSHELL_WT_SETTINGS` has priority over these source settings.
 
+With Windows OpenSSH installed, explicit `Host` names appear as **SSH - name**.
+Wildcard patterns are skipped. Choose **Reload configuration** after an SSH
+config edit. Profiles requiring elevation are listed in **Profiles: show source
+and diagnostics** rather than launched as a different user.
+
+`overshell --open-directory "$HOME"` opens the default profile at a literal
+absolute path. `overshell explorer register` adds **Open in OverShell** to
+folder and folder background menus for the current user. Check `overshell
+explorer status` or undo with `overshell explorer unregister`. [Profile sources,
+Explorer and OpenSSH](GUIDE.md#31-profile-source-and-default).
+
 | Action | Default shortcut | Mouse |
 |---|---|---|
 | Open the default profile | `Ctrl+Shift+T` | **+** or **… → New tab** |
@@ -185,6 +209,29 @@ apps and reusable layouts in dotfiles, or publish a form from MCP. See the
 [block guide](BLOCKS.md), [mode SDK and walkthrough](MODES.md),
 [Neovim adapter](blocks/overshell.nvim.lua), and [design and evidence](PROGRAMMABLE-WORKSPACE.md).
 
+## Terminal output and control
+
+Open a new interactive Windows PowerShell or PowerShell 7 tab. `Ctrl+Shift+E`
+shows the shell integration and directory source. The [command marks](GUIDE.md#shell-commands)
+distinguish a ready prompt from a busy terminal, independently of agent state.
+Background failures show **Error** even for short commands. Success and unknown
+exit status use a five-second threshold. [Search, copy and command blocks](OUTPUT.md).
+
+| Setting in `settings.jsonc` | Default | Effect |
+|---|---|---|
+| `terminal.commandBlocks` | `true` | Collect recent marked commands in this window. Turning it off clears the list. |
+| `endpoint.control` | `true` | Allow the CLI, HTTP and MCP control routes. Turning it off leaves integration reports available. |
+| `endpoint.confirmInput` | `true` | Review `run` and `send` requests for terminals the client doesn't own. |
+| `endpoint.recordActivity` | `true` | Keep 150 input previews in **AI and client activity…**. Turning it off clears the list. |
+| `session.confirmCloseBusyTabs` | `true` | Ask before ending a busy terminal or losing an unseen result. **Keep open** is selected. |
+| `session.programResume` | `true` | Review eligible programs' single-use restart proposals. **Start fresh** is selected. |
+
+`overshell tabs`, `run`, `wait`, `capture`, `send` and `events` use the local
+control API. A submitted command returns a `runId`. After a timeout, use
+`overshell wait TAB --run ID` or `overshell_wait` with `tab` and `runId`
+from the original MCP connection and conversation. [Examples, exit codes and
+limits](AUTOMATION.md) · [HTTP routes](GUIDE.md#the-control-api-and-overshell-mcp)
+
 ## Agents
 
 Press **Ctrl+Shift+P → Connect your AI** (`integrations.connect`) to register
@@ -193,19 +240,19 @@ opening a preview, reading terminal output and sending commands. See the
 [MCP guide](https://moaidhathot.github.io/OverShell/mcp/) for setup, verification
 and removal. The following hooks report activity independently of MCP.
 
-Every tab is watched for the harness running in it - OpenCode, GitHub Copilot CLI,
-Claude Code, Codex, or any other - and shows what it is doing: **working**, **needs you**
-(a permission or question prompt - never inferred from silence), **done** (finished
-while you were not looking; stays until you look), **error**, **exited**. Detection uses
-what the program already emits (title, OSC 9;4 progress, notifications, bell, screen
-text, the process tree) plus, when installed, the harness's own hooks:
+An active integration has priority over a current [program report](GUIDE.md#live-program-status)
+(OSC 7501). Otherwise the detector uses signals such as title, OSC 9;4 progress,
+notifications, bell, screen text and the process tree. **Needs you** never follows
+from silence alone. Program reports don't make a shell an agent or authorize
+replies. Answer program-only requests in the terminal. Install only the hooks
+for the clients you use:
 
 ```powershell
 OverShell integrations install opencode   # installs the per-client OpenCode V2 bridge
 OverShell integrations install copilot    # writes hooks into ~/.copilot/hooks
 OverShell integrations install claude     # merges hook entries into ~/.claude/settings.json
 OverShell integrations install codex      # a notify script + one line in ~/.codex/config.toml
-OverShell integrations install shell      # only for profiles that run their own command: a prompt hook in the PowerShell profiles
+OverShell integrations install shell      # optional for custom launches that load the PowerShell profiles
 OverShell integrations status
 ```
 
@@ -213,15 +260,9 @@ The OpenCode and Copilot files are separate from your own configuration; Claude 
 and Codex keep hooks in their own config files, so OverShell's entries are merged in under
 a marker and taken out again by `uninstall` — never replacing anything of yours (a Claude
 `settings.json` with comments, or a Codex `notify` you wrote, is left alone and
-`integrations show <claude|codex>` prints the entries to add by hand). All of them do
-nothing outside OverShell. Inside a tab, `OVERSHELL_ENDPOINT`,
-`OVERSHELL_TOKEN` and `OVERSHELL_TAB_ID` let any script report state with one `curl`:
-
-```powershell
-curl.exe -X POST "$env:OVERSHELL_ENDPOINT/v1/report?token=$env:OVERSHELL_TOKEN" `
-  -H "Content-Type: application/json" `
-  -d "{`"tab`":`"$env:OVERSHELL_TAB_ID`",`"source`":`"me`",`"state`":`"blocked`",`"message`":`"needs a decision`"}"
-```
+`integrations show <claude|codex>` prints the entries to add by hand). See
+[integration reports](GUIDE.md#8-harness-integrations) for the JSON format,
+authentication and a PowerShell example.
 
 Rules per harness live in `agents\*.jsonc` in the configuration directory (bundled defaults inside
 the app; a file with the same name replaces one wholesale).
@@ -243,22 +284,11 @@ terminal-title updates are disabled.
 **Spawning and orchestration.** `agent.new` (herd mode `N`) opens a tab that starts a harness
 in a directory with a **first prompt**, delivered once the agent shows its composer;
 `agent.newWorktree` (`W`) does it in a fresh `git worktree` beside the repository, so several
-agents share one repository without touching each other's files. The same is available to
-programs: a **control API** on the loopback endpoint (`GET /v1/tabs`, `.../screen`,
-`.../wait`, `POST /v1/tabs` to spawn, `.../input`, `.../reply`, `DELETE`) and **`OverShell
-mcp`**, an MCP server over stdio with tools for listing, reading, sending,
-replying, spawning, waiting, closing, aliases, presentation, shortcuts, returning and
-keeping scratch tabs, discovering apps, intents and modes, opening companions, running
-trusted project tasks and requesting user selections. **0.15.1** adds [command results](GUIDE.md#shell-commands)
-and [private browser automation](BLOCKS.md#private-browser-automation). [Plugin packages](PLUGINS.md)
-are managed from the CLI or command palette.
-`"endpoint": { "control": false }` turns both off.
-
-The [script interface](GUIDE.md#terminal-automation) provides `tabs`, `run`, `wait`,
-`capture`, `send` and `events`. `overshell_wait` also accepts a `runId` from
-`overshell_run` to keep waiting without submitting twice. See **AI and client
-activity…** for a local input history. `overshell explorer register` opts into
-the Explorer folder menu. Explicit Windows OpenSSH aliases appear in Profiles.
+agents share one repository without touching each other's files. `overshell_spawn`
+and `POST /v1/tabs` can also launch a terminal. Review of external input covers
+`run` and `send`, not every tool. See the [workspace tool mapping](BLOCKS.md#cli-control-api-and-mcp)
+and [private browser automation](BLOCKS.md#private-browser-automation) for
+controls on previews, tasks and selections.
 
 **Coming back.** The **herd log** (herd mode `L`) lists everything that happened this run - every
 state change with its reason, every call for attention - newest first, and keeps it as JSON lines
@@ -313,7 +343,7 @@ See the [guide](GUIDE.md#tab-hints-pick-a-tab-without-searching) and
 ### Prompt bar and restoration
 
 `Ctrl+Shift+Enter` opens the [message composer](GUIDE.md#10-the-prompt-bar-and-snippets).
-`Ctrl+Shift+B` targets all agents. **When ready** waits
+`Ctrl+Shift+B` targets eligible agents. **When ready** waits
 for each busy agent independently. Use `F2` to change recipients, `F3` to select
 delivery, `F6` to preview routes and `F4` to edit or cancel a pending message.
 
@@ -323,15 +353,14 @@ Snippets in `snippets.jsonc` —
 `[ { "name": "Explain", "text": "Explain what you just did." } ]` — appear on the bar and
 as `Snippet: …` commands.
 
-The session - tabs (profile, directory, label, group), view, layout, where every window
-sits - is saved every two seconds, so a crash or a power cut loses seconds, not the
-session: the next start brings everything back, says so when the last run was
-interrupted, and resumes each agent that was running - by session id when the
-integration reported one (`opencode --session <id>`, `copilot --resume=<id>`), else
-with the tool's "most recent session" form (`opencode --continue`); a profile whose
-program is the agent is relaunched with those arguments, a shell gets them typed.
-A restart Windows forces - an update, a policy - ends every shell before OverShell is
-asked to close; those tabs are saved as they were, agents included, and come back too.
+OverShell saves changed session state about every two seconds: eligible tabs,
+profile, directory, label, group, view, layout and window positions. A cold
+restore launches **new processes**. Agent recovery prefers a known conversation
+ID. If `session.resumeWithoutId` is enabled, at most one eligible tab per harness
+can use a most-recent-session fallback. A program proposal (OSC 7577) takes
+its own reviewed path: **Start fresh** or **Run once**. Closing the tab discards
+the proposal. [Cold restore and exceptions](GUIDE.md#cold-restore-and-history).
+
 `Ctrl+Shift+Z` reopens the latest closed tab or panel. Repeat to walk backwards.
 **Workspace Hub → [History](HISTORY.md)**
 (`Ctrl+Shift+;` then `Shift+Z`) lets you search closed tabs, earlier windows and
@@ -377,8 +406,9 @@ destination first, then move the tabs into it.
 **End workspace** stops them. **Remember my choice** applies to this workspace.
 To change it, use **Workspace: Close behavior for this workspace…** or set the
 default with **Setting: When closing a window**. An existing explicit setting
-such as `"onWindowClose": "disconnect"` still applies. Closing a single tab ends
-its terminal.
+such as `"onWindowClose": "disconnect"` still applies. Closing a single terminal
+ends its process. The [busy-close review](GUIDE.md#cold-restore-and-history)
+defaults to **Keep open**.
 
 ```powershell
 dnx OverShell -- --new-instance              # an independent workspace window
@@ -509,7 +539,12 @@ key. The map shows the live bindings, where they came from and any conflicts.
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Right / left along the strip, wrapping, or the opt-in most-recent switcher |
 | `Alt+1`–`9` / `Alt+Shift` + `←` or `→` | Jump to a tab / reorder |
 | `Ctrl+Shift` + `J` / `O` / `E` | Jump to attention / enlarge terminal preview / explain the tab's state |
-| `Ctrl+Shift` + `1`–`4` / `R` / `G` / `F` | Views / rename / group / find |
+| `Ctrl+Shift` + `1`–`4` / `R` / `G` | Views / rename / group |
+| `Ctrl+Shift+F` / `Ctrl+Shift+U` | Find in this tab / search all terminals. `Ctrl+R` in search switches to regex. |
+| `Ctrl+Shift+M` | Keyboard copy mode. Shift+arrows or `v` and motions select, `y` copies. |
+| `Ctrl+Shift` + `↑/↓`, `PgUp/PgDn`, `Home/End` | Scroll by line, by page, or to either end |
+| `Ctrl+Shift+L` / `Ctrl+Shift+;` then `Shift+E` | Review recent command blocks / draft a question about the last failure |
+| `Ctrl+Shift+I` / `Ctrl+Shift+B` | Open the Inbox / compose for eligible agents |
 | `Ctrl+Shift+Enter` | Prompt bar: address `@3`, `#group` or `@blocked` |
 | `Ctrl+Shift+C` / `Ctrl+Shift+V` | Copy / paste. `Ctrl+C` copies only a selection; `Ctrl+V` and `Shift+Insert` also paste. |
 | `` Win+` `` | Summon from anywhere |

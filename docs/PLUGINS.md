@@ -31,6 +31,12 @@ overshell plugin install github.com/MoaidHathot/OverShell/examples/plugins/test-
    opens beside the shell. **Show test receipt** in the palette opens it on demand.
    For a different file, set **Test receipt: Report path**.
 
+If nothing appears, press **Ctrl+Shift+L** in that tab and check for the test
+command. Use a fresh [integrated shell](GUIDE.md#shell-commands). The plugin
+listens for `command.finished`, which can include command text, exit status and
+duration. It reads the test report separately. To collect the output from a
+script, use the [terminal CLI](AUTOMATION.md).
+
 The same features work with personal `modes/*.lua` files. Packaging is useful
 when you want to share a set of definitions or reproduce it on another computer.
 
@@ -44,7 +50,7 @@ file directly or use the manager. For example, `plugins/test-receipt.jsonc`:
 {
   "$schema": "../sdk/plugin.schema.json",
   "source": "github.com/MoaidHathot/OverShell/examples/plugins/test-receipt",
-  "version": "v0.15.1", // optional Git tag, branch or commit
+  "version": "v0.18.0", // optional Git tag, branch or commit
   "enabled": true,
   "options": { "openReport": true, "report": "TestResults/results.trx" }
 }
@@ -62,8 +68,19 @@ content digest. Commit it with the declarations to reproduce your versions. If
 you leave it out, each new PC resolves the requested ref at first installation.
 With no ref the default branch is used. Pulling a lock never grants trust. Open
 **Manage plugins…** or run `overshell plugin sync` and review missing packages.
-Normal startup reads local data only. The first invocation of a plugin's Lua
-command, shortcut, placement rule or event initializes that module.
+
+## Startup cost
+
+Normal startup reads the approved local index without Git or network requests.
+JSONC definitions need no Lua VM. Each Lua module initializes on its first
+command, shortcut, placement rule or event. A handler for `workspace.ready`
+can therefore run during startup. Prefer a command for expensive work that
+only matters when you open a panel.
+
+In [11 alternating launch pairs on Windows x64](PROGRAMMABLE-WORKSPACE.md#whole-window-startup--0160),
+30 installed copies of Workspace pulse added **14 ms** to median first render
+and **18 ms** to median first prompt compared with an empty configuration.
+These are measurements of one setup, not a time budget for custom handlers.
 
 ## Daily commands
 

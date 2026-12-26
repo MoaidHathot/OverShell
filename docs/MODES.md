@@ -265,7 +265,7 @@ block's keys to IDs for this session. `ctx.blocks` contains summaries (`id`, `ap
 | `workspace.ready`, `settings.changed`, `agent.stateChanged` | Workspace ownership, configuration or an agent transition. See [event payloads](LUA.md#events-and-safety-boundaries). |
 | `selection.changed`, `directory.changed`, `file.changed`, `file.opened` | `path` from a provider; file opens can include `paths`. |
 | `server.ready`, `browser.ready` | A loopback `url` appeared in terminal output; or a browser navigation succeeded. Detection does not probe the server. |
-| `command.finished` | `command` when available, `durationMs` and the shell's `exitCode` when reported. See the [Test receipt plugin](PLUGINS.md). |
+| `command.finished` | `command` when available, `durationMs` and the shell's `exitCode` when reported. No command output. Use a [report-reading plugin](PLUGINS.md) or [run and wait](AUTOMATION.md) to collect a result. |
 | `agent.completed`, `session.changed` | Agent entered Done; or its `session` changed, including leaving a conversation. |
 | `submit` | Field IDs and `button` for a panel submit. `private=true` suppresses the public block result; installed handlers still receive the submission. |
 | `pick.result` | `key`, `requestId` and `path`/`paths`, submitted fields, `cancelled=true` or an `error`. |
